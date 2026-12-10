@@ -2167,8 +2167,12 @@ def test_the_real_corpus_holds_generated_fixtures_from_every_clean_seed() -> Non
         for stem in generated_stems()
     }
 
-    assert set(SEEDS) | set(PLAN_SEEDS) <= seeds
-    assert set(PROFILES) == set(SEEDS) | set(PLAN_SEEDS), (
+    # Code-family seeds (`lv-*`) are tested by their family's own test files;
+    # here each must yield generated fixtures, which the replay test below covers.
+    code_seeds = {stem for stem in PROFILES if stem.startswith("lv-")}
+
+    assert set(SEEDS) | set(PLAN_SEEDS) | code_seeds <= seeds
+    assert set(PROFILES) == set(SEEDS) | set(PLAN_SEEDS) | code_seeds, (
         "a seed profile this file does not know has no test coverage"
     )
 
