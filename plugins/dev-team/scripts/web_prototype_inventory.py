@@ -35,7 +35,8 @@ Definitions:
   `cypress/`, `e2e/`, and `playwright/` folders) declare no entities and use none. A
   component is a changed `.tsx`, `.jsx`, `.vue`, `.svelte`, or `.component.ts`
   file that is not a screen, a route file, a test, an entry point (`main.tsx`),
-  or a Next special file (`layout`, `loading`, `error`, `not-found`, ...).
+  a Next special file (`layout`, `loading`, `error`, `not-found`, `pages/_app`,
+  `pages/_document`, ...), or a SvelteKit `+layout` or `+error` file.
 - A link from a screen to its own route is not a flow.
 
 Scope check: a prototype is over scope when it has MORE than `MAX_ROUTES`
@@ -89,9 +90,11 @@ _COMPONENT_SUFFIXES = (".tsx", ".jsx", ".vue", ".svelte", ".component.ts")
 _TEST_FILE = re.compile(
     r"(?:^|/)(?:__tests__|__mocks__|__snapshots__)/|^(?:tests?|cypress|e2e|playwright)/|\.(?:test|spec|stories|story)\.[^/]+$"
 )
-# Entry points and Next's special files wrap screens; they are not components.
+# Entry points and framework special files wrap screens; they are not components.
 _NOT_COMPONENT = re.compile(
     r"(?:^|/)main\.[jt]sx$"
+    r"|^(?:src/)?pages/_(?:app|document|error)\.[jt]sx?$"
+    r"|^src/routes/(?:.*/)?\+(?:layout|error)\.svelte$"
     r"|^(?:src/)?app/(?:.*/)?(?:layout|loading|error|global-error|not-found|template|default)\.[jt]sx?$"
 )
 _EXPORTED_TYPE = re.compile(

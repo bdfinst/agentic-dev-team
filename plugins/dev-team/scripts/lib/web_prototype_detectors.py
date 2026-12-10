@@ -78,16 +78,28 @@ def as_route_path(raw: str) -> str:
 
 
 def resolve_import(from_file: str, spec: str, reader: Reader) -> str | None:
-    """The repository path a relative (or `@/`) import points at, or None."""
+    """The repository path a relative or aliased import points at, or None.
+
+    `@/` is `src/` (Vite, Vue) or the repository root (Next without `src/`);
+    SvelteKit's `$lib/` is `src/lib/`.
+    """
     if spec.startswith("@/"):
-        base = "src/" + spec[2:]
+        bases = ["src/" + spec[2:], spec[2:]]
+    elif spec.startswith("$lib/"):
+        bases = ["src/lib/" + spec[5:]]
     elif spec.startswith("."):
-        base = posixpath.normpath(posixpath.join(posixpath.dirname(from_file), spec))
+        bases = [posixpath.normpath(posixpath.join(posixpath.dirname(from_file), spec))]
     else:
         return None
-    candidates = [base]
-    candidates += [base + ext for ext in _RESOLVE_EXTS]
-    candidates += [f"{base}/index{ext}" for ext in _RESOLVE_EXTS]
+    candidates = [
+        candidate
+        for base in bases
+        for candidate in (
+            base,
+            *(base + ext for ext in _RESOLVE_EXTS),
+            *(f"{base}/index{ext}" for ext in _RESOLVE_EXTS),
+        )
+    ]
     return next((c for c in candidates if reader.exists(c)), None)
 
 

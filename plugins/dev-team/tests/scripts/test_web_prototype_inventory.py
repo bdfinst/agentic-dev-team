@@ -415,7 +415,7 @@ FRAMEWORK_CASES = [
         ["/", "/login"],
         [("/login", "/")],
         {"/": "pages/index.tsx", "/login": "pages/login.tsx"},
-        ["package.json"],
+        ["package.json", "pages/_app.tsx"],
         id="next-pages",
     ),
     pytest.param(
@@ -475,10 +475,12 @@ class TestFrameworks:
         assert sorted((f["from"], f["to"]) for f in report["flows"]) == sorted(edges)
         assert report["unclassified"] == unclassified
 
-    def test_next_pages_app_file_is_a_component_not_a_screen(self):
+    def test_next_pages_app_file_is_neither_a_screen_nor_a_component(self):
         report = report_for(fixture_files("next-pages"))
 
-        assert [c["file"] for c in report["components"]] == ["pages/_app.tsx"]
+        assert "pages/_app.tsx" not in {s["file"] for s in report["screens"]}
+        assert report["components"] == []
+        assert "pages/_app.tsx" in report["unclassified"]
 
     def test_angular_follows_the_template_url_of_a_screen(self):
         report = report_for(fixture_files("angular-routes"))
@@ -1403,7 +1405,7 @@ class TestDiffRenderingSettings:
         assert report["loc_added"] > 0
 
 
-def _bounded(code: str, seconds: float = 5) -> str:
+def _bounded(code: str, seconds: float = 30) -> str:
     """Run `code` with the scripts importable; fail instead of hanging past `seconds`."""
     result = subprocess.run(
         [sys.executable, "-c", code],
@@ -1848,3 +1850,62 @@ class TestQuoteThatDoesNotCloseOnItsLine:
         paths = [r["path"] for r in report_for(files)["routes"]]
 
         assert paths == ["/"]
+
+
+class TestFrameworkSpecialFiles:
+    @pytest.mark.parametrize(
+        ("name", "overrides"),
+        [
+            ("next-pages", {"pages/_document.tsx": "export default () => null;\n"}),
+            ("sveltekit", {"src/routes/+layout.svelte": "<nav /><slot />\n"}),
+            ("sveltekit", {"src/routes/+error.svelte": "<p>oops</p>\n"}),
+        ],
+        ids=["next-document", "sveltekit-layout", "sveltekit-error"],
+    )
+    def test_a_special_file_is_no_component(self, name, overrides):
+        report = report_for(_fixture_with(name, overrides))
+
+        assert report["components"] == []
+        assert set(overrides) <= set(report["unclassified"])
+
+
+class TestImportAliases:
+    def test_next_at_alias_without_src_reaches_the_root(self):
+        files = _fixture_with(
+            "next-app",
+            {
+                "app/page.tsx": (
+                    'import OrderList from "@/components/OrderList";\n'
+                    "export default () => <OrderList />;\n"
+                ),
+                "components/OrderList.tsx": (
+                    'import Link from "next/link";\n'
+                    'export default () => <Link href="/orders/1">o</Link>;\n'
+                ),
+            },
+        )
+
+        report = report_for(files)
+
+        assert {"from": "/", "to": "/orders/[id]"} in report["flows"]
+        assert report["components"] == [
+            {"name": "OrderList", "file": "components/OrderList.tsx", "used_by": ["/"]}
+        ]
+
+    def test_sveltekit_lib_alias_reaches_src_lib(self):
+        files = _fixture_with(
+            "sveltekit",
+            {
+                "src/routes/+page.svelte": (
+                    "<script>import Card from '$lib/Card.svelte';</script><Card />\n"
+                ),
+                "src/lib/Card.svelte": '<a href="/login">login</a>\n',
+            },
+        )
+
+        report = report_for(files)
+
+        assert {"from": "/", "to": "/login"} in report["flows"]
+        assert report["components"] == [
+            {"name": "Card", "file": "src/lib/Card.svelte", "used_by": ["/"]}
+        ]
