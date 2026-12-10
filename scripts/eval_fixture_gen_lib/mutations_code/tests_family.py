@@ -47,6 +47,7 @@ from ._edit import (
     splice_site,
 )
 from ._sites import (
+    COMPARISON_TOKENS,
     SourceIndex,
     comparison_operator_sites,
     names_around,
@@ -111,11 +112,16 @@ def declare(kind: Kind) -> Kind:
 
 @dataclass(frozen=True)
 class SiteEdit:
-    """Apply the `index`-th (1-based) site of `kind` in the file `path`."""
+    """Apply the `index`-th (1-based) site of `kind` in the file `path`.
+
+    `line` and `text` are where that site was when the target was built.
+    """
 
     path: str
     kind: str
     index: int
+    line: int
+    text: str
 
     def apply(self, tree: dict[str, str]) -> None:
         seed_text = read_file(tree, self.path)
@@ -125,6 +131,7 @@ class SiteEdit:
             KINDS[self.kind].finder(self.path, tree),
             self.index,
             f"{self.kind} needs site",
+            expect=(self.line, self.text),
         )
 
 
@@ -138,7 +145,15 @@ def targets_for(kind: Kind, path: str, files: dict[str, str]) -> tuple[Target, .
     return tuple(
         make_target(
             change.summary,
-            (SiteEdit(path, kind.name, index),),
+            (
+                SiteEdit(
+                    path,
+                    kind.name,
+                    index,
+                    change.line,
+                    seed_text[change.start : change.end],
+                ),
+            ),
             blocked=change.blocked
             or mutant_hazard(
                 seed_text, replace_site(seed_text, change, change.replacement)
@@ -364,14 +379,21 @@ def _act_expression(
         return None
     if not isinstance(left, ast.Name):
         return source.segment(left)
-    for earlier in fn.body[: fn.body.index(stmt)]:
-        if (
-            isinstance(earlier, ast.Assign)
-            and [t.id for t in earlier.targets if isinstance(t, ast.Name)] == [left.id]
-            and _contains_call(earlier.value)
-        ):
-            return source.segment(earlier.value)
+    for earlier in reversed(fn.body[: fn.body.index(stmt)]):
+        if _stores(earlier, left.id):
+            is_call = isinstance(earlier, ast.Assign) and _contains_call(earlier.value)
+            return source.segment(earlier.value) if is_call else None
     return None
+
+
+def _stores(stmt: ast.stmt, name: str) -> bool:
+    """True when `stmt` binds the name `name`, by assignment, `+=`, a loop or a `with`."""
+    return any(
+        isinstance(node, ast.Name)
+        and node.id == name
+        and isinstance(node.ctx, ast.Store)
+        for node in ast.walk(stmt)
+    )
 
 
 def find_tautology(path: str, files: dict[str, str]) -> list[Change]:
@@ -386,6 +408,7 @@ def find_tautology(path: str, files: dict[str, str]) -> list[Change]:
         blocked = _not_sole(fn)
         new = ""
         start = end = 0
+        line = stmt.lineno
         if blocked is None and compare is None:
             blocked = "the assertion is not an equality, so it has no expected value"
         if blocked is None and compare is not None:
@@ -398,9 +421,8 @@ def find_tautology(path: str, files: dict[str, str]) -> list[Change]:
             else:
                 start, end = source.span(right)
                 new = act
-        changes.append(
-            Change(stmt.lineno, start, end, new, summary, blocked, (fn.name,))
-        )
+                line = source.index.line_of(start)
+        changes.append(Change(line, start, end, new, summary, blocked, (fn.name,)))
     return changes
 
 
@@ -644,10 +666,12 @@ def find_add_docstring(path: str, files: dict[str, str]) -> list[Change]:
         if _is_docstring(first) or first.lineno == fn.lineno:
             continue
         indent = " " * first.col_offset
-        at = source.index.offset(first.lineno, 0)
+        decorators = getattr(first, "decorator_list", ())
+        top = min([first.lineno, *(d.lineno for d in decorators)])
+        at = source.index.offset(top, 0)
         summary = f"a one-line docstring added to {fn.name}, behavior unchanged"
         new = f'{indent}"""{humanize(fn.name)}"""\n'
-        changes.append(Change(first.lineno, at, at, new, summary))
+        changes.append(Change(top, at, at, new, summary))
     return changes
 
 
@@ -925,7 +949,6 @@ def find_change_limit(path: str, files: dict[str, str]) -> list[Change]:
 
 
 _FLIPPED = {ast.Lt: "<=", ast.LtE: "<", ast.Gt: ">=", ast.GtE: ">"}
-_TOKEN = {ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">", ast.GtE: ">="}
 
 
 def _limit_value(node: ast.AST, constants: dict[str, int]) -> int | None:
@@ -966,18 +989,20 @@ def find_flip_boundary(path: str, files: dict[str, str]) -> list[Change]:
         if site is None:
             continue
         at = site.start
+        line = source.index.line_of(at)
+        token = COMPARISON_TOKENS[op]
         criterion, blocked = _tie(files, _number(limits[0]))
         summary = (
-            f"the comparison `{_TOKEN[op]}` at line {node.lineno} becomes "
+            f"the comparison `{token}` at line {line} becomes "
             f"`{_FLIPPED[op]}`, so the boundary of criterion {criterion} moves by one"
             if criterion
-            else f"the comparison `{_TOKEN[op]}` at line {node.lineno} becomes `{_FLIPPED[op]}`"
+            else f"the comparison `{token}` at line {line} becomes `{_FLIPPED[op]}`"
         )
         changes.append(
             Change(
-                node.lineno,
+                line,
                 at,
-                at + len(_TOKEN[op]),
+                at + len(token),
                 _FLIPPED[op],
                 summary,
                 blocked,

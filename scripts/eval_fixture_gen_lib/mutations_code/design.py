@@ -1413,10 +1413,10 @@ def _members(tree: dict[str, str]) -> dict[str, _Member]:
     """The domain members whose name is defined once in the whole fixture."""
     files = list(_python_files(tree))
     counts = Counter(
-        node.name
+        name
         for _, _, module in files
         for node in ast.walk(module)
-        if isinstance(node, ast.FunctionDef)
+        for name in _defined_names(node)
     )
     members = {}
     for path, text, module in files:
@@ -1432,6 +1432,25 @@ def _members(tree: dict[str, str]) -> dict[str, _Member]:
                 if member:
                     members[function.name] = member
     return members
+
+
+def _defined_names(node: ast.AST) -> list[str]:
+    """The method name `node` defines, or the field names a class body declares."""
+    if isinstance(node, ast.FunctionDef):
+        return [node.name]
+    if not isinstance(node, ast.ClassDef):
+        return []
+    names = []
+    for stmt in node.body:
+        targets = (
+            stmt.targets
+            if isinstance(stmt, ast.Assign)
+            else [stmt.target]
+            if isinstance(stmt, ast.AnnAssign)
+            else []
+        )
+        names.extend(t.id for t in targets if isinstance(t, ast.Name))
+    return names
 
 
 def _member_of(text: str, function: ast.FunctionDef) -> _Member | None:
@@ -1571,6 +1590,7 @@ def _find_direct_state_sets(stem: str, tree: dict[str, str]) -> list[_Site]:
     for path, text, module, _layer_name, parents, node in _callers(tree, members):
         variable, name = _receiver(node)
         attribute, value = members[name].setter
+        value = re.sub(r"\bself\b", variable, value)
         if not isinstance(parents.get(node), ast.Expr):
             continue
         site = _span_site(

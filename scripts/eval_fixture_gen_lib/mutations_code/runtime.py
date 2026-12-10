@@ -15,7 +15,9 @@ lens owns, plus the two behavior-preserving kinds that make clean derivatives.
 from __future__ import annotations
 
 import ast
+import io
 import re
+import tokenize
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -136,11 +138,16 @@ def _contract(agent: str, heading: str) -> str:
 
 @dataclass(frozen=True)
 class SiteRewrite:
-    """Apply the `index`-th (1-based) site of `kind` in `path`."""
+    """Apply the `index`-th (1-based) site of `kind` in `path`.
+
+    `line` and `text` are where that site was when the target was built.
+    """
 
     path: str
     kind: str
     index: int
+    line: int
+    text: str
 
     def apply(self, tree: dict[str, str]) -> None:
         seed_text = read_file(tree, self.path)
@@ -154,6 +161,7 @@ class SiteRewrite:
             self.index,
             f"{self.kind} needs {kind.noun}",
             one_hunk=kind.plants_finding,
+            expect=(self.line, self.text),
         )
 
 
@@ -171,7 +179,11 @@ def rewrite_targets(path: str, source: str, kind: Kind) -> tuple[Target, ...]:
     return tuple(
         make_target(
             f"{site.summary} ({path} line {site.line})",
-            (SiteRewrite(path, kind.name, index),),
+            (
+                SiteRewrite(
+                    path, kind.name, index, site.line, source[site.start : site.end]
+                ),
+            ),
             blocked=site.blocked
             or mutant_hazard(source, replace_site(source, site, site.replacement)),
             finding_id=finding_id if kind.plants_finding else None,
@@ -342,14 +354,15 @@ def _assignment_block_reason(
         return "the assignment is the only statement of its block"
     bound_before = name in {
         arg.arg for arg in ast.walk(function.args) if isinstance(arg, ast.arg)
-    }
+    } or _always_bound_before(source, node, function, name)
     reads, loop = [], None
     for child in ast.walk(function):
-        if isinstance(child, ast.Name) and child.id == name:
-            if isinstance(child.ctx, ast.Store) and child.lineno < node.lineno:
-                bound_before = True
-            if isinstance(child.ctx, ast.Load):
-                reads.append(child)
+        if (
+            isinstance(child, ast.Name)
+            and child.id == name
+            and isinstance(child.ctx, ast.Load)
+        ):
+            reads.append(child)
     ancestor = source.parents.get(node)
     while ancestor is not None and ancestor is not function:
         if isinstance(ancestor, (ast.For, ast.While)):
@@ -367,6 +380,72 @@ def _assignment_block_reason(
     return None
 
 
+def _always_bound_before(
+    source: _Source, node: ast.stmt, function: ast.AST, name: str
+) -> bool:
+    """True when a store of `name` runs on every path that reaches `node`.
+
+    A store counts when it is a plain assignment in a block that holds `node` or
+    one of its enclosing statements, ahead of it, or when an enclosing loop,
+    `with` or handler binds the name. A store in a branch that may be skipped does not.
+    """
+    current = node
+    while current is not function:
+        parent = source.parents[current]
+        if _binds(parent, current, name):
+            return True
+        for attr in ("body", "orelse", "finalbody"):
+            block = getattr(parent, attr, None)
+            if isinstance(block, list) and current in block:
+                earlier = block[: block.index(current)]
+                if any(_plain_store(stmt, name) for stmt in earlier):
+                    return True
+        current = parent
+    return False
+
+
+def _plain_store(stmt: ast.stmt, name: str) -> bool:
+    if isinstance(stmt, ast.Assign):
+        targets = stmt.targets
+    elif isinstance(stmt, (ast.AnnAssign, ast.AugAssign)):
+        targets = [stmt.target]
+    else:
+        return False
+    return any(name in _names(target, ast.Store) for target in targets)
+
+
+def _binds(parent: ast.AST, child: ast.AST, name: str) -> bool:
+    """True when `parent` binds `name` before its body statement `child` runs."""
+    if isinstance(parent, (ast.For, ast.AsyncFor)) and child in parent.body:
+        return name in _names(parent.target, ast.Store)
+    if isinstance(parent, (ast.With, ast.AsyncWith)):
+        return any(
+            item.optional_vars is not None
+            and name in _names(item.optional_vars, ast.Store)
+            for item in parent.items
+        )
+    return isinstance(parent, ast.ExceptHandler) and parent.name == name
+
+
+# A string literal is one piece of an f-string only when nothing is concatenated to it.
+_FSTRING_START = getattr(tokenize, "FSTRING_START", -1)
+_FSTRING_END = getattr(tokenize, "FSTRING_END", -1)
+
+
+def _literal_count(segment: str) -> int:
+    """How many adjacent string literals `segment` holds, not counting nested ones."""
+    depth = count = 0
+    for token in tokenize.generate_tokens(io.StringIO(f"({segment})").readline):
+        if token.type == _FSTRING_START:
+            count += depth == 0
+            depth += 1
+        elif token.type == _FSTRING_END:
+            depth -= 1
+        elif token.type == tokenize.STRING and depth == 0:
+            count += 1
+    return count
+
+
 def _interpolations(source: _Source) -> list[Rewrite]:
     nested = fstring_interior(source.tree)
     sites = []
@@ -375,7 +454,7 @@ def _interpolations(source: _Source) -> list[Rewrite]:
             continue
         if not any(isinstance(part, ast.FormattedValue) for part in node.values):
             continue
-        start = source.index.span(node)[0]
+        start, end = source.index.span(node)
         text = source.text[start : start + 2]
         name = _function_name(source, node)
         site = Rewrite(
@@ -386,11 +465,11 @@ def _interpolations(source: _Source) -> list[Rewrite]:
             f"the `f` prefix is removed from a string in `{name}`",
             anchors=(name,),
         )
-        sites.append(
-            site
-            if text[:1] in "fF" and text[1:] in {'"', "'"}
-            else _blocked(site, 'the string is not a plain `f"..."` literal')
-        )
+        if _literal_count(source.text[start:end]) > 1:
+            site = _blocked(site, "the f-string is joined to another string literal")
+        elif not (text[:1] in "fF" and text[1:] in {'"', "'"}):
+            site = _blocked(site, 'the string is not a plain `f"..."` literal')
+        sites.append(site)
     return sorted(sites, key=lambda site: site.start)
 
 
@@ -428,7 +507,7 @@ def _inverted_tests(source: _Source) -> list[Rewrite]:
         name = _function_name(source, node)
         sites.append(
             Rewrite(
-                test.lineno,
+                source.index.line_of(gap_start + found.start()),
                 gap_start + found.start(),
                 gap_start + found.end(),
                 new,
@@ -558,7 +637,8 @@ def _unwrapped_block(
 
 # --- concurrency -----------------------------------------------------------------
 
-_LOCKISH = re.compile(r"(?i)lock|mutex")
+# A lock name starts a word ("state_lock", "RLock"), so "block" and "clock" do not match.
+_LOCKISH = re.compile(r"(?<![A-Za-z])(?i:r?lock|mutex)|(?<=[a-z])(?:Lock|Mutex)")
 _IDEMPOTENCY = re.compile(
     r"(?i)seen|processed|already|duplicate|dedup|idempot|handled|applied|completed"
 )
@@ -975,7 +1055,11 @@ def _lock_pair(node: ast.stmt) -> tuple[ast.expr, ast.expr] | None:
         return None
     if len(node.items) == 2:
         pair = [item.context_expr for item in node.items]
-    elif len(node.items) == 1 and node.body and isinstance(node.body[0], type(node)):
+    elif (
+        len(node.items) == 1
+        and len(node.body) == 1
+        and isinstance(node.body[0], type(node))
+    ):
         inner = node.body[0]
         if len(inner.items) != 1 or inner.lineno != node.lineno + 1:
             return None
@@ -1035,10 +1119,30 @@ def _idempotency_guards(source: _Source) -> list[Rewrite]:
             f"the duplicate check is removed from `{name}`",
             anchors=(name,),
         )
-        if len(source.block_of(node)) == 1:
+        block = source.block_of(node)
+        if len(block) == 1:
             site = _blocked(site, "the check is the only statement of its block")
+        elif not _has_side_effect(block[block.index(node) + 1 :]):
+            site = _blocked(
+                site,
+                "nothing after the check changes state, so a repeat call does no harm",
+            )
         sites.append(site)
     return sites
+
+
+def _has_side_effect(statements: list[ast.stmt]) -> bool:
+    """True when running `statements` twice could differ from running them once."""
+    return any(
+        isinstance(node, (ast.AugAssign, ast.Delete, ast.Await, ast.Yield))
+        or (isinstance(node, ast.Call) and _callee(node) not in _PURE_CALLS)
+        or (
+            isinstance(node, (ast.Attribute, ast.Subscript))
+            and isinstance(node.ctx, (ast.Store, ast.Del))
+        )
+        for stmt in statements
+        for node in ast.walk(stmt)
+    )
 
 
 # --- performance -------------------------------------------------------------------

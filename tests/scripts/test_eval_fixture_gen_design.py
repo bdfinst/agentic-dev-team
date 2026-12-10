@@ -431,6 +431,39 @@ def test_a_guarded_transition_becomes_a_direct_write_to_the_private_attribute():
     ) == ["    order._status = Status.CANCELLED"]
 
 
+def test_a_direct_state_set_names_the_caller_variable_where_the_value_names_self():
+    tree = {
+        **DOMAIN,
+        "shop/domain/order.py": DOMAIN["shop/domain/order.py"].replace(
+            "self._status = Status.CANCELLED", "self._status = self.closed_status"
+        ),
+    }
+
+    target = _targets("state-set-directly", tree)[0]
+
+    assert _changed_lines(
+        tree["shop/application/service.py"],
+        _apply(target, tree)["shop/application/service.py"],
+    ) == ["    order._status = order.closed_status"]
+
+
+def test_a_member_whose_name_a_class_level_field_also_declares_is_not_inlined():
+    tree = {
+        **DOMAIN,
+        "shop/domain/quote.py": (
+            "from __future__ import annotations\n\n\n"
+            "class Quote:\n    total: float = 0.0\n"
+        ),
+    }
+
+    inlined = {
+        t.summary.split(" in ")[0] for t in _targets("rule-inlined-in-caller", tree)
+    }
+
+    assert "`order.total`" not in inlined
+    assert "`order.can_cancel`" in inlined
+
+
 def test_an_adapter_that_maps_the_entity_returns_the_entity_itself():
     tree = DOMAIN
 

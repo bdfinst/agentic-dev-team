@@ -112,6 +112,23 @@ def test_a_local_rename_refuses_a_name_used_inside_an_f_string():
             id="two-functions-of-the-same-name",
         ),
         pytest.param(
+            "def f():\n    rows = 1\n\n    def g(rows):\n        return rows\n\n"
+            "    return g(rows)\n",
+            "nested function or lambda binds",
+            id="a-nested-function-parameter",
+        ),
+        pytest.param(
+            "def f():\n    rows = 1\n    g = lambda rows: rows\n    return g(rows)\n",
+            "nested function or lambda binds",
+            id="a-lambda-parameter",
+        ),
+        pytest.param(
+            "def f():\n    rows = 1\n\n    def g():\n        rows = 2\n"
+            "        return rows\n\n    return g(), rows\n",
+            "nested function or lambda binds",
+            id="a-nested-function-local",
+        ),
+        pytest.param(
             "def f(:\n    rows = 1\n",
             "does not parse",
             id="a-file-that-does-not-parse",

@@ -14,8 +14,10 @@ from eval_fixture_gen_lib.core import MutationError
 from eval_fixture_gen_lib.mutations_code import _sites
 from eval_fixture_gen_lib.mutations_code._edit import (
     ExactReplace,
+    OperatorSwap,
     finding_ids,
     make_target,
+    mutant_hazard,
     splice_site,
 )
 from eval_fixture_gen_lib.mutations_code._sites import (
@@ -126,6 +128,7 @@ class FakeSite:
     end: int
     replacement: str = ""
     blocked: str | None = None
+    line: int = 1
 
 
 SEED = "a = 1\nb = 2\nc = 3\n"
@@ -160,6 +163,37 @@ def test_splice_site_refuses_a_blocked_site_with_its_reason():
 
     with pytest.raises(MutationError, match="only one of its block"):
         splice_site(PATH, SEED, sites, 1, "edit needs site")
+
+
+def test_splice_site_refuses_a_site_that_moved_since_its_target_was_built():
+    sites = [FakeSite(10, 11, "9", line=2)]
+
+    assert (
+        splice_site(PATH, SEED, sites, 1, "edit needs site", expect=(2, "2"))
+        == "a = 1\nb = 9\nc = 3\n"
+    )
+    with pytest.raises(
+        MutationError, match="moved: expected '2' at line 3, found '2' at line 2"
+    ):
+        splice_site(PATH, SEED, sites, 1, "edit needs site", expect=(3, "2"))
+    with pytest.raises(MutationError, match="moved: expected '5' at line 2, found '2'"):
+        splice_site(PATH, SEED, sites, 1, "edit needs site", expect=(2, "5"))
+
+
+def test_an_operator_swap_refuses_a_tree_where_its_comparison_moved():
+    swap = OperatorSwap(PATH, 1, ast.Lt, "<=", 1, "<")
+    tree = {PATH: "\nif a < b:\n    pass\n"}
+
+    with pytest.raises(MutationError, match="moved"):
+        swap.apply(tree)
+
+    assert tree == {PATH: "\nif a < b:\n    pass\n"}
+
+
+def test_a_mutant_that_does_not_parse_is_a_hazard_but_a_seed_that_does_not_is_not():
+    assert "does not parse" in mutant_hazard("x = 1\n", "x = (\n")
+    assert mutant_hazard("x = (\n", "x = (\n") is None
+    assert mutant_hazard("x = 1\n", "x = 2\n") is None
 
 
 def test_splice_site_refuses_two_hunks_unless_the_caller_opts_out():

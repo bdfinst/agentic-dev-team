@@ -18,6 +18,7 @@ import re
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path, PurePosixPath
 
 from eval_graders._common import mentions
@@ -185,6 +186,7 @@ def splice_site(
     *,
     replacement: str | None = None,
     one_hunk: bool = True,
+    expect: tuple[int, str] | None = None,
 ) -> str:
     """The mutant that replaces the `index`-th (1-based) of `sites` in `seed_text`.
 
@@ -192,11 +194,21 @@ def splice_site(
     unless one is given. An index out of range raises `<needs> <index>, found <n>
     site(s)`, a site with a `blocked` reason raises that reason, and the mutant
     must differ from the seed in one hunk unless `one_hunk` is False, as it is
-    for a behavior-preserving swap that moves two lines past each other.
+    for a behavior-preserving swap that moves two lines past each other. When
+    `expect` is the `(line, text)` the site had when its target was built, a
+    site that now sits elsewhere or holds other text raises: an ordinal alone
+    would plant the defect at a different site of a tree that has drifted.
     """
     if not 1 <= index <= len(sites):
         raise MutationError(f"{path}: {needs} {index}, found {len(sites)} site(s)")
     site = sites[index - 1]
+    if expect is not None:
+        found = (site.line, seed_text[site.start : site.end])
+        if found != expect:
+            raise MutationError(
+                f"{path}: {needs} {index} moved: expected {expect[1]!r} at line "
+                f"{expect[0]}, found {found[1]!r} at line {found[0]}"
+            )
     reason = getattr(site, "blocked", None)
     if reason:
         raise MutationError(f"{path}: {reason}")
@@ -283,19 +295,51 @@ class RenameLocal:
         stored = any(isinstance(node.ctx, ast.Store) for node in names)
         if not stored or self.old in parameters or declared:
             raise MutationError(f"{where}: it is not a plain local variable")
+        if _bound_by_nested_scope(function, self.old):
+            raise MutationError(
+                f"{where}: a nested function or lambda binds a name spelled the same way"
+            )
         if any(id(node) in in_fstring for node in names):
             raise MutationError(f"{where}: it is used inside an f-string")
         if re.search(rf"\b{re.escape(self.new)}\b", text):
             raise MutationError(f"{where}: {self.new!r} already occurs in the file")
 
 
+def _bound_by_nested_scope(function: ast.AST, name: str) -> bool:
+    """True when a function or lambda inside `function` has its own `name`."""
+    for scope in ast.walk(function):
+        if scope is function or not isinstance(
+            scope, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda
+        ):
+            continue
+        if any(a.arg == name for a in ast.walk(scope.args) if isinstance(a, ast.arg)):
+            return True
+        if any(
+            isinstance(node, ast.Name)
+            and node.id == name
+            and isinstance(node.ctx, ast.Store)
+            for node in ast.walk(scope)
+        ):
+            return True
+    return False
+
+
+@lru_cache(maxsize=32)
+def _seed_undefined(seed_text: str) -> frozenset[str]:
+    """The names the seed reads and nothing defines, found once for all its sites."""
+    return frozenset(undefined_names(seed_text))
+
+
 def mutant_hazard(seed_text: str, mutant_text: str) -> str | None:
     """Why a mutant of a Python file would crash where its seed runs, or None.
 
-    A mutant that reads a name nothing defines fails with a `NameError`, so a
-    reviewer reports the crash and not the planted defect.
+    A mutant that does not parse fails on import, and one that reads a name
+    nothing defines fails with a `NameError`; a reviewer reports the crash and
+    not the planted defect.
     """
-    fresh = undefined_names(mutant_text) - undefined_names(seed_text)
+    if parse_or_none(mutant_text) is None and parse_or_none(seed_text) is not None:
+        return "the mutant does not parse"
+    fresh = undefined_names(mutant_text) - _seed_undefined(seed_text)
     if fresh:
         return (
             f"the mutant reads {', '.join(sorted(fresh))}, "
@@ -306,12 +350,17 @@ def mutant_hazard(seed_text: str, mutant_text: str) -> str | None:
 
 @dataclass(frozen=True)
 class OperatorSwap:
-    """Replace the `index`-th (1-based) `ast_type` comparison in `path` with `new`."""
+    """Replace the `index`-th (1-based) `ast_type` comparison in `path` with `new`.
+
+    `line` and `text` are where that comparison was when the target was built.
+    """
 
     path: str
     index: int
     ast_type: type
     new: str
+    line: int
+    text: str
 
     def apply(self, tree: dict[str, str]) -> None:
         seed_text = read_file(tree, self.path)
@@ -323,6 +372,7 @@ class OperatorSwap:
             self.index,
             f"swapping `{token}` for `{self.new}` needs `{token}` comparison",
             replacement=self.new,
+            expect=(self.line, self.text),
         )
 
 
@@ -352,7 +402,7 @@ def operator_swap_targets(
     return tuple(
         make_target(
             f"`{token}` at {path} line {site.line} becomes `{new}`",
-            (OperatorSwap(path, index, ast_type, new),),
+            (OperatorSwap(path, index, ast_type, new, site.line, token),),
             finding_id=finding_id,
             keywords=keywords,
             severities=severities,
