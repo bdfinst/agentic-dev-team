@@ -1345,12 +1345,13 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
             ),
         ),
         BlockCase(
-            rule="gate-setup-failure",
-            matched_rule="gate-setup-failure",
+            rule="gate-setup-failure-base-ref",
+            matched_rule="gate-setup-failure-base-ref",
             user_remedy=True,
             arrange=_pr_outside_a_repo,
             message=_pr_block(
-                "BLOCKED: Could not determine the review-gate's own state (the branch diff or the .claude/memory/.pr-review-passed path) — check that .claude/memory is a writable directory and the git repository is healthy; this is an infra problem, not evidence that no review happened."
+                "BLOCKED: Could not determine the review-gate's own state (the branch diff or the .claude/memory/.pr-review-passed path) — check that .claude/memory is a writable directory and the git repository is healthy; this is an infra problem, not evidence that no review happened.\n"
+                "Failed check (base-ref): the branch's base ref could not be resolved."
             ),
         ),
         BlockCase(

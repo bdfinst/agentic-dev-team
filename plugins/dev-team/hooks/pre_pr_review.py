@@ -252,9 +252,11 @@ except Exception:  # noqa: BLE001 - the digest `sha256(b"")`
 # as non-blocking, so `gh pr create` would be allowed.
 try:
     from pr_review_evidence import (  # type: ignore[import-not-found]
+        SETUP_FAILURE_DETAIL,
         GateVerdict,
         evidence_verdict,
         prepare_gate,
+        probe_gate,
     )
 except Exception:  # noqa: BLE001 - fail closed: any import failure blocks every PR
     # Fail closed: with no evidence check, no PR is allowed. `prepare_gate`
@@ -270,8 +272,15 @@ except Exception:  # noqa: BLE001 - fail closed: any import failure blocks every
             self.message = message
             self.matched_rule = matched_rule
 
+    SETUP_FAILURE_DETAIL = {  # type: ignore[no-redef]
+        "evidence-check": "the review-evidence check could not be loaded",
+    }
+
     def prepare_gate(cwd: str):  # type: ignore[misc]
         return None
+
+    def probe_gate(cwd: str):  # type: ignore[misc]
+        return None, "evidence-check"
 
     def evidence_verdict(current_hash: str, cwd: str, diff):  # type: ignore[misc]
         return GateVerdict(
@@ -280,6 +289,20 @@ except Exception:  # noqa: BLE001 - fail closed: any import failure blocks every
             "an infra problem, not evidence that no review happened.\n",
             "dispatch-ledger-read-failure",
         )
+
+
+# The dependency-only exemption has its own import for the same reason as the
+# evidence check: when it cannot load, every dependency-only branch keeps the
+# full gate (fail closed), and the rest of the hook still runs.
+try:
+    from dependency_file_classifier import (  # type: ignore[import-not-found]
+        is_dependency_only_changeset,
+    )
+except Exception:  # noqa: BLE001 - fail closed: no exemption
+    _degraded = True
+
+    def is_dependency_only_changeset(files):  # type: ignore[misc]
+        return False
 
 
 #: True when an import fallback above stands in for part of the hook, so its
@@ -328,6 +351,12 @@ _GATE_SETUP_FAILURE_MESSAGE = (
     "healthy; this is an infra problem, not evidence that no review "
     "happened.\n"
 )
+
+
+def _setup_failure_message(reason: str) -> str:
+    """`_GATE_SETUP_FAILURE_MESSAGE` plus the check that failed."""
+    detail = SETUP_FAILURE_DETAIL.get(reason, reason)
+    return f"{_GATE_SETUP_FAILURE_MESSAGE}Failed check ({reason}): {detail}.\n"
 
 
 def _block_with_bypass_hint(message: str) -> int:
@@ -485,7 +514,7 @@ def main() -> int:
     cwd = payload.get("cwd") or "."
     session_id = payload.get("session_id")
 
-    prepared = prepare_gate(cwd)
+    prepared, setup_failure = probe_gate(cwd)
 
     # Bug 2a (#1904): check the bypass BEFORE a gate-setup failure returns —
     # `_GATE_SETUP_FAILURE_MESSAGE` itself documents `PR_GATE_BYPASS_REASON`
@@ -500,12 +529,24 @@ def main() -> int:
         return bypass_exit_code
 
     if prepared is None:
-        exit_code = _block_with_bypass_hint(_GATE_SETUP_FAILURE_MESSAGE)
+        reason = setup_failure or "diff-hash"
+        exit_code = _block_with_bypass_hint(_setup_failure_message(reason))
         emit_boundary_event(
-            cwd, "pre_pr_review", "Bash", "block", "gate-setup-failure", session_id
+            cwd,
+            "pre_pr_review",
+            "Bash",
+            "block",
+            f"gate-setup-failure-{reason}",
+            session_id,
         )
         return exit_code
     current_hash, diff, gate_file = prepared
+
+    if is_dependency_only_changeset(diff.files):
+        emit_boundary_event(
+            cwd, "pre_pr_review", "Bash", "record", "dependency-only-exempt", session_id
+        )
+        return 0
 
     verdict = _evaluate_gate(gate_file, current_hash, cwd, diff)
     if verdict.passed:
