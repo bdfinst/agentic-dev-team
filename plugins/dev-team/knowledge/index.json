@@ -3344,6 +3344,10 @@
       "summary": "| Term | Meaning |",
       "anchor": "glossary"
     },
+    "Profile": {
+      "summary": "Every artifact type runs the [microcks-only profile](references/profiles/microcks-only.md).",
+      "anchor": "profile"
+    },
     "Steps": {
       "summary": "Run the gates in this order.",
       "anchor": "steps"

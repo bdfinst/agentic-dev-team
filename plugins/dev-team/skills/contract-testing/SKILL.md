@@ -38,6 +38,10 @@ Role: worker. This skill writes consumer and provider contract tests for one com
 | not-run | The test could not run: a needed tool is missing, or a contract artifact does not parse. |
 | tree-changed | Not a test status. A run-level input: a file changed during the run, which forces the result `failed`. |
 
+## Profile
+
+Every artifact type runs the [microcks-only profile](references/profiles/microcks-only.md). The profile holds the step text that names Microcks. Each step that needs it points to its profile section.
+
 ## Steps
 
 Run the gates in this order. Ask one question per gate. Every stop prints what happened, why, and the next command.
@@ -52,11 +56,11 @@ Run the gates in this order. Ask one question per gate. Every stop prints what h
 
 ### 2. Preflight
 
-1. Detect the stack from the target's manifests, or take `--stack`. Detect the container runtime, the Microcks Testcontainers module for the stack, and `microcks-cli`. Use the stack keys, the commands, the timeout, and the version pin in [tool-detection](references/tool-detection.md).
+1. Detect the stack from the target's manifests, or take `--stack`. Apply the profile's [tool detection](references/profiles/microcks-only.md#preflight-tools). Use the stack keys, the commands, the timeout, and the version pin in [tool-detection](references/tool-detection.md).
 2. Detect other contract tools in the project, such as Pact. Use the detect signals in [contract-artifacts](references/contract-artifacts.md#other-contract-tools).
 3. Print one summary screen: each tool as present or missing, with an install command for each missing tool.
 4. Install nothing.
-5. If another contract tool exists, name it and ask before you add Microcks. If the user declines, follow the `other-tool-declined` condition. When the run is unattended or `--yes`, follow the `other-tool-unattended` condition. Check this before a missing tool, so a project that uses another tool is not asked to install Microcks tools first.
+5. Apply the profile's [other-tool check](references/profiles/microcks-only.md#preflight-other-contract-tool).
 6. If a needed tool is missing, follow the `missing-tool` condition.
 
 ### 3. Roles
