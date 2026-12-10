@@ -6,7 +6,7 @@ Each case is a clean file with one problem added on purpose. You are checking th
 
 1. Read **Problem**, then the diff. Red is the original line and green is the changed line.
 2. Ask: **if I saw only the changed version, would I want a reviewer to flag this?** The reviewer sees the whole changed version, including any spec, tests and other files in the case folder. It never sees the original or the diff. Open the file link if the diff does not show enough.
-3. Change the ☐ in the heading:
+3. Claude has already put a suggested mark in every heading. Change each one you disagree with:
    - ✅ Yes, it is a real problem, even a small one.
    - ❌ No, it is harmless, or nobody could tell from the file that it is wrong. Add a few words on why.
    - ❓ Not sure. Add what confused you, and we will look at it together.
@@ -19,6 +19,8 @@ Do not judge how likely the problem is in real code, how serious it is, or wheth
 
 **Example ❌:** `if x > 0: total += x` becomes `if x >= 0: total += x`. Adding zero changes nothing, so there is nothing to flag.
 
+The marks count as your decision only after you have checked them and said so. Until then they are suggestions.
+
 A lens passes when at least 9 of its 10 cases are ✅.
 
 ## correctness-review
@@ -26,7 +28,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
 - ✅ when the code now does something its docstring, comments or obvious purpose says it should not.
 - ❌ when behavior is the same for every input, or nothing in the file shows which behavior was intended.
 
-### ☐ 1. lv-cr-billing-drop-guard-2
+### ✅ 1. lv-cr-billing-drop-guard-2
 
 **Problem:** The `if` guard that raises is removed from `line_total` (billing.py line 19).
 
@@ -48,7 +50,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      return round(total, 2)
 ```
 
-### ☐ 2. lv-cr-billing-lt-to-le-1
+### ✅ 2. lv-cr-billing-lt-to-le-1
 
 **Problem:** `<` at billing.py line 17 becomes `<=`.
 
@@ -70,7 +72,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      total = unit_price * quantity
 ```
 
-### ☐ 3. lv-cr-inventory-le-to-lt-2
+### ✅ 3. lv-cr-inventory-le-to-lt-2
 
 **Problem:** `<=` at inventory.py line 30 becomes `<`.
 
@@ -92,7 +94,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      return stock[sku]
 ```
 
-### ☐ 4. lv-cr-ledger-drop-assignment-4
+### ✅ 4. lv-cr-ledger-drop-assignment-4
 
 **Problem:** The assignment to `position` is removed from `statement` (ledger.py line 66).
 
@@ -113,7 +115,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      def is_overdrawn(self, account):
 ```
 
-### ☐ 5. lv-cr-ledger-drop-guard-2
+### ✅ 5. lv-cr-ledger-drop-guard-2
 
 **Problem:** The `if` guard that raises is removed from `withdraw` (ledger.py line 38).
 
@@ -135,7 +137,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          self._balances[account] = new_balance
 ```
 
-### ☐ 6. lv-cr-ledger-le-to-lt-1
+### ✅ 6. lv-cr-ledger-le-to-lt-1
 
 **Problem:** `<=` at ledger.py line 25 becomes `<`.
 
@@ -157,7 +159,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          return self._balances[account]
 ```
 
-### ☐ 7. lv-cr-ledger-le-to-lt-2
+### ✅ 7. lv-cr-ledger-le-to-lt-2
 
 **Problem:** `<=` at ledger.py line 38 becomes `<`.
 
@@ -179,7 +181,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
              raise ValueError(f"overdraft limit exceeded for {account}")
 ```
 
-### ☐ 8. lv-cr-pagination-drop-assignment-6
+### ✅ 8. lv-cr-pagination-drop-assignment-6
 
 **Problem:** The assignment to `current` is removed from `collect_pages` (pagination.py line 74).
 
@@ -199,7 +201,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      return pages
 ```
 
-### ☐ 9. lv-cr-pagination-gt-to-ge-1
+### ✅ 9. lv-cr-pagination-gt-to-ge-1
 
 **Problem:** `>` at pagination.py line 15 becomes `>=`.
 
@@ -221,7 +223,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  
 ```
 
-### ☐ 10. lv-cr-scheduling-fstring-to-literal-1
+### ✅ 10. lv-cr-scheduling-fstring-to-literal-1
 
 **Problem:** The `f` prefix is removed from a string in `book` (scheduling.py line 39).
 
@@ -248,7 +250,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
 - ✅ when threads or async tasks can now lose an update, deadlock, run something twice, or leave work unfinished.
 - ❌ when nothing can actually go wrong, for example because another lock still protects the data.
 
-### ☐ 1. lv-cc-booking-drop-await-2
+### ✅ 1. lv-cc-booking-drop-await-2
 
 **Problem:** `await` is removed from the call to `self.hold` in `hold_many` (booking.py line 57).
 
@@ -270,7 +272,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
                  await self.release(show, held, booking_id)
 ```
 
-### ☐ 2. lv-cc-jobqueue-drop-idempotency-guard-1
+### ✅ 2. lv-cc-jobqueue-drop-idempotency-guard-1
 
 **Problem:** The duplicate check is removed from `submit` (jobqueue.py line 38).
 
@@ -292,7 +294,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  
 ```
 
-### ☐ 3. lv-cc-metrics-drop-join-1
+### ✅ 3. lv-cc-metrics-drop-join-1
 
 **Problem:** The wait on `thread` is removed from `count_requests` (metrics.py line 87).
 
@@ -314,7 +316,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  def _probe(registry, name, probe):
 ```
 
-### ☐ 4. lv-cc-metrics-drop-lock-1
+### ✅ 4. lv-cc-metrics-drop-lock-1
 
 **Problem:** `with self._lock` is removed from `increment`, so its body runs unlocked (metrics.py line 24).
 
@@ -341,7 +343,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          with self._lock:
 ```
 
-### ☐ 5. lv-cc-metrics-drop-lock-3
+### ✅ 5. lv-cc-metrics-drop-lock-3
 
 **Problem:** `with self._lock` is removed from `record_event`, so its body runs unlocked (metrics.py line 43).
 
@@ -372,7 +374,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          with self._lock:
 ```
 
-### ☐ 6. lv-cc-sessions-drop-lock-2
+### ✅ 6. lv-cc-sessions-drop-lock-2
 
 **Problem:** `with self._stats_lock` is removed from `create`, so its body runs unlocked (sessions.py line 29).
 
@@ -395,7 +397,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          """Extend a live session; return False for an unknown or expired id."""
 ```
 
-### ☐ 7. lv-cc-sessions-drop-lock-3
+### ✅ 7. lv-cc-sessions-drop-lock-3
 
 **Problem:** `with self._lock` is removed from `touch`, so its body runs unlocked (sessions.py line 35).
 
@@ -426,7 +428,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          with self._lock:
 ```
 
-### ☐ 8. lv-cc-sessions-swap-lock-order-1
+### ✅ 8. lv-cc-sessions-swap-lock-order-1
 
 **Problem:** `stats` takes `self._stats_lock` before `self._lock`, the reverse of its other callers (sessions.py line 63).
 
@@ -448,7 +450,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          """Remove every session and return how many there were."""
 ```
 
-### ☐ 9. lv-cc-spooler-drop-join-2
+### ✅ 9. lv-cc-spooler-drop-join-2
 
 **Problem:** The wait on `self._thread` is removed from `stop` (spooler.py line 116).
 
@@ -465,7 +467,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
 -        self._thread.join()
 ```
 
-### ☐ 10. lv-cc-transfers-drop-lock-3
+### ✅ 10. lv-cc-transfers-drop-lock-3
 
 **Problem:** `with self._lock` is removed from `transfer`, so its body runs unlocked (transfers.py line 79).
 
@@ -501,7 +503,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
 - ✅ when the code can now hang, leak a file or connection, grow without limit, or repeat a query on every pass.
 - ❌ when something else in the file still prevents that.
 
-### ☐ 1. lv-pf-assets-drop-timeout-1
+### ✅ 1. lv-pf-assets-drop-timeout-1
 
 **Problem:** The timeout is removed from the call to `create_connection` in `reachable` (assets.py line 27).
 
@@ -523,7 +525,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      return True
 ```
 
-### ☐ 2. lv-pf-catalog-drop-evict-guard-1
+### ✅ 2. lv-pf-catalog-drop-evict-guard-1
 
 **Problem:** The eviction that keeps a collection bounded is removed from `put` (catalog.py line 51).
 
@@ -545,7 +547,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          product = self._items.get(sku)
 ```
 
-### ☐ 3. lv-pf-export-drop-timeout-1
+### ✅ 3. lv-pf-export-drop-timeout-1
 
 **Problem:** The timeout is removed from the call to `urlopen` in `notify` (export.py line 65).
 
@@ -567,7 +569,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  class ExportHistory:
 ```
 
-### ☐ 4. lv-pf-export-drop-with-resource-3
+### ✅ 4. lv-pf-export-drop-with-resource-3
 
 **Problem:** `conn` is opened without `with` in `report_count`, so nothing closes it (export.py line 44).
 
@@ -591,7 +593,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      """All rows of a CSV file as lists of strings."""
 ```
 
-### ☐ 5. lv-pf-export-drop-with-resource-5
+### ✅ 5. lv-pf-export-drop-with-resource-5
 
 **Problem:** `archive` is opened without `with` in `bundle`, so nothing closes it (export.py line 56).
 
@@ -617,7 +619,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  def notify(hook_url, body):
 ```
 
-### ☐ 6. lv-pf-ingest-drop-with-resource-2
+### ✅ 6. lv-pf-ingest-drop-with-resource-2
 
 **Problem:** `response` is opened without `with` in `ship`, so nothing closes it (ingest.py line 56).
 
@@ -641,7 +643,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      """Ships buffered events from a background thread until stopped."""
 ```
 
-### ☐ 7. lv-pf-ingest-drop-with-resource-3
+### ✅ 7. lv-pf-ingest-drop-with-resource-3
 
 **Problem:** `handle` is opened without `with` in `tail`, so nothing closes it (ingest.py line 92).
 
@@ -669,7 +671,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  def label_events(db_path, events, host_id):
 ```
 
-### ☐ 8. lv-pf-ingest-inline-hoisted-query-1
+### ✅ 8. lv-pf-ingest-inline-hoisted-query-1
 
 **Problem:** The value of `host`, queried once before the loop, is queried on every pass (ingest.py line 105).
 
@@ -691,7 +693,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  
 ```
 
-### ☐ 9. lv-pf-ingest-unbound-collection-4
+### ✅ 9. lv-pf-ingest-unbound-collection-4
 
 **Problem:** `deque` loses its `maxlen` bound in `tail` (ingest.py line 91).
 
@@ -713,7 +715,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
                  last.append(json.loads(line))
 ```
 
-### ☐ 10. lv-pf-rollup-drop-evict-guard-1
+### ✅ 10. lv-pf-rollup-drop-evict-guard-1
 
 **Problem:** The eviction that keeps a collection bounded is removed from `add` (rollup.py line 73).
 
@@ -740,7 +742,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
 - ✅ when an attacker could use the code as it now stands, or a secret is now exposed.
 - ❌ when another check in the file still blocks the attack.
 
-### ☐ 1. lv-sec-file-share-sec-authz-drop-2
+### ✅ 1. lv-sec-file-share-sec-authz-drop-2
 
 **Problem:** Authorization check removed at shares.py line 112.
 
@@ -762,7 +764,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      )
 ```
 
-### ☐ 2. lv-sec-file-share-sec-xss-unescaped-1
+### ✅ 2. lv-sec-file-share-sec-xss-unescaped-1
 
 **Problem:** User text placed in HTML without escaping at shares.py line 56.
 
@@ -784,7 +786,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  def page_title(user_id: int) -> str:
 ```
 
-### ☐ 3. lv-sec-password-reset-sec-hardcoded-credential-1
+### ✅ 3. lv-sec-password-reset-sec-hardcoded-credential-1
 
 **Problem:** Credential read from the environment replaced by a literal at resets.py line 18.
 
@@ -806,7 +808,9 @@ A lens passes when at least 9 of its 10 cases are ✅.
      return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1).hex()
 ```
 
-### ☐ 4. lv-sec-password-reset-sec-timing-compare-1
+### ❌ 4. lv-sec-password-reset-sec-timing-compare-1
+
+**Claude's note:** The two values compared are SHA-256 hashes of a random token. Timing could at most leak the stored hash, and the hash does not reveal the token, so an attacker gains nothing. Many reviewers would still ask for `compare_digest` as good practice. Change this to ✅ if you would want it flagged.
 
 **Problem:** Secret compared with == instead of a constant-time comparison at resets.py line 80.
 
@@ -828,7 +832,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          "UPDATE users SET password_hash = ?, salt = ? WHERE id = ?",
 ```
 
-### ☐ 5. lv-sec-password-reset-sec-weak-hash-2
+### ✅ 5. lv-sec-password-reset-sec-weak-hash-2
 
 **Problem:** Strong password or signature hash replaced by MD5 or SHA-1 at resets.py line 52.
 
@@ -850,7 +854,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      row = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
 ```
 
-### ☐ 6. lv-sec-report-export-sec-path-traversal-2
+### ✅ 6. lv-sec-report-export-sec-path-traversal-2
 
 **Problem:** Path validation removed before a user-supplied file name is used at exporter.py line 55.
 
@@ -872,7 +876,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  def latest_revision(repo: Path, pathspec: str) -> str:
 ```
 
-### ☐ 7. lv-sec-report-export-sec-shell-injection-1
+### ✅ 7. lv-sec-report-export-sec-shell-injection-1
 
 **Problem:** Shell command built from user input and run with shell=True at exporter.py line 62.
 
@@ -895,7 +899,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      )
 ```
 
-### ☐ 8. lv-sec-report-export-sec-tls-verify-off-2
+### ✅ 8. lv-sec-report-export-sec-tls-verify-off-2
 
 **Problem:** HTTPS request made with certificate verification switched off at exporter.py line 98.
 
@@ -917,7 +921,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      return int(response.headers.get("Content-Length", 0))
 ```
 
-### ☐ 9. lv-sec-session-auth-sec-hardcoded-credential-1
+### ✅ 9. lv-sec-session-auth-sec-hardcoded-credential-1
 
 **Problem:** Credential read from the environment replaced by a literal at auth.py line 19.
 
@@ -939,7 +943,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  def _derive(password: str, salt: bytes) -> bytes:
 ```
 
-### ☐ 10. lv-sec-user-profile-sec-xss-unescaped-2
+### ✅ 10. lv-sec-user-profile-sec-xss-unescaped-2
 
 **Problem:** User text placed in HTML without escaping at profiles.py line 75.
 
@@ -966,7 +970,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
 - ✅ when the docstring, comment or README now says something the code does not do.
 - ❌ when the text is still true, or only worded differently.
 
-### ☐ 1. lv-doc-cart-pricing-doc-phantom-param-1
+### ✅ 1. lv-doc-cart-pricing-doc-phantom-param-1
 
 **Problem:** Docstring documents a parameter the signature does not have at cart.py line 140.
 
@@ -987,7 +991,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      """
 ```
 
-### ☐ 2. lv-doc-cart-pricing-doc-wrong-type-1
+### ✅ 2. lv-doc-cart-pricing-doc-wrong-type-1
 
 **Problem:** Docstring states a parameter type the signature does not have at cart.py line 100.
 
@@ -1009,7 +1013,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          float: The discounted amount, rounded to cents.
 ```
 
-### ☐ 3. lv-doc-event-bus-doc-comment-drift-1
+### ✅ 3. lv-doc-event-bus-doc-comment-drift-1
 
 **Problem:** Comment contradicts the code beside it at bus.py line 71.
 
@@ -1031,7 +1035,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
              except Exception:
 ```
 
-### ☐ 4. lv-doc-event-bus-doc-swapped-params-1
+### ✅ 4. lv-doc-event-bus-doc-swapped-params-1
 
 **Problem:** Docstring swaps the descriptions of two parameters at bus.py line 46.
 
@@ -1055,7 +1059,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          """
 ```
 
-### ☐ 5. lv-doc-event-bus-doc-wrong-raises-1
+### ✅ 5. lv-doc-event-bus-doc-wrong-raises-1
 
 **Problem:** Docstring names an exception the code does not raise at bus.py line 35.
 
@@ -1077,7 +1081,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
              raise ValueError(f"too many handlers for {topic!r}")
 ```
 
-### ☐ 6. lv-doc-rate-limiter-doc-phantom-param-1
+### ✅ 6. lv-doc-rate-limiter-doc-phantom-param-1
 
 **Problem:** Docstring documents a parameter the signature does not have at limiter.py line 95.
 
@@ -1098,7 +1102,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      def __init__(
 ```
 
-### ☐ 7. lv-doc-rate-limiter-doc-readme-stale-call-1
+### ✅ 7. lv-doc-rate-limiter-doc-readme-stale-call-1
 
 **Problem:** README example calls a name the code does not define at README.md line 27.
 
@@ -1118,7 +1122,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  ```
 ```
 
-### ☐ 8. lv-doc-rate-limiter-doc-wrong-default-1
+### ✅ 8. lv-doc-rate-limiter-doc-wrong-default-1
 
 **Problem:** Docstring states a default the signature does not have at limiter.py line 65.
 
@@ -1140,7 +1144,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          """
 ```
 
-### ☐ 9. lv-doc-rate-limiter-doc-wrong-type-1
+### ✅ 9. lv-doc-rate-limiter-doc-wrong-type-1
 
 **Problem:** Docstring states a parameter type the signature does not have at limiter.py line 13.
 
@@ -1162,7 +1166,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      Raises:
 ```
 
-### ☐ 10. lv-doc-timeparse-doc-phantom-param-1
+### ✅ 10. lv-doc-timeparse-doc-phantom-param-1
 
 **Problem:** Docstring documents a parameter the signature does not have at durations.py line 74.
 
@@ -1188,7 +1192,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
 - ✅ when a reviewer would fairly ask for the circular import, duplicated code, deep nesting or hard-wired object to be fixed.
 - ❌ when the structure is reasonable as it stands.
 
-### ☐ 1. lv-st-appointments-circular-import-2
+### ✅ 1. lv-st-appointments-circular-import-2
 
 **Problem:** `clinic.model` now imports `clinic.service`, which already imports it.
 
@@ -1209,7 +1213,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  class Appointment:
 ```
 
-### ☐ 2. lv-st-appointments-nesting-depth-2
+### ✅ 2. lv-st-appointments-nesting-depth-2
 
 **Problem:** The guard clauses of `count_conflicts` become four nested levels.
 
@@ -1236,7 +1240,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      return conflicts
 ```
 
-### ☐ 3. lv-st-library-loans-circular-import-1
+### ✅ 3. lv-st-library-loans-circular-import-1
 
 **Problem:** `loans.model` now imports `loans.rules`, which already imports it.
 
@@ -1257,7 +1261,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  class Loan:
 ```
 
-### ☐ 4. lv-st-library-loans-duplicated-block-1
+### ✅ 4. lv-st-library-loans-duplicated-block-1
 
 **Problem:** `add_business_days` is inlined in `overdue_titles`.
 
@@ -1285,7 +1289,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  
 ```
 
-### ☐ 5. lv-st-library-loans-inline-construction-2
+### ✅ 5. lv-st-library-loans-inline-construction-2
 
 **Problem:** `LendingService` builds its own `ConsoleMailer` instead of using the injected one.
 
@@ -1307,7 +1311,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          loan = Loan(member, title, self._clock.today(), days)
 ```
 
-### ☐ 6. lv-st-parking-fees-duplicated-block-1
+### ✅ 6. lv-st-parking-fees-duplicated-block-1
 
 **Problem:** `billable_hours` is inlined in `lot_revenue`.
 
@@ -1333,7 +1337,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  def count_free_visits(lot: Lot) -> int:
 ```
 
-### ☐ 7. lv-st-parking-fees-duplicated-block-2
+### ✅ 7. lv-st-parking-fees-duplicated-block-2
 
 **Problem:** `billable_hours` is inlined in `longest_stay_hours`.
 
@@ -1358,7 +1362,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      def average_hours(self, lot: Lot) -> float:
 ```
 
-### ☐ 8. lv-st-parking-fees-inline-construction-2
+### ✅ 8. lv-st-parking-fees-inline-construction-2
 
 **Problem:** `FeeService` builds its own `BarrierGate` instead of using the injected one.
 
@@ -1380,7 +1384,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          if check_visit(visit):
 ```
 
-### ☐ 9. lv-st-recipe-scaling-circular-import-2
+### ✅ 9. lv-st-recipe-scaling-circular-import-2
 
 **Problem:** `recipes.model` now imports `recipes.service`, which already imports it.
 
@@ -1401,7 +1405,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  class Ingredient:
 ```
 
-### ☐ 10. lv-st-shipping-rates-circular-import-3
+### ✅ 10. lv-st-shipping-rates-circular-import-3
 
 **Problem:** `shipping.rules` now imports `shipping.service`, which already imports it.
 
@@ -1427,7 +1431,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
 - ✅ when a reviewer would fairly suggest a better name, or a named constant, for this spot.
 - ❌ when the name or number is clear enough where it is used.
 
-### ☐ 1. lv-nm-course-credits-generic-function-name-1
+### ✅ 1. lv-nm-course-credits-generic-function-name-1
 
 **Problem:** `check_standing` is renamed `process_data`, a generic verb.
 
@@ -1449,7 +1453,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      if is_honors:
 ```
 
-### ☐ 2. lv-nm-course-credits-noun-function-name-2
+### ✅ 2. lv-nm-course-credits-noun-function-name-2
 
 **Problem:** `find_missing_credits` is renamed `missing_credits`, a noun.
 
@@ -1471,7 +1475,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      )
 ```
 
-### ☐ 3. lv-nm-meter-readings-generic-function-name-1
+### ✅ 3. lv-nm-meter-readings-generic-function-name-1
 
 **Problem:** `calculate_bill` is renamed `process_data`, a generic verb.
 
@@ -1493,7 +1497,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      if not has_second_tier:
 ```
 
-### ☐ 4. lv-nm-meter-readings-magic-number-1
+### ✅ 4. lv-nm-meter-readings-magic-number-1
 
 **Problem:** The one use of `TIER_TWO_RATE` becomes the literal `0.17`.
 
@@ -1515,7 +1519,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      )
 ```
 
-### ☐ 5. lv-nm-meter-readings-non-predicate-boolean-1
+### ✅ 5. lv-nm-meter-readings-non-predicate-boolean-1
 
 **Problem:** Boolean `has_second_tier` in calculate_bill is renamed `flag`.
 
@@ -1539,7 +1543,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      return round(
 ```
 
-### ☐ 6. lv-nm-payroll-run-generic-function-name-2
+### ✅ 6. lv-nm-payroll-run-generic-function-name-2
 
 **Problem:** `summarize_run` is renamed `handle`, a generic verb.
 
@@ -1561,7 +1565,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      return {"gross": round(gross_total, ROUNDING_DIGITS)}
 ```
 
-### ☐ 7. lv-nm-payroll-run-magic-number-1
+### ✅ 7. lv-nm-payroll-run-magic-number-1
 
 **Problem:** The one use of `OVERTIME_MULTIPLIER` becomes the literal `1.5`.
 
@@ -1583,7 +1587,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  def _withholding(gross_pay: float, sheet: TimeSheet) -> float:
 ```
 
-### ☐ 8. lv-nm-payroll-run-non-predicate-boolean-2
+### ✅ 8. lv-nm-payroll-run-non-predicate-boolean-2
 
 **Problem:** Boolean `is_eligible` in apply_bonus is renamed `check`.
 
@@ -1605,7 +1609,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      return round(sheet.hourly_rate * BONUS_FRACTION, ROUNDING_DIGITS)
 ```
 
-### ☐ 9. lv-nm-pet-boarding-generic-function-name-2
+### ✅ 9. lv-nm-pet-boarding-generic-function-name-2
 
 **Problem:** `check_vaccination` is renamed `handle`, a generic verb.
 
@@ -1627,7 +1631,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      return not is_expired
 ```
 
-### ☐ 10. lv-nm-trip-planner-magic-number-1
+### ✅ 10. lv-nm-trip-planner-magic-number-1
 
 **Problem:** The one use of `MAX_CONTINUOUS_HOURS` becomes the literal `4`.
 
@@ -1654,7 +1658,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
 - ✅ when a business rule or internal object has ended up in the wrong layer.
 - ❌ when the code is acceptable where it is.
 
-### ☐ 1. lv-dm-coupon-redemption-entity-returned-from-adapter-2
+### ✅ 1. lv-dm-coupon-redemption-entity-returned-from-adapter-2
 
 **Problem:** `return to_coupon_dto(coupon)` in vouchers/api/handlers.py returns `coupon` itself.
 
@@ -1676,7 +1680,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      """Apply the second change and return the updated coupon."""
 ```
 
-### ☐ 2. lv-dm-coupon-redemption-state-set-directly-2
+### ✅ 2. lv-dm-coupon-redemption-state-set-directly-2
 
 **Problem:** `coupon.expire()` in vouchers/application/service.py becomes `coupon._status = CouponStatus.EXPIRED`.
 
@@ -1698,7 +1702,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          """Return the coupons that are still in their first state."""
 ```
 
-### ☐ 3. lv-dm-order-cancellation-entity-returned-from-adapter-1
+### ✅ 3. lv-dm-order-cancellation-entity-returned-from-adapter-1
 
 **Problem:** `return to_order_dto(order)` in shop/api/handlers.py returns `order` itself.
 
@@ -1720,7 +1724,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      """Apply the first change and return the updated order."""
 ```
 
-### ☐ 4. lv-dm-order-cancellation-rule-inlined-in-caller-1
+### ✅ 4. lv-dm-order-cancellation-rule-inlined-in-caller-1
 
 **Problem:** `order.total` in the adapters layer of shop/api/dto.py becomes `order.subtotal - order.discount_amount`.
 
@@ -1741,7 +1745,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      }
 ```
 
-### ☐ 5. lv-dm-order-cancellation-rule-inlined-in-caller-3
+### ✅ 5. lv-dm-order-cancellation-rule-inlined-in-caller-3
 
 **Problem:** `order.can_cancel` in the adapters layer of shop/api/dto.py becomes `order.is_placed and order.total > 0`.
 
@@ -1760,7 +1764,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      }
 ```
 
-### ☐ 6. lv-dm-room-booking-entity-returned-from-adapter-2
+### ✅ 6. lv-dm-room-booking-entity-returned-from-adapter-2
 
 **Problem:** `return to_booking_dto(booking)` in hotel/api/handlers.py returns `booking` itself.
 
@@ -1782,7 +1786,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      """Apply the second change and return the updated booking."""
 ```
 
-### ☐ 7. lv-dm-room-booking-entity-returned-from-adapter-3
+### ✅ 7. lv-dm-room-booking-entity-returned-from-adapter-3
 
 **Problem:** `return to_booking_dto(booking)` in hotel/api/handlers.py returns `booking` itself.
 
@@ -1804,7 +1808,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      """Return what the first change would involve, without applying it."""
 ```
 
-### ☐ 8. lv-dm-room-booking-rule-inlined-in-caller-3
+### ✅ 8. lv-dm-room-booking-rule-inlined-in-caller-3
 
 **Problem:** `booking.can_confirm` in the adapters layer of hotel/api/dto.py becomes `booking.is_held and booking.deposit_paid >= booking.total_price * booking.DEPOSIT_SHARE`.
 
@@ -1823,7 +1827,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      }
 ```
 
-### ☐ 9. lv-dm-room-booking-state-set-directly-2
+### ✅ 9. lv-dm-room-booking-state-set-directly-2
 
 **Problem:** `booking.confirm()` in hotel/application/service.py becomes `booking._status = BookingStatus.CONFIRMED`.
 
@@ -1845,7 +1849,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          """Return the bookings that are still in their first state."""
 ```
 
-### ☐ 10. lv-dm-warranty-claim-entity-returned-from-adapter-1
+### ✅ 10. lv-dm-warranty-claim-entity-returned-from-adapter-1
 
 **Problem:** `return to_claim_dto(claim)` in claims/api/handlers.py returns `claim` itself.
 
@@ -1872,7 +1876,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
 - ✅ when the new import crosses a boundary that the project's layers are meant to keep.
 - ❌ when the import is allowed in this layout.
 
-### ☐ 1. lv-ar-checkout-application-imports-adapter-2
+### ✅ 1. lv-ar-checkout-application-imports-adapter-2
 
 **Problem:** `shop.application.place_order` (application) now imports `shop.adapters.payments_http` (adapters).
 
@@ -1893,7 +1897,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      def charge(self, order_id: str, amount: float) -> bool: ...
 ```
 
-### ☐ 2. lv-ar-checkout-domain-imports-infrastructure-2
+### ✅ 2. lv-ar-checkout-domain-imports-infrastructure-2
 
 **Problem:** The domain module `shop.domain.events` now imports `urllib.request`.
 
@@ -1914,7 +1918,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  class OrderPlaced:
 ```
 
-### ☐ 3. lv-ar-hotel-reservations-application-imports-adapter-1
+### ✅ 3. lv-ar-hotel-reservations-application-imports-adapter-1
 
 **Problem:** `hotel.application.guarantee_reservation` (application) now imports `hotel.adapters.card_http` (adapters).
 
@@ -1935,7 +1939,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      def authorize(self, reservation_id: str, nights: float) -> bool: ...
 ```
 
-### ☐ 4. lv-ar-hotel-reservations-cross-context-import-2
+### ✅ 4. lv-ar-hotel-reservations-cross-context-import-2
 
 **Problem:** The context `hotel.domain.reservations` now imports the context `hotel.domain.housekeeping`.
 
@@ -1956,7 +1960,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  class Reservation:
 ```
 
-### ☐ 5. lv-ar-hotel-reservations-domain-imports-adapter-2
+### ✅ 5. lv-ar-hotel-reservations-domain-imports-adapter-2
 
 **Problem:** `hotel.domain.events` (domain) now imports `hotel.adapters.reservations_sqlite` (adapters).
 
@@ -1977,7 +1981,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  class ReservationGuaranteed:
 ```
 
-### ☐ 6. lv-ar-library-desk-application-imports-adapter-2
+### ✅ 6. lv-ar-library-desk-application-imports-adapter-2
 
 **Problem:** `library.application.issue_loan` (application) now imports `library.adapters.loans_sqlite` (adapters).
 
@@ -1998,7 +2002,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      def is_available(self, loan_id: str, days: float) -> bool: ...
 ```
 
-### ☐ 7. lv-ar-library-desk-cross-context-import-1
+### ✅ 7. lv-ar-library-desk-cross-context-import-1
 
 **Problem:** The context `library.domain.lending` now imports the context `library.domain.notices`.
 
@@ -2019,7 +2023,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  class Loan:
 ```
 
-### ☐ 8. lv-ar-library-desk-domain-imports-adapter-2
+### ✅ 8. lv-ar-library-desk-domain-imports-adapter-2
 
 **Problem:** `library.domain.events` (domain) now imports `library.adapters.loans_sqlite` (adapters).
 
@@ -2040,7 +2044,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  class LoanIssued:
 ```
 
-### ☐ 9. lv-ar-library-desk-domain-imports-infrastructure-2
+### ✅ 9. lv-ar-library-desk-domain-imports-infrastructure-2
 
 **Problem:** The domain module `library.domain.events` now imports `urllib.request`.
 
@@ -2061,7 +2065,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  class LoanIssued:
 ```
 
-### ☐ 10. lv-ar-ticket-triage-application-imports-adapter-1
+### ✅ 10. lv-ar-ticket-triage-application-imports-adapter-1
 
 **Problem:** `helpdesk.application.triage_ticket` (application) now imports `helpdesk.adapters.pager_http` (adapters).
 
@@ -2084,10 +2088,10 @@ A lens passes when at least 9 of its 10 cases are ✅.
 
 ## test-review
 
-- ✅ when the test suite could now pass while the code under test is broken.
-- ❌ when the remaining tests would still catch the same bug.
+- ✅ when a test no longer checks what its name says, or a special case in the code no longer has a test.
+- ❌ when the test still checks its claim, or another test covers the missing case.
 
-### ☐ 1. lv-tr-bank-account-drop-assert-2
+### ✅ 1. lv-tr-bank-account-drop-assert-2
 
 **Problem:** The assertion of test_deposit_increases_the_balance at line 12 removed, so the test asserts nothing.
 
@@ -2108,7 +2112,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      account = Account(500)
 ```
 
-### ☐ 2. lv-tr-bank-account-weaken-assert-4
+### ✅ 2. lv-tr-bank-account-weaken-assert-4
 
 **Problem:** The assertion of test_withdrawing_exactly_to_the_overdraft_limit_is_allowed at line 24 weakened to `is not None`.
 
@@ -2130,7 +2134,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      account = Account(100)
 ```
 
-### ☐ 3. lv-tr-pair-parser-broaden-raises-1
+### ✅ 3. lv-tr-pair-parser-broaden-raises-1
 
 **Problem:** The pytest.raises of test_parse_pairs_rejects_one_pair_over_the_maximum at line 32 broadened to catch any Exception.
 
@@ -2152,7 +2156,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  def test_parse_pairs_rejects_a_pair_without_an_equals_sign():
 ```
 
-### ☐ 4. lv-tr-pair-parser-drop-edge-test-1
+### ✅ 4. lv-tr-pair-parser-drop-edge-test-1
 
 **Problem:** The edge-case test test_parse_pairs_of_an_empty_string_is_an_empty_dict removed, leaving that edge unchecked.
 
@@ -2176,7 +2180,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      assert parse_pairs("host=db1;") == {"host": "db1"}
 ```
 
-### ☐ 5. lv-tr-pair-parser-tautology-1
+### ✅ 5. lv-tr-pair-parser-tautology-1
 
 **Problem:** The expected value of the assertion in test_parse_pairs_reads_each_key_and_value at line 6 replaced by the computed value, so it compares a result with itself.
 
@@ -2198,7 +2202,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      assert parse_pairs(" host = db1 ; port = 5432 ") == {"host": "db1", "port": "5432"}
 ```
 
-### ☐ 6. lv-tr-roman-numerals-drop-assert-1
+### ✅ 6. lv-tr-roman-numerals-drop-assert-1
 
 **Problem:** The assertion of test_to_roman_uses_subtractive_pairs at line 10 removed, so the test asserts nothing.
 
@@ -2220,7 +2224,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      assert to_roman(1994) == "MCMXCIV"
 ```
 
-### ☐ 7. lv-tr-roman-numerals-drop-assert-3
+### ✅ 7. lv-tr-roman-numerals-drop-assert-3
 
 **Problem:** The assertion of test_maximum_value_is_the_longest_regular_numeral at line 18 removed, so the test asserts nothing.
 
@@ -2242,7 +2246,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      assert from_roman("MCMXCIV") == 1994
 ```
 
-### ☐ 8. lv-tr-roman-numerals-tautology-1
+### ✅ 8. lv-tr-roman-numerals-tautology-1
 
 **Problem:** The expected value of the assertion in test_to_roman_uses_subtractive_pairs at line 10 replaced by the computed value, so it compares a result with itself.
 
@@ -2264,7 +2268,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      assert to_roman(1994) == "MCMXCIV"
 ```
 
-### ☐ 9. lv-tr-roman-numerals-weaken-assert-3
+### ✅ 9. lv-tr-roman-numerals-weaken-assert-3
 
 **Problem:** The assertion of test_maximum_value_is_the_longest_regular_numeral at line 18 weakened to `is not None`.
 
@@ -2286,7 +2290,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      assert from_roman("MCMXCIV") == 1994
 ```
 
-### ☐ 10. lv-tr-unit-conversion-broaden-raises-1
+### ✅ 10. lv-tr-unit-conversion-broaden-raises-1
 
 **Problem:** The pytest.raises of test_unknown_temperature_unit_is_rejected at line 45 broadened to catch any Exception.
 
@@ -2313,7 +2317,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
 - ✅ when the code no longer meets the spec line quoted in the case.
 - ❌ when the code still meets that spec line, or the line does not cover this.
 
-### ☐ 1. lv-sc-booking-api-delete-function-3
+### ✅ 1. lv-sc-booking-api-delete-function-3
 
 **Problem:** The function get_booking removed, so criterion 5 is no longer met.
 
@@ -2341,7 +2345,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      del store[booking_id]
 ```
 
-### ☐ 2. lv-sc-booking-api-wrong-status-6
+### ✅ 2. lv-sc-booking-api-wrong-status-6
 
 **Problem:** The status 200 at line 26 changed to 201, so criterion 5 is no longer met.
 
@@ -2365,7 +2369,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
      if booking_id not in store:
 ```
 
-### ☐ 3. lv-sc-password-policy-change-limit-1
+### ✅ 3. lv-sc-password-policy-change-limit-1
 
 **Problem:** The limit MIN_LENGTH changed from 12 to 13, so criterion 1 is no longer met.
 
@@ -2385,7 +2389,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  
 ```
 
-### ☐ 4. lv-sc-password-policy-delete-function-2
+### ✅ 4. lv-sc-password-policy-delete-function-2
 
 **Problem:** The function strength removed, so criterion 5 is no longer met.
 
@@ -2410,7 +2414,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
 -    return "ok"
 ```
 
-### ☐ 5. lv-sc-password-policy-drop-validation-2
+### ✅ 5. lv-sc-password-policy-drop-validation-2
 
 **Problem:** The guard at line 14 of validate_password removed, so criterion 2 is no longer enforced.
 
@@ -2434,7 +2438,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          raise PolicyError("too common")
 ```
 
-### ☐ 6. lv-sc-rate-limiter-change-limit-2
+### ✅ 6. lv-sc-rate-limiter-change-limit-2
 
 **Problem:** The limit WINDOW_SECONDS changed from 60 to 61, so criterion 3 is no longer met.
 
@@ -2455,7 +2459,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
  class RateLimiter:
 ```
 
-### ☐ 7. lv-sc-rate-limiter-delete-function-2
+### ✅ 7. lv-sc-rate-limiter-delete-function-2
 
 **Problem:** The function remaining removed, so criterion 7 is no longer met.
 
@@ -2479,7 +2483,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          self._windows.pop(client_id, None)
 ```
 
-### ☐ 8. lv-sc-rate-limiter-drop-validation-2
+### ✅ 8. lv-sc-rate-limiter-drop-validation-2
 
 **Problem:** The guard at line 19 of check removed, so criterion 6 is no longer enforced.
 
@@ -2503,7 +2507,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          self._windows[client_id] = (start, count + 1)
 ```
 
-### ☐ 9. lv-sc-rate-limiter-wrong-status-2
+### ✅ 9. lv-sc-rate-limiter-wrong-status-2
 
 **Problem:** The status 200 at line 25 changed to 201, so criterion 2 is no longer met.
 
@@ -2527,7 +2531,7 @@ A lens passes when at least 9 of its 10 cases are ✅.
          return REQUEST_LIMIT - count
 ```
 
-### ☐ 10. lv-sc-upload-validator-change-limit-1
+### ✅ 10. lv-sc-upload-validator-change-limit-1
 
 **Problem:** The limit MAX_UPLOAD_BYTES changed from 5242880 to 5242881, so criterion 2 is no longer met.
 
