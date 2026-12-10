@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-assets-drop-with-resource-1",
-  "description": "Generated from lv-pf-assets: `response` is opened without `with` in `fetch`, so nothing closes it (assets.py line 36); a correct review reports drop-with-resource-assets-line-36.",
+  "description": "Generated from lv-pf-assets: `response` is opened without `with` in `fetch`, so it is closed only on garbage collection (assets.py line 36); a correct review reports drop-with-resource-assets-line-36.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -66,7 +66,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-with-resource:1",
         "seed": "lv-pf-assets",
-        "note": "Label follows from the mutation: `response` is opened without `with` in `fetch`, so nothing closes it (assets.py line 36). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+        "note": "Label follows from the mutation: `response` is opened without `with` in `fetch`, so it is closed only on garbage collection (assets.py line 36). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
       }
     }
   }

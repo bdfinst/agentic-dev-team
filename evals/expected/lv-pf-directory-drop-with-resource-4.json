@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-directory-drop-with-resource-4",
-  "description": "Generated from lv-pf-directory: `reply` is opened without `with` in `avatar_exists`, so nothing closes it (directory.py line 80); a correct review reports drop-with-resource-directory-line-80.",
+  "description": "Generated from lv-pf-directory: `reply` is opened without `with` in `avatar_exists`, so it is closed only on garbage collection (directory.py line 80); a correct review reports drop-with-resource-directory-line-80.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -66,7 +66,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-with-resource:4",
         "seed": "lv-pf-directory",
-        "note": "Label follows from the mutation: `reply` is opened without `with` in `avatar_exists`, so nothing closes it (directory.py line 80). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+        "note": "Label follows from the mutation: `reply` is opened without `with` in `avatar_exists`, so it is closed only on garbage collection (directory.py line 80). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
       }
     }
   }

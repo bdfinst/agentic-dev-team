@@ -299,7 +299,7 @@ DEFECT_BY_NAME = {defect.name: defect for defect in DEFECTS}
 
 
 @dataclass(frozen=True)
-class Site:
+class TableSite:
     """One place to plant a defect: `old` becomes `new`, or the site is `blocked`."""
 
     old: str
@@ -312,9 +312,9 @@ class SeedSpec:
     stem: str
     code: str
     readme: str | None
-    sites: dict[str, list[Site]] = field(default_factory=dict)
+    sites: dict[str, list[TableSite]] = field(default_factory=dict)
     rename: tuple[str, str, str] | None = None
-    reword: Site | None = None
+    reword: TableSite | None = None
 
 
 def parse_sites(table: str) -> list[SeedSpec]:
@@ -331,7 +331,7 @@ def parse_sites(table: str) -> list[SeedSpec]:
         old, new = "\n".join(entry["old"]), "\n".join(entry["new"])
         if entry["whole_lines"]:
             old, new = old + "\n", (new + "\n" if entry["new"] else "")
-        site = Site(old, new, entry["blocked"])
+        site = TableSite(old, new, entry["blocked"])
         if entry["kind"] == "reword":
             specs[-1].reword = site
         else:
@@ -370,7 +370,7 @@ def parse_sites(table: str) -> list[SeedSpec]:
     return specs
 
 
-def _changed_line(text: str, site: Site) -> int:
+def _changed_line(text: str, site: TableSite) -> int:
     """The first line the site changes: its start, past any leading lines it keeps."""
     kept = 0
     for before, after in zip(site.old.split("\n"), site.new.split("\n"), strict=False):
@@ -384,7 +384,7 @@ _CALL = re.compile(r"\b([A-Za-z_]\w+)\(")
 _ASSIGNED = re.compile(r"^\s*([A-Za-z_]\w*)\s*=")
 
 
-def site_names(path: str, text: str, site: Site, line: int) -> tuple[str, ...]:
+def site_names(path: str, text: str, site: TableSite, line: int) -> tuple[str, ...]:
     """The words a correct report of the site quotes.
 
     In a Python file that is the function or class holding the line, or the name a module
@@ -401,7 +401,7 @@ def site_names(path: str, text: str, site: Site, line: int) -> tuple[str, ...]:
 
 
 def defect_targets(
-    defect: Defect, path: str, text: str, sites: list[Site]
+    defect: Defect, path: str, text: str, sites: list[TableSite]
 ) -> tuple[Target, ...]:
     """One target per site: the finding id names the file and the line of the site."""
     lines = [_changed_line(text, site) for site in sites]

@@ -97,7 +97,7 @@ SEED_STEMS = {
 
 
 @dataclass(frozen=True)
-class _Site:
+class _DesignSite:
     """One place a kind can act: `old` becomes `new` (whole lines) at `line`."""
 
     path: str
@@ -120,7 +120,7 @@ class _Kind:
     name: str
     noun: str
     lens: str
-    find: Callable[[str, dict[str, str]], list[_Site]]
+    find: Callable[[str, dict[str, str]], list[_DesignSite]]
     keywords: tuple[str, ...] = ()
     severities: tuple[str, ...] = ()
     contract: str = ""
@@ -156,7 +156,7 @@ def targets_for(name: str, stem: str, tree: dict[str, str]) -> tuple[Target, ...
     )
 
 
-def _checked(site: _Site, tree: dict[str, str]) -> _Site:
+def _checked(site: _DesignSite, tree: dict[str, str]) -> _DesignSite:
     """The site, or a blocked one when its mutant would crash instead of showing the defect."""
     text = tree.get(site.path, "")
     if site.blocked or not site.path.endswith(".py") or text.count(site.old) != 1:
@@ -165,14 +165,14 @@ def _checked(site: _Site, tree: dict[str, str]) -> _Site:
     return _blocked(site, hazard) if hazard else site
 
 
-def _scope_name(site: _Site, text: str) -> str:
+def _scope_name(site: _DesignSite, text: str) -> str:
     """The function or class that holds the site's line; a report of the site quotes it."""
     tree = parse_or_none(text) if site.path.endswith(".py") else None
     return (scope_at(tree, site.line) if tree is not None else None) or ""
 
 
 def _target(
-    kind: _Kind, site: _Site, finding_id: str | None, tree: dict[str, str]
+    kind: _Kind, site: _DesignSite, finding_id: str | None, tree: dict[str, str]
 ) -> Target:
     text = tree.get(site.path, "")
     return make_target(
@@ -209,7 +209,7 @@ def _span_site(
     edits: list[tuple[int, int, str]],
     summary: str,
     keywords: tuple[str, ...] = (),
-) -> _Site:
+) -> _DesignSite:
     """A site from character-span replacements that keep the line count.
 
     `old` and `new` are the whole seed lines the spans touch, so the replacement is
@@ -224,7 +224,7 @@ def _span_site(
     seed_lines = text.splitlines(keepends=True)
     mutant_lines = mutant.splitlines(keepends=True)
     return _widened(
-        _Site(path, first, "", "", summary, keywords),
+        _DesignSite(path, first, "", "", summary, keywords),
         text,
         seed_lines,
         mutant_lines,
@@ -232,7 +232,9 @@ def _span_site(
     )
 
 
-def _widened(site: _Site, text: str, seed_lines, mutant_lines, last: int) -> _Site:
+def _widened(
+    site: _DesignSite, text: str, seed_lines, mutant_lines, last: int
+) -> _DesignSite:
     """Give the site the seed lines it touches, plus the lines above it until the
     text occurs once in the file. The added lines are the same in the mutant, so
     the change stays one hunk."""
@@ -244,7 +246,7 @@ def _widened(site: _Site, text: str, seed_lines, mutant_lines, last: int) -> _Si
         if first == 1:
             return _blocked(site, "the line occurs more than once in the file")
         first -= 1
-    return _Site(
+    return _DesignSite(
         site.path,
         site.line,
         "".join(seed_lines[first - 1 : last]),
@@ -311,7 +313,7 @@ def _local_of(path, text, function, first, second, names, taken) -> _Local | Non
     )
 
 
-def _rename_local(local: _Local, new: str, summary: str, anchors) -> _Site:
+def _rename_local(local: _Local, new: str, summary: str, anchors) -> _DesignSite:
     index = SourceIndex(local.text)
     edits = [(*index.span(node), new) for node in (local.store, local.use)]
     site = _span_site(local.path, local.text, edits, summary, anchors)
@@ -320,8 +322,8 @@ def _rename_local(local: _Local, new: str, summary: str, anchors) -> _Site:
     return site
 
 
-def _blocked(site: _Site, why: str) -> _Site:
-    return _Site(site.path, site.line, "", "", site.summary, blocked=why)
+def _blocked(site: _DesignSite, why: str) -> _DesignSite:
+    return _DesignSite(site.path, site.line, "", "", site.summary, blocked=why)
 
 
 # --- naming-review -------------------------------------------------------------
@@ -417,7 +419,7 @@ GENERIC_NAMES = ("process_data", "handle", "do_work", "manage_records")
 TRIVIAL_LITERALS = {0, 1, -1}
 
 
-def _find_magic_numbers(stem: str, tree: dict[str, str]) -> list[_Site]:
+def _find_magic_numbers(stem: str, tree: dict[str, str]) -> list[_DesignSite]:
     sites = []
     for path, text, module in _python_files(tree):
         constants = {
@@ -470,11 +472,13 @@ def _unreferenced_functions(tree: dict[str, str]):
                 yield path, text, module, node
 
 
-def _rename_function(path, text, module, function, new, summary, anchors) -> _Site:
+def _rename_function(
+    path, text, module, function, new, summary, anchors
+) -> _DesignSite:
     lines = text.splitlines(keepends=True)
     old = lines[function.lineno - 1]
     renamed = re.sub(rf"\b{function.name}\b", new, old, count=1)
-    site = _Site(path, function.lineno, old, renamed, summary, anchors)
+    site = _DesignSite(path, function.lineno, old, renamed, summary, anchors)
     taken = {n.id for n in ast.walk(module) if isinstance(n, ast.Name)} | {
         n.name
         for n in ast.walk(module)
@@ -485,7 +489,7 @@ def _rename_function(path, text, module, function, new, summary, anchors) -> _Si
     return site
 
 
-def _find_noun_function_names(stem: str, tree: dict[str, str]) -> list[_Site]:
+def _find_noun_function_names(stem: str, tree: dict[str, str]) -> list[_DesignSite]:
     sites = []
     for path, text, module, function in _unreferenced_functions(tree):
         verb, _, noun = function.name.partition("_")
@@ -508,7 +512,7 @@ def _find_noun_function_names(stem: str, tree: dict[str, str]) -> list[_Site]:
     return sites
 
 
-def _find_generic_function_names(stem: str, tree: dict[str, str]) -> list[_Site]:
+def _find_generic_function_names(stem: str, tree: dict[str, str]) -> list[_DesignSite]:
     sites = []
     for place, (path, text, module, function) in enumerate(
         _unreferenced_functions(tree)
@@ -528,7 +532,7 @@ def _find_generic_function_names(stem: str, tree: dict[str, str]) -> list[_Site]
     return sites
 
 
-def _find_non_predicate_booleans(stem: str, tree: dict[str, str]) -> list[_Site]:
+def _find_non_predicate_booleans(stem: str, tree: dict[str, str]) -> list[_DesignSite]:
     sites = []
     for place, local in enumerate(
         loc
@@ -557,7 +561,7 @@ def _swap_token(name: str, table: dict[str, str]) -> str | None:
     return None
 
 
-def _find_opposite_names(stem: str, tree: dict[str, str]) -> list[_Site]:
+def _find_opposite_names(stem: str, tree: dict[str, str]) -> list[_DesignSite]:
     sites = []
     for local in _adjacent_locals(tree):
         new = _swap_token(local.name, ANTONYMS)
@@ -574,7 +578,7 @@ def _find_opposite_names(stem: str, tree: dict[str, str]) -> list[_Site]:
     return sites
 
 
-def _find_abbreviated_names(stem: str, tree: dict[str, str]) -> list[_Site]:
+def _find_abbreviated_names(stem: str, tree: dict[str, str]) -> list[_DesignSite]:
     sites = []
     for local in _adjacent_locals(tree):
         new = _swap_token(local.name, ABBREVIATIONS)
@@ -624,7 +628,7 @@ _kind(
 _kind(
     _Kind(
         "generic-function-name",
-        "public function with a verb-first name",
+        "public function whose name nothing else uses",
         NAMING,
         _find_generic_function_names,
         (
@@ -679,7 +683,9 @@ _kind(
 # --- structure-review ----------------------------------------------------------
 
 
-def _line_site_import(path, text, module, statement, summary, keywords) -> _Site | None:
+def _line_site_import(
+    path, text, module, statement, summary, keywords
+) -> _DesignSite | None:
     """A site that adds the import `statement` after the file's last import."""
     imports = [n for n in module.body if isinstance(n, ast.Import | ast.ImportFrom)]
     if not imports:
@@ -687,7 +693,7 @@ def _line_site_import(path, text, module, statement, summary, keywords) -> _Site
     last = imports[-1]
     lines = text.splitlines(keepends=True)
     old = "".join(lines[last.lineno - 1 : last.end_lineno])
-    return _Site(
+    return _DesignSite(
         path, last.end_lineno + 1, old, f"{old}{statement}\n", summary, keywords
     )
 
@@ -718,7 +724,7 @@ def _imported_modules(module: ast.Module) -> set[str]:
     return names
 
 
-def _find_circular_imports(stem: str, tree: dict[str, str]) -> list[_Site]:
+def _find_circular_imports(stem: str, tree: dict[str, str]) -> list[_DesignSite]:
     """For each module that imports a sibling the sibling does not import back,
     the sibling gains an import of the module: a two-module cycle."""
     parsed = {path: (text, module) for path, text, module in _python_files(tree)}
@@ -759,10 +765,10 @@ def _import_lines(
     )
 
 
-def _row_finder(kind: str) -> Callable[[str, dict[str, str]], list[_Site]]:
+def _row_finder(kind: str) -> Callable[[str, dict[str, str]], list[_DesignSite]]:
     """Sites from the hand-written rows of one kind for a seed."""
 
-    def find(stem: str, tree: dict[str, str]) -> list[_Site]:
+    def find(stem: str, tree: dict[str, str]) -> list[_DesignSite]:
         sites = []
         for row_kind, path, old, new, summary, keyword in _ROWS.get(stem, ()):
             if row_kind != kind:
@@ -770,7 +776,7 @@ def _row_finder(kind: str) -> Callable[[str, dict[str, str]], list[_Site]]:
             text = tree.get(path, "")
             if text.count(old) != 1:
                 sites.append(
-                    _Site(
+                    _DesignSite(
                         path,
                         1,
                         "",
@@ -781,7 +787,7 @@ def _row_finder(kind: str) -> Callable[[str, dict[str, str]], list[_Site]]:
                 )
             else:
                 sites.append(
-                    _Site(path, line_of(text, old), old, new, summary, (keyword,))
+                    _DesignSite(path, line_of(text, old), old, new, summary, (keyword,))
                 )
         return sites
 
@@ -1559,7 +1565,7 @@ def _plain(parent: ast.AST | None, node: ast.AST) -> bool:
     return isinstance(parent, _PLAIN_PARENTS)
 
 
-def _find_inlined_rules(stem: str, tree: dict[str, str]) -> list[_Site]:
+def _find_inlined_rules(stem: str, tree: dict[str, str]) -> list[_DesignSite]:
     members = {n: m for n, m in _members(tree).items() if m.expression}
     sites = []
     for path, text, module, layer, parents, node in _callers(tree, members):
@@ -1584,7 +1590,7 @@ def _find_inlined_rules(stem: str, tree: dict[str, str]) -> list[_Site]:
     return sites
 
 
-def _find_direct_state_sets(stem: str, tree: dict[str, str]) -> list[_Site]:
+def _find_direct_state_sets(stem: str, tree: dict[str, str]) -> list[_DesignSite]:
     members = {n: m for n, m in _members(tree).items() if m.setter}
     sites = []
     for path, text, module, _layer_name, parents, node in _callers(tree, members):
@@ -1610,7 +1616,7 @@ def _find_direct_state_sets(stem: str, tree: dict[str, str]) -> list[_Site]:
     return sites
 
 
-def _find_returned_entities(stem: str, tree: dict[str, str]) -> list[_Site]:
+def _find_returned_entities(stem: str, tree: dict[str, str]) -> list[_DesignSite]:
     sites = []
     for path, text, module in _python_files(tree):
         if _layer(path) != "adapters":
@@ -1732,10 +1738,10 @@ def _from_import(target: str, modules) -> str | None:
     return f"from {_module_name(target)} import {name}" if name else None
 
 
-def _find_layer_imports(source_layer: str, target_layer: str):
+def _layer_import_finder(source_layer: str, target_layer: str):
     """Sites that make a `source_layer` module import a `target_layer` module."""
 
-    def find(stem: str, tree: dict[str, str]) -> list[_Site]:
+    def find(stem: str, tree: dict[str, str]) -> list[_DesignSite]:
         modules = _layer_modules(tree)
         sites = []
         for source in sorted(modules):
@@ -1763,7 +1769,7 @@ def _find_layer_imports(source_layer: str, target_layer: str):
     return find
 
 
-def _find_infrastructure_imports(stem: str, tree: dict[str, str]) -> list[_Site]:
+def _find_infrastructure_imports(stem: str, tree: dict[str, str]) -> list[_DesignSite]:
     modules = _layer_modules(tree)
     sites = []
     for source in sorted(modules):
@@ -1793,7 +1799,7 @@ def _contexts(modules) -> list[str]:
     ]
 
 
-def _find_cross_context_imports(stem: str, tree: dict[str, str]) -> list[_Site]:
+def _find_cross_context_imports(stem: str, tree: dict[str, str]) -> list[_DesignSite]:
     modules = _layer_modules(tree)
     contexts = _contexts(modules)
     sites = []
@@ -1823,7 +1829,7 @@ _ALLOWED_PAIRS = (
 )
 
 
-def _find_allowed_imports(stem: str, tree: dict[str, str]) -> list[_Site]:
+def _find_allowed_imports(stem: str, tree: dict[str, str]) -> list[_DesignSite]:
     modules = _layer_modules(tree)
     sites = []
     for source in sorted(modules):
@@ -1870,7 +1876,7 @@ _kind(
         "domain-imports-adapter",
         "domain module and adapter module the domain does not import",
         ARCH,
-        _find_layer_imports("domain", "adapters"),
+        _layer_import_finder("domain", "adapters"),
         (*_LAYERING, "domain layer"),
         ("error",),
         _LAYER_CONTRACT,
@@ -1881,7 +1887,7 @@ _kind(
         "domain-imports-application",
         "domain module and application module the domain does not import",
         ARCH,
-        _find_layer_imports("domain", "application"),
+        _layer_import_finder("domain", "application"),
         (*_LAYERING, "application layer", "domain layer"),
         ("error",),
         _LAYER_CONTRACT,
@@ -1892,7 +1898,7 @@ _kind(
         "application-imports-adapter",
         "application module and adapter module the application does not import",
         ARCH,
-        _find_layer_imports("application", "adapters"),
+        _layer_import_finder("application", "adapters"),
         (*_LAYERING, "concrete adapter", "bypass"),
         ("error", "warning"),
         "Detect (ADR compliance: hexagonal ports bypassed)",
@@ -1962,7 +1968,7 @@ REWORDINGS = (
 _COMMENT_LINE = re.compile(r'^(\s*(?:#\s*|"""))(\w+ )(.*)$', re.DOTALL)
 
 
-def _find_rewordings(stem: str, tree: dict[str, str]) -> list[_Site]:
+def _find_rewordings(stem: str, tree: dict[str, str]) -> list[_DesignSite]:
     """A docstring or comment line whose first word has a synonym: reworded, the
     code is the same, so the case stays clean for every lens."""
     sites = []
@@ -1975,7 +1981,7 @@ def _find_rewordings(stem: str, tree: dict[str, str]) -> list[_Site]:
             if replacement:
                 new = f"{found.group(1)}{replacement}{found.group(3)}"
                 sites.append(
-                    _Site(
+                    _DesignSite(
                         path,
                         number,
                         line,

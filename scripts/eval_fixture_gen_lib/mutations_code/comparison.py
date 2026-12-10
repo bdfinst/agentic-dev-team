@@ -18,7 +18,7 @@ _LT_TO_LE_KEYWORDS = (
     "inclusive",
     "less than or equal",
 )
-_LT_TO_LE_SEVERITIES = ("error", "warning")
+_BOUNDARY_SEVERITIES = ("error", "warning")
 
 
 def lt_to_le_targets(
@@ -32,7 +32,7 @@ def lt_to_le_targets(
         "<=",
         finding_id_prefix=LT_TO_LE,
         keywords=_LT_TO_LE_KEYWORDS,
-        severities=_LT_TO_LE_SEVERITIES,
+        severities=_BOUNDARY_SEVERITIES,
         provenance=provenance,
     )
 
@@ -76,7 +76,7 @@ def boundary_targets(
             new,
             finding_id_prefix=name,
             keywords=keywords,
-            severities=_LT_TO_LE_SEVERITIES,
+            severities=_BOUNDARY_SEVERITIES,
             provenance=provenance,
         )
         for name, (ast_type, new, keywords) in _BOUNDARY_SWAPS.items()

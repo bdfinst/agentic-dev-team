@@ -310,7 +310,7 @@ def _assertion_sites(source: Source) -> list[tuple[ast.FunctionDef, ast.Assert]]
     ]
 
 
-def _not_sole(fn: ast.FunctionDef) -> str | None:
+def _not_sole_reason(fn: ast.FunctionDef) -> str | None:
     if _raises_calls(fn):
         return (
             "the test also checks through pytest.raises, so it still asserts something"
@@ -330,7 +330,7 @@ def find_drop_assert(path: str, files: dict[str, str]) -> list[Change]:
             f"the assertion of {fn.name} at line {stmt.lineno} removed, "
             "so the test asserts nothing"
         )
-        blocked = _not_sole(fn)
+        blocked = _not_sole_reason(fn)
         compare = stmt.test if isinstance(stmt.test, ast.Compare) else None
         if compare is not None and isinstance(compare.left, ast.Call):
             start, end = source.span(stmt)
@@ -357,7 +357,7 @@ def find_weaken_assert(path: str, files: dict[str, str]) -> list[Change]:
             f"the assertion of {fn.name} at line {stmt.lineno} weakened "
             "to `is not None`"
         )
-        blocked = _not_sole(fn) or (
+        blocked = _not_sole_reason(fn) or (
             None
             if compare
             else "the assertion is not an equality, so it has no expected value to weaken"
@@ -405,7 +405,7 @@ def find_tautology(path: str, files: dict[str, str]) -> list[Change]:
             f"the expected value of the assertion in {fn.name} at line {stmt.lineno} "
             "replaced by the computed value, so it compares a result with itself"
         )
-        blocked = _not_sole(fn)
+        blocked = _not_sole_reason(fn)
         new = ""
         start = end = 0
         line = stmt.lineno

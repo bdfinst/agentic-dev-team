@@ -2,12 +2,14 @@
 
 `finding_ids`, `no_site_target` and `make_target` build the targets of every
 family, so they number their ids, refuse a kind with no site and label a planted
-defect alike. `require_one_hunk` is the one place the one-hunk rule lives:
-`splice_site` (the edit of a found site), `ExactReplace` (the edit of a known
-text), `OperatorSwap` and `RenameLocal` call it, so a family cannot skip it.
-`mutant_hazard` finds a mutant that would crash instead of showing its labelled
-defect, and `FINDING_TEXT_FIELDS` names the finding fields a label's keywords
-search.
+defect alike. `require_one_hunk` is the one place the one-hunk rule lives: an
+edit that plants a finding must change one hunk, and `splice_site` (the edit of
+a found site), `ExactReplace` (the edit of a known text) and `OperatorSwap`
+call it, so a family cannot skip it. A behavior-preserving edit (`RenameLocal`,
+`core.RenameIdentifier` and `splice_site` with `one_hunk=False`) plants nothing
+and is exempt: a rename touches every use of a name. `mutant_hazard` finds a
+mutant that would crash instead of showing its labelled defect, and
+`FINDING_TEXT_FIELDS` names the finding fields a label's keywords search.
 """
 
 from __future__ import annotations

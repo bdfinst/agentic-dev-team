@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-notify-drop-with-resource-1",
-  "description": "Generated from lv-pf-notify: `response` is opened without `with` in `post_webhook`, so nothing closes it (notify.py line 59); a correct review reports drop-with-resource-notify-line-59.",
+  "description": "Generated from lv-pf-notify: `response` is opened without `with` in `post_webhook`, so it is closed only on garbage collection (notify.py line 59); a correct review reports drop-with-resource-notify-line-59.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -66,7 +66,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-with-resource:1",
         "seed": "lv-pf-notify",
-        "note": "Label follows from the mutation: `response` is opened without `with` in `post_webhook`, so nothing closes it (notify.py line 59). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+        "note": "Label follows from the mutation: `response` is opened without `with` in `post_webhook`, so it is closed only on garbage collection (notify.py line 59). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
       }
     }
   }

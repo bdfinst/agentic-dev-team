@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-rollup-drop-with-resource-2",
-  "description": "Generated from lv-pf-rollup: `conn` is opened without `with` in `latest_timestamp`, so nothing closes it (rollup.py line 42); a correct review reports drop-with-resource-rollup-line-42.",
+  "description": "Generated from lv-pf-rollup: `conn` is opened without `with` in `latest_timestamp`, so it is closed only on garbage collection (rollup.py line 42); a correct review reports drop-with-resource-rollup-line-42.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -66,7 +66,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-with-resource:2",
         "seed": "lv-pf-rollup",
-        "note": "Label follows from the mutation: `conn` is opened without `with` in `latest_timestamp`, so nothing closes it (rollup.py line 42). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+        "note": "Label follows from the mutation: `conn` is opened without `with` in `latest_timestamp`, so it is closed only on garbage collection (rollup.py line 42). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
       }
     }
   }

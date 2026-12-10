@@ -601,7 +601,7 @@ def _swappable_pairs(source: _Source) -> list[Rewrite]:
 
 
 def _dedented(source: _Source, first: int, last: int, delta: int) -> str | None:
-    """Lines `first` to `last` moved `delta` columns left; None when that would change a string."""
+    """Lines `first` to `last` moved `delta` columns left; None when a non-blank line is indented less than `delta`."""
     lines = source.lines(first, last)
     for line in lines:
         if line.strip() and not line.startswith(" " * delta):
@@ -673,8 +673,8 @@ def _lock_blocks(source: _Source) -> list[Rewrite]:
             reason = "an enclosing lock still guards the body"
         reason = (
             reason
-            or _no_race(source, node, held[0])
-            or _sole_user(source, node, held[0])
+            or _no_race_reason(source, node, held[0])
+            or _sole_user_reason(source, node, held[0])
         )
         sites.append(_blocked(site, reason) if reason else site)
     return sites
@@ -851,7 +851,9 @@ def _awaits_mid_update(source: _Source, lock: ast.AsyncWith) -> bool:
     return False
 
 
-def _no_race(source: _Source, lock: ast.With | ast.AsyncWith, held: str) -> str | None:
+def _no_race_reason(
+    source: _Source, lock: ast.With | ast.AsyncWith, held: str
+) -> str | None:
     """Why removing `lock` leaves no race to find, or None when the body can race.
 
     An asyncio lock body switches tasks only at an `await`: with none between a
@@ -915,7 +917,7 @@ def _changed_attributes(body: list[ast.stmt]) -> set[str]:
     return changed
 
 
-def _sole_user(
+def _sole_user_reason(
     source: _Source, lock: ast.With | ast.AsyncWith, held: str
 ) -> str | None:
     """Why no other method shares what `lock` guards, or None when one does.
@@ -1199,7 +1201,7 @@ def _opened_resources(source: _Source) -> list[Rewrite]:
             start,
             end,
             f"{indent}{item.optional_vars.id} = {held}\n{body}",
-            f"`{item.optional_vars.id}` is opened without `with` in `{name}`, so nothing closes it",
+            f"`{item.optional_vars.id}` is opened without `with` in `{name}`, so it is closed only on garbage collection",
             anchors=(name, item.optional_vars.id),
         )
         sites.append(_blocked(site, reason) if reason else site)
