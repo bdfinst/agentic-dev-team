@@ -33,8 +33,8 @@ DEFAULT_CHECKLIST = (
     Path(__file__).resolve().parents[3] / "knowledge" / "contract-test-checklist.md"
 )
 
-_FENCE = re.compile(r"^\s*(```|~~~)")
-_H2 = re.compile(r"^## (.+?)\s*$")
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+_H2 = re.compile(r"^ {0,3}## +(.+?)(?: +#+)?\s*$")
 _SEPARATOR_CELL = re.compile(r"^:?-+:?$")
 
 
@@ -70,16 +70,31 @@ def load_checklist(path: Path = DEFAULT_CHECKLIST) -> list[Item]:
 
 
 def _tables(text: str):
-    """Yield `(section, rows)` for each table outside a code fence."""
+    """Yield `(section, rows)` for each table outside a code fence.
+
+    Raises ChecklistError for a table row or separator without a leading pipe,
+    and for a code fence that never closes, because the parser would otherwise
+    drop those items without a word.
+    """
     section = ""
-    in_fence = False
+    fence = ""
     table: list[str] = []
     for line in [*text.splitlines(), ""]:
-        if _FENCE.match(line):
-            in_fence = not in_fence
+        if match := _FENCE.match(line):
+            marker = match.group(1)
+            if not fence:
+                fence = marker
+            elif marker[0] == fence[0] and len(marker) >= len(fence):
+                fence = ""
+        in_fence = bool(fence)
         if not in_fence and line.lstrip().startswith("|"):
             table.append(line.strip())
             continue
+        if not in_fence and "|" in line and (table or _is_separator_row(line)):
+            raise ChecklistError(
+                f"table line without a leading pipe in section {section!r}: "
+                f"{line.strip()!r}"
+            )
         if table:
             yield section, table
             table = []
@@ -87,6 +102,13 @@ def _tables(text: str):
             section = match.group(1)
         elif not in_fence and line.startswith("# "):
             section = ""
+    if fence:
+        raise ChecklistError("code fence is never closed")
+
+
+def _is_separator_row(line: str) -> bool:
+    cells = _cells(line)
+    return len(cells) > 1 and all(_SEPARATOR_CELL.match(cell) for cell in cells)
 
 
 def _cells(row: str) -> list[str]:
@@ -106,7 +128,10 @@ def _items(section: str, table: list[str]):
             f"{where}: columns must be Name, Side, Evidence and optionally "
             f"Requirements; got {_cells(table[0])}"
         )
-    if not all(_SEPARATOR_CELL.match(cell) for cell in _cells(table[1])):
+    separator = _cells(table[1])
+    if len(separator) != len(header) or not all(
+        _SEPARATOR_CELL.match(cell) for cell in separator
+    ):
         raise ChecklistError(f"{where}: second table line is not a separator row")
     if not section:
         raise ChecklistError(f"{where}: put each item table under an H2 heading")

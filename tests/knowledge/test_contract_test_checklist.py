@@ -16,7 +16,6 @@ from skill_doc_helpers import CONTRACT_TESTING_SCRIPTS_DIR, PLUGIN_ROOT
 
 sys.path.insert(0, str(CONTRACT_TESTING_SCRIPTS_DIR))
 
-import checklist_parser
 from checklist_parser import ChecklistError, load_checklist, main, parse_checklist
 
 CHECKLIST = PLUGIN_ROOT / "knowledge" / "contract-test-checklist.md"
@@ -128,9 +127,7 @@ def test_parser_returns_every_row_with_all_fields(checklist_text):
     assert [item.name for item in items] == [
         row.split("|")[1].strip() for row in rows[2:]
     ]
-    for item in items:
-        assert item.side in checklist_parser.SIDES
-        assert item.evidence
+    assert {item.side for item in items} == {"consumer", "provider", "both"}
 
 
 GOOD_ROW = "| Consumer asserts only what it reads | consumer | Each expectation names a read part. |"
@@ -174,9 +171,15 @@ def test_parser_rejects_a_requirement_cell_that_is_not_an_id():
         parse_checklist(text)
 
 
-def test_items_inside_a_code_fence_are_not_items(checklist_text):
-    names = [item.name for item in parse_checklist(checklist_text)]
-    assert "Item name" not in names
+def test_items_inside_a_code_fence_are_not_items():
+    text = (
+        "## Core\n\n```markdown\n| Name | Side | Evidence |\n| --- | --- | --- |\n"
+        "| Fenced item | consumer | Shown as an example. |\n```\n\n"
+        f"| Name | Side | Evidence |\n| --- | --- | --- |\n{GOOD_ROW}\n"
+    )
+    assert [item.name for item in parse_checklist(text)] == [
+        "Consumer asserts only what it reads"
+    ]
 
 
 def test_command_prints_every_item_as_json(capsys, checklist_text):
@@ -260,7 +263,6 @@ def test_the_rest_section_leaves_the_core_items_unchanged(checklist_text):
 
 MICROSERVICE_TESTING = PLUGIN_ROOT / "knowledge" / "microservice-testing.md"
 CHECKS_HEADING = "## Contract test checks"
-CHECKLIST_LINK = "(contract-test-checklist.md)"
 
 
 def checks_section(text: str) -> str:
@@ -284,7 +286,9 @@ def checks_text() -> str:
 
 
 def test_microservice_testing_links_to_the_checklist(checks_text):
-    assert CHECKLIST_LINK in checks_text
+    targets = re.findall(r"\]\(([^)#]+\.md)\)", checks_text)
+    resolved = {(MICROSERVICE_TESTING.parent / target).resolve() for target in targets}
+    assert CHECKLIST.resolve() in resolved
 
 
 def test_microservice_testing_repeats_no_checklist_item(checks_text, checklist_text):
@@ -295,3 +299,47 @@ def test_a_repeated_item_in_the_section_is_reported(checks_text, checklist_text)
     items = parse_checklist(checklist_text)
     seeded = checks_text + "\n" + items[0].evidence
     assert repeated_item_texts(seeded, items) == [items[0].evidence]
+
+
+TABLE_HEAD = "| Name | Side | Evidence |\n| --- | --- | --- |\n"
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        pytest.param(
+            f"## Core\n\n{TABLE_HEAD}{GOOD_ROW}\nLast item | consumer | No leading pipe. |\n",
+            "without a leading pipe",
+            id="trailing row without a leading pipe",
+        ),
+        pytest.param(
+            "## Core\n\nName | Side | Evidence\n--- | --- | ---\nOnly item | consumer | Text. |\n",
+            "without a leading pipe",
+            id="whole table without leading pipes",
+        ),
+        pytest.param(
+            f"## Core\n\n{TABLE_HEAD}{GOOD_ROW}\n\n```\nstray fence\n",
+            "never closed",
+            id="unclosed fence",
+        ),
+        pytest.param(
+            f"## Core\n\n```` \n```\n````\n```\n\n{TABLE_HEAD}{GOOD_ROW}\n",
+            "never closed",
+            id="inner shorter fence does not close an outer fence",
+        ),
+        pytest.param(
+            f"## Core\n\n| Name | Side | Evidence |\n| --- | --- |\n{GOOD_ROW}\n",
+            "separator",
+            id="separator with fewer cells than the header",
+        ),
+    ],
+)
+def test_parser_refuses_a_damaged_table_instead_of_skipping_it(text, message):
+    with pytest.raises(ChecklistError, match=re.escape(message)):
+        parse_checklist(text)
+
+
+@pytest.mark.parametrize("heading", ["## Core ##", "  ## Core"])
+def test_parser_reads_a_section_heading_in_atx_variants(heading):
+    text = f"{heading}\n\n{TABLE_HEAD}{GOOD_ROW}\n"
+    assert [item.section for item in parse_checklist(text)] == ["Core"]

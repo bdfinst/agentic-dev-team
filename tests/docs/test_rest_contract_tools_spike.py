@@ -24,8 +24,8 @@ ROW_COLUMNS = (
     "Defect result",
     "State",
 )
-CHECKED = "checked"
-NOT_CHECKED = "not checked"
+CHECKED = "verified"
+UNVERIFIED = "unverified"
 ALTERNATIVE_MARKER = "Alternative: "
 NODE_STACK = "node"
 JAVA_STACK = "java"
@@ -115,15 +115,15 @@ def row_defects(
     state = row.get("State", "")
     if state == CHECKED:
         if not row.get("Clean result", "").startswith("pass"):
-            defects.append("checked row: clean result does not pass")
+            defects.append("verified row: clean result does not pass")
         if not row.get("Defect result", "").startswith("fail"):
-            defects.append("checked row: defect result does not fail")
-    elif state == NOT_CHECKED:
+            defects.append("verified row: defect result does not fail")
+    elif state == UNVERIFIED:
         alternative = row.get("Output excerpt", "").partition(ALTERNATIVE_MARKER)[2]
         if not any(alternative.startswith(name) for name in tools):
-            defects.append("not checked row names no alternative tool")
+            defects.append("unverified row names no alternative tool")
     elif state:
-        defects.append(f"state {state!r} is not {CHECKED!r} or {NOT_CHECKED!r}")
+        defects.append(f"state {state!r} is not {CHECKED!r} or {UNVERIFIED!r}")
     return defects
 
 
@@ -238,17 +238,17 @@ def test_checker_reports_a_tool_with_no_pin():
     [
         pytest.param(
             {"Clean result": "fail (exit 1)"},
-            "checked row: clean result does not pass",
+            "verified row: clean result does not pass",
             id="clean does not pass",
         ),
         pytest.param(
             {"Defect result": "not detected (exit 0)"},
-            "checked row: defect result does not fail",
+            "verified row: defect result does not fail",
             id="defect not caught",
         ),
         pytest.param(
-            {"State": "unverified"},
-            "state 'unverified' is not 'checked' or 'not checked'",
+            {"State": "unknown"},
+            "state 'unknown' is not 'verified' or 'unverified'",
             id="unknown state",
         ),
     ],
@@ -259,13 +259,13 @@ def test_checker_reports_each_state_rule(override, expected):
     ]
 
 
-def test_checker_requires_a_not_checked_row_to_name_an_alternative():
-    bare = synthetic_report({"State": NOT_CHECKED, "Output excerpt": "`boom`"})
+def test_checker_requires_a_unverified_row_to_name_an_alternative():
+    bare = synthetic_report({"State": UNVERIFIED, "Output excerpt": "`boom`"})
     named = synthetic_report(
-        {"State": NOT_CHECKED, "Output excerpt": "`boom`. Alternative: oasdiff"}
+        {"State": UNVERIFIED, "Output excerpt": "`boom`. Alternative: oasdiff"}
     )
     assert present_row_defects(bare) == [
-        "node-lint-spectral: not checked row names no alternative tool"
+        "node-lint-spectral: unverified row names no alternative tool"
     ]
     assert present_row_defects(named) == []
 
@@ -334,10 +334,12 @@ def test_real_report_fails_when_a_row_version_is_emptied(row_id):
 
 
 @pytest.mark.parametrize("row_id", RUN_FAILED_ROW_IDS)
-def test_real_report_fails_when_a_failed_row_is_marked_checked(row_id):
+def test_real_report_fails_when_a_failed_row_is_marked_verified(row_id):
     markdown, mutated = mutate_real_row(row_id, "State", CHECKED)
     assert mutated != markdown
-    assert any(d.startswith(f"{row_id}: checked row:") for d in report_defects(mutated))
+    assert any(
+        d.startswith(f"{row_id}: verified row:") for d in report_defects(mutated)
+    )
 
 
 @pytest.mark.parametrize("row_id", RUN_FAILED_ROW_IDS)
@@ -350,7 +352,7 @@ def test_real_report_fails_when_a_failed_row_names_no_alternative(row_id):
         for ln in markdown.splitlines()
     )
     assert mutated != markdown
-    assert f"{row_id}: not checked row names no alternative tool" in report_defects(
+    assert f"{row_id}: unverified row names no alternative tool" in report_defects(
         mutated
     )
 
