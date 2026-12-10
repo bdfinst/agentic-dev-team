@@ -5,10 +5,10 @@
 every review regardless of diff size — a 2-line registry-table-row removal
 (issue #1331's fix: 2 files, ~1 added line) pays the same review cost as a
 25-file structural migration (issue #1334's fix: 537 added lines). The
-pre-PR hook (`hooks/pre_pr_review.py`, #1886) has no coupling to which or how
-many agents ran — it only checks that `/code-review` produced a matching
-`.pr-review-passed` hash — so the panel-size decision is entirely Step 3's to
-make, and today it makes no such distinction.
+PR gate (`hooks/pre_pr_review.py`) requires a dispatch of every lens in the
+roster `required_roster.py` computes, and that roster applies this gate's
+`keepAgents` result — so narrowing the panel here also narrows what the gate
+requires.
 
 This module is the deterministic gate, sibling to `change_shape.py` (#1254,
 which gates by file *type*). This gate gates by file *size*: given the target
@@ -23,7 +23,9 @@ lines, ~1 added) qualify while issue #1334's fix (537 added lines) does not —
 weighting total added+deleted would keep #1331's fix on the slow path,
 defeating this gate's own motivating example.
 
-**Gate-machinery carve-out.** Any file under `hooks/` or `skills/code-review/`
+**Gate-machinery carve-out.** Any file under `hooks/` or `skills/code-review/`,
+plus the lens resolver, its registry reader and the lane's gate callers, at the root or under a
+marketplace `plugins/<name>/` directory
 — the enforcement mechanism and this gate's own review orchestration —
 always disqualifies, at any size. A change to the gate's own logic is exactly
 the case where a cheap, self-certifying review would be a problem, so it is
@@ -48,6 +50,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from collections.abc import Iterable
 from pathlib import Path
@@ -93,7 +96,19 @@ FAST_PATH_AGENTS = [
 # when small enough, since issue #1331's own motivating example touches
 # `knowledge/agent-registry.md` and an `agents/` file and is exactly the case
 # this gate must unblock.
-_GATE_MACHINERY_PREFIXES = ("hooks/", "skills/code-review/")
+_GATE_MACHINERY_DIRS = ("hooks/", "skills/code-review/")
+# Files outside those directories that decide which lenses the PR gate
+# requires: the lens resolver and its registry reader, and the lane's
+# second gate caller.
+_GATE_MACHINERY_FILES = (
+    "scripts/select_lenses.py",
+    "scripts/lib/review_roster.py",
+    "scripts/lane.py",
+    "scripts/lane_core.py",
+)
+# Where those paths sit: at the repository root (this plugin's own layout
+# relative to itself) or under a marketplace `plugins/<name>/` directory.
+_PLUGIN_DIR_PREFIX_PATTERN = re.compile(r"^plugins/[^/]+/")
 
 
 class NumstatResult(NamedTuple):
@@ -144,8 +159,11 @@ def parse_numstat(lines: Iterable[str]) -> NumstatResult:
 
 def is_gate_machinery(path: str) -> bool:
     """True when `path` is under the review/gate enforcement machinery."""
-    normalized = str(path).strip().replace("\\", "/")
-    return any(normalized.startswith(prefix) for prefix in _GATE_MACHINERY_PREFIXES)
+    normalized = str(path).strip().replace("\\", "/").lstrip("/")
+    normalized = _PLUGIN_DIR_PREFIX_PATTERN.sub("", normalized, count=1)
+    return normalized.startswith(_GATE_MACHINERY_DIRS) or normalized in (
+        _GATE_MACHINERY_FILES
+    )
 
 
 def qualifies_for_fast_path(result: NumstatResult) -> bool:

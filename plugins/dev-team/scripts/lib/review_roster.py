@@ -4,7 +4,8 @@
 code-review lenses — they have no per-file review scope at all: the team
 agents, the analysis-only agents, and the orchestrator-dispatched
 coordinators/gates (``quality-reviewer``, ``spec-reviewer``, and the
-``/build``-dispatched ``acceptance-examiner``) that the
+``/build``-dispatched ``acceptance-examiner``, and the ``/code-review --deep``
+dispatched ``finding-verifier``) that the
 registry's Review Agents table lists but which are never dispatched as
 standalone lenses. Two consumers share the set, for two related reasons —
 keep them together so an agent added for one reason is handled by both:
@@ -65,6 +66,7 @@ NON_REVIEW_AGENTS = frozenset(
         "architect",
         "codebase-recon",
         "data-flow-tracer",
+        "finding-verifier",  # /code-review --deep refute pass, read-only — not a lens
         "mutation-kill",
         "orchestrator",
         "platform-engineer",

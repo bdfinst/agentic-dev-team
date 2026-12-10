@@ -1,0 +1,64 @@
+{
+  "fixture": "lv-nm-course-credits-non-predicate-boolean-1",
+  "description": "Generated from lv-nm-course-credits: boolean `is_honors` in check_standing is renamed `flag`; a correct review reports non-predicate-boolean-course_credits-line-53.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "non-predicate-boolean-course_credits-line-53",
+          "anyOf": [
+            "boolean",
+            "predicate",
+            "is/has",
+            "is_/has_",
+            "is_ or has_",
+            "can/should"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "is_honors",
+              "check_standing"
+            ],
+            "places": [
+              {
+                "file": "course_credits.py",
+                "line": 53
+              },
+              {
+                "file": "course_credits.py",
+                "line": 54
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "non-predicate-boolean:1",
+        "seed": "lv-nm-course-credits",
+        "note": "Label follows from the mutation: boolean `is_honors` in check_standing is renamed `flag`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Conventions: booleans missing is/has/can/should)."
+      }
+    }
+  }
+}

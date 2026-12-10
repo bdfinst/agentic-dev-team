@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import ANY
 
 import pytest
 from ab_constants import (
@@ -42,11 +44,14 @@ from ab_world import (
     passing_stub,
     read_artifact,
 )
-from model_effort import external, grading, plan
+from model_effort import artifact_schema, external, grading, plan
 from model_effort.arm import BASELINE_LABEL, CANDIDATE_LABEL
 from model_effort.fixtures import staged_name
 
 FAIL_VERDICT = {"status": "fail", "issues": [], "summary": "Layer violation."}
+
+# The agent file body the world writes for scout, as the loader returns it.
+SCOUT_PROMPT_SHA256 = hashlib.sha256(b"You are scout.\n").hexdigest()
 
 
 def _unparseable_call(model_id: str) -> dict:
@@ -96,6 +101,9 @@ def _trial(outcome_name: str, error: str | None = None) -> dict:
         "grader_messages": [],
         "error": error,
         "judge_cost_usd": None,
+        # The seconds a trial took vary with the machine; the clock is covered on its own.
+        "wall_clock_s": ANY,
+        "matched_severity": None,
         # A passed trial met every metric; a trial with no graded answer has none.
         "metrics": (
             {"recall_met": True, "verdict_correct": True, "cap_violated": False}
@@ -105,8 +113,19 @@ def _trial(outcome_name: str, error: str | None = None) -> dict:
     }
 
 
-def _fixture_block(stem: str, kind: str, clean: bool, trials: list[dict]) -> dict:
-    return {"stem": stem, "kind": kind, "expected_clean": clean, "trials": trials}
+def _fixture_block(
+    arm: str, stem: str, kind: str, clean: bool, trials: list[dict]
+) -> dict:
+    """A fixture's block; each trial also records the arm, case and 1-based index it ran as."""
+    return {
+        "stem": stem,
+        "kind": kind,
+        "expected_clean": clean,
+        "trials": [
+            {"arm": arm, "case_id": stem, "trial_index": index, **trial}
+            for index, trial in enumerate(trials, start=1)
+        ],
+    }
 
 
 class TestTwoArmRun:
@@ -118,6 +137,7 @@ class TestTwoArmRun:
         assert code == 0
         assert [path.name for path in world.artifacts] == [f"{RUN_ID}.json"]
         assert {key: value for key, value in written.items() if key != "arms"} == {
+            "schema_version": artifact_schema.SCHEMA_VERSION,
             "run_id": RUN_ID,
             "status": "complete",
             "abort_reason": None,
@@ -155,6 +175,8 @@ class TestTwoArmRun:
             "model_id": SONNET_MODEL_ID,
             "model_id_note": None,
             "effort": "high",
+            "prompt_source": str(world.deps.eval_paths.agents_dir / "scout.md"),
+            "prompt_sha256": SCOUT_PROMPT_SHA256,
             "tools_enabled": ["Read", "Grep"],
             "tools_withheld": ["mcp__x__y", "Bash(graphify *)"],
             "trials_per_fixture": SCOUT_TRIALS,
@@ -162,8 +184,16 @@ class TestTwoArmRun:
             "estimated_judge_cost_usd": 0.0,
             "session_config": expected_session_config(SONNET_MODEL_ID),
             "fixtures": [
-                _fixture_block("clean-form", "file", True, [_trial("pass")] * 3),
-                _fixture_block("layered-svc", "directory", False, [_trial("pass")] * 3),
+                _fixture_block(
+                    "baseline", "clean-form", "file", True, [_trial("pass")] * 3
+                ),
+                _fixture_block(
+                    "baseline",
+                    "layered-svc",
+                    "directory",
+                    False,
+                    [_trial("pass")] * 3,
+                ),
             ],
             "totals": {
                 "timeout": 0,
@@ -189,6 +219,8 @@ class TestTwoArmRun:
             "model_id": HAIKU_MODEL_ID,
             "model_id_note": None,
             "effort": "high",
+            "prompt_source": str(world.deps.eval_paths.agents_dir / "scout.md"),
+            "prompt_sha256": SCOUT_PROMPT_SHA256,
             "tools_enabled": ["Read", "Grep"],
             "tools_withheld": ["mcp__x__y", "Bash(graphify *)"],
             "trials_per_fixture": SCOUT_TRIALS,
@@ -197,6 +229,7 @@ class TestTwoArmRun:
             "session_config": expected_session_config(HAIKU_MODEL_ID),
             "fixtures": [
                 _fixture_block(
+                    "candidate",
                     "clean-form",
                     "file",
                     True,
@@ -207,6 +240,7 @@ class TestTwoArmRun:
                     ],
                 ),
                 _fixture_block(
+                    "candidate",
                     "layered-svc",
                     "directory",
                     False,

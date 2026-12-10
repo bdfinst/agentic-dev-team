@@ -45,6 +45,7 @@ from eval_fixture_gen_lib.core import (
     write_generated,
 )
 from eval_fixture_gen_lib.core import generate as generate_fixture
+from eval_fixture_gen_lib.mutations_code import design, runtime, surface, tests_family
 from eval_graders.finding_ids import grade_finding_ids
 
 GENERATOR = REPO_ROOT / "scripts" / "eval_fixture_gen.py"
@@ -2066,7 +2067,24 @@ def test_a_planted_plan_finding_gets_the_seed_cap_plus_room_for_its_scenario(
     generate_ok(corpus, case.seed, case.mutation, case.index)
 
     block = only_agent_block(entry_of(corpus, case_id(case)))
-    assert block["maxFindings"] == seed_cap + 2, "room for the finding and its scenario"
+    target = PROFILES[case.seed].targets[case.mutation][(case.index or 1) - 1]
+    room = 2 if target.cap_allowance is None else target.cap_allowance
+    assert block["maxFindings"] == seed_cap + room, (
+        "room for the finding and its scenario"
+    )
+
+
+def test_a_cap_raised_after_a_live_run_says_so_in_the_calibration_note(
+    corpus: Path,
+) -> None:
+    generate_ok(corpus, PRUNING, "destructive-no-confirm")
+
+    block = only_agent_block(entry_of(corpus, f"{PRUNING}-destructive-no-confirm"))
+
+    assert block["maxFindings"] == 7
+    note = block["_calibration"]["note"]
+    assert "raised after a live run" in note
+    assert "not measured against a live run" not in note
 
 
 PLAN_REFUSALS = (
@@ -2150,8 +2168,21 @@ def test_the_real_corpus_holds_generated_fixtures_from_every_clean_seed() -> Non
         for stem in generated_stems()
     }
 
-    assert set(SEEDS) | set(PLAN_SEEDS) <= seeds
-    assert set(PROFILES) == set(SEEDS) | set(PLAN_SEEDS), (
+    # Code-family seeds (`lv-*`) come from each family's own seed table, not from
+    # the registered profiles, so a seed a family forgot to register fails here.
+    code_seeds = (
+        {stem for stems in design.SEED_STEMS.values() for stem in stems}
+        | {stem for stem, *_ in runtime._CORPUS}
+        | {spec.stem for spec in tests_family.SEED_SPECS}
+        | {
+            spec.stem
+            for table in (surface._SECURITY_SITES, surface._DOC_SITES)
+            for spec in surface.parse_sites(table)
+        }
+    )
+
+    assert set(SEEDS) | set(PLAN_SEEDS) | code_seeds <= seeds
+    assert set(PROFILES) == set(SEEDS) | set(PLAN_SEEDS) | code_seeds, (
         "a seed profile this file does not know has no test coverage"
     )
 

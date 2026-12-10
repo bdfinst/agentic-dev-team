@@ -32,10 +32,6 @@ def test_tool_detection_row_has_a_go_entry_naming_go_mutesting():
     assert grep(r"\| *Go *\|", text)
 
 
-def test_tool_detection_go_detection_keys_on_go_mod():
-    assert "go.mod" in DETECTION.read_text()
-
-
 # --- languages/go-go-mutesting.md: install / run / advisory / fuzz ----------
 
 
@@ -49,10 +45,6 @@ def test_go_go_mutesting_documents_the_go_mutesting_run_command():
 
 def test_go_go_mutesting_marks_go_mutesting_advisory_only():
     assert grep(r"advisory", GO_KB.read_text(), ignore_case=True)
-
-
-def test_go_go_mutesting_documents_the_go_test_fuzz_complement():
-    assert "go test -fuzz" in GO_KB.read_text()
 
 
 def test_go_go_mutesting_machine_readable_example_carries_advisory_true():
@@ -85,5 +77,16 @@ def test_mutation_testing_skill_advisory_mode_is_documented_as_non_blocking():
     )
 
 
+# contract-pin: command: go test -fuzz, the fuzz command go-go-mutesting.md tells the agent to run beside go-mutesting
+def test_go_go_mutesting_documents_the_go_test_fuzz_complement():
+    assert "go test -fuzz" in GO_KB.read_text()
+
+
+# contract-pin: command: go test -fuzz, the fuzz command SKILL.md tells the agent to run for a Go project
 def test_mutation_testing_skill_documents_the_fuzz_complement_for_go():
     assert "go test -fuzz" in SKILL.read_text()
+
+
+# contract-pin: path: go.mod, the file in the user's Go project that tool detection keys on
+def test_tool_detection_go_detection_keys_on_go_mod():
+    assert "go.mod" in DETECTION.read_text()

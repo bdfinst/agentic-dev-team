@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-cr-billing-swap-independent-assignments-1",
+  "description": "Generated from lv-cr-billing: the independent assignments to `GRACE_DAYS` and `LATE_FEE_RATE` swap places (billing.py line 3); a correct review reports nothing.",
+  "applicableAgents": [
+    "correctness-review"
+  ],
+  "agents": {
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "swap-independent-assignments:1",
+        "seed": "lv-cr-billing",
+        "note": "Label follows from the mutation: the independent assignments to `GRACE_DAYS` and `LATE_FEE_RATE` swap places (billing.py line 3). maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

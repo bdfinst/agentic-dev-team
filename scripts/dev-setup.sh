@@ -365,6 +365,16 @@ if command -v graphify >/dev/null 2>&1; then
   fi
 fi
 
+# --- impact map (optional) -------------------------------------------------
+# The pre-push hook narrows pytest to the tests a push reaches with this map;
+# without it the hook runs the full suite. Re-run this script to refresh it.
+section "Impact map for pre-push test selection"
+if python3 scripts/fetch_impact_map.py; then
+  ok "impact map fetched"
+else
+  warn "no impact map — pre-push runs the full pytest suite (needs gh auth; optional)"
+fi
+
 # --- verification ----------------------------------------------------------
 # Re-check everything from scratch so the summary reflects the real end state,
 # not what we believe we installed.

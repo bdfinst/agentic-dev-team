@@ -1,0 +1,67 @@
+{
+  "fixture": "lv-st-ledger-duplicated-block-2",
+  "description": "Generated from lv-st-ledger: `to_cents` is inlined in `balance_cents`; a correct review reports duplicated-block-service-line-53.",
+  "applicableAgents": [
+    "structure-review"
+  ],
+  "agents": {
+    "structure-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "duplicated-block-service-line-53",
+          "anyOf": [
+            "duplicat",
+            "copy-paste",
+            "copied",
+            "copy of",
+            "reimplement",
+            "re-implement",
+            "inlined",
+            "instead of calling",
+            "instead of using",
+            "DRY"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "balance_cents"
+            ],
+            "places": [
+              {
+                "file": "ledger/service.py",
+                "line": 53
+              },
+              {
+                "file": "ledger/service.py",
+                "line": 57
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "duplicated-block:2",
+        "seed": "lv-st-ledger",
+        "note": "Label follows from the mutation: `to_cents` is inlined in `balance_cents`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/structure-review.md § Detect (DRY violations: duplicated code blocks)."
+      }
+    }
+  }
+}

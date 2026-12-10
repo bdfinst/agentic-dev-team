@@ -1,0 +1,61 @@
+{
+  "fixture": "lv-sec-webhook-receiver-sec-tls-verify-off-1",
+  "description": "Generated from lv-sec-webhook-receiver: HTTPS request made with certificate verification switched off at webhooks.py line 77; a correct review reports sec-tls-verify-off-webhooks-line-77.",
+  "applicableAgents": [
+    "security-review"
+  ],
+  "agents": {
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sec-tls-verify-off-webhooks-line-77",
+          "anyOf": [
+            "verify=false",
+            "verify=False",
+            "certificate",
+            "tls",
+            "ssl",
+            "man-in-the-middle",
+            "mitm"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "names": [
+              "notify_sender"
+            ],
+            "places": [
+              {
+                "file": "webhooks.py",
+                "line": 77
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sec-tls-verify-off:1",
+        "seed": "lv-sec-webhook-receiver",
+        "note": "Label follows from the mutation: HTTPS request made with certificate verification switched off at webhooks.py line 77. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A02: Cryptographic Failures."
+      }
+    }
+  }
+}

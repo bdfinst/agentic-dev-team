@@ -77,7 +77,9 @@ echo "pre-push: running local CI mirror (scripts/ci-local.sh)…"
 # `|| true` so a non-zero exit from ci-local doesn't trip husky's `sh -e`
 # before we can capture the code and run the ref-integrity check.
 CI_EXIT=0
-bash scripts/ci-local.sh "$BASE" "$HEAD" || CI_EXIT=$?
+# --impact-select narrows pytest to the tests the push range reaches; CI still
+# runs the full suite. CI_LOCAL_FULL=1 forces the full list here.
+bash scripts/ci-local.sh --impact-select "$BASE" "$HEAD" || CI_EXIT=$?
 
 git for-each-ref --format='%(refname) %(objectname)' refs/heads/ > "$POST_REFS_FILE"
 

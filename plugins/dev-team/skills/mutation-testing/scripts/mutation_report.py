@@ -10,10 +10,9 @@ Two native report shapes are supported, normalized to the same internal
 
 - Stryker / Stryker.NET's own ``mutation-report.json`` — read directly via
   the path-based functions (``score_report``, ``survivors_by_mutator``, …).
-- mutmut's ``mutmut junitxml`` output — mutmut has no JSON report of its
-  own; ``parse_mutmut_junitxml`` converts it into the same internal shape so
-  every downstream function (scoring, survivor extraction, file discovery)
-  works identically regardless of which tool produced the data.
+- mutmut 3's result files, already converted to that shape by
+  ``hooks/lib/mutmut3.read_results``; ``score_data``/``survivors_from_data``
+  consume it directly.
 
 Two scores are computed side by side:
 
@@ -38,7 +37,6 @@ CompileError are excluded from both numerator and denominator.
 from __future__ import annotations
 
 import json
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -301,8 +299,7 @@ def has_static_field(data: dict, file_path: str) -> bool:
 
     Data-based (takes an already-parsed ``data`` dict) rather than
     ``Path``-based. This module's public API is not uniformly ``Path``-based
-    — ``parse_mutmut_junitxml``/``score_mutmut_junitxml``/
-    ``survivors_from_mutmut_junitxml`` already take raw input — so this is
+    — ``score_data``/``survivors_from_data`` already take parsed input — so this is
     an established shape, not a new one. It exists to serve the CLI's
     pre-dispatch diagnostic, which already holds the parsed report; a
     ``Path``-based signature would force the ``--skip-static`` path to
@@ -337,9 +334,7 @@ def _resolve_survivor_line(mutant: dict) -> int | None:
     non-int value, or a ``bool`` — ``bool`` is an ``int`` subclass in
     Python but is never a real line number) all resolve to ``None``. This
     matches the module's never-raise-on-bad-input posture (see the module
-    docstring, ``load_report``'s "never raises" note, and
-    ``parse_mutmut_junitxml``'s "malformed input returns empty rather than
-    raising"). Extracted from ``_survivors_by_line_from_data``'s original
+    docstring and ``load_report``'s "never raises" note). Extracted from ``_survivors_by_line_from_data``'s original
     inline unwrap so ``_accepted_static_survivors_from_data`` can reuse the
     same hardened logic instead of duplicating it.
     """
@@ -390,9 +385,7 @@ def _survivors_by_line_from_data(
       but is never a real line number), or a missing/non-dict ``location``/
       ``start`` value of any shape — such a survivor never forms or joins a
       cluster. This matches the module's never-raise-on-bad-input posture
-      (see the module docstring, ``load_report``'s "never raises" note, and
-      ``parse_mutmut_junitxml``'s "malformed input returns empty rather
-      than raising"): no ``location``/``start``/``line`` shape, however
+      (see the module docstring and ``load_report``'s "never raises" note): no ``location``/``start``/``line`` shape, however
       malformed, raises ``AttributeError``/``TypeError`` here.
     - Returns ``{"clusters": [], "unclustered": []}`` when the file is not in
       the report or has no survivors.
@@ -660,82 +653,14 @@ def files_with_timeouts(report_path: Path) -> list[str]:
 
 
 # =============================================================================
-# mutmut — no native JSON report; junitxml is its only structured output.
+# Parsed-data entry points, for tools with no report file (mutmut).
 # =============================================================================
-def _testcase_to_entry(testcase) -> tuple[str, dict] | None:
-    """Derive the status and build the mutant dict for one ``<testcase>``
-    element from ``mutmut junitxml`` output.
-
-    Returns ``None`` when the testcase carries no ``file`` attribute — there
-    is nothing to key it into the ``files`` dict by, so it is skipped.
-
-    mutmut marks a survived mutant with a ``<failure>`` child
-    (``message="bad_survived"``) and a timed-out mutant with a distinct
-    ``<error>`` child (``message="bad_timeout"``, ``error_type="timeout"``) —
-    the two are never conflated, so a real Timeout is never miscounted as a
-    Survived. Every other ``<testcase>`` — including a suspicious-but-ignored
-    mutant under mutmut's default ``suspicious_policy="ignore"`` — is Killed;
-    mutmut's default reporting granularity cannot distinguish "cleanly
-    killed" from "suspicious but ignored" any further than that.
-    """
-    file_key = testcase.get("file")
-    if not file_key:
-        return None
-    if testcase.find("failure") is not None:
-        status = STATUS_SURVIVED
-    elif testcase.find("error") is not None:
-        status = STATUS_TIMEOUT
-    else:
-        status = STATUS_KILLED
-    line = testcase.get("line")
-    mutant = {
-        "id": testcase.get("name", "?"),
-        "mutatorName": "mutmut",
-        "status": status,
-        "location": {"start": {"line": int(line) if line and line.isdigit() else None}},
-        "replacement": "",
-    }
-    return file_key, mutant
+def score_data(data: dict) -> ScoreSummary:
+    """Compute both scores for an already-parsed report dict."""
+    return _score_data(data)
 
 
-def parse_mutmut_junitxml(xml_text: str) -> dict:
-    """Convert ``mutmut junitxml`` output into the internal ``{"files": {...}}``
-    shape every scoring/survivor function above already consumes.
-
-    mutmut has no NoCoverage concept (it always runs the full scoped test
-    command against every mutant), so that count is always zero here.
-
-    Malformed or empty input returns an empty ``{"files": {}}`` rather than
-    raising — callers see it as an empty report, same as a missing file.
-    """
-    files: dict[str, dict] = {}
-    if not xml_text.strip():
-        return {"files": files}
-    try:
-        root = ET.fromstring(xml_text)
-    except ET.ParseError:
-        return {"files": files}
-
-    for testcase in root.iter("testcase"):
-        entry = _testcase_to_entry(testcase)
-        if entry is None:
-            continue
-        file_key, mutant = entry
-        files.setdefault(file_key, {"mutants": []})["mutants"].append(mutant)
-
-    return {"files": files}
-
-
-def score_mutmut_junitxml(xml_text: str) -> ScoreSummary:
-    """Compute the honest and reported scores directly from ``mutmut
-    junitxml`` output (no report file on disk needed)."""
-    return _score_data(parse_mutmut_junitxml(xml_text))
-
-
-def survivors_from_mutmut_junitxml(
-    xml_text: str, file_path: str
-) -> dict[str, list[dict]]:
-    """Return the Survived mutants for one file from ``mutmut junitxml``
-    output, grouped by mutator name (always ``"mutmut"`` — the tool names no
-    per-mutation operator the way Stryker/pitest do)."""
-    return _survivors_from_data(parse_mutmut_junitxml(xml_text), file_path)
+def survivors_from_data(data: dict, file_path: str) -> dict[str, list[dict]]:
+    """Return one file's Survived mutants from a parsed report dict, grouped
+    by mutator name (mutmut names no operator, so its group is ``"mutmut"``)."""
+    return _survivors_from_data(data, file_path)

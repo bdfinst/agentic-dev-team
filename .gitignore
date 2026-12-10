@@ -260,3 +260,16 @@ docs/experiments/data/refactor-granularity-test-after-*.jsonl
 # dev-team hygiene — machine-specific MCP config (absolute-path pollution — issues #1376, #1416)
 .mcp.json
 memory/
+
+# Personal scratchpad for exploratory notes and drafts — never committed.
+/scratchpad/
+
+# mutmut 3 working copy
+mutants/
+.mutants-saved-*/
+.mutmut.lock/
+
+# lens-validation spend estimates (--estimate-only); approvals under approvals/ are committed
+evals/lens-validation/estimates/
+# Impact-selection map (scripts/impact_tests.py build); machine-local, regenerable.
+.cache/

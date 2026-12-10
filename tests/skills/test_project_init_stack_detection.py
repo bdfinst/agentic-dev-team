@@ -134,7 +134,3 @@ def test_inventory_runs_registry_probes_down_each_slots_ordered_provider_list():
     s = _inventory_section()
     assert grep(r"ordered provider list", s)
     assert grep(r"probe", s, ignore_case=True)
-
-
-def test_binding_follows_bind_dont_replace():
-    assert "bind-don't-replace" in _inventory_section()

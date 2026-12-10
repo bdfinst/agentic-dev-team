@@ -32,16 +32,7 @@ if str(_LIB_DIR) not in sys.path:
 import boundary_events  # type: ignore[import-not-found]
 
 
-def test_doc_only_short_circuit_emits_the_exemption_boundary_event():
-    # The exact matched_rule string ("doc-only-review-exempt") intentionally
-    # no longer needs to appear in the skill prose — the CLI's purpose-locked
-    # `--event doc-only` selector abstracts it (verified against
-    # boundary_events.py's own mapping below). The prose still names the
-    # concept and the concrete invocation.
-    assert "doc-only exemption" in CODE_REVIEW
-    assert "--event doc-only" in CODE_REVIEW
-
-
+# contract-pin: command: skill runs hooks/lib/boundary_events.py --event doc-only --subject-hash
 def test_doc_only_exemption_invokes_the_purpose_locked_cli_event():
     assert "hooks/lib/boundary_events.py" in CODE_REVIEW
     assert "--event doc-only" in CODE_REVIEW
@@ -58,18 +49,6 @@ def test_doc_only_cli_event_maps_to_bypass_doc_only_review_exempt():
         "bypass",
         "doc-only-review-exempt",
     )
-
-
-def test_single_agent_short_circuit_emits_its_exemption_boundary_event():
-    # Same abstraction as the doc-only case: the exact matched_rule string
-    # lives in boundary_events.py's _CLI_EVENTS mapping (verified below), not
-    # spelled out in the skill prose.
-    assert "--agent <name>" in CODE_REVIEW and "single-agent" in CODE_REVIEW, (
-        "the --agent <name> single-agent review path must record an "
-        "explicit exemption event, since it can never clear the "
-        "dispatch-ledger gate's >= 2 distinct-dispatch floor on its own"
-    )
-    assert "--event single-agent" in CODE_REVIEW
 
 
 def test_single_agent_cli_event_maps_to_bypass_single_agent_review_exempt():

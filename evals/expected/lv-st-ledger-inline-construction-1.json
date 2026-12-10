@@ -1,0 +1,62 @@
+{
+  "fixture": "lv-st-ledger-inline-construction-1",
+  "description": "Generated from lv-st-ledger: `PostingService` builds its own `MemoryStore` instead of using the injected one; a correct review reports inline-construction-service-line-35.",
+  "applicableAgents": [
+    "structure-review"
+  ],
+  "agents": {
+    "structure-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "inline-construction-service-line-35",
+          "anyOf": [
+            "hardcoded",
+            "hard-coded",
+            "hard coded",
+            "inject",
+            "instantiat",
+            "builds its own",
+            "creates its own",
+            "constructs its own",
+            "own instance"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "PostingService.__init__"
+            ],
+            "places": [
+              {
+                "file": "ledger/service.py",
+                "line": 35
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "inline-construction:1",
+        "seed": "lv-st-ledger",
+        "note": "Label follows from the mutation: `PostingService` builds its own `MemoryStore` instead of using the injected one. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/structure-review.md § Detect (Coupling issues: hardcoded dependencies)."
+      }
+    }
+  }
+}

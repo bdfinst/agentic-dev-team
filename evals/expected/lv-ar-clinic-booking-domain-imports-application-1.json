@@ -1,0 +1,63 @@
+{
+  "fixture": "lv-ar-clinic-booking-domain-imports-application-1",
+  "description": "Generated from lv-ar-clinic-booking: `clinic.domain.billing` (domain) now imports `clinic.application.book_appointment` (application); a correct review reports domain-imports-application-billing-line-8.",
+  "applicableAgents": [
+    "arch-review"
+  ],
+  "agents": {
+    "arch-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "domain-imports-application-billing-line-8",
+          "anyOf": [
+            "dependency rule",
+            "layer violation",
+            "layering",
+            "layer boundary",
+            "boundary violation",
+            "dependency direction",
+            "inward",
+            "hexagonal",
+            "ports and adapters",
+            "application layer",
+            "domain layer"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "clinic.domain.billing"
+            ],
+            "places": [
+              {
+                "file": "clinic/domain/billing.py",
+                "line": 8
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "domain-imports-application:1",
+        "seed": "lv-ar-clinic-booking",
+        "note": "Label follows from the mutation: `clinic.domain.billing` (domain) now imports `clinic.application.book_appointment` (application). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/arch-review.md § Detect (Layer boundary violations)."
+      }
+    }
+  }
+}

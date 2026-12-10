@@ -228,12 +228,6 @@ def test_agent_owned_bullet_names_the_rule(rule_id):
     assert rule_id in agent_bullet("Agent-owned rules")
 
 
-def test_not_in_triage_keeps_nullable_and_dismisses_not_null():
-    bullet = agent_bullet("Triage `sql.correctness.not-in-subquery`")
-    assert re.search(r"Keep[^.]*nullable", bullet)
-    assert re.search(r"Dismiss[^.]*NOT NULL", bullet)
-
-
 @pytest.mark.parametrize("stem", CASES)
 def test_must_mention_terms_appear_in_the_issue_messages(stem):
     """The grader reads messages, so a contract-compliant agent must be able to hit them."""

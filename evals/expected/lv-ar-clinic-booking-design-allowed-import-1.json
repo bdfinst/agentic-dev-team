@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-ar-clinic-booking-design-allowed-import-1",
+  "description": "Generated from lv-ar-clinic-booking: `clinic.adapters.appointments_sqlite` now also imports `clinic.domain.billing`, a direction the architecture allows; a correct review reports nothing.",
+  "applicableAgents": [
+    "arch-review"
+  ],
+  "agents": {
+    "arch-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "design-allowed-import:1",
+        "seed": "lv-ar-clinic-booking",
+        "note": "Label follows from the mutation: `clinic.adapters.appointments_sqlite` now also imports `clinic.domain.billing`, a direction the architecture allows. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

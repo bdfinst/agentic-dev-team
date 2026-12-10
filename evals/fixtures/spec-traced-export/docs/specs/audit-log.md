@@ -2,8 +2,9 @@
 
 ## Acceptance criteria
 
-1. Every role change records an audit entry with the actor, the target user,
-   the old role, the new role, and the time.
+1. The audit log records every role change handed to it as an entry with the
+   actor, the target user, the old role, the new role, and the time. The
+   role-change service itself is out of scope for this change.
 2. Audit entries cannot be edited or deleted through the service API.
 3. An admin can export the audit log as CSV, one row per entry, oldest first,
    with a header row `time,actor,target,from,to`.

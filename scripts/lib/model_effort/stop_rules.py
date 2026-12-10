@@ -37,6 +37,22 @@ class SpendLimit:
         return charged_usd > self.max_cost_usd
 
 
+@dataclass(frozen=True)
+class SpendCeiling:
+    """A ceiling checked before each trial is dispatched, against what that trial is estimated to cost.
+
+    `trial_usd_by_arm` maps an arm label to the estimated cost of one of its trials.
+    The check is strict: a trial that lands exactly on the ceiling may run.
+    """
+
+    ceiling_usd: float
+    trial_usd_by_arm: Mapping[str, float]
+
+    def blocks(self, charged_usd: float, arm_label: str) -> bool:
+        """True when the cost charged so far plus the arm's next trial passes the ceiling."""
+        return charged_usd + self.trial_usd_by_arm[arm_label] > self.ceiling_usd
+
+
 def check_stop(
     outcomes_by_arm: Mapping[str, Sequence[Outcome]],
     cumulative_charged_usd: float,

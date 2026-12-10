@@ -1,0 +1,67 @@
+{
+  "fixture": "lv-doc-retry-policy-doc-swapped-params-1",
+  "description": "Generated from lv-doc-retry-policy: docstring swaps the descriptions of two parameters at retry.py line 73; a correct review reports doc-swapped-params-retry-line-73.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-swapped-params-retry-line-73",
+          "anyOf": [
+            "swap",
+            "reversed",
+            "transposed",
+            "switched",
+            "interchang",
+            "mixed up",
+            "crossed",
+            "descriptions of"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`jittered`",
+              "jittered(",
+              ".jittered"
+            ],
+            "places": [
+              {
+                "file": "retry.py",
+                "line": 73
+              },
+              {
+                "file": "retry.py",
+                "line": 74
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-swapped-params:1",
+        "seed": "lv-doc-retry-policy",
+        "note": "Label follows from the mutation: docstring swaps the descriptions of two parameters at retry.py line 73. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § API documentation."
+      }
+    }
+  }
+}

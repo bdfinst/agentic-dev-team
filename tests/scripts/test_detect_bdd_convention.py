@@ -473,6 +473,7 @@ class TestPrecedenceAndConflicts:
 
 
 class TestMappingDocSync:
+    # contract-pin: path: canonical feature directories that scripts/detect_bdd_convention.py reports and bdd-frameworks.md tells the agent to create in a user project
     def test_every_mapping_destination_is_documented(self) -> None:
         doc = _BDD_FRAMEWORKS_DOC.read_text()
         for rule in detect_bdd_convention.MANIFEST_RULES:

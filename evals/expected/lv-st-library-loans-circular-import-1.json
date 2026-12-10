@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-st-library-loans-circular-import-1",
+  "description": "Generated from lv-st-library-loans: `loans.model` now imports `loans.rules`, which already imports it; a correct review reports circular-import-model-line-7-1.",
+  "applicableAgents": [
+    "structure-review"
+  ],
+  "agents": {
+    "structure-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "circular-import-model-line-7-1",
+          "anyOf": [
+            "circular",
+            "cycle",
+            "cyclic",
+            "mutual import",
+            "imports each other",
+            "import loop"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "loans/model.py",
+                "line": 7
+              },
+              {
+                "file": "loans/rules.py",
+                "line": 7
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "circular-import:1",
+        "seed": "lv-st-library-loans",
+        "note": "Label follows from the mutation: `loans.model` now imports `loans.rules`, which already imports it. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/structure-review.md § Detect (Coupling issues: circular dependencies)."
+      }
+    }
+  }
+}

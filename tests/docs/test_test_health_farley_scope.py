@@ -1,6 +1,6 @@
-"""Regression guard for #533: /test-health must pass its --path through
-to /test-design explicitly and render the scope label in its Output
-block, so a subtree audit never inherits a whole-repo score.
+"""Executable contract of /test-health's call into /test-design: the --path
+flag is passed explicitly, and every flag passed is one /test-design declares,
+so a subtree audit never inherits a whole-repo score.
 
 Ported from tests/docs/test_health_farley_scope_tests.bats (issue #675:
 bats -> pytest).
@@ -14,7 +14,9 @@ import pytest
 
 from _repo_root import REPO_ROOT
 
-SKILL = REPO_ROOT / "plugins" / "dev-team" / "skills" / "test-health" / "SKILL.md"
+SKILLS = REPO_ROOT / "plugins" / "dev-team" / "skills"
+SKILL = SKILLS / "test-health" / "SKILL.md"
+TEST_DESIGN = SKILLS / "test-design" / "SKILL.md"
 
 
 @pytest.fixture(scope="module")
@@ -22,49 +24,16 @@ def text() -> str:
     return SKILL.read_text(encoding="utf-8")
 
 
-def test_documents_scoped_test_design_invocation_with_metavariable(
+def test_test_health_passes_only_flags_test_design_declares(
     text: str,
 ) -> None:
-    # Require the templated form '/test-design --path <dir>' (or a
-    # ${var}-style substitution), not just the bare substring.
-    assert re.search(
-        r"/test-design --path <[^>]+>|/test-design --path \$\{[^}]+\}", text
+    # Every flag test-health passes to /test-design must be one /test-design
+    # declares in its argument-hint, and the scope flag must be among them.
+    hint = re.search(
+        r"^argument-hint: (.*)$", TEST_DESIGN.read_text(encoding="utf-8"), re.MULTILINE
     )
-
-
-def test_documents_unscoped_test_design_invocation_branch(text: str) -> None:
-    # Pin the specific branch phrasing rather than any incidental
-    # /test-design mention. Prior looser awk allowed lines like line 22's
-    # 'come from /test-design (Farley Score + ...)' to satisfy the
-    # assertion.
-    assert re.search(
-        r"unscoped.*dispatch|"
-        r"dispatch .*/test-design.*(no scope flag|without --path|no --path)|"
-        r"/test-design.*with no scope flag",
-        text,
-        re.IGNORECASE,
-    )
-
-
-def test_propagates_empty_scope_note(text: str) -> None:
-    assert "no in-scope test files" in text
-
-
-def test_renders_farley_score_scope_label_in_output_block(text: str) -> None:
-    # Slice the Output-block section before matching, so an incidental
-    # label mention in Step 6 prose alone would not satisfy this
-    # assertion.
-    lines = text.splitlines()
-    collected = []
-    on = False
-    for line in lines:
-        if line.startswith("### Test-design & mutation health"):
-            on = True
-            collected.append(line)
-            continue
-        if on and line.startswith("### "):
-            on = False
-        if on:
-            collected.append(line)
-    section = "\n".join(collected)
-    assert re.search(r"\(all tests\)|\(under [^)]+\)", section)
+    assert hint is not None
+    declared = set(re.findall(r"--[a-z-]+", hint.group(1)))
+    passed = set(re.findall(r"/test-design (--[a-z-]+)", text))
+    assert "--path" in passed
+    assert passed <= declared

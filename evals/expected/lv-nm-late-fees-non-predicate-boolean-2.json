@@ -1,0 +1,64 @@
+{
+  "fixture": "lv-nm-late-fees-non-predicate-boolean-2",
+  "description": "Generated from lv-nm-late-fees: boolean `has_open_balance` in build_reminder is renamed `check`; a correct review reports non-predicate-boolean-late_fees-line-50.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "non-predicate-boolean-late_fees-line-50",
+          "anyOf": [
+            "boolean",
+            "predicate",
+            "is/has",
+            "is_/has_",
+            "is_ or has_",
+            "can/should"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "has_open_balance",
+              "build_reminder"
+            ],
+            "places": [
+              {
+                "file": "late_fees.py",
+                "line": 50
+              },
+              {
+                "file": "late_fees.py",
+                "line": 51
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "non-predicate-boolean:2",
+        "seed": "lv-nm-late-fees",
+        "note": "Label follows from the mutation: boolean `has_open_balance` in build_reminder is renamed `check`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Conventions: booleans missing is/has/can/should)."
+      }
+    }
+  }
+}

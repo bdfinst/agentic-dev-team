@@ -6,7 +6,7 @@
 # agent-eval is NOT here — it is opt-in and lives in scripts/eval-changed.sh.
 #
 # Usage:
-#   bash scripts/ci-local.sh [--changed-only] [BASE HEAD]
+#   bash scripts/ci-local.sh [--changed-only] [--impact-select] [BASE HEAD]
 #
 # BASE/HEAD (optional) enable the eval-corpus semver-contract check, which needs
 # a commit range (the pre-push hook passes the push range). Without them that one
@@ -17,6 +17,16 @@
 # default and the pre-push hook does not pass it. The changed-file set is the
 # BASE..HEAD range when supplied, otherwise the working tree vs HEAD plus
 # untracked files. If `git diff` fails or the set is empty, all suites run.
+#
+# --impact-select (passed by the pre-push hook only) narrows chk_hook_units to
+# the test files that scripts/impact_tests.py maps to BASE..HEAD, the files
+# changed since the map's build commit, and uncommitted edits. Any refusal, a
+# missing map, a missing range, or CI_LOCAL_FULL=1 runs the full directory
+# list. The output names the mode and the reason. CI never passes it, so CI
+# still runs every test. Map lookup (impact_tests.py locate-map):
+# CI_LOCAL_IMPACT_MAP, else .cache/impact-map.json, else the copy dev-setup.sh
+# fetches. The map misses tests that reach a file only through a subprocess or
+# by reading it as text; CI's full run is the backstop for those.
 #
 # Parallelism: the independent gates run concurrently in a bounded pool capped at
 # the core count (portable across Linux + macOS, no bash-4 features). Output is
@@ -58,6 +68,7 @@ cd "$(git rev-parse --show-toplevel)" || exit 2
 # keep their existing meaning so the pre-push hook's `ci-local.sh BASE HEAD`
 # invocation is unaffected.
 CHANGED_ONLY=0
+IMPACT_SELECT=0
 # --only=fn[,fn...] runs just the named checks. CI calls it so each gate job
 # invokes the same definitions this script owns (single source of truth),
 # keeping the required-status-check job names stable. The per-job tool installs
@@ -67,6 +78,7 @@ positional=()
 for arg in "$@"; do
   case "$arg" in
     --changed-only) CHANGED_ONLY=1 ;;
+    --impact-select) IMPACT_SELECT=1 ;;
     --only=*) ONLY="${arg#--only=}" ;;
     *) positional+=("$arg") ;;
   esac
@@ -312,6 +324,12 @@ chk_python_only() {
     python3 scripts/check-python-only.py  # defaults to origin/main, blocking
   fi
 }
+# Blocks tests a diff adds or changes that only pin prose in a markdown file
+# or only assert callable/isinstance/is-not-None. Compares against origin/main
+# and fails when that ref is missing, so it needs full history (fetch-depth: 0).
+chk_test_shape() {
+  python3 scripts/test_audit.py --gate
+}
 # ADR 0014 puts shipped plugin code on Python, stdlib only; ADR 0031 pins the
 # floor at 3.10. This check proves that floor by
 # asking a real 3.10 interpreter, never by pattern-matching source for
@@ -452,28 +470,98 @@ _check_doctor_probe_below_floor() {
   done
 }
 
+# The pytest directory list every full run uses, and the test files it
+# excludes (the csharp stryker wrapper suites are timing/signal sensitive and
+# run on wrapper-windows.yml). Defined once: the --ignore flags, the shard
+# list, the impact-map build, and the impact selection all derive from it.
+PYTEST_DIRS=(
+  plugins/dev-team/tests tests/repo tests/agents tests/commands
+  tests/docs tests/knowledge tests/stack_aware tests/skills tests/scripts tests/hooks
+)
+PYTEST_EXCLUDES=(
+  tests/scripts/test_csharp_stryker_net_wrapper.py
+  tests/scripts/test_csharp_stryker_net_status_loop.py
+)
+
+# Prints "<flag>=<path>" (or "<flag> <path>" with a second arg) per exclude.
+_pytest_exclude_flags() {
+  local path
+  for path in "${PYTEST_EXCLUDES[@]}"; do
+    if [ -n "${2:-}" ]; then printf '%s\n%s\n' "$1" "$path"; else printf '%s=%s\n' "$1" "$path"; fi
+  done
+}
+
 # CI_LOCAL_SHARD=i/N (CI matrix jobs) runs one slice of the full pytest
 # directory list, chosen by scripts/pytest_shard.py; unset runs every test.
 # Fills the global PYTEST_TARGETS array. A shard that cannot be resolved fails
 # the check: running zero files and exiting 0 would be a silent green.
 _pytest_targets() {
-  PYTEST_TARGETS=(
-    plugins/dev-team/tests tests/repo tests/agents tests/commands
-    tests/docs tests/knowledge tests/stack_aware tests/skills tests/scripts tests/hooks
-    --ignore=tests/scripts/test_csharp_stryker_net_wrapper.py
-    --ignore=tests/scripts/test_csharp_stryker_net_status_loop.py
-  )
+  local listed line flags=()
+  while IFS= read -r line; do flags+=("$line"); done <<EOT
+$(_pytest_exclude_flags --ignore)
+EOT
+  PYTEST_TARGETS=("${PYTEST_DIRS[@]}" "${flags[@]}")
   [ -n "${CI_LOCAL_SHARD:-}" ] || return 0
-  local listed line
+  flags=()
+  while IFS= read -r line; do flags+=("$line"); done <<EOT
+$(_pytest_exclude_flags --ignore separate)
+EOT
   listed="$(python3 scripts/pytest_shard.py --shard "$CI_LOCAL_SHARD" \
-    plugins/dev-team/tests tests/repo tests/agents tests/commands \
-    tests/docs tests/knowledge tests/stack_aware tests/skills tests/scripts tests/hooks \
-    --ignore tests/scripts/test_csharp_stryker_net_wrapper.py \
-    --ignore tests/scripts/test_csharp_stryker_net_status_loop.py)" || return 1
+    "${PYTEST_DIRS[@]}" "${flags[@]}")" || return 1
   PYTEST_TARGETS=()
   while IFS= read -r line; do PYTEST_TARGETS+=("$line"); done <<EOT
 $listed
 EOT
+}
+
+# Why the impact selection cannot run, or nothing when it can.
+_impact_precondition() {
+  if [ "${CI_LOCAL_FULL:-0}" = "1" ]; then
+    echo "CI_LOCAL_FULL=1"
+  elif [ -n "${CI_LOCAL_SHARD:-}" ]; then
+    echo "CI_LOCAL_SHARD is set"
+  elif [ -z "$BASE" ] || [ -z "$HEAD" ]; then
+    echo "no push range supplied"
+  fi
+}
+
+# Narrow PYTEST_TARGETS to the impact-selected test files and set
+# IMPACT_NARROWED=1, or keep the full list and print why. impact_tests.py owns
+# every refusal; this only reads its exit code and output.
+_impact_select_targets() {
+  local reason map selected errfile line rc
+  local excludes=() files=()
+  IMPACT_NARROWED=0
+  reason="$(_impact_precondition)"
+  if [ -z "$reason" ] && ! map="$(python3 scripts/impact_tests.py locate-map \
+    ${CI_LOCAL_IMPACT_MAP:+--prefer "$CI_LOCAL_IMPACT_MAP"})"; then
+    reason="no impact map (run: bash scripts/dev-setup.sh)"
+  fi
+  if [ -n "$reason" ]; then
+    printf 'pytest: full suite — %s\n' "$reason"
+    return 0
+  fi
+  while IFS= read -r line; do excludes+=("$line"); done <<EOT
+$(_pytest_exclude_flags --exclude separate)
+EOT
+  errfile="$RUNDIR/impact-select.err"
+  selected="$(python3 scripts/impact_tests.py select --map "$map" \
+    --changed-from-range "$BASE" "$HEAD" --changed-since-map --changed-from-git \
+    "${excludes[@]}" 2>"$errfile")"
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    reason="$(tail -n 1 "$errfile")"
+    reason="${reason#impact_tests: }"
+    printf 'pytest: full suite — %s\n' "${reason:-impact_tests.py exited $rc}"
+    return 0
+  fi
+  while IFS= read -r line; do [ -n "$line" ] && files+=("$line"); done <<EOT
+$selected
+EOT
+  PYTEST_TARGETS=("${files[@]}")
+  IMPACT_NARROWED=1
+  printf 'pytest: impact-selected %d test file(s) from %s (CI_LOCAL_FULL=1 runs all)\n' \
+    "${#files[@]}" "$map"
 }
 
 chk_python_floor() {
@@ -852,13 +940,17 @@ chk_hook_units() {
     parallel=(-n "$workers" --dist loadgroup)
   fi
   _pytest_targets || return 1
+  IMPACT_NARROWED=0
+  [ "$IMPACT_SELECT" = "1" ] && _impact_select_targets
   python3 -m pytest "${PYTEST_TARGETS[@]}" \
     ${parallel[@]+"${parallel[@]}"}
   local rc=$?
   # Record ONLY on green (#2002): a red run must never poison the cache into
   # skipping the very failure it just found.
-  # A passing shard says nothing about the other shards, so it never records.
-  if [ "$rc" -eq 0 ] && [ "${CI_LOCAL_NO_TREE_CACHE:-0}" != "1" ] && [ -z "${CI_LOCAL_SHARD:-}" ]; then
+  # A passing shard or impact-selected subset says nothing about the rest of
+  # the suite, so neither records.
+  if [ "$rc" -eq 0 ] && [ "${CI_LOCAL_NO_TREE_CACHE:-0}" != "1" ] && [ -z "${CI_LOCAL_SHARD:-}" ] \
+    && [ "$IMPACT_NARROWED" != "1" ]; then
     python3 scripts/ci_tree_cache.py record chk_hook_units >/dev/null 2>&1 || true
   fi
   return "$rc"
@@ -876,13 +968,23 @@ chk_coverage_report() {
     printf '%s∼ skipped (pytest-cov not installed — see requirements-dev.txt)%s\n' "$yellow" "$reset"
     return 0
   fi
-  python3 -m pytest plugins/dev-team/tests tests/repo tests/agents tests/commands \
-    tests/docs tests/knowledge tests/stack_aware tests/skills tests/scripts tests/hooks \
-    --ignore=tests/scripts/test_csharp_stryker_net_wrapper.py \
-    --ignore=tests/scripts/test_csharp_stryker_net_status_loop.py \
+  _pytest_targets || return 1
+  python3 -m pytest "${PYTEST_TARGETS[@]}" \
     --cov=plugins/dev-team/hooks --cov=scripts --cov-report=term -q \
     || printf '%s∼ coverage-instrumented run reported test failures — informational only, not gating%s\n' "$yellow" "$reset"
   return 0
+}
+
+# Builds the impact map (.cache/impact-map.json) that --impact-select reads, over
+# the same targets chk_hook_units runs. The impact-map workflow calls this on
+# main, so the map and the gate cannot disagree about which tests exist.
+chk_impact_map() {
+  local line ignores=()
+  while IFS= read -r line; do ignores+=("$line"); done <<EOT
+$(_pytest_exclude_flags --ignore)
+EOT
+  python3 scripts/impact_tests.py build --out .cache/impact-map.json -- \
+    "${PYTEST_DIRS[@]}" "${ignores[@]}" -n auto --dist loadgroup
 }
 
 # Ordered list of "label::function". Order defines both the replay order and the
@@ -897,6 +999,7 @@ CHECKS=(
   "red-team harness scope enforcement (scope_enforcement_test.py)::chk_harness_scope"
   "rules-vs-prompts audit (audit-rules-vs-prompts.sh)::chk_rules_vs_prompts"
   "prefer-Python-over-bash audit (check-python-only.py)::chk_python_only"
+  "test-shape gate: no new prose-pin or trivial-assert tests (test_audit.py --gate)::chk_test_shape"
   "eval corpus integrity (eval_grade.py --check-corpus)::chk_eval_corpus"
   "OE scoring staleness (advisory; oe_scoring_staleness.py)::chk_oe_staleness"
   "citation drift lint (citation_lint.py, advisory)::chk_citation_lint"
@@ -934,6 +1037,7 @@ CHECKS=(
 # for an informational report most invocations don't need. Run it on demand:
 # `bash scripts/ci-local.sh --only=chk_coverage_report`.
 OPTIONAL_CHECKS=(
+  "impact map build (impact_tests.py build; .cache/impact-map.json)::chk_impact_map"
   "coverage report (informational; pytest --cov)::chk_coverage_report"
   "Python ceiling (full suite on a real $PYTHON_CEILING)::chk_python_ceiling"
 )

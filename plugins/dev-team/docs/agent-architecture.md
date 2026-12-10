@@ -197,11 +197,11 @@ By default, destructive commands produce a **warning** (exit 0). When `/careful`
 
 ### Pre-PR review gate
 
-A `PreToolUse` hook on `gh pr create` (`hooks/pre_pr_review.py`, #1886) blocks opening the PR (exit 2) unless two conditions hold. First, `.claude/memory/.pr-review-passed` must carry a hash matching the branch's current diff against its base. Second, genuine review-agent dispatch evidence must corroborate the hash.
+A `PreToolUse` hook on `gh pr create` (`hooks/pre_pr_review.py`, #1886) blocks opening the PR (exit 2) unless three conditions hold. First, `.claude/memory/.pr-review-passed` must carry a hash matching the branch's current diff against its base. Second, genuine review-agent dispatch evidence must corroborate the hash. Third, every lens in the roster `required_roster.py` computes for the branch diff must have a recent dispatch for this content. A roster the gate cannot compute blocks.
 
 `git commit` is no longer gated. A branch may accumulate any number of local commits without triggering a review-agent panel. The hard block fires once, against the branch's full diff, at PR-creation time. (`hooks/pre_commit_review.py`, the former commit-time gate, is now a documented no-op.)
 
-When the review was auto-scoped to uncommitted changes and passed, `/code-review` writes `.pr-review-passed` in step 9 ([Code review process → Pre-PR gate file](code-review-process.md#9-pre-pr-gate-file)). That file is bound to the branch-diff hash this gate reads.
+When the review was auto-scoped to uncommitted changes and passed, `/code-review` calls `write_pr_review_gate.py` in step 9, which writes `.pr-review-passed` only when the same evidence passes ([Code review process → Pre-PR gate file](code-review-process.md#9-pre-pr-gate-file)). That file is bound to the branch-diff hash this gate reads. Both apply one check, `hooks/lib/pr_review_evidence.py`, and neither loads the other. If that module fails to import, the hook blocks every `gh pr create` and the writer refuses.
 
 **Known residual gap (#1886 follow-up):** `agent_dispatch_ledger.py` still stamps dispatch evidence with the staged-diff hash, not the branch-diff hash. The hashes therefore line up automatically only in the common single-commit-then-PR shape. A branch with multiple separate review-and-commit cycles needs a fresh `/code-review` run against its current diff right before `gh pr create`. Otherwise it falls back to the audited `PR_GATE_BYPASS_REASON` escape hatch below.
 

@@ -26,6 +26,7 @@ def trial_result(
     session_config=None,
     cost_reported=True,
     issue_count=None,
+    wall_clock_s=0.0,
 ) -> outcome.TrialResult:
     return outcome.TrialResult(
         outcome=outcome_value,
@@ -37,6 +38,7 @@ def trial_result(
         session_config=session_config,
         cost_reported=cost_reported,
         reported_issue_count=issue_count,
+        wall_clock_s=wall_clock_s,
     )
 
 

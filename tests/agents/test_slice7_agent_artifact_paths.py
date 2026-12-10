@@ -41,6 +41,7 @@ SCRIPT_NOTES = (
 _BARE_MEMORY_RE = re.compile(r"(?<!\.claude/)memory/")
 
 
+# contract-pin: path: codebase-recon.md names recon artifacts under .claude/memory/
 def test_codebase_recon_has_no_bare_memory_reference() -> None:
     assert not _BARE_MEMORY_RE.search(CODEBASE_RECON)
     assert ".claude/memory/recon-<slug>.json" in CODEBASE_RECON
@@ -48,21 +49,25 @@ def test_codebase_recon_has_no_bare_memory_reference() -> None:
     assert ".claude/memory/recon-<slug>.inventory.txt" in CODEBASE_RECON
 
 
+# contract-pin: path: orchestrator.md names no bare memory/ writer target
 def test_orchestrator_has_no_bare_memory_reference() -> None:
     # the one benign hit is the "performance-metrics/SKILL.md" link, which
     # contains "metrics/" not "memory/" — assert memory/ specifically.
     assert not _BARE_MEMORY_RE.search(ORCHESTRATOR)
 
 
+# contract-pin: path: three-phase-workflow.md names recon artifacts under .claude/memory/
 def test_orchestrator_phase_reference_has_no_bare_memory_reference() -> None:
     assert not _BARE_MEMORY_RE.search(PHASES)
     assert ".claude/memory/recon-<slug>.md" in PHASES
 
 
+# contract-pin: path: orchestrator-script-implementation.md names no bare memory/ writer target
 def test_orchestrator_script_notes_have_no_bare_memory_reference() -> None:
     assert not _BARE_MEMORY_RE.search(SCRIPT_NOTES)
 
 
+# contract-pin: path: progress-guardian.md globs .claude/memory/** and plans/**
 def test_progress_guardian_memory_reference_relocated_plans_stays_bare() -> None:
     assert not _BARE_MEMORY_RE.search(PROGRESS_GUARDIAN)
     assert 'Glob(".claude/memory/**")' in PROGRESS_GUARDIAN

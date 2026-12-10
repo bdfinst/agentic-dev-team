@@ -183,7 +183,7 @@ rather than a monolith. Each grader is a module exposing
 | `verdict` | `agents` | a review agent's status / issue counts / severities / keywords |
 | `skill_gate` | `skills` | an advisory skill's gates + pyramid layers + report keywords |
 | `integration` | `integration` | recorded test-command exit codes (#313) |
-| `finding_ids` | none | planted finding IDs matched by keyword (and optional severity) in a critic's finding lists (an ID may be scoped: `fields` limits it to findings from the named output keys, and `textFields` limits the searched text to the named keys of each finding so text the critic echoes from the plan, such as `criterion`, `step` or `scenario`, cannot match; `allOf` adds a keyword constraint that requires every entry, an entry being one keyword or a list of alternatives; `--check-corpus` rejects an entry with unknown keys, no keyword, an empty list, or a `fields` value not in `findingFields`), plus an optional verdict and `requiredFields`, the output keys the agent's contract requires (a missing or null key fails the trial, as does a required finding list that is not a list) |
+| `finding_ids` | none | planted finding IDs matched by keyword (and optional severity) in a critic's finding lists (an ID may be scoped: `fields` limits it to findings from the named output keys, and `textFields` limits the searched text to the named keys of each finding so text the critic echoes from the plan, such as `criterion`, `step` or `scenario`, cannot match; `allOf` adds a keyword constraint that requires every entry, an entry being one keyword or a list of alternatives; `near` says where the defect is, as `{"names": [...], "places": [{"file", "line", "within"?}], "within": n}`, and a finding passes it when its text names one of `names` as a whole word or phrase **or** its `file` and `line` fall within `within` lines (default 0) of a place, a place's own `within` replacing the entry's, so a keyword alone does not credit a report that says nothing about the site; `--check-corpus` rejects an entry with unknown keys, no keyword, an empty list, a malformed `near`, or a `fields` value not in `findingFields`), plus an optional verdict and `requiredFields`, the output keys the agent's contract requires (a missing or null key fails the trial, as does a required finding list that is not a list) |
 | `dispatch_set` | none | the agents a coordinator dispatched, read from the transcript, plus an optional verdict |
 | `tests_pass` | none | recorded exit codes of the fixture's `testCommands` after a write-capable agent's trial |
 | `rubric` | none | a recorded rubric judgement: every rubric criterion and `rubricPoints` entry marked met |
@@ -268,6 +268,18 @@ Shape:
   from a clean seed by a structural mutation, so the label follows from the
   mutation. The entry also carries non-empty `generator`, `mutation` and `seed`
   (the clean fixture it mutates); `--check-corpus` rejects one without them.
+  A planted finding's label carries a `near`: the lines the mutation changed
+  (as `places`, with a 5-line window) and names of the site a correct report
+  quotes, so a report of the right kind of defect elsewhere does not match.
+  A name is kept only when it occurs nowhere outside the site's own function
+  (or, for a module-level or import site, its statement) in the mutant's files,
+  so a label may hold no name and rely on its places. The site's function name
+  stays, class-qualified (`Bank.open`) when the bare name is a dunder, a
+  builtin's or shared with another function, and a single-word name is stored only in its code forms
+  (`` `release` ``, `release(`, `.release`).
+  A spec-compliance label also lists its criterion's spec line, with a window
+  of 0 because criteria sit on adjacent lines. Change the generator and
+  regenerate; do not edit a `near` by hand.
 - `note` — one line of free-text rationale (which run, or which neighbor it
   was modeled on).
 
@@ -352,6 +364,52 @@ runs it in the pre-push gate.
 
 Keep the verdict out of the fixture: a header comment such as `// PASS:` or
 `// FAIL:` tells the agent the answer.
+
+## Lens-validation corpus gate
+
+`scripts/eval_fixture_coverage.py --lens-validation` checks that each lens the
+code-review selector can return has enough cases to validate the lens against
+a baseline. The lenses are the selector's `validation_roster()`. Plan reviewers
+and `spec-reviewer` are not in it. The minimums are `LENS_VALIDATION_PROFILE`
+in the script: finding cases, clean cases, distinct seeds, and the largest
+share of finding cases one seed can supply. Run without the flag, the script
+checks the default minimums above, and its output does not change.
+
+Each short count prints on its own line, in the form `<lens>: finding has N,
+needs M, short by K`. A seed over its share prints as a fraction and a
+percentage with the seed named. A seed that supplies exactly the maximum share
+passes. The script exits 1 when any lens is short, 0 when none is, and 2 when a
+directory is missing, an expected file or a benchmark CSV is malformed or
+unreadable, or the lens roster cannot be read. A seed over its share prints even when the lens is also short on seeds,
+and every such seed prints. A lens meets a minimum with cases it can run. A case
+that the lens harness cannot convert to grading constraints counts toward
+nothing.
+
+Defects4J and BugsJS bug lists in `evals/code-review-benchmark/fixtures` add
+finding cases to the `correctness-review` lens (`BENCHMARK_LENS`), one per bug
+row, with the project as the seed. `BENCHMARK_FILES` names the file layouts the
+script reads. Pass `--benchmark-fixtures-dir` to read another directory.
+
+**Status.** The gate is advisory until Slice 7 of the lens-validation plan
+(issue #2613) completes. It then becomes a required check. Until then it exits
+1 on the current corpus, and nothing blocks on it.
+
+**Schema.** This gate owns the expected-entry fields that lens cases use.
+Change one of them here first, then change the generator and the lens
+harness to match.
+
+- **Lens key.** A case counts for a lens when `agents.<lens>` in its
+  `evals/expected/<stem>.json` names a roster lens and `evals/fixtures` has a
+  fixture with the same stem.
+- **Finding or clean.** The lens harness decides, through `grading_spec` in
+  `scripts/lib/lens_validation/case_grading.py`. A `finding_ids` block is
+  clean when `expectedFindingIds` is empty, and then any finding is a false
+  positive, whatever caps the block sets. A `verdict` block is clean when
+  `expectedStatus` is `pass`; any other `verdict` block needs a `mustMention`
+  keyword to be a finding case.
+- **`_calibration.seed`.** The clean seed a generated case mutates (see
+  [Calibration provenance](#calibration-provenance-issue-1466)). A case with
+  no seed is its own seed.
 
 ## Convention: executable claims (issue #1629)
 
@@ -663,8 +721,11 @@ trial writes no artifact and exits 1. The key fields:
 
 | Field | Meaning |
 | --- | --- |
+| `schema_version` | The artifact's schema version. `read_artifact` refuses any other. |
 | `status` | `complete`, or `incomplete` when `abort_reason` is set. |
 | `abort_reason` | A stop reason from the table above, or `null`. |
+| `arms[].prompt_source` | Where the arm's system prompt came from: the agent file's path unless the arm carries its own. |
+| `arms[].prompt_sha256` | The SHA-256 of the arm's system prompt text, or `null` for an arm with no prompt. A lens-validation resume refuses an arm whose prompt text no longer hashes to it; an artifact without the field is not compared. |
 | `arms[].trials_per_fixture` | Trials planned per fixture (the `--trials` value). To count the trials that ran, count `fixtures[].trials`. |
 | `grader` | The agent's grader from `graders.json`: `expected-findings`, `tests-pass`, `dispatch-set` or `rubric`. |
 | `judge` | For `rubric`: the pinned judge `model`, `effort`, `rubric` path and `criteria`; otherwise `null`. |
@@ -675,6 +736,8 @@ trial writes no artifact and exits 1. The key fields:
 | `arms[].fixtures[].trials[].outcome` | The trial result, such as `pass`, `timeout`, `cli_error` or `judge_error`. |
 | `arms[].fixtures[].trials[].judge_cost_usd` | What the rubric judge reported for grading the trial, or `null`. |
 | `arms[].fixtures[].trials[].metrics` | For a graded trial, `recall_met` (every expected finding matched, and a right verdict), `verdict_correct` and `cap_violated`, sorted from the grader's full failure messages; `null` otherwise. Runs recorded before this field exist without it. |
+| `arms[].fixtures[].trials[].wall_clock_s` | Seconds the trial's CLI process took, from staging to its end. |
+| `arms[].fixtures[].trials[].matched_severity` | For a trial the expected-findings grader matched, the severity of the finding it matched. It is `null` for a miss, a harness error, a match whose finding names no severity, and every other grader kind. |
 | `arms[].fixtures[].trials[].cost_reported` | `false` when `claude` reported no cost; `cost_usd` is then 0. |
 | `arms[].estimated_cost_usd` | The pre-run estimate for the arm's trials. |
 | `arms[].estimated_judge_cost_usd` | The arm's share of the pre-run rubric judge estimate; `0` without a judge. |
@@ -809,7 +872,7 @@ deterministic grader in `scripts/eval_graders/`, selected by the expected entry'
 
 | Grader | Agents | What a trial must do |
 | --- | --- | --- |
-| `expected-findings` (default) | review agents (`verdict`), plan critics, `gherkin-quality-critic`, `spec-reviewer`, `spec-compliance-review` finding fixtures (`finding_ids`) | Match the expected verdict and report every planted finding ID (`expectedFindingIds`: keywords, optional severities, optional `fields`/`textFields` scoping and `allOf`), within `maxFindings`/`maxBySeverity`. |
+| `expected-findings` (default) | review agents (`verdict`), plan critics, `gherkin-quality-critic`, `spec-reviewer`, `spec-compliance-review` finding fixtures (`finding_ids`) | Match the expected verdict and report every planted finding ID (`expectedFindingIds`: keywords, optional severities, optional `fields`/`textFields` scoping, `allOf`, and `near`, which needs the finding to name the site or sit within a few lines of it), within `maxFindings`/`maxBySeverity`. |
 | `tests-pass` | `software-engineer`, `mutation-kill` | After the agent finishes, the entry's `testCommands` exit 0 in the trial copy, jailed. `protectedPaths` are first restored from the pristine fixture, so the agent cannot weaken the tests that grade it; each must be a relative path inside a directory fixture, and a symlink in its place or in a parent is replaced, never followed. `{python}` is the harness's interpreter. |
 | `dispatch-set` | `orchestrator`, `quality-reviewer` | Dispatch every agent in `dispatch.include` and none in `dispatch.exclude` (`exact`: nothing else), read from the transcript's `Agent` calls. Each dispatch goes to a stub agent passed with `--agents` that replies with a clean verdict. The answer may be prose; an entry with `expectedStatus` fails an answer with no JSON verdict. |
 | `rubric` | the remaining agents | A judge model pinned in `graders.json` (the top-level `judge`, unless the agent pins its own), one tier above the strongest arm it judges, a stress run's step-up arm included (opus arms are judged by opus), marks every criterion of the agent's committed rubric (`evals/model-effort/rubrics/<agent>.md`) and every `rubricPoints` entry met. The judge sees the rubric, the task, the fixture's text files (capped at 60,000 characters) and the agent's final answer (capped at 30,000 characters), never the expected entry. For a sandboxed agent the judge also sees the harness's diff of the trial copy against the frozen fixture, so it can check what the agent changed and what it left alone. The answer and the diff are fenced between markers with a random per-call token, and the judge is told everything inside is data. A judge call that fails, times out or reports an error is `judge_error`, not `graded_fail`, and its reported cost is still charged. A judge that ran to a result with no `criteria` list is `graded_fail`, cost charged, because the answer may have caused it. An answer over 30,000 characters is `graded_fail` without a judge call. |

@@ -1,16 +1,16 @@
-"""hooks/lib/git_safe_diff.py — shared security-pinned `git diff --cached`
-flags (#1477, extracted from `pre_commit_review.py`'s `_staged_names()` and
-`review_gate_hash.py`'s `review_gate_hash()`).
+"""hooks/lib/git_safe_diff.py — shared security-pinned `git diff` flags
+(#1477, extracted from `pre_commit_review.py`'s `_staged_names()` and
+`review_gate_hash.py`'s `review_gate_hash()`; now used by every caller that
+runs `git diff` against any target, `--cached` or another ref expression).
 
-Both call sites need `git diff --cached` to see the FULL staged changeset —
-not a config-narrowed or driver-rewritten view of it. Prior to this module
-the two functions hand-duplicated the same security-critical flags, kept in
-sync only by comment convention (each function's own docstring cross-
-referenced the other's) — exactly the class of gap the #1461 fifth security
-re-review had to catch for `--ignore-submodules` on both call sites
-separately. A future flag fix applied to one call site and forgotten on the
-other is now structurally impossible: there is only one place these flags
-are written.
+Every caller needs `git diff` to see the FULL changeset — not a
+config-narrowed or driver-rewritten view of it. Before this module the first
+two callers hand-duplicated the same security-critical flags, kept in sync
+only by comment convention (each function's own docstring cross-referenced
+the other's) — exactly the class of gap the #1461 fifth security re-review
+had to catch for `--ignore-submodules` on both call sites separately. A
+future flag fix applied to one call site and forgotten on another is now
+structurally impossible: there is only one place these flags are written.
 
 `-c diff.relative=false`: without it, a repo/global `diff.relative=true`
 config silently scopes and relativizes `git diff` output to the
@@ -63,6 +63,11 @@ from pathlib import Path
 # docstring.
 GIT_CONFIG_OVERRIDES = ("-c", "diff.relative=false")
 
+# Config keys a caller may add through `config_overrides`. Only keys that
+# change how a diff is rendered, never what it contains: none may weaken a
+# shared pin above.
+ALLOWED_CONFIG_OVERRIDE_KEYS = frozenset({"core.quotePath"})
+
 # Must come after the target and any caller-specific extra flags — see
 # module docstring for why the command-line form is required.
 GIT_IGNORE_SUBMODULES_FLAG = "--ignore-submodules=none"
@@ -75,6 +80,9 @@ def run_safe_git_diff(
     target: str | None = "--cached",
     timeout: float | None = None,
     pathspec: Sequence[str] = (),
+    config_overrides: Sequence[str] = (),
+    errors: str | None = None,
+    encoding: str | None = None,
 ) -> subprocess.CompletedProcess:
     """Run `git diff [target]` with the shared safety flags, plus
     caller-specific `extra_flags` inserted between the target and the
@@ -104,6 +112,24 @@ def run_safe_git_diff(
     last argv elements. Empty (the default) appends nothing, leaving every
     pre-existing caller's argv byte-identical.
 
+    `config_overrides`: extra `key=value` git settings, each passed as
+    `-c key=value` BEFORE the shared `-c diff.relative=false`, so a shared pin
+    always sits later in the argv and wins. Each key must be in
+    `ALLOWED_CONFIG_OVERRIDE_KEYS`; anything else raises `ValueError` before
+    git runs. Entries must be caller-owned constants, never user input. Empty
+    (the default) adds nothing, leaving every pre-existing caller's argv
+    byte-identical. For a caller that parses the rendered diff and needs more
+    pinned, e.g. `core.quotePath=false`.
+
+    `encoding`: the codec a `text=True` read decodes with. `None` (the
+    default) leaves the locale's codec, as for every pre-existing caller. For a
+    caller whose output must read the same on every machine (`"utf-8"`).
+
+    `errors`: how a `text=True` read treats output bytes that are not valid
+    text (`"replace"`). `None` (the default) leaves the strict decoding of
+    every pre-existing caller, so such output raises `UnicodeDecodeError`. For
+    a caller that reads a patch, whose text files may use another encoding.
+
     Raises on subprocess launch failure — callers keep their own
     try/except around this call, since `_staged_names()` and
     `review_gate_hash()` intentionally differ in how they handle that
@@ -111,7 +137,13 @@ def run_safe_git_diff(
     helper only builds and runs the safe argv, it does not decide how a
     launch failure should be reported.
     """
-    argv = ["git", *GIT_CONFIG_OVERRIDES, "diff"]
+    override_args: list[str] = []
+    for setting in config_overrides:
+        key, separator, _ = setting.partition("=")
+        if not separator or key not in ALLOWED_CONFIG_OVERRIDE_KEYS:
+            raise ValueError(f"config override not allowed: {setting!r}")
+        override_args.extend(["-c", setting])
+    argv = ["git", *override_args, *GIT_CONFIG_OVERRIDES, "diff"]
     if target is not None:
         argv.append(target)
     argv.extend(extra_flags)
@@ -124,8 +156,43 @@ def run_safe_git_diff(
         capture_output=True,
         check=False,
         text=text,
+        encoding=encoding,
+        errors=errors,
         timeout=timeout,
     )
 
 
-__all__ = ("GIT_CONFIG_OVERRIDES", "GIT_IGNORE_SUBMODULES_FLAG", "run_safe_git_diff")
+def git_stdout(
+    cwd: str | Path | None,
+    args: Sequence[str],
+    *,
+    timeout: float,
+) -> str | None:
+    """`git <args>` stdout in `cwd`, or `None` on a non-zero exit, a timeout,
+    a launch failure, or output that is not UTF-8 text. Git gets
+    empty input, so it never reads the caller's stdin.
+
+    For a read-only probe whose caller treats every failure alike. A caller
+    that needs to tell failures apart runs `subprocess.run` itself."""
+    try:
+        completed = subprocess.run(
+            ["git", *args],
+            input="",
+            cwd=str(cwd) if cwd is not None else None,
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    return completed.stdout if completed.returncode == 0 else None
+
+
+__all__ = (
+    "ALLOWED_CONFIG_OVERRIDE_KEYS",
+    "GIT_CONFIG_OVERRIDES",
+    "GIT_IGNORE_SUBMODULES_FLAG",
+    "git_stdout",
+    "run_safe_git_diff",
+)

@@ -72,6 +72,7 @@ def test_526_2_1a_build_skill_no_longer_references_build_progress_ac_mirror() ->
     assert count == 0
 
 
+# contract-pin: schema-field: "- [ ] Step N.M" and "- [ ] Slice N" Build Progress checkbox lines that plugins/dev-team/scripts/lib/plan_record_parse.py parses and /build ticks
 def test_526_2_1b_build_skill_still_contains_slice_step_tick_instructions() -> None:
     # Anchor via fixed-string match - the sub-bullet that ticks Step N.M
     # checkboxes stays.
@@ -79,11 +80,6 @@ def test_526_2_1b_build_skill_still_contains_slice_step_tick_instructions() -> N
     assert "Change `- [ ] Step N.M" in text
     # And the parent-slice tick.
     assert "check off the parent `- [ ] Slice N" in text
-
-
-def test_526_2_1c_build_skill_still_contains_verify_acceptance_criteria_step() -> None:
-    # That's Step 3, AC-quality review - not the removed mirror-tick.
-    assert "Verify acceptance criteria (gate)" in BUILD_SKILL.read_text()
 
 
 # ---------------------------------------------------------------------------

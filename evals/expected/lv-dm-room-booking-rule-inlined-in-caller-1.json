@@ -1,0 +1,63 @@
+{
+  "fixture": "lv-dm-room-booking-rule-inlined-in-caller-1",
+  "description": "Generated from lv-dm-room-booking: `booking.nights` in the adapters layer of hotel/api/dto.py becomes `(booking.check_out - booking.check_in).days`; a correct review reports rule-inlined-in-caller-dto-line-13.",
+  "applicableAgents": [
+    "domain-review"
+  ],
+  "agents": {
+    "domain-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "rule-inlined-in-caller-dto-line-13",
+          "anyOf": [
+            "business rule",
+            "domain rule",
+            "domain logic",
+            "inlined",
+            "belongs in the",
+            "belongs on the",
+            "belongs to the",
+            "reimplement",
+            "re-implement",
+            "duplicates the rule"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "to_booking_dto"
+            ],
+            "places": [
+              {
+                "file": "hotel/api/dto.py",
+                "line": 13
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "rule-inlined-in-caller:1",
+        "seed": "lv-dm-room-booking",
+        "note": "Label follows from the mutation: `booking.nights` in the adapters layer of hotel/api/dto.py becomes `(booking.check_out - booking.check_in).days`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/domain-review.md § Detect (Business logic placement)."
+      }
+    }
+  }
+}

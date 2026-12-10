@@ -111,6 +111,10 @@ reflects exactly the same aggregate a from-scratch full-panel run over this
 content would reach — a fully ledger-skipped panel is never `fail`/`warn` on
 that basis alone.
 
+When the opt-in focus list (`DEV_TEAM_REVIEW_FOCUS=on`, SKILL.md step 4) failed
+with `reason: "error"`, append the sentence `Focus list unavailable: <detail>;
+correctness-review ran without it.` to `summary`. There is no separate field.
+
 `shape`/`extraction` (issue #1998, both `null` when the dispatch never
 returned at all — a transport failure, not a contract failure): when the
 retry DID return but failed `validate_review_output.py`'s contract check,
@@ -145,11 +149,67 @@ alone and a `--json` caller (e.g. `/pr`'s internal `/code-review --since
 <base> --json` call) would see a passing-looking `"warn"` and proceed —
 silently missing the escalation, exactly the gap the `dispatchFailures` rule
 above already closed for dispatch coverage. A **clean** `converged` exit
-(zero actionable issues, or the round ledger reporting `converged`) is
+(zero actionable issues, or the round ledger reporting `converged` with no
+actionable issue persisting) is
 **not** an escalation and does not trigger this rule. Apply both override
 rules — `dispatchFailures` and fix-loop escalation — after the totals-based
 `overall` computation, so either one always wins regardless of the per-agent
 severity mix.
+
+**`--deep` fields.** The refute pass (`references/refute-pass.md`) adds three
+fields. The gap sweep (`references/gap-sweep.md`) adds `gapSweep` and `source`,
+described after them. Each appears in the `--json` object, and each is present only under
+`--deep`: a run without `--deep` writes none of them.
+
+- `verdict` (only under `--deep`): `CONFIRMED`, `PLAUSIBLE`, `REFUTED`, or
+  `UNVERIFIED`. It is set on
+  each `error` and `warning` issue in `agents[].issues` and on the matching
+  `topFindings` entry (the highest-severity surviving issue's verdict).
+  Suggestions never carry one.
+- `refuted` (only under `--deep`): a list of `{agentName, file, line, severity, message, evidence,
+  key: {signature, line}}`, one per REFUTED issue. `evidence` is the verifier's
+  text, verbatim, with the quoted line that refutes the issue; it is not capped
+  in length. `key` is the issue's cross-round identity, read by the next
+  fix-loop round. The list accumulates across rounds.
+- `deep` (only under `--deep`): `{verified, refuted, unverified, carried}`. `summary` ends with
+  ` Deep: <v> verified, <r> refuted, <u> unverified.`
+  - `verified`: selected issues with a valid verdict (CONFIRMED, PLAUSIBLE, or REFUTED).
+  - `refuted`: new REFUTED issues plus carried ones.
+  - `unverified`: selected issues left UNVERIFIED.
+  - `carried`: issues refuted again from an earlier round without a new dispatch.
+
+  The counters overlap (a carried issue is also counted in `refuted`) and do not
+  sum to the issue count: suggestions, review-manipulation issues, and earlier
+  entries that no current issue matches are in none of them. The issue `verdict`
+  field above is the verifier's judgment of one issue. It is not a row of the
+  review-verdicts ledger (`.claude/metrics/review-verdicts.jsonl`) whose `verdict`
+  `ledgerSkipped` carries.
+
+The gap sweep adds two more fields, each present only under `--deep`:
+
+- `gapSweep` (only under `--deep`): `{status, findings, dropped}`, plus `reason`
+  when `status` is `failed`. `status` is `ok`, `empty`, or `failed`. `findings`
+  is the number of issues kept, at most 8. `dropped` counts every reply issue
+  not kept. When the sweep was skipped because an input could not be trusted,
+  step 7 writes `{status: "skipped", reason}` with no counts. `summary` carries
+  one sentence for the status: `Gap sweep: <k> new findings.`,
+  `Gap sweep: no new findings.`,
+  `Gap sweep failed: <reason>; the panel result stands.`, or
+  `Gap sweep skipped: <reason>; the panel result stands.` Step 7 appends it to
+  the final `summary` when a fix loop rebuilt `summary` without it.
+- `source` (only under `--deep`): `"gap-sweep"`. It marks an issue the gap
+  sweep found, on the issue in `agents[].issues` (under `correctness-review`),
+  on its `topFindings` entry, and on its `refuted[]` entry. It marks round-1
+  issues only: a fix-loop round rebuilds its issues from re-dispatched lenses,
+  which carry no `source`. `gapSweep` always comes from round 1.
+
+Under `--deep`, `totals` excludes REFUTED issues that `agents[]` still lists, so
+`overall` and the `.pr-review-passed` gate never count them
+([ADR 0048](../../../../docs/adr/0048-refuted-findings-leave-the-review-score.md)).
+`agents[].status` stays as the lens returned it, before refutation. A
+`topFindings` entry whose every `error` and `warning` issue is REFUTED, and that
+has no `suggestion` issue, is removed; otherwise it stays, rebuilt from the
+surviving issues.
 
 **`--json` output contract.** When `--json` is set, the object above is the
 run's *only* output: printed to stdout, and no `corrections/*.json` files or
@@ -405,6 +465,42 @@ The **Dispatch Failures** section is present only when `dispatchFailures` is
 non-empty (issue #1752) — omit it entirely on a clean run, but never omit it
 when there is at least one entry, regardless of how the rest of the panel
 scored.
+
+A `## Gap sweep` section (only under `--deep`) comes before `## Refuted`. It
+lists the issues with `source: "gap-sweep"` and their verdicts. When `gapSweep`
+has status `empty`, it reads `No new findings.` When the status is `failed` or
+`skipped`, it holds the failure or skip sentence from `summary`.
+
+```text
+## Gap sweep
+
+- correctness-review src/cart.py:42 [warning] [PLAUSIBLE] Lock released before the write completes
+```
+
+Under `--deep`, each `error` and `warning` line carries its verdict tag
+(`[CONFIRMED]`, `[PLAUSIBLE]`, or `[UNVERIFIED]`), and one line after the
+`Overall:` line prints the `Deep:` sentence from `summary`. The report ends with
+a `## Refuted` section (omit it when `refuted` is empty):
+
+```text
+## Refuted
+
+| Agent | File:line | Message | Evidence |
+|-------|-----------|---------|----------|
+| correctness-review | src/cart.py:42 | Division by zero when items is empty | `if not items: return 0` guards the division |
+
+These issues do not count toward the status or the gate. Re-run without --deep to score them.
+```
+
+In the table, write each `|` in `Message` and `Evidence` as `\|` so the cell
+keeps its columns.
+
+The word "refuted" names this removal only. An issue that
+`ACCEPTED-RISKS.md` removes stays "suppressed".
+
+When the opt-in focus list failed with `reason: "error"`, print one line after
+the `Overall:` line: `Focus list unavailable: <detail>; correctness-review ran
+without it.` Omit it on every other `reason`.
 
 After the summary, render remaining issues (those not auto-fixed — no
 confidence, auto-fix failed, or suggestion-only) with

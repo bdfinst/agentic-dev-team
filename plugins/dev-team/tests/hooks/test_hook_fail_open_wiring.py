@@ -327,9 +327,11 @@ _CRASH_ROWS: dict[str, CrashRow] = {
     "post_compact_state_reinject": CrashRow(**_FAILS_OPEN),
     "post_format": CrashRow(**_FAILS_OPEN, patch=_JSON_TEXT_CRASH),
     "post_lint": CrashRow(**_CAUGHT, env={"DEVTEAM_POST_LINT": "1"}),
+    "pr_gate_write_guard": CrashRow(**_FAILS_OPEN),
     "pre_commit_knowledge_index": CrashRow(**_FAILS_OPEN),
     "pre_pr_review": CrashRow(**_FAILS_OPEN),
     "pre_tool_guard": CrashRow(patch=_JSON_TEXT_CRASH),
+    "proto_push_guard": CrashRow(),
     "refactor_test_bash_guard": CrashRow(**_CAUGHT),
     "refactor_test_freeze_guard": CrashRow(**_CAUGHT),
     "refactor_test_revert_guard": CrashRow(
@@ -634,7 +636,7 @@ _INNER_ROWS: dict[str, InnerRow] = {
         "pre_pr_review",
         "import-fallback",
         scope="read_stdin_json",
-        block=("git_safe_diff",),
+        block=("gh_pr_create_detect",),
         payload=_GH_PR,
     ),
     "internal_double_gate-trigger-detector-import-fallback": InnerRow(

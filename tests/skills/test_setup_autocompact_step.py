@@ -26,19 +26,14 @@ def test_step_invokes_the_writer_script_and_it_exists():
     assert _SCRIPT.is_file()
 
 
-def test_step_forwards_yes_and_documents_flags():
+def test_step_flags_and_env_var_are_the_ones_the_writer_script_accepts():
     step = _step()
-    assert "--yes" in step
-    assert "--autocompact-pct" in step
-    assert "--no-autocompact" in step
+    script = _SCRIPT.read_text(encoding="utf-8")
+    for flag in ("--yes", "--autocompact-pct", "--no-autocompact"):
+        assert flag in step, f"step 9b does not document {flag}"
+        assert f'add_argument("{flag}"' in script, f"script does not accept {flag}"
     assert "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE" in step
-    assert "`40`" in step
-
-
-def test_step_says_merge_not_overwrite_and_lower_only():
-    step = _step()
-    assert "never overwrite" in step
-    assert "can only **lower** its threshold" in " ".join(step.split())
+    assert "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE" in script
 
 
 def test_flags_are_in_argument_hint_and_arguments_section():

@@ -681,53 +681,34 @@ required for mutmut. Install it from <https://www.python.org> and re-run
 **Check if mutmut is already installed:**
 
 ```bash
-mutmut version 2>/dev/null || python3 -m mutmut version 2>/dev/null
+mutmut --version 2>/dev/null || python3 -m mutmut --version 2>/dev/null
 ```
 
-Use the `version` **subcommand**, not `--version`. mutmut 2.x — the range this
-step pins — has no `--version` flag and exits 2 on it, so a `--version` probe
-reports "not installed" for a perfectly good install and this step reinstalls
-on every run.
+A version below 3.9 counts as not installed. mutmut 3 loads its configuration
+before it reads arguments, so in a project with no `src/` or `lib/` and no
+mutmut configuration this probe fails: check `uv tool list` before reinstalling.
 
 **If not installed, install it — isolated, never `--user` or system-wide** (that
 puts mutmut in a location whose `PATH` presence depends on shell config, the
-silent-failure trap this step exists to avoid). **Pin `mutmut<3`** — mutmut 3.x
-ships an incompatible config/CLI contract (`source_paths` in a `[mutmut]`
-setup.cfg section, no `--paths-to-mutate` flag) that the shipped adapter
-(`hooks/mutation_adapters/mutmut.py`) does not speak.
-
-**Prefer `uv`, because `pip` cannot build this pin on a current toolchain.**
-mutmut 2.x depends on `glob2` 0.7, whose `setup.py` uses `install_layout` and
-fails against setuptools >= 60 with `AttributeError: install_layout`, ending in
-`Could not build wheels for mutmut, glob2`. That is not an edge case — it is
-every machine with a modern setuptools. uv supplies a compatible setuptools
-inside its own build isolation and succeeds where pip cannot:
+silent-failure trap this step exists to avoid):
 
 ```bash
-uv tool install "mutmut<3"
+uv tool install "mutmut>=3.9"    # --force replaces a 2.x tool install
 ```
 
-uv installs the console script into an isolated environment and puts `mutmut`
-on `PATH`, which is exactly what the adapter looks for: `_mutmut_argv()` in
-`hooks/mutation_adapters/mutmut.py` resolves `shutil.which("mutmut")` first and
-only falls back to `python3 -m mutmut`.
+mutmut runs pytest in its own process. If the project declares dev dependencies
+in `pyproject.toml`, add `mutmut>=3.9` there and install through the project's
+own dev-dependency flow instead, so the tests' imports resolve. Without `uv`,
+use `python3 -m pip install "mutmut>=3.9"` inside an activated virtualenv.
 
-If `uv` is unavailable, fall back to pip **inside an activated virtualenv**
-(never `--user`), accepting that it only succeeds on setuptools < 60:
-
-```bash
-python3 -m pip install "mutmut<3"
-```
-
-If the project declares dev dependencies in `pyproject.toml`
-(`[project.optional-dependencies]` / `[tool.poetry.group.dev.dependencies]`),
-prefer adding `mutmut<3` there and installing via the project's existing
-dev-dependency flow instead of a bare `pip install`.
+**Configure:** see
+[`python-mutmut.md` → Configure](../mutation-testing/references/languages/python-mutmut.md#configure),
+and add `mutants/` to `.gitignore`.
 
 **Verify:**
 
 ```bash
-mutmut version 2>/dev/null || python3 -m mutmut version
+mutmut --version 2>/dev/null || python3 -m mutmut --version
 ```
 
 ---
@@ -992,7 +973,7 @@ memory/
 reports/
 metrics/
 plans/
-.pr-review-passed" >> .gitignore
+.pr-review-*" >> .gitignore
   echo "gitignore-updated"
 else
   echo "gitignore-already-covered"

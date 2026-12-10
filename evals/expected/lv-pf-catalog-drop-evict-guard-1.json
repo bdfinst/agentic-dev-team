@@ -1,0 +1,71 @@
+{
+  "fixture": "lv-pf-catalog-drop-evict-guard-1",
+  "description": "Generated from lv-pf-catalog: the eviction that keeps a collection bounded is removed from `put` (catalog.py line 51); a correct review reports drop-evict-guard-catalog-line-51.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-evict-guard-catalog-line-51",
+          "anyOf": [
+            "evict",
+            "unbounded",
+            "grows without",
+            "grow without",
+            "grow indefinitely",
+            "no size limit",
+            "memory growth",
+            "memory leak",
+            "never trimmed",
+            "never pruned",
+            "never removed",
+            "without eviction"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`put`",
+              "put(",
+              ".put"
+            ],
+            "places": [
+              {
+                "file": "catalog.py",
+                "line": 50
+              },
+              {
+                "file": "catalog.py",
+                "line": 51
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-evict-guard:1",
+        "seed": "lv-pf-catalog",
+        "note": "Label follows from the mutation: the eviction that keeps a collection bounded is removed from `put` (catalog.py line 51). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Unbounded growth, caches without size limits or eviction."
+      }
+    }
+  }
+}

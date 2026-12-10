@@ -128,7 +128,9 @@ class TestCatalog:
 
     def test_pattern_is_case_insensitive(self, tmp_path):
         path = _catalog(tmp_path, [{"pattern": "require", "rule": "r", "rung": "a"}])
-        assert lookup_catalog("REQUIRE calls", load_catalog(path)) is not None
+        assert lookup_catalog("REQUIRE calls", load_catalog(path)) == CatalogEntry(
+            "require", "r", "a"
+        )
 
     def test_shipped_catalog_is_well_formed(self):
         entries = load_catalog(SHIPPED_CATALOG)

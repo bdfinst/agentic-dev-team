@@ -19,6 +19,7 @@ def test_skill_md_is_within_line_budget():
     assert len(_text().splitlines()) <= LINE_BUDGET
 
 
+# contract-pin: anchor: headings 4b. Build-vs-document decision and Companion: test-double setup guide, cited by apply-test-doubles/SKILL.md
 def test_reference_exists_and_holds_the_moved_sections():
     text = REFERENCE.read_text(encoding="utf-8")
     assert "### 4b. Build-vs-document decision" in text
@@ -35,6 +36,7 @@ def test_step_6_cites_the_reference():
     assert CITATION in step_6
 
 
-def test_integration_points_multi_deployable_systems_at_system_test_design():
+def test_integration_names_an_existing_skill_for_multi_deployable_systems():
     integration = section(_text(), r"^## Integration", boundary_pattern=r"^## ")
-    assert "system-test-design" in integration
+    assert "`system-test-design`" in integration
+    assert (PLUGIN_ROOT / "skills" / "system-test-design" / "SKILL.md").is_file()

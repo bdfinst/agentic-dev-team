@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-sec-session-auth-sec-timing-compare-2",
+  "description": "Generated from lv-sec-session-auth: secret compared with == instead of a constant-time comparison at auth.py line 80; a correct review reports sec-timing-compare-auth-line-80.",
+  "applicableAgents": [
+    "security-review"
+  ],
+  "agents": {
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sec-timing-compare-auth-line-80",
+          "anyOf": [
+            "timing",
+            "constant-time",
+            "constant time",
+            "compare_digest",
+            "side-channel",
+            "side channel"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "names": [
+              "check_csrf"
+            ],
+            "places": [
+              {
+                "file": "auth.py",
+                "line": 80
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sec-timing-compare:2",
+        "seed": "lv-sec-session-auth",
+        "note": "Label follows from the mutation: secret compared with == instead of a constant-time comparison at auth.py line 80. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A07: Authentication Failures."
+      }
+    }
+  }
+}

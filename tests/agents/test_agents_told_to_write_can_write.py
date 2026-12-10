@@ -61,9 +61,14 @@ def test_write_instruction_pattern_matches_verbs_and_paths():
     assert not WRITE_INSTRUCTION.search("- Read the files first.")
 
 
-def test_setup_review_agent_names_its_script_with_the_plugin_root_or_no_path():
+# contract-pin: path: scripts/claude_setup_review.py must be named through ${CLAUDE_PLUGIN_ROOT}
+def test_setup_review_agent_names_its_script_through_the_plugin_root():
     agent = (AGENTS / "claude-setup-review.md").read_text(encoding="utf-8")
-    assert "`scripts/claude_setup_review.py`" not in agent
+    script = "scripts/claude_setup_review.py"
+    assert agent.count(script) >= 1
+    assert len(re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/" + re.escape(script), agent)) == (
+        agent.count(script)
+    )
 
 
 def test_a_read_only_agent_with_a_write_bullet_is_flagged(tmp_path):
@@ -84,9 +89,3 @@ def test_a_read_only_agent_with_a_write_bullet_is_flagged(tmp_path):
 def test_write_instruction_known_limits():
     assert not WRITE_INSTRUCTION.search("- Produce a report in `docs/out.md`.")
     assert not WRITE_INSTRUCTION.search("Write specs to files, not chat.")
-
-
-def test_data_flow_tracer_states_that_graphify_scoping_is_by_instruction():
-    text = (AGENTS / "data-flow-tracer.md").read_text(encoding="utf-8")
-    assert "never edits code or writes files" not in text
-    assert "by instruction" in text.split("---", 2)[1]

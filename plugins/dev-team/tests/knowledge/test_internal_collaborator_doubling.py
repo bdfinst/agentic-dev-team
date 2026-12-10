@@ -1,20 +1,27 @@
-"""Content contract for knowledge/internal-collaborator-doubling.md (#2124),
-the single normative source for epic #2123's internal-collaborator doubling
-rule.
+"""Structural checks for knowledge/internal-collaborator-doubling.md, the
+single normative source for the internal-collaborator doubling rule.
 
-Assertions verify structural presence and non-duplication only — that the
-required content exists, and exists in exactly one place. They cannot close
-AC16's full negative-space claim (no *contradicting* exemption language
-anywhere in the file); that is a human `/code-review` judgment, not a grep.
+The checks cover what programs read: the blocker table's shape, the
+`double-waiver` marker syntax the internal-double detector parses, the files
+the See-also section names, and that no other knowledge, agent, or skill file
+restates the rule. Anchored headings other docs link to are resolved by
+`scripts/check_md_references.py` (see tests/repo/test_md_reference.py).
 """
 
 from __future__ import annotations
 
 import re
+import sys
 
 import pytest
 
 from _repo_root import REPO_ROOT
+
+sys.path.insert(
+    0, str(REPO_ROOT / "plugins" / "dev-team" / "skills" / "test-design" / "scripts")
+)
+
+import internal_double_detector  # type: ignore[import-not-found]
 
 DOC = (
     REPO_ROOT
@@ -39,19 +46,6 @@ def test_doc_exists() -> None:
 # --- Required sections ---
 
 
-def test_states_the_rule_heading(text: str) -> None:
-    assert "## The rule" in text
-
-
-def test_states_the_rule_content(text: str) -> None:
-    assert "stays real" in text
-    assert "admissible only when that collaborator matches a blocker" in text
-
-
-def test_blocker_table_heading(text: str) -> None:
-    assert "## The three blockers" in text
-
-
 def test_blocker_table_has_three_rows_with_remedy(text: str) -> None:
     for blocker, keyword in (
         ("B1", "Out-of-process handle"),
@@ -67,46 +61,32 @@ def test_blocker_table_has_three_rows_with_remedy(text: str) -> None:
     assert row_count == 3
 
 
-def test_non_reasons_heading(text: str) -> None:
-    assert "## Non-reasons" in text
-
-
-def test_non_reasons_lists_required_items(text: str) -> None:
-    assert "Setup is easier" in text
-    assert "It's an injected interface" in text
-
-
-def test_patching_never_admissible_heading(text: str) -> None:
-    assert "## Patching internal functions" in text
-
-
 def test_patching_never_admissible_content(text: str) -> None:
     assert "never" in text and "admissible" in text
     for term in ("patch", "spyOn", "monkeypatch"):
         assert term.lower() in text.lower()
 
 
-def test_waiver_contract_heading(text: str) -> None:
-    assert "## The waiver" in text
-
-
-def test_waiver_marker_present(text: str) -> None:
-    assert "double-waiver: B" in text
-
-
-def test_declaration_never_exempts_heading(text: str) -> None:
-    assert "## A declaration never exempts" in text
-
-
-def test_declaration_never_exempts_content(text: str) -> None:
-    assert "solitary" in text.lower()
-    assert "sociable" in text.lower()
-    assert "never exempts" in text.lower() or "neither exempts" in text.lower()
+def test_waiver_marker_present(
+    text: str,
+) -> None:
+    blockers = set()
+    for line in text.splitlines():
+        if "double-waiver:" in line and line.lstrip().startswith(("//", "#")):
+            waiver = internal_double_detector.find_waiver([line], 1)
+            assert waiver is not None, line
+            assert internal_double_detector.valid_blocker(waiver[0]), line
+            blockers.add(waiver[0])
+    assert blockers == {"B1", "B2", "B3"}
 
 
 def test_cross_reference_present(text: str) -> None:
-    assert "test-doubles.md" in text
-    assert "component-test-patterns.md" in text
+    assert "## See also" in text
+    see_also = text.split("## See also", 1)[1]
+    cited = set(re.findall(r"`([\w-]+\.md)`", see_also))
+    assert {"test-doubles.md", "component-test-patterns.md"} <= cited
+    for name in cited:
+        assert (DOC.parent / name).is_file(), name
 
 
 # --- Non-duplication (tree-wide) ---

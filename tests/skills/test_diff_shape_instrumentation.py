@@ -58,6 +58,7 @@ class TestSchemaDocsCarryTheField:
         assert "diff_shape" in telemetry
         assert grep(r"Absent on pre-#1964 rows", telemetry)
 
+    # contract-pin: schema-field: diff_shape emitted by skills/code-review/scripts/change_shape.py
     def test_performance_metrics_documents_diff_shape(self):
         perf = (PLUGIN_ROOT / "skills" / "performance-metrics" / "SKILL.md").read_text(
             encoding="utf-8"

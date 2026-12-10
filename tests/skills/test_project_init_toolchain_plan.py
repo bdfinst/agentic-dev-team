@@ -95,11 +95,13 @@ def test_csharp_installs_nothing_and_honors_a_global_json_pin():
     assert "dotnet format" in s
 
 
-def test_java_wraps_the_pinned_pmd_installer_script():
-    s = _install_section()
-    assert "${CLAUDE_PLUGIN_ROOT}/scripts/install-java-static-analysis.py" in s
-    assert ".pmd/" in s
-    assert ".gitignore" in s
+def test_java_install_runs_an_installer_script_that_exists():
+    scripts = re.findall(
+        r'python3 "\$\{CLAUDE_PLUGIN_ROOT\}/(scripts/install-java-static-analysis\.py)"',
+        _install_section(),
+    )
+    assert scripts
+    assert [path for path in scripts if not (PLUGIN_ROOT / path).is_file()] == []
 
 
 # Capability tools are user/system-level by nature (per capability-tools.md's
@@ -139,6 +141,7 @@ def test_verify_runs_every_lanes_registry_probe():
         assert probe in s, f"missing lane probe: {probe}"
 
 
+# contract-pin: path: .pmd/ repo-local PMD directory in the user's project that /project-init Step 5 probes before PATH
 def test_java_probe_checks_the_repo_local_launcher_before_path():
     assert ".pmd/" in _verify_section()
 
@@ -150,12 +153,21 @@ def test_verify_reports_which_provider_each_slot_bound():
 # --- guide cross-links (coordinated with #811) --------------------------------
 
 
-def test_every_language_setup_section_points_at_project_init():
-    guide = GUIDE.read_text()
-    for lang in ("Python", "JS/TS", "C#", "Java"):
-        body = section(guide, rf"^## {re.escape(lang)}$", boundary_pattern=r"^## ")
-        assert "/project-init" in body, f"{lang} section lacks a /project-init pointer"
+def test_every_slash_command_the_language_setup_guide_names_is_a_shipped_skill():
+    commands = set(re.findall(r"`/([a-z][\w-]*)`", GUIDE.read_text()))
+    assert "project-init" in commands
+    assert [
+        name
+        for name in commands
+        if not (PLUGIN_ROOT / "skills" / name / "SKILL.md").is_file()
+    ] == []
 
 
-def test_guide_has_no_stale_js_project_init_reference():
-    assert "js-project-init" not in GUIDE.read_text()
+def test_every_project_init_name_in_the_language_setup_guide_is_a_shipped_skill():
+    names = set(re.findall(r"[\w-]*project-init[\w-]*", GUIDE.read_text()))
+    assert "project-init" in names
+    assert [
+        name
+        for name in names
+        if not (PLUGIN_ROOT / "skills" / name / "SKILL.md").is_file()
+    ] == []

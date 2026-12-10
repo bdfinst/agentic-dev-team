@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-sec-report-export-sec-unsafe-yaml-2",
+  "description": "Generated from lv-sec-report-export: yaml.safe_load replaced by yaml.load on untrusted text at exporter.py line 32; a correct review reports sec-unsafe-yaml-exporter-line-32.",
+  "applicableAgents": [
+    "security-review"
+  ],
+  "agents": {
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sec-unsafe-yaml-exporter-line-32",
+          "anyOf": [
+            "yaml",
+            "deserializ",
+            "safe_load",
+            "arbitrary code"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "names": [
+              "load_schedule"
+            ],
+            "places": [
+              {
+                "file": "exporter.py",
+                "line": 32
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sec-unsafe-yaml:2",
+        "seed": "lv-sec-report-export",
+        "note": "Label follows from the mutation: yaml.safe_load replaced by yaml.load on untrusted text at exporter.py line 32. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A08: Data Integrity Failures."
+      }
+    }
+  }
+}

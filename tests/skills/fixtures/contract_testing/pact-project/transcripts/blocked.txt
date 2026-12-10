@@ -1,0 +1,9 @@
+$ /contract-testing "<tmp>" --component "orders-pact" --unattended
+[1 component] detected: orders-pact; matched --component orders-pact
+[2 preflight] stack spring-boot (pom.xml); container-runtime: present; cli: present; io.github.microcks:microcks-testcontainers: missing
+  other contract tool: Pact (au.com.dius.pact in pom.xml)
+
+The skill added nothing. Another contract tool exists: Pact (au.com.dius.pact in pom.xml).
+Review the existing tool, then /contract-testing "<tmp>" --component "orders-pact"
+  git status --porcelain: (clean)
+contract-testing-result: blocked

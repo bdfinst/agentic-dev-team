@@ -31,6 +31,7 @@ Length is the tell: if a reply is over ~10 lines and I didn't ask for depth, it'
   - Review your own fix before calling it done. Dispatch review agents (`correctness-review`, `test-review`) at your own diff from the top-level session and verify each finding by reproducing it.
 - **A mechanical finding reported twice becomes a check.** On the second report of the same mechanically-checkable finding, add a `CHECKS` entry to [`repo_invariants.py`](plugins/dev-team/skills/code-review/scripts/repo_invariants.py) in the same PR that fixes it.
 - **Prefer Python over bash, repo-wide.** Stdlib-only `.py` under `plugins/dev-team/`. Bash only for a genuine shell-script target or the unavoidable bootstrap shim. New `.bats` files are a review finding — port to `test_*.py` (see [ADR 0014](docs/adr/0014-python-for-cross-os-scripts.md), [ADR 0015](docs/adr/0015-bash-removal-complete.md)).
+- **No new prose-pin or trivial-assert tests.** `chk_test_shape` blocks a diff that adds or changes one; delete or rewrite it, or mark a prose pin (never a trivial assert) per [`test-shape-audit.md`](docs/test-shape-audit.md).
 - **Documentation style.** Applies to all prose in docs, skills, and agents; rules in [`documentation-style.md`](plugins/dev-team/knowledge/documentation-style.md).
   - Follow the Google Developer Documentation Style Guide.
   - Use ASD-STE100-derived precision rules.
@@ -79,7 +80,9 @@ Edit files directly in `plugins/dev-team/`. All plugin components (agents, skill
    ```
 
    `select` exits **2** (run the full suite) whenever it can't be sure — missing/malformed map, an unmapped changed file, or a changed test file. Rebuild the map after adding tests or source files.
-3. **The full directory list** — what `pre-push` and CI run, and the fallback whenever selection refuses.
+3. **The full directory list** — what CI runs, and the fallback whenever selection refuses.
+
+`pre-push` runs step 2 for you: it narrows pytest to the tests the push range reaches, using the map that the `impact-map` workflow builds daily on `main` and `dev-setup.sh` fetches (needs `gh` auth). Build one locally with `bash scripts/ci-local.sh --only=chk_impact_map`. Without a map, or on any refusal, it runs the full list and prints the reason. `CI_LOCAL_FULL=1` forces the full list.
 
 `scripts/ci_tree_cache.py` skips `chk_hook_units` outright when the working tree is byte-identical to one that already passed; `CI_LOCAL_NO_TREE_CACHE=1` forces a run.
 

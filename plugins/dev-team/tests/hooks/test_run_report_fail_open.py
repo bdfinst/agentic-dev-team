@@ -13,6 +13,7 @@ Covers plans/hook-reliability.md Step 3.3 (AC-fail-visible, AC-fail-counts):
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -24,6 +25,7 @@ _LIB_DIR = _PLUGIN_DIR / "hooks" / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+import hook_runner  # type: ignore[import-not-found]
 import review_gate_corroboration as rgc  # type: ignore[import-not-found]
 import run_report  # type: ignore[import-not-found]
 
@@ -238,18 +240,21 @@ def test_fail_open_rows_do_not_change_review_gate_result(tmp_path: Path) -> None
     assert rgc.evaluate(tmp_path, _ANCHOR, _WINDOW, _HASH) == without
 
 
-def test_run_report_skill_renders_failed_open_fields() -> None:
-    skill = (_PLUGIN_DIR / "skills" / "run-report" / "SKILL.md").read_text(
-        encoding="utf-8"
-    )
-    assert "`hooks_failed_open`" in skill
-    assert "`hooks_failed_open_no_session`" in skill
-    assert "at or after" in skill  # the time bound on sessionless failures
+def _backticked(skill: str) -> set[str]:
+    text = (_PLUGIN_DIR / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+    return set(re.findall(r"`([^`\n]+)`", text))
 
 
-def test_harness_audit_names_failed_open_values() -> None:
-    audit = (_PLUGIN_DIR / "skills" / "harness-audit" / "SKILL.md").read_text(
-        encoding="utf-8"
-    )
-    assert "`fail-open`" in audit
-    assert "`hooks_failed_open`" in audit
+def test_run_report_skill_renders_failed_open_fields(tmp_path: Path) -> None:
+    report = run_report.build_report(tmp_path, _SESSION)
+    failed_open_keys = {key for key in report if "failed_open" in key}
+    assert failed_open_keys
+    assert failed_open_keys <= _backticked("run-report")
+
+
+def test_harness_audit_names_failed_open_values(tmp_path: Path) -> None:
+    report = run_report.build_report(tmp_path, _SESSION)
+    named = _backticked("harness-audit")
+    assert hook_runner.DECISION in named
+    assert "hooks_failed_open" in report
+    assert "hooks_failed_open" in named

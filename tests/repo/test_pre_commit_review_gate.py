@@ -24,6 +24,13 @@ import pytest
 
 from _repo_root import REPO_ROOT
 
+_TESTS_LIB = REPO_ROOT / "plugins" / "dev-team" / "tests" / "lib"
+if str(_TESTS_LIB) not in sys.path:
+    sys.path.insert(0, str(_TESTS_LIB))
+from review_panel import (
+    full_review_panel,  # type: ignore[import-not-found]
+)
+
 COMMIT_HOOK = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "pre_commit_review.py"
 PR_HOOK = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "pre_pr_review.py"
 GATEHASH = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib" / "review_gate_hash.py"
@@ -142,7 +149,7 @@ def _write_gate(work: Path, hermetic_env: dict[str, str]) -> None:
 
 
 def _write_dispatch_evidence(work: Path, hermetic_env: dict[str, str]) -> None:
-    """Seed .claude/metrics/boundary-events.jsonl with 2 distinct genuine
+    """Seed .claude/metrics/boundary-events.jsonl with the full lens panel of genuine
     review-agent dispatches (#1461/#1886), bound to the CURRENT branch-diff
     hash."""
     subject_hash = _branch_diff_hash(work, hermetic_env)
@@ -153,7 +160,7 @@ def _write_dispatch_evidence(work: Path, hermetic_env: dict[str, str]) -> None:
     # file's mtime, so this just needs to land inside the window.
     stamp = (datetime.now(UTC) - timedelta(seconds=60)).strftime("%Y-%m-%dT%H:%M:%SZ")
     with log.open("a", encoding="utf-8") as fh:
-        for agent in ("security-review", "structure-review"):
+        for agent in full_review_panel():
             fh.write(
                 json.dumps(
                     {

@@ -1,11 +1,8 @@
-"""ADR 0015 must explicitly scope the hook file-naming convention (issue #732).
+"""ADR 0015 excludes `plugins/security-assessment/` from the Python migration.
 
-`plugins/dev-team/hooks/*.py` and `plugins/security-assessment/hooks/*.sh`
-use different file extensions/conventions. ADR 0015 already excludes
-`plugins/security-assessment/` from the Python migration in its Non-goals,
-but doesn't call out the hook file-naming convention specifically, which
-invites a future reader to flag the divergence as an oversight. This guard
-requires an explicit, findable sentence tying the two together.
+The ADR names that plugin directory in its Non-goals; the path it names must
+still exist, so the exclusion does not point at a plugin that was renamed or
+removed.
 """
 
 from __future__ import annotations
@@ -13,14 +10,9 @@ from __future__ import annotations
 from _repo_root import REPO_ROOT
 
 ADR_0015 = REPO_ROOT / "docs" / "adr" / "0015-bash-removal-complete.md"
+EXCLUDED_PLUGIN = "plugins/security-assessment/"
 
 
-def test_adr_0015_scopes_hook_naming_convention_to_dev_team_only() -> None:
-    text = ADR_0015.read_text(encoding="utf-8")
-    assert "file-naming convention" in text, (
-        f"{ADR_0015} should explicitly mention the hook file-naming "
-        "convention difference between plugins/dev-team (.py) and "
-        "plugins/security-assessment (.sh), so it isn't flagged as an "
-        "oversight in a future audit."
-    )
-    assert "security-assessment" in text
+def test_adr_0015_names_the_security_assessment_plugin_dir_that_exists() -> None:
+    assert EXCLUDED_PLUGIN in ADR_0015.read_text(encoding="utf-8")
+    assert (REPO_ROOT / EXCLUDED_PLUGIN).is_dir()
