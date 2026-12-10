@@ -1314,7 +1314,12 @@ def ci_local_pytest_targets() -> list[str]:
     expands to, unsharded. Runs the real definitions in bash."""
     text = CI_LOCAL.read_text(encoding="utf-8")
     defs = text[text.index("PYTEST_DIRS=(") : text.index("# Why the impact selection")]
-    script = defs + '\n_pytest_targets; printf "%s\\n" "${PYTEST_TARGETS[@]}"\n'
+    # Unset: a CI shard job exports CI_LOCAL_SHARD, which would shard the list.
+    script = (
+        "unset CI_LOCAL_SHARD\n"
+        + defs
+        + '\n_pytest_targets; printf "%s\\n" "${PYTEST_TARGETS[@]}"\n'
+    )
     result = subprocess.run(
         ["bash", "-c", script], capture_output=True, text=True, check=True
     )

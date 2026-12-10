@@ -37,7 +37,9 @@ def _run(tmp_path, *, with_gh: bool = True, **env_extra):
         gh.write_text(FAKE_GH)
         gh.chmod(0o755)
     env = {
-        "PATH": f"{bin_dir}{os.pathsep}/usr/bin:/bin",
+        # Without the fake, PATH holds only its empty directory: a runner may
+        # have a real gh in /usr/bin.
+        "PATH": f"{bin_dir}{os.pathsep}/usr/bin:/bin" if with_gh else str(bin_dir),
         "XDG_CACHE_HOME": str(tmp_path / "xdg"),
         "FAKE_GH_LOG": str(tmp_path / "gh.log"),
         **env_extra,

@@ -304,8 +304,11 @@ class TestTheCeilingCheckClearsAmbientPytestEnv:
                 "# Why the impact selection"
             )
         ]
+        # Unset: a CI shard job exports CI_LOCAL_SHARD, which would shard
+        # the first, unsharded call.
         script = (
-            defs
+            "unset CI_LOCAL_SHARD\n"
+            + defs
             + '\n_pytest_targets; printf "%s\\n" "${PYTEST_TARGETS[@]}"; echo ---\n'
             + 'python3() { shift 3; printf "%s\\n" "$@"; }\n'
             + 'CI_LOCAL_SHARD=1/2 _pytest_targets; printf "%s\\n" "${PYTEST_TARGETS[@]}"\n'

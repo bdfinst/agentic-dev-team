@@ -371,6 +371,9 @@ def test_a_module_reached_only_at_import_time_is_credited_to_its_tests(tmp_path)
 
 def test_build_records_its_commit_and_import_edges(tmp_path):
     """The map a build writes is one select --changed-since-map accepts."""
+    # build runs pytest under --cov; the ceiling job's environment has no
+    # pytest-cov.
+    pytest.importorskip("pytest_cov")
     repo = _make_repo(
         tmp_path / "repo",
         {
