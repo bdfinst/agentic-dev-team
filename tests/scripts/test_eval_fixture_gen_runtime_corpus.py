@@ -91,7 +91,7 @@ def test_a_seed_gives_enough_sites_for_a_spread_of_labelled_cases(stem: str):
 
 
 @pytest.mark.parametrize("stem", SEED_STEMS)
-def test_every_unblocked_site_of_a_seed_applies_as_one_parsing_hunk(stem: str):
+def test_every_unblocked_site_of_a_seed_applies_parses_and_changes_the_file(stem: str):
     filename, _ = seed_source(stem)
     for kind, targets in SEEDS[stem].targets.items():
         for index, target in enumerate(targets, start=1):

@@ -20,9 +20,12 @@ if str(REPO_ROOT / "scripts") not in sys.path:
 from eval_fixture_gen import main as generator_main
 
 
-def tree_listing(root: Path) -> list[str]:
-    """Every path under `root`, relative and sorted."""
-    return sorted(str(path.relative_to(root)) for path in root.rglob("*"))
+def tree_snapshot(root: Path) -> dict[str, bytes | None]:
+    """Every path under `root`, relative, with each file's bytes (None for a directory)."""
+    return {
+        str(path.relative_to(root)): path.read_bytes() if path.is_file() else None
+        for path in sorted(root.rglob("*"))
+    }
 
 
 def refuse_through_cli(
@@ -33,8 +36,8 @@ def refuse_through_cli(
     index: int | None,
     capsys: pytest.CaptureFixture[str],
 ) -> tuple[int, str, bool]:
-    """Run the CLI; return its exit code, its stderr, and whether any file was added."""
-    before = (tree_listing(fixtures), tree_listing(expected))
+    """Run the CLI; return its exit code, its stderr, and whether any path or file content changed."""
+    before = (tree_snapshot(fixtures), tree_snapshot(expected))
     argv = [
         "--seed",
         seed,
@@ -48,5 +51,5 @@ def refuse_through_cli(
     if index is not None:
         argv += ["--index", str(index)]
     code = generator_main(argv)
-    after = (tree_listing(fixtures), tree_listing(expected))
+    after = (tree_snapshot(fixtures), tree_snapshot(expected))
     return code, capsys.readouterr().err, after != before

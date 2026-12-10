@@ -39,6 +39,8 @@ from lens_validation.case_grading import grading_spec
 REAL_FIXTURES = REPO_ROOT / "evals" / "fixtures"
 REAL_EXPECTED = REPO_ROOT / "evals" / "expected"
 LENSES = ("test-review", "spec-compliance-review")
+# A seed's own tests take a second or two; a hung one must fail the run, not stall it.
+SEED_TEST_TIMEOUT_SECONDS = 120
 
 
 def seed_tree(spec: SeedSpec) -> dict[str, str]:
@@ -136,6 +138,7 @@ def test_a_real_seed_is_a_clean_case_for_its_lens_and_its_own_tests_pass(
         capture_output=True,
         text=True,
         check=False,
+        timeout=SEED_TEST_TIMEOUT_SECONDS,
     )
 
     assert entry["applicableAgents"] == [spec.lens]
@@ -153,11 +156,10 @@ def test_the_committed_corpus_meets_the_lens_validation_minimums_for_both_lenses
         coverage.LENS_VALIDATION_PROFILE,
     )
 
-    gaps = [
-        line
+    gaps = {
+        row.agent: row.gap_lines(coverage.LENS_VALIDATION_PROFILE)
         for row in rows
         if row.agent in LENSES
-        for line in row.gap_lines(coverage.LENS_VALIDATION_PROFILE)
-    ]
+    }
 
-    assert gaps == []
+    assert gaps == {lens: [] for lens in LENSES}

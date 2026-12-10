@@ -17,7 +17,7 @@ from pathlib import Path
 
 import ab_harness_path  # noqa: F401  (puts scripts/ and scripts/lib on sys.path)
 import pytest
-from _label_checks import agent_headings, labelled_line, without_docstrings
+from _label_checks import agent_headings, label_problems, without_docstrings
 from eval_fixture_coverage import LENS_VALIDATION_PROFILE, coverage
 from eval_fixture_gen_lib.core import SEEDS, MutationError, generate, load_tree
 from eval_fixture_gen_lib.mutations_code import surface
@@ -114,12 +114,13 @@ def test_a_site_changes_one_hunk_of_one_file_at_its_labelled_line(
 ):
     generated = make(seed, kind, index)
 
-    changes = changed_files(seed, generated.tree)
+    problems = label_problems(
+        load_tree(FIXTURES / seed), generated.tree, target.finding_id
+    )
 
-    (path,) = changes
-    ((_, _, _, first, last),) = changes[path]  # the hunk in the mutant's lines
+    assert problems == []
+    (path,) = changed_files(seed, generated.tree)
     assert path.endswith(".md") == surface.DEFECT_BY_NAME[kind].in_readme
-    assert first < labelled_line(target.finding_id) <= max(last, first + 1)
     if path.endswith(".py"):
         ast.parse(generated.tree[path])
 
@@ -346,10 +347,9 @@ def test_a_clean_kind_takes_no_index_through_the_cli(tmp_path: Path):
 def test_the_real_corpus_meets_the_lens_validation_minimums_for_both_lenses():
     rows = coverage(AGENTS, EXPECTED, FIXTURES, LENS_VALIDATION_PROFILE, benchmark=())
 
-    gaps = [
-        line
+    gaps = {
+        row.agent: row.gap_lines(LENS_VALIDATION_PROFILE)
         for row in rows
         if row.agent in LENSES
-        for line in row.gap_lines(LENS_VALIDATION_PROFILE)
-    ]
-    assert gaps == []
+    }
+    assert gaps == {lens: [] for lens in LENSES}

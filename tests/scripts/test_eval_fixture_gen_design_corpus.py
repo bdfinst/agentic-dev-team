@@ -1,4 +1,4 @@
-"""The 32 design-lens seeds: every site plants one parseable hunk, and the cases grade right.
+"""The 32 design-lens seeds: every site applies to a parseable file, and the cases grade right.
 
 These tests read the committed seeds under `evals/fixtures/lv-*`, so a seed edited
 without its mutation rows, or a mutation that stops applying, fails here.
@@ -25,6 +25,7 @@ for _path in (REPO_ROOT / "scripts", REPO_ROOT / "scripts" / "lib"):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
+import eval_fixture_coverage as efc
 from eval_fixture_gen_lib.core import SEEDS, generate, load_tree
 from eval_fixture_gen_lib.mutations_code import design
 from lens_validation.case_grading import grading_spec
@@ -42,7 +43,7 @@ def _free_targets(stem: str):
 
 
 @pytest.mark.parametrize("stem", ALL_SEEDS)
-def test_every_site_of_a_seed_applies_as_one_hunk_that_still_parses(stem: str):
+def test_every_site_of_a_seed_applies_and_still_parses(stem: str):
     problems = []
     for kind, index, _ in _free_targets(stem):
         try:
@@ -159,3 +160,20 @@ def test_a_reworded_derivative_keeps_the_code_and_an_allowed_import_only_adds_th
 
     assert checked > 0
     assert problems == []
+
+
+def test_the_corpus_leaves_the_four_design_lenses_with_no_coverage_gap():
+    rows = efc.coverage(
+        REPO_ROOT / "plugins" / "dev-team" / "agents",
+        EXPECTED,
+        FIXTURES,
+        efc.LENS_VALIDATION_PROFILE,
+        efc.benchmark_cases(REPO_ROOT / "evals" / "code-review-benchmark" / "fixtures"),
+    )
+
+    gaps = {
+        row.agent: row.gap_lines(efc.LENS_VALIDATION_PROFILE)
+        for row in rows
+        if row.agent in design.SEED_STEMS
+    }
+    assert gaps == {lens: [] for lens in design.SEED_STEMS}
