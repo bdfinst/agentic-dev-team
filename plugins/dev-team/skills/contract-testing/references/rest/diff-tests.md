@@ -10,7 +10,7 @@ The checklist items are in the [contract test checklist](../../../../knowledge/c
 Two placeholders stand for the two inputs of every provider command:
 
 - `<spec>` is the path of the spec file under test.
-- `<baseline-spec>` is the path of the copy of that spec at the baseline. The run supplies it. This page does not say how the run finds the baseline.
+- `<baseline-spec>` is the path of the copy of that spec at the baseline. The run supplies it. The [baseline](#baseline) section says how the run finds it.
 
 ## Breaking changes
 
@@ -64,6 +64,36 @@ additive #/components/schemas/Order Optional field `trackingUrl` was added.
 ```
 
 The report prints each finding of a breaking class under the heading `breaking`, and each `additive` line under the heading `additive`. A run with no breaking finding passes.
+
+## Baseline
+
+The run finds `<baseline-spec>` with the script `diff_baseline.py`. The script reads git and writes no file. It never runs the diff. It prints one JSON object that holds the `status`, the `message`, and these commands, and the run shows them to the user:
+
+- `diffCommand` is the diff command of the stack with both placeholders filled in.
+- `extractCommand` writes the baseline copy of the spec from the tag.
+- `fetchCommand` fetches the tags, when the repository has none.
+- `nextCommand` shows the baseline spec, when it cannot be parsed.
+
+```text
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/contract-testing/scripts/diff_baseline.py" --spec <spec-path> --diff-command '<command of the stack>' [--repo <dir>] [--baseline <tag>] [--baseline-out <path>]
+```
+
+The script reads each tag as `refs/tags/<tag>`, so a tag name never means a branch or `HEAD`.
+
+| Situation | Status | Result |
+| --- | --- | --- |
+| Some tags hold the spec at `<spec-path>` | `selected` | The baseline is the tag with the highest version among them. A version is a dotted number with at least two parts and an optional `v`. `v1.10` is higher than `v1.9`. A tag with another name, such as `latest` or `v1.2.0-rc1`, is never chosen. |
+| `--baseline <tag>` names a tag that holds the spec | `override` | The baseline is that tag, with any name. The flag replaces the version rule. |
+| No tag holds the spec | `none-contain-spec` | The message says that no tag contains the spec. The script prints the diff command with `<baseline-spec>` left as a placeholder. |
+| A tag holds the spec, and none of these tags has a version name | `no-version-tag` | The message says that no such tag has a version name, and that `--baseline` names the baseline. The script prints the diff command with the placeholder. |
+| The repository has no tag, as in a shallow clone | `tags-unavailable` | The message says that tags are unavailable. The script prints the fetch command, which adds `--unshallow` for a shallow clone, and the diff command with the placeholder. It never uses the latest commit as the baseline. |
+| `--baseline` names a tag that does not exist | `override-not-found` | The run stops. The message says that the tag was not found. The script prints no command and does not pick another tag. |
+| `--baseline` names a tag that does not hold the spec | `override-lacks-spec` | The run stops. The script prints no command. |
+| The baseline spec cannot be parsed | `baseline-unparsable` | The run stops. The script prints the cause and the next command, which shows the baseline spec. It prints no diff command. The check reads JSON text. For a YAML spec it checks only that the text is not empty. |
+
+A status of `override-not-found`, `override-lacks-spec`, or `baseline-unparsable` gives exit code 1. A usage fault gives exit code 2 and prints nothing on standard output: an unsafe value, a spec path outside the repository, a `--repo` that is not the repository root, or a `--baseline-out` that is the working spec. Every other status gives exit code 0.
+
+The paths in the printed commands start with `--repo` as given. For the `cli` stack, whose container mounts only the current directory, pass `--repo` as a path relative to that directory.
 
 ## Commands
 

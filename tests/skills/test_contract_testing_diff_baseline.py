@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from skill_doc_helpers import CONTRACT_TESTING_SCRIPTS_DIR
+from skill_doc_helpers import CONTRACT_TESTING_SCRIPTS_DIR, h2_section, table_rows
 
 sys.path.insert(0, str(CONTRACT_TESTING_SCRIPTS_DIR))
 
@@ -175,7 +175,12 @@ def test_highest_version_tag_that_holds_the_spec_is_selected(pairs, expected):
             None,
             Selection(Status.NONE_CONTAIN, None),
         ),
-        ([("latest", True)], None, Selection(Status.NONE_CONTAIN, None)),
+        ([("latest", True)], None, Selection(Status.NO_VERSION_TAG, None)),
+        (
+            [("v1.0", False), ("release-2024", True)],
+            None,
+            Selection(Status.NO_VERSION_TAG, None),
+        ),
         ([], None, Selection(Status.NO_TAGS, None)),
     ],
 )
@@ -229,7 +234,7 @@ def test_baseline_flag_overrides_the_version_order(two_holders_and_a_newer_gap):
     code, report, _ = run_script(two_holders_and_a_newer_gap, "--baseline", "v1.0")
 
     assert (code, report["status"], report["tag"]) == (0, "override", "v1.0")
-    assert "v1.0:openapi.json" in report["extractCommand"]
+    assert "refs/tags/v1.0:openapi.json" in report["extractCommand"]
 
 
 def test_missing_override_tag_stops_with_no_command_and_no_fallback(
@@ -240,6 +245,7 @@ def test_missing_override_tag_stops_with_no_command_and_no_fallback(
     assert code == 1
     assert report["status"] == "override-not-found"
     assert "not found" in report["message"] and "v9.9" in report["message"]
+    assert "--baseline" in report["message"]
     assert (report["tag"], report["diffCommand"], report["extractCommand"]) == (
         None,
         None,
@@ -325,7 +331,10 @@ def test_unparsable_baseline_spec_stops_with_the_cause_and_the_next_command(
 
     assert (code, report["status"], report["tag"]) == (1, "baseline-unparsable", "v1.1")
     assert cause_part in report["cause"]
-    assert report["nextCommand"] == f"git -C {repo} cat-file blob v1.1:openapi.json"
+    assert report["nextCommand"] == (
+        f"git -C {repo} cat-file blob refs/tags/v1.1:openapi.json"
+    )
+    assert "v1.1" in report["message"]
     assert (report["diffCommand"], report["extractCommand"]) == (None, None)
 
 
@@ -360,7 +369,10 @@ def test_spec_path_with_a_space_is_one_shell_word(tmp_path):
     code, report, _ = run_script(repo, spec="my spec.json")
 
     assert code == 0
-    assert "'v1.1:my spec.json' > 'baseline-my spec.json'" in report["extractCommand"]
+    assert (
+        "'refs/tags/v1.1:my spec.json' > 'baseline-my spec.json'"
+        in report["extractCommand"]
+    )
 
 
 @pytest.mark.parametrize(
@@ -408,3 +420,123 @@ def test_directory_that_is_not_a_repository_exits_2(tmp_path):
 
     assert (code, report) == (2, None)
     assert "git tag failed" in stderr
+
+
+def _tag_at(repo: Path, name: str, rev: str) -> None:
+    """A lightweight tag with any name that git accepts, as `git tag` refuses some."""
+    commit = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", f"{rev}^{{commit}}"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    _git(repo, "update-ref", f"refs/tags/{name}", commit)
+
+
+def test_tags_that_hold_the_spec_without_a_version_name_get_their_own_status(tmp_path):
+    repo = build_repo(
+        tmp_path,
+        [
+            ("latest", VALID_SPEC % "a"),
+            ("release-2024", VALID_SPEC % "b"),
+            ("v1", VALID_SPEC % "c"),
+        ],
+    )
+
+    code, report, _ = run_script(repo)
+
+    assert (code, report["status"], report["tag"]) == (0, "no-version-tag", None)
+    assert "no tag contains" not in report["message"]
+    assert "version" in report["message"] and "--baseline" in report["message"]
+    assert report["diffCommand"].startswith("oasdiff breaking <baseline-spec> ")
+
+
+def test_tag_names_split_on_newlines_only(tmp_path):
+    repo = build_repo(tmp_path, [("v1.0", VALID_SPEC % "a"), ("v1.2", None)])
+    _tag_at(repo, "v1.5\u2028x", "v1.2")
+
+    code, selected, _ = run_script(repo)
+    phantom_code, phantom, _ = run_script(repo, "--baseline", "v1.5")
+
+    assert (code, selected["tag"]) == (0, "v1.0")
+    assert (phantom_code, phantom["status"]) == (1, "override-not-found")
+
+
+def test_spec_path_that_holds_the_word_blob_is_not_taken_for_a_blob(tmp_path):
+    repo = build_repo(tmp_path, [("v1.0", None)])
+
+    code, report, _ = run_script(repo, spec="a blob b.json")
+
+    assert (code, report["status"]) == (0, "none-contain-spec")
+
+
+def test_tag_named_like_a_pseudo_ref_is_read_as_the_tag(tmp_path):
+    repo = build_repo(tmp_path, [("v1.0", VALID_SPEC % "a"), ("v1.1", None)])
+    _tag_at(repo, "HEAD", "v1.0")
+
+    code, report, _ = run_script(repo, "--baseline", "HEAD")
+
+    assert (code, report["status"], report["tag"]) == (0, "override", "HEAD")
+    assert "refs/tags/HEAD:openapi.json" in report["extractCommand"]
+
+
+def test_tag_that_begins_with_a_dash_is_never_an_option(tmp_path):
+    repo = build_repo(tmp_path, [("v1.0", VALID_SPEC % "a"), ("v1.1", None)])
+    _tag_at(repo, "-x", "v1.0")
+
+    code, report, stderr = run_script(repo, "--baseline=-x")
+
+    assert (code, report["status"]) == (0, "override"), stderr
+    out = tmp_path / "out"
+    out.mkdir()
+    subprocess.run(report["extractCommand"], shell=True, cwd=out, check=True)
+    assert (out / "baseline-openapi.json").read_text() == VALID_SPEC % "a"
+
+
+def test_repo_inside_a_subdirectory_exits_2_and_says_to_use_the_root(
+    two_holders_and_a_newer_gap,
+):
+    inside = two_holders_and_a_newer_gap / "api"
+    inside.mkdir()
+
+    code, report, stderr = run_script(inside)
+
+    assert (code, report) == (2, None)
+    assert "repository root" in stderr
+
+
+@pytest.mark.parametrize("spec", ["./openapi.json", "docs/../openapi.json"])
+def test_spec_path_is_normalized_once_and_used_everywhere(
+    two_holders_and_a_newer_gap, spec
+):
+    repo = two_holders_and_a_newer_gap
+
+    code, report, _ = run_script(repo, spec=spec)
+
+    assert (code, report["tag"]) == (0, "v1.1")
+    assert report["extractCommand"].endswith(
+        "refs/tags/v1.1:openapi.json > baseline-openapi.json"
+    )
+    assert f"{repo}/openapi.json" in report["diffCommand"]
+
+
+def test_baseline_copy_that_would_overwrite_the_working_spec_exits_2(
+    two_holders_and_a_newer_gap,
+):
+    repo = two_holders_and_a_newer_gap
+
+    code, report, stderr = run_script(
+        repo, "--baseline-out", f"{repo}/docs/../openapi.json"
+    )
+
+    assert (code, report) == (2, None)
+    assert "working spec" in stderr
+
+
+def test_every_status_of_the_script_is_a_row_of_the_documented_baseline_table():
+    doc = (
+        CONTRACT_TESTING_SCRIPTS_DIR.parent / "references" / "rest" / "diff-tests.md"
+    ).read_text(encoding="utf-8")
+    rows = table_rows(h2_section(doc, "Baseline"))
+
+    assert {row["Status"].strip("`") for row in rows} == {s.value for s in Status}

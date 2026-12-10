@@ -4,7 +4,13 @@
     diff_baseline.py --spec <path> --diff-command '<template>'
                      [--repo <dir>] [--baseline <tag>] [--baseline-out <path>]
 
-`--spec` is the path of the spec file, relative to the repository root.
+`--spec` is the path of the spec file, relative to the repository root. The
+script uses it in its normal form: `./a/../openapi.json` is `openapi.json`.
+`--repo` must be the repository root, not a directory below it. Every path that
+the script prints starts with `--repo` as given, so for a diff command that runs
+in a container, such as the `cli` stack, pass `--repo` as a path relative to the
+directory that the container mounts. `--baseline-out` must not be the working
+spec.
 `--diff-command` is the diff command of the stack, with the `<baseline-spec>`
 and `<spec>` placeholders of references/rest/diff-tests.md. The command never
 runs: the script prints it. It reads git and writes no file.
@@ -13,7 +19,9 @@ The baseline is the tag with the highest version among the tags whose commit
 holds the spec. A version is a dotted number with at least two parts and an
 optional `v`, such as `v1.10` or `2.0.1`. A tag with any other name, such as
 `latest` or `v1.2.0-rc1`, is never chosen. `--baseline` names one tag instead,
-with any name. The script never falls back to the latest commit.
+with any name. The script never falls back to the latest commit. The script
+reads each tag as `refs/tags/<tag>`, so a tag name never means a branch or
+`HEAD`, and a name that starts with `-` is never an option.
 
 The script prints one JSON object. These keys are always present:
 
@@ -33,17 +41,20 @@ The script prints one JSON object. These keys are always present:
     selected             the highest-version tag that holds the spec
     override             the tag of `--baseline`
     none-contain-spec    tags exist and none holds the spec
+    no-version-tag       a tag holds the spec, but no such tag has a version name;
+                         name one with `--baseline`
     tags-unavailable     the repository has no tag; `fetchCommand` fetches them
     override-not-found   `--baseline` names no tag
     override-lacks-spec  the tag of `--baseline` does not hold the spec
     baseline-unparsable  the baseline spec cannot be parsed
 
-Exit 0 when the status is `selected`, `override`, `none-contain-spec`, or
-`tags-unavailable`. Exit 1 for the other statuses: the run stops and prints no
+Exit 0 when the status is `selected`, `override`, `none-contain-spec`,
+`no-version-tag`, or `tags-unavailable`. Exit 1 for the other statuses: the run stops and prints no
 diff command. Exit 2 means a usage fault, with nothing on stdout: a value that
 holds a control character or text that a pipeline expands (the rules of
-pipeline_commands.py), a spec path outside the repository, or a directory that
-is not a git repository. The parse check reads JSON text. For a YAML spec it
+pipeline_commands.py), a spec path outside the repository, a `--baseline-out`
+that is the working spec, or a directory that is not the root of a git
+repository. The parse check reads JSON text. For a YAML spec it
 checks only that the text is not empty, because a YAML parser is not part of the
 standard library.
 """
@@ -75,6 +86,7 @@ class Status(str, Enum):
     SELECTED = "selected"
     OVERRIDE = "override"
     NONE_CONTAIN = "none-contain-spec"
+    NO_VERSION_TAG = "no-version-tag"
     NO_TAGS = "tags-unavailable"
     OVERRIDE_NOT_FOUND = "override-not-found"
     OVERRIDE_LACKS_SPEC = "override-lacks-spec"
@@ -126,7 +138,10 @@ def select_baseline(
         tag for tag, has_spec in holds.items() if has_spec and _version_key(tag)
     ]
     if not candidates:
-        return Selection(Status.NONE_CONTAIN, None)
+        any_holder = any(holds.values())
+        return Selection(
+            Status.NO_VERSION_TAG if any_holder else Status.NONE_CONTAIN, None
+        )
     return Selection(
         Status.SELECTED, max(candidates, key=lambda t: (_version_key(t), t))
     )
@@ -156,18 +171,26 @@ def _git(repo: str, *args: str, stdin: str | None = None) -> str:
     return done.stdout
 
 
+def _tag_object(tag: str, spec: str) -> str:
+    """The git name of the file at `spec` in `tag`. The `refs/tags/` prefix keeps
+    a tag from meaning a branch, `HEAD`, or an option."""
+    return f"refs/tags/{tag}:{spec}"
+
+
 def _holds_spec(repo: str, tags: list[str], spec: str) -> list[tuple[str, bool]]:
     """Each tag with whether its commit holds a file at `spec`. One git process
     answers for every tag."""
     if not tags:
         return []
-    names = [f"{tag}:{spec}" for tag in tags]
-    lines = _git(repo, "cat-file", "--batch-check", stdin="\n".join(names) + "\n")
-    answers = lines.splitlines()
-    return [
-        (tag, answer.split(" ")[1:2] == ["blob"])
-        for tag, answer in zip(tags, answers, strict=True)
-    ]
+    names = [_tag_object(tag, spec) for tag in tags]
+    lines = _git(
+        repo,
+        "cat-file",
+        "--batch-check=%(objecttype)",
+        stdin="\n".join(names) + "\n",
+    )
+    answers = lines.split("\n")[:-1]
+    return [(tag, answer == "blob") for tag, answer in zip(tags, answers, strict=True)]
 
 
 def _parse_cause(spec: str, text: str) -> str | None:
@@ -184,12 +207,15 @@ def _parse_cause(spec: str, text: str) -> str | None:
     return None
 
 
-def _check_spec_path(spec: str) -> None:
-    parts = posixpath.normpath(spec).split("/")
-    if posixpath.isabs(spec) or ".." in parts or spec.endswith("/"):
+def _check_spec_path(spec: str) -> str:
+    """`spec` in its normal form. Raises `ValueError` for a path that is not a
+    file inside the repository."""
+    normal = posixpath.normpath(spec)
+    if posixpath.isabs(spec) or ".." in normal.split("/") or spec.endswith("/"):
         raise ValueError(
             f"{spec!a}: the spec path must be a file inside the repository"
         )
+    return normal
 
 
 def _quote(*values: str) -> list[str]:
@@ -218,17 +244,32 @@ def _fetch_command(repo: str, shallow: bool) -> str:
     return f"git -C {where} fetch {flags}"
 
 
+def _check_repo_root(repo: str) -> None:
+    """Raises `ValueError` unless `repo` is the root of its repository. A path
+    in a tag is relative to the root, so a directory below it would mislead."""
+    if _git(repo, "rev-parse", "--show-prefix").strip():
+        raise ValueError(f"{repo!a}: --repo must be the repository root")
+
+
 def resolve(
-    repo: str, spec: str, override: str | None, diff_command: str, baseline_out: str
+    repo: str,
+    spec: str,
+    override: str | None,
+    diff_command: str,
+    baseline_out: str | None,
 ) -> dict:
     """The report of one run. Raises `ValueError` for a usage fault."""
+    spec = _check_spec_path(spec)
+    baseline_out = baseline_out or f"baseline-{posixpath.basename(spec)}"
     values = [repo, spec, baseline_out] + ([override] if override is not None else [])
-    _check_spec_path(spec)
     _quote(*values)
-    tags = _git(repo, "tag", "--list").split()
+    working_spec = posixpath.normpath(posixpath.join(repo, spec))
+    if os.path.realpath(baseline_out) == os.path.realpath(working_spec):
+        raise ValueError(f"{baseline_out!a}: --baseline-out is the working spec")
+    tags = [tag for tag in _git(repo, "tag", "--list").split("\n") if tag]
+    _check_repo_root(repo)
     shallow = _git(repo, "rev-parse", "--is-shallow-repository").strip() == "true"
     chosen = select_baseline(_holds_spec(repo, tags, spec), override)
-    working_spec = posixpath.normpath(posixpath.join(repo, spec))
     (spec_word,) = _quote(working_spec)
     placeholder_command = diff_command.replace(SPEC_PLACEHOLDER, spec_word)
     fetch = None if tags else _fetch_command(repo, shallow)
@@ -237,7 +278,8 @@ def resolve(
             return _report(
                 chosen.status,
                 None,
-                f"the baseline tag {override!a} was not found; no diff command is printed",
+                f"the tag {override!a} named by --baseline was not found; "
+                "no diff command is printed",
                 fetchCommand=fetch,
             )
         case Status.NO_TAGS:
@@ -248,6 +290,15 @@ def resolve(
                 "then run this again. The diff command has no baseline",
                 diffCommand=placeholder_command,
                 fetchCommand=fetch,
+            )
+        case Status.NO_VERSION_TAG:
+            return _report(
+                chosen.status,
+                None,
+                f"a tag contains {spec!a}, but no such tag has a version name, "
+                "such as v1.2. Name the baseline tag with --baseline. "
+                "The diff command has no baseline",
+                diffCommand=placeholder_command,
             )
         case Status.NONE_CONTAIN:
             return _report(
@@ -264,16 +315,17 @@ def resolve(
             f"the baseline tag {tag!a} does not contain {spec!a}; no diff command is printed",
         )
     tag_word, spec_in_tag, repo_word, out_word = _quote(
-        tag, f"{tag}:{spec}", repo, baseline_out
+        tag, _tag_object(tag, spec), repo, baseline_out
     )
     extract = f"git -C {repo_word} cat-file blob {spec_in_tag} > {out_word}"
-    cause = _parse_cause(spec, _git(repo, "cat-file", "blob", f"{tag}:{spec}"))
+    cause = _parse_cause(spec, _git(repo, "cat-file", "blob", _tag_object(tag, spec)))
     if cause:
         return _report(
             Status.UNPARSABLE,
             tag,
-            f"stopped: {cause}. Inspect the file with the next command, "
-            "then name another tag with --baseline",
+            f"stopped: the baseline spec in tag {tag!a} cannot be parsed: {cause}. "
+            "Inspect the file with the next command, then name another tag "
+            "with --baseline",
             cause=cause,
             nextCommand=f"git -C {repo_word} cat-file blob {spec_in_tag}",
         )
@@ -305,9 +357,10 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    out = args.baseline_out or f"baseline-{posixpath.basename(args.spec)}"
     try:
-        report = resolve(args.repo, args.spec, args.baseline, args.diff_command, out)
+        report = resolve(
+            args.repo, args.spec, args.baseline, args.diff_command, args.baseline_out
+        )
     except ValueError as fault:
         print(f"diff_baseline.py: {fault}", file=sys.stderr)
         return EXIT_FAULT

@@ -16,10 +16,11 @@ keeps the operation and parameter removals that the client's call list uses.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterator
 from typing import Any, NamedTuple
 
-from contract_testing_lint_evaluator import HTTP_METHODS, pointer
+from contract_testing_lint_evaluator import HTTP_METHODS, _resolve, pointer
 
 ADDITIVE_CLASS = "additive"
 REQUEST, RESPONSE = "request", "response"
@@ -53,21 +54,9 @@ class Report(NamedTuple):
 Path = tuple[str, ...]
 
 
-def _resolve(doc: dict, node: Any, path: Path) -> tuple[Any, Path]:
-    """Follow local `$ref` links; return the target node and its path."""
-    seen = set()
-    while isinstance(node, dict) and "$ref" in node:
-        ref = node["$ref"]
-        if ref in seen:
-            break
-        seen.add(ref)
-        path = tuple(
-            seg.replace("~1", "/").replace("~0", "~") for seg in ref[2:].split("/")
-        )
-        node = doc
-        for seg in path:
-            node = node[seg]
-    return node, path
+def _render(value: Any) -> str:
+    """A JSON value as the diff prints it: a string bare, any other value as JSON."""
+    return value if isinstance(value, str) else json.dumps(value, sort_keys=True)
 
 
 def _operations(doc: dict) -> dict[tuple[str, str], tuple[dict, Path]]:
@@ -114,7 +103,7 @@ def _body_roots(
             )
             holders = [
                 (f"responses/{status}", b_responses[status], s_responses[status])
-                for status in b_responses.keys() & s_responses.keys()
+                for status in sorted(b_responses.keys() & s_responses.keys())
             ]
         for key, b_holder, s_holder in holders:
             if b_holder is None or s_holder is None:
@@ -122,7 +111,7 @@ def _body_roots(
             key_path = (*op_path, *key.split("/"))
             b_media = _media_schemas(baseline, b_holder, key_path)
             s_media = _media_schemas(spec, s_holder, key_path)
-            for media_type in b_media.keys() & s_media.keys():
+            for media_type in sorted(b_media.keys() & s_media.keys()):
                 yield b_media[media_type], s_media[media_type]
 
 
@@ -136,22 +125,23 @@ class SchemaPair(NamedTuple):
     old: dict
     new: dict
     location: str
+    old_location: str
 
 
 def _schema_pairs(baseline: dict, spec: dict, role: str) -> Iterator[SchemaPair]:
-    seen: set[tuple[str, str]] = set()
+    seen: set[tuple[str | None, str, str]] = set()
 
     def walk(name, old, new) -> Iterator[SchemaPair]:
         (b_node, b_path), (s_node, s_path) = old, new
         b_node, b_path = _resolve(baseline, b_node, b_path)
         s_node, s_path = _resolve(spec, s_node, s_path)
-        key = (pointer(*b_path), pointer(*s_path))
+        key = (name, pointer(*b_path), pointer(*s_path))
         if key in seen or not isinstance(b_node, dict) or not isinstance(s_node, dict):
             return
         seen.add(key)
-        yield SchemaPair(name, b_node, s_node, pointer(*s_path))
+        yield SchemaPair(name, b_node, s_node, pointer(*s_path), pointer(*b_path))
         b_props, s_props = b_node.get("properties", {}), s_node.get("properties", {})
-        for prop in b_props.keys() & s_props.keys():
+        for prop in sorted(b_props.keys() & s_props.keys()):
             yield from walk(
                 prop,
                 (b_props[prop], (*b_path, "properties", prop)),
@@ -189,14 +179,16 @@ def field_removed(baseline: dict, spec: dict) -> list[Change]:
     return _unique(
         Change(
             "field-removed",
-            pair.location,
+            pair.old_location,
             field,
             f"Field `{field}` was removed.",
             f"restore {field}, or publish the removal as a new API version.",
         )
         for pair in _both_roles(baseline, spec)
-        for field in pair.old.get("properties", {}).keys()
-        - pair.new.get("properties", {}).keys()
+        for field in sorted(
+            pair.old.get("properties", {}).keys()
+            - pair.new.get("properties", {}).keys()
+        )
     )
 
 
@@ -223,7 +215,8 @@ def _parameters(doc: dict, op: dict, path_item: dict, path: Path) -> dict:
     ):
         for index, parameter in enumerate(source):
             node, _ = _resolve(doc, parameter, (*source_path, str(index)))
-            found[(node["in"], node["name"])] = node
+            if "in" in node and "name" in node:
+                found[(node["in"], node["name"])] = node
     return found
 
 
@@ -261,23 +254,34 @@ def status_code_removed(baseline: dict, spec: dict) -> list[Change]:
     ]
 
 
-def _enum_values(pair: SchemaPair) -> tuple[list, list]:
-    return pair.old.get("enum", []), pair.new.get("enum", [])
+def _enum_key(value: Any) -> tuple:
+    """A key that tells `true` from `1` and `null` from `"null"`."""
+    if value is None:
+        return ("null",)
+    if isinstance(value, bool):
+        return ("boolean", value)
+    if isinstance(value, (int, float)):
+        return ("number", value)
+    return (type(value).__name__, _render(value))
+
+
+def _removed_enum_values(pair: SchemaPair) -> list:
+    kept = {_enum_key(value) for value in pair.new.get("enum", [])}
+    return [v for v in pair.old.get("enum", []) if _enum_key(v) not in kept]
 
 
 def response_enum_value_removed(baseline: dict, spec: dict) -> list[Change]:
     return _unique(
         Change(
             "response-enum-value-removed",
-            pair.location,
-            str(value),
-            f"Enum value `{value}` of `{pair.name}` was removed from a response.",
-            f"restore {value}, or publish the removal as a new API version.",
+            pair.old_location,
+            _render(value),
+            f"Enum value `{_render(value)}` of `{pair.name}` was removed from a response.",
+            f"restore {_render(value)}, or publish the removal as a new API version.",
         )
         for pair in _schema_pairs(baseline, spec, RESPONSE)
         if pair.name
-        for value in _enum_values(pair)[0]
-        if value not in _enum_values(pair)[1]
+        for value in _removed_enum_values(pair)
     )
 
 
@@ -287,7 +291,7 @@ def type_changed(baseline: dict, spec: dict) -> list[Change]:
             "type-changed",
             pair.location,
             pair.name,
-            f"Type of `{pair.name}` changed from `{pair.old['type']}` to `{pair.new.get('type')}`.",
+            f"Type of `{pair.name}` changed from `{_render(pair.old['type'])}` to `{_render(pair.new.get('type'))}`.",
             f"restore the previous type of {pair.name}.",
         )
         for pair in _both_roles(baseline, spec)
@@ -450,10 +454,10 @@ def uses(change: Change, calls: Calls | None) -> bool:
         return True
     for call in calls:
         method, url = call["operation"].split(" ", 1)
-        if change.location == pointer("paths", url, method.lower()):
-            return (
-                change.klass == "operation-removed" or change.name in call["parameters"]
-            )
+        if change.location == pointer("paths", url, method.lower()) and (
+            change.klass == "operation-removed" or change.name in call["parameters"]
+        ):
+            return True
     return False
 
 

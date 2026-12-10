@@ -52,9 +52,9 @@ The REST section extends the Core section. It follows Postel's law: be conservat
 | --- | --- | --- | --- |
 | Response schemas are closed | provider | A lint rule fails each response schema that allows undeclared fields. A response then cannot carry a field that the spec does not name. | P-2 |
 | Required and nullable fields are explicit | provider | A lint rule fails each object schema with no list of required fields. It also fails each optional field that does not state whether it can be null. | P-3 |
-| Operations list error statuses | provider | A lint rule fails each operation that lists no 4xx response and no default response. Each error response has a body schema. | P-4 |
+| Operations list error statuses | provider | A lint rule fails each operation that lists no 4xx response and no default response. A 5xx response does not count. | P-4 |
 | Request schemas stay open | provider | A lint rule fails each request schema that rejects unknown fields. A schema passes when the spec records the exception, with a reason, next to that schema. | P-6 |
-| Every operation has examples | both | A lint rule fails each operation with no request example or no response example. Tolerance and error examples are in the spec. | X-3 |
+| Every operation has examples | both | A lint rule fails each request body and each response body that has neither an example nor an examples entry. A body of an error response counts. | X-3 |
 | Provider change is diffed against the last release | provider | The provider pipeline compares the spec with the last release. It fails when a field, operation, parameter, status code, or enumerated response value is removed, or when a type is narrowed. An additive change passes. | P-5 |
 | Pinned spec is diffed against the latest | consumer | The consumer pipeline compares its pinned spec with the latest published spec. It fails when the pinned spec uses an operation or parameter that the latest spec removed. | C-2 |
 | Provider responses match the spec | provider | A conformance test calls each documented operation. It fails on an undocumented field, a wrong status code, or an error body of the wrong shape. | P-1, P-3 |

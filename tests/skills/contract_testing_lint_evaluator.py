@@ -14,10 +14,17 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterator
 from typing import Any, NamedTuple
+from urllib.parse import unquote
 
 HTTP_METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
 ERROR_STATUS = re.compile(r"^(4[0-9]{2}|4XX|default)$")
 EXCEPTION_KEY = "x-contract-testing-reject-unknown-fields"
+#: What JavaScript `String.prototype.trim` removes. Python `str.strip()` differs:
+#: it removes `\x1c` to `\x1f` and `\x85`, and it keeps the byte order mark.
+JS_WHITE_SPACE = (
+    "\t\n\x0b\x0c\r \xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006"
+    "\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+)
 HONORED_EXCEPTION_RULE = "reject-unknown-fields-exception-honored"
 
 
@@ -67,15 +74,17 @@ def pointer(*segments: str) -> str:
 def _resolve(
     doc: dict, node: Any, path: tuple[str, ...]
 ) -> tuple[Any, tuple[str, ...]]:
-    """Follow local `$ref` links; return the target node and its path."""
+    """Follow local `$ref` links; return the target node and its path. A `$ref`
+    that does not start with `#/` points outside the file: the node stays as it is."""
     seen = set()
     while isinstance(node, dict) and "$ref" in node:
         ref = node["$ref"]
-        if ref in seen:
+        if ref in seen or not isinstance(ref, str) or not ref.startswith("#/"):
             break
         seen.add(ref)
         path = tuple(
-            seg.replace("~1", "/").replace("~0", "~") for seg in ref[2:].split("/")
+            seg.replace("~1", "/").replace("~0", "~")
+            for seg in unquote(ref[2:]).split("/")
         )
         node = doc
         for seg in path:
@@ -162,7 +171,7 @@ def _all_schema_roots(doc: dict) -> Iterator[tuple[Any, tuple[str, ...]]]:
 
 def _schemas_with_properties(doc: dict) -> Iterator[tuple[dict, tuple[str, ...]]]:
     for node, path in _object_schemas(doc, _all_schema_roots(doc)):
-        if node.get("properties"):
+        if isinstance(node.get("properties"), dict):
             yield node, path
 
 
@@ -189,7 +198,8 @@ def _exception_reason(schema: dict) -> str | None:
     """The reason of the recorded exception, or `None` when it has no usable one."""
     exception = schema.get(EXCEPTION_KEY)
     reason = exception.get("reason") if isinstance(exception, dict) else None
-    return reason.strip() if isinstance(reason, str) and reason.strip() else None
+    trimmed = reason.strip(JS_WHITE_SPACE) if isinstance(reason, str) else ""
+    return trimmed or None
 
 
 def request_schemas_stay_open(doc: dict) -> list[Finding]:
@@ -261,13 +271,14 @@ def operations_list_error_responses(doc: dict) -> list[Finding]:
             "add a 4xx or default response with a body schema.",
         )
         for op_path, op in _operations(doc)
-        if not any(ERROR_STATUS.match(status) for status in op.get("responses", {}))
+        if "responses" in op
+        and not any(ERROR_STATUS.match(status) for status in op["responses"])
     ]
 
 
 def operation_bodies_have_examples(doc: dict) -> list[Finding]:
     media = [*_request_media(doc), *_response_media(doc)]
-    return [
+    findings = (
         Finding(
             "operation-bodies-have-examples",
             pointer(*path),
@@ -276,7 +287,8 @@ def operation_bodies_have_examples(doc: dict) -> list[Finding]:
         )
         for item, path in media
         if "example" not in item and "examples" not in item
-    ]
+    )
+    return list(dict.fromkeys(findings))
 
 
 RULES: dict[str, Callable[[dict], list[Finding]]] = {

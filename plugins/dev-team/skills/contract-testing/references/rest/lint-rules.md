@@ -2,7 +2,7 @@
 
 The rules of the spec lint test type of the [REST profile](../profiles/rest.md#test-types). The lint reads the OpenAPI file and fails on a spec that breaks a rule. It starts no service and sends no request.
 
-The rules cover the response and error requirements P-2, P-3, P-4, and X-3, and the request requirement P-6. Each rule has one checklist item in the [contract test checklist](../../../../knowledge/contract-test-checklist.md).
+The rules cover the response and error requirements P-2, P-3, P-4, and X-3, and the request requirement P-6. Each rule belongs to one item of the [contract test checklist](../../../../knowledge/contract-test-checklist.md). `required-fields-listed` and `optional-fields-state-nullable` share the item `Required and nullable fields are explicit`.
 
 ## Rules
 
@@ -208,6 +208,7 @@ Run the lint with `spectral lint <spec file>` from the directory that holds the 
 
 ## Limits
 
+- `required-fields-listed` and `optional-fields-state-nullable` apply only to an object schema that has a `properties` key. A schema with `properties: {}` has one, and an object schema with no `properties` key passes both rules.
 - The rules cover OpenAPI 3.0. They use the `nullable` keyword, which OpenAPI 3.1 replaces with a `null` type.
 - `response-schemas-closed` fails a response schema that is a map, such as an object with `additionalProperties` set to a schema. Declare the map's keys, or record the schema as an exception in the review.
 - `operation-bodies-have-examples` checks that an example exists. It does not check that the example matches its schema. The `recommended` rules that the ruleset extends do check that.
