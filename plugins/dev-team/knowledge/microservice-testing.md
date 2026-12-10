@@ -68,6 +68,8 @@ Why this beats E2E for integration safety:
 
 A contract test verifies the interface boundary with doubles, not business logic, database state, or deep journeys.
 
+The [contract test checklist](contract-test-checklist.md) lists what a consumer and a provider contract test suite must consider. The signs below show where a suite drifts from it.
+
 **Business-logic leak signs:**
 
 - Several interactions differ only in business input values and expect different computed results (for example, one per discount tier).

@@ -256,3 +256,42 @@ def test_the_rest_section_leaves_the_core_items_unchanged(checklist_text):
     core_only = checklist_text.split(REST_HEADING)[0]
     assert core_items(core_only) == core_items(checklist_text)
     assert missing_sides(core_items(core_only)) == set()
+
+
+MICROSERVICE_TESTING = PLUGIN_ROOT / "knowledge" / "microservice-testing.md"
+CHECKS_HEADING = "## Contract test checks"
+CHECKLIST_LINK = "(contract-test-checklist.md)"
+
+
+def checks_section(text: str) -> str:
+    return text.split(CHECKS_HEADING, 1)[1].split("\n## ", 1)[0]
+
+
+def repeated_item_texts(section: str, items) -> list[str]:
+    """Item names and evidence sentences that the section repeats."""
+    lowered = section.lower()
+    return [
+        field
+        for item in items
+        for field in (item.name, item.evidence)
+        if field.lower() in lowered
+    ]
+
+
+@pytest.fixture(scope="module")
+def checks_text() -> str:
+    return checks_section(MICROSERVICE_TESTING.read_text(encoding="utf-8"))
+
+
+def test_microservice_testing_links_to_the_checklist(checks_text):
+    assert CHECKLIST_LINK in checks_text
+
+
+def test_microservice_testing_repeats_no_checklist_item(checks_text, checklist_text):
+    assert repeated_item_texts(checks_text, parse_checklist(checklist_text)) == []
+
+
+def test_a_repeated_item_in_the_section_is_reported(checks_text, checklist_text):
+    items = parse_checklist(checklist_text)
+    seeded = checks_text + "\n" + items[0].evidence
+    assert repeated_item_texts(seeded, items) == [items[0].evidence]
