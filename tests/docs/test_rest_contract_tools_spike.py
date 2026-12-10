@@ -29,6 +29,8 @@ NOT_CHECKED = "not checked"
 ALTERNATIVE_MARKER = "Alternative: "
 NODE_STACK = "node"
 JAVA_STACK = "java"
+CSHARP_STACK = "csharp"
+NEUTRAL_STACK = "neutral"
 NODE_ROW_IDS = (
     "node-lint-spectral",
     "node-diff-oasdiff",
@@ -45,7 +47,32 @@ JAVA_ROW_IDS = (
     "java-consumer-request-openapi-request-validator",
     "java-consumer-tolerance-wiremock",
 )
-STACK_ROW_IDS = {NODE_STACK: NODE_ROW_IDS, JAVA_STACK: JAVA_ROW_IDS}
+CSHARP_ROW_IDS = (
+    "csharp-lint-spectral",
+    "csharp-diff-criteo-comparator",
+    "csharp-diff-limeflight-openapi-diff",
+    "csharp-conformance-schemathesis",
+    "csharp-fuzz-schemathesis",
+    "csharp-consumer-request-microsoft-openapi",
+    "csharp-consumer-tolerance-prism",
+)
+NEUTRAL_ROW_IDS = (
+    "neutral-lint-spectral",
+    "neutral-lint-redocly",
+    "neutral-diff-oasdiff",
+    "neutral-conformance-schemathesis",
+    "neutral-fuzz-schemathesis",
+    "neutral-consumer-request-prism-docker",
+    "neutral-consumer-tolerance-prism-docker",
+)
+STACK_ROW_IDS = {
+    NODE_STACK: NODE_ROW_IDS,
+    JAVA_STACK: JAVA_ROW_IDS,
+    CSHARP_STACK: CSHARP_ROW_IDS,
+    NEUTRAL_STACK: NEUTRAL_ROW_IDS,
+}
+ALL_ROW_IDS = tuple(row_id for ids in STACK_ROW_IDS.values() for row_id in ids)
+RUN_FAILED_ROW_IDS = ("node-conformance-dredd", "csharp-diff-criteo-comparator")
 FIXTURE_FILES = (
     "openapi.yaml",
     "openapi-additive.yaml",
@@ -55,6 +82,10 @@ FIXTURE_FILES = (
     "RequestValidator.java",
     "TolerantClient.java",
     "wiremock/mappings/order-with-note.json",
+    "RequestValidator.cs",
+    "TolerantClient.cs",
+    "tolerant_reader.jq",
+    "strict_reader.jq",
 )
 
 
@@ -239,7 +270,7 @@ def test_checker_requires_a_not_checked_row_to_name_an_alternative():
     assert present_row_defects(named) == []
 
 
-@pytest.mark.parametrize("row_id", NODE_ROW_IDS + JAVA_ROW_IDS)
+@pytest.mark.parametrize("row_id", ALL_ROW_IDS)
 def test_checker_reports_each_missing_stack_row(row_id):
     report = synthetic_report(keep_all_rows=True)
     assert report_defects(report) == []
@@ -252,6 +283,10 @@ def test_checker_reports_each_missing_stack_row(row_id):
     [
         pytest.param("node-lint-spectral", JAVA_STACK, NODE_STACK, id="node row"),
         pytest.param("java-lint-spectral", NODE_STACK, JAVA_STACK, id="java row"),
+        pytest.param("csharp-lint-spectral", NODE_STACK, CSHARP_STACK, id="c# row"),
+        pytest.param(
+            "neutral-lint-spectral", NODE_STACK, NEUTRAL_STACK, id="neutral row"
+        ),
     ],
 )
 def test_checker_reports_a_row_with_another_stack(row_id, wrong_stack, expected_stack):
@@ -276,20 +311,48 @@ def test_checker_reports_a_missing_pins_table():
     assert report_defects(results_table([VALID_ROW])) == ["Pins table missing"]
 
 
-@pytest.mark.parametrize("row_id", NODE_ROW_IDS + JAVA_ROW_IDS)
-def test_real_report_fails_when_a_row_version_is_emptied(row_id):
+def mutate_real_row(row_id: str, column: str, replacement: str) -> tuple[str, str]:
+    """The real report with `column` of row `row_id` replaced; returns (original, mutated)."""
     markdown = REPORT.read_text(encoding="utf-8")
     row = next(
         r for r in section_rows(markdown, RESULTS_HEADING) if r["Row id"] == row_id
     )
     mutated = "\n".join(
-        ln.replace(f"| {row['Version']} |", "|  |", 1)
+        ln.replace(f"| {row[column]} |", f"| {replacement} |", 1)
+        if ln.startswith(f"| {row_id} |")
+        else ln
+        for ln in markdown.splitlines()
+    )
+    return markdown, mutated
+
+
+@pytest.mark.parametrize("row_id", ALL_ROW_IDS)
+def test_real_report_fails_when_a_row_version_is_emptied(row_id):
+    markdown, mutated = mutate_real_row(row_id, "Version", "")
+    assert mutated != markdown
+    assert f"{row_id}: Version missing" in report_defects(mutated)
+
+
+@pytest.mark.parametrize("row_id", RUN_FAILED_ROW_IDS)
+def test_real_report_fails_when_a_failed_row_is_marked_checked(row_id):
+    markdown, mutated = mutate_real_row(row_id, "State", CHECKED)
+    assert mutated != markdown
+    assert any(d.startswith(f"{row_id}: checked row:") for d in report_defects(mutated))
+
+
+@pytest.mark.parametrize("row_id", RUN_FAILED_ROW_IDS)
+def test_real_report_fails_when_a_failed_row_names_no_alternative(row_id):
+    markdown = REPORT.read_text(encoding="utf-8")
+    mutated = "\n".join(
+        ln.replace(ALTERNATIVE_MARKER, "Instead: ")
         if ln.startswith(f"| {row_id} |")
         else ln
         for ln in markdown.splitlines()
     )
     assert mutated != markdown
-    assert f"{row_id}: Version missing" in report_defects(mutated)
+    assert f"{row_id}: not checked row names no alternative tool" in report_defects(
+        mutated
+    )
 
 
 def test_checker_reports_an_empty_pin():
