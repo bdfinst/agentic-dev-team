@@ -47,7 +47,7 @@ Select one profile from the protocol of the component's contract artifact, or of
 | OpenAPI (REST) | [microcks-only](references/profiles/microcks-only.md) | provider conformance, consumer request validation |
 | AsyncAPI, GraphQL, gRPC, SOAP | [microcks-only](references/profiles/microcks-only.md) | provider conformance, consumer request validation |
 
-The `rest` profile replaces the REST row when it ships. When it is selected, [tool-choice](references/rest/tool-choice.md) prints the tool for each test type from [tool-stacks](references/tool-stacks.md) after step 3. `microcks-only` skips it.
+The `rest` profile replaces the REST row when it ships. When it is selected, [tool-choice](references/rest/tool-choice.md) prints the tool for each test type from [tool-stacks](references/tool-stacks.md) after step 3, then asks the user to accept, change, or skip. `microcks-only` skips it.
 
 ## Steps
 

@@ -7,6 +7,13 @@ output section of tool-choice.md for one stack, with the roles on its first
 line (`given roles:`) as the input. A change to one is a new transcript, never
 a fix to make a test pass.
 
+The transcripts under `fixtures/contract_testing/tool-choice/choice/` extend a
+base transcript with the accept, change or skip question and the answers of a
+user (the lines that start with `>`). A person checked each one by hand against
+the Choice section of tool-choice.md. `simulate` replays those answers against
+the parsed sources, and `session_problems` compares what the replay prints with
+what the transcript prints.
+
 Expected output is never copied into a test. `expected_output` derives it from
 the parsed `tool-stacks.md` section, the REST profile's test types and the
 checklist sides, so a changed pin, tool or mark fails the transcript until it
@@ -349,3 +356,502 @@ def test_the_skill_points_to_the_procedure_from_the_profile_section_only():
     assert pointer in h2_section(SKILL_TEXT, "Profile")
     assert pointer not in h2_section(SKILL_TEXT, "Steps")
     assert PROCEDURE_FILE.is_file()
+
+
+# --- the accept, change or skip question ---------------------------------
+
+CHOICE_TRANSCRIPTS = TRANSCRIPTS / "choice"
+CHOICE_TEXT = h2_section(PROCEDURE_FILE.read_text(encoding="utf-8"), "Choice")
+INSTALL_PREFIX = "- "
+
+
+def fixed_line(name: str) -> str:
+    """The text of the fixed line `name`, as the procedure's Fixed lines table
+    holds it."""
+    rows = {row["Name"]: row["Text"] for row in table_rows(CHOICE_TEXT)}
+    return rows[name].strip("`")
+
+
+def fixed_pattern(name: str) -> re.Pattern:
+    """A pattern for the fixed line `name`, with each `<...>` open to any text."""
+    parts = re.split(r"<[^>]+>", fixed_line(name))
+    return re.compile("(.+)".join(re.escape(part) for part in parts))
+
+
+def top_answer(answer: str, types: list[str]):
+    """The kind and the test types of the answer to the question, or None when
+    the answer is not recognized."""
+    text = answer.strip()
+    if text in ("", "accept"):
+        return "accept", []
+    match = re.fullmatch(r"(change|skip) (.+)", text)
+    if match:
+        by_name = {t.lower(): t for t in types}
+        named = [by_name.get(n.lower()) for n in match.group(2).split(", ")]
+        if all(named):
+            return match.group(1), named
+    return None
+
+
+def menu_answer(answer: str, size: int):
+    """The pick that the answer to a menu gives, or None when it is not
+    recognized."""
+    if re.fullmatch(r"\d+", answer):
+        return ("row", int(answer) - 1) if 1 <= int(answer) <= size else None
+    return ("name", answer) if re.fullmatch(r"\S+", answer) else None
+
+
+def menu_rows(rows: list[dict], test_type: str, found: dict[str, bool]) -> list[dict]:
+    """The rows of the menu of `test_type`: the detected tool, the suggested
+    tool, then the alternatives, each tool once, with its note."""
+    mine = [r for r in rows if r["Test type"] == test_type]
+    suggested = next(r for r in mine if r["Role"] == SUGGESTED)
+    in_order = [suggested] + [r for r in mine if r is not suggested]
+    detected = next((r for r in in_order if found.get(r["Tool"])), None)
+    ordered = ([detected] if detected else []) + [
+        r for r in in_order if r is not detected
+    ]
+    notes = {
+        id(r): ", ".join(
+            [
+                w
+                for w, hit in (
+                    ("detected", r is detected),
+                    ("suggested", r is suggested),
+                )
+                if hit
+            ]
+        )
+        for r in ordered
+    }
+    return [
+        {
+            "No.": str(n),
+            "Tool": r["Tool"],
+            "Pin": r["Pin"],
+            "Mark": r["Mark"],
+            "Note": notes[id(r)],
+        }
+        for n, r in enumerate(ordered, start=1)
+    ]
+
+
+def simulate(stack, roles, found, base_checked, base_installs, answers) -> dict:
+    """What the choice prints for the answers, from the sources alone. `found`
+    holds the result of each `command -v` of the transcript."""
+    sections = stack_sections()
+    rows = sections[stack if stack in sections else NEUTRAL_STACK]
+    first_table = expected_output(stack, roles, {t for t, ok in found.items() if ok})[
+        "table"
+    ]
+    types = [row[0] for row in first_table]
+    pending = iter(answers)
+    out = {
+        "questions": 1, "not recognized": 0, "fallback": False, "prompts": 0,
+        "menu fallbacks": [], "menus": [], "checks": [], "warnings": [],
+        "installs": [], "table": None, "legend": False, "skipped": [], "used": 0,
+    }  # fmt: skip
+    checked = set(base_checked)
+    printed_install = set(base_installs)
+
+    def take() -> str:
+        out["used"] += 1
+        return next(pending, "<no answer>")
+
+    def check(tool: str) -> None:
+        if tool not in checked:
+            checked.add(tool)
+            out["checks"].append(tool)
+
+    reply = top_answer(take(), types)
+    if reply is None:
+        out["questions"] += 1
+        out["not recognized"] += 1
+        reply = top_answer(take(), types)
+        if reply is None:
+            out["fallback"] = True
+            reply = ("accept", [])
+    kind, named = reply
+    table = {row[0]: list(row) for row in first_table}
+    for test_type in named if kind == "change" else []:
+        for row in rows:
+            if row["Test type"] == test_type:
+                check(row["Tool"])
+        menu = menu_rows(rows, test_type, found)
+        out["menus"].append((test_type, menu))
+        suggested = next(r for r in menu if "suggested" in r["Note"])
+        out["prompts"] += 1
+        pick = menu_answer(take(), len(menu))
+        if pick is None:
+            out["not recognized"] += 1
+            out["prompts"] += 1
+            pick = menu_answer(take(), len(menu))
+        if pick is None:
+            out["menu fallbacks"].append(suggested["Tool"])
+            pick = ("row", int(suggested["No."]) - 1)
+        tool = menu[pick[1]]["Tool"] if pick[0] == "row" else pick[1]
+        row = next(
+            (r for r in rows if r["Test type"] == test_type and r["Tool"] == tool), None
+        )
+        table[test_type] = [
+            test_type,
+            tool,
+            row["Pin"] if row else "-",
+            row["Mark"] if row else "unverified",
+        ]
+        check(tool)
+        if not found.get(tool) and tool not in printed_install:
+            out["warnings"].append(tool)
+            listed = next((r for r in rows if r["Tool"] == tool), None)
+            out["installs"].append(
+                (
+                    tool,
+                    listed["Install"] if listed else fixed_line("no install command"),
+                )
+            )
+            printed_install.add(tool)
+        elif not found.get(tool):
+            out["warnings"].append(tool)
+    for test_type in named if kind == "skip" else []:
+        del table[test_type]
+        out["skipped"].append(test_type)
+    if kind != "accept":
+        out["table"] = list(table.values())
+        out["legend"] = any(r[3] == "unverified" for r in out["table"])
+    return out
+
+
+def parse_choice(lines: list[str]) -> dict:
+    """What a transcript prints from the question on."""
+    out = {
+        "questions": 0, "not recognized": 0, "fallback": False, "prompts": 0,
+        "menu fallbacks": [], "menus": [], "checks": [], "warnings": [],
+        "installs": [], "table": None, "legend": False, "skipped": [],
+        "answers": [], "other runs": [],
+    }  # fmt: skip
+    warning, menu_fallback = fixed_pattern("warning"), fixed_pattern("menu fallback")
+    skipped = fixed_pattern("skipped")
+    heading = ""
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith("|"):
+            block = []
+            while i < len(lines) and lines[i].startswith("|"):
+                block.append(lines[i])
+                i += 1
+            rows = table_rows("\n".join(block))
+            if "No." in rows[0]:
+                out["menus"].append((heading.removesuffix(":"), rows))
+            else:
+                out["table"] = [[r[c] for c in TABLE_COLUMNS] for r in rows]
+            continue
+        i += 1
+        if line == fixed_line("question"):
+            out["questions"] += 1
+        elif line == ">" or line.startswith("> "):
+            out["answers"].append(line[2:])
+        elif line == fixed_line("not recognized"):
+            out["not recognized"] += 1
+        elif line == fixed_line("fallback"):
+            out["fallback"] = True
+        elif line == fixed_line("menu prompt"):
+            out["prompts"] += 1
+        elif m := menu_fallback.fullmatch(line):
+            out["menu fallbacks"].append(m.group(1))
+        elif m := CHECK.match(line):
+            out["checks"].append(m.group(1))
+        elif line.startswith("$ "):
+            out["other runs"].append(line)
+        elif m := warning.fullmatch(line):
+            out["warnings"].append(m.group(1))
+        elif m := INSTALL_LINE.match(line):
+            out["installs"].append(m.groups())
+        elif line == fixed_line("legend"):
+            out["legend"] = True
+        elif m := skipped.fullmatch(line):
+            out["skipped"].append(m.group(1))
+        if line.strip():
+            heading = line
+    return out
+
+
+def split_session(text: str) -> tuple[str, list[str]]:
+    lines = text.splitlines()
+    start = lines.index(fixed_line("question"))
+    return "\n".join(lines[:start]) + "\n", lines[start:]
+
+
+def replay(text: str) -> tuple[str, dict, dict]:
+    """The base part of a choice transcript, what its choice part prints, and
+    what `simulate` prints for the answers that the part holds."""
+    base, choice = split_session(text)
+    found = {
+        m.group(1): m.group(2) != NOT_FOUND
+        for m in map(CHECK.match, text.splitlines())
+        if m
+    }
+    base_checked = {m.group(1) for m in map(CHECK.match, base.splitlines()) if m}
+    base_installs = {
+        m.group(1) for m in map(INSTALL_LINE.match, base.splitlines()) if m
+    }
+    actual = parse_choice(choice)
+    want = simulate(
+        header(text, "stack"),
+        set(header(text, "given roles").split(", ")),
+        found,
+        base_checked,
+        base_installs,
+        actual["answers"],
+    )
+    return base, actual, want
+
+
+def session_problems(text: str) -> list[str]:
+    """Why `text` is not what a run prints for the answers it holds. Empty when
+    the base part passes `transcript_problems` and the choice part has the
+    questions, menus, warnings, install lines, final table, legend and skipped
+    lines that `simulate` gives."""
+    base, actual, want = replay(text)
+    problems = transcript_problems(base)
+    if actual["other runs"]:
+        problems.append(f"ran {actual['other runs']}, not a presence check")
+    if want["used"] != len(actual["answers"]):
+        problems.append(f"answers used {want['used']} of {len(actual['answers'])}")
+    for key in ("questions", "not recognized", "fallback", "prompts", "menu fallbacks",
+                "warnings", "installs", "skipped", "legend"):  # fmt: skip
+        if actual[key] != want[key]:
+            problems.append(f"{key}: printed {actual[key]!r}, expected {want[key]!r}")
+    if sorted(actual["checks"]) != sorted(want["checks"]):
+        problems.append(
+            f"checks: printed {actual['checks']}, expected {want['checks']}"
+        )
+    if [t for t, _ in actual["menus"]] != [t for t, _ in want["menus"]]:
+        problems.append("menus: printed for other test types than expected")
+    for (test_type, printed), (_, expected) in zip(
+        actual["menus"], want["menus"], strict=False
+    ):
+        if printed != expected:
+            problems.append(
+                f"menu of {test_type}: printed {printed}, expected {expected}"
+            )
+    if actual["table"] != want["table"]:
+        problems.append(
+            f"final table: printed {actual['table']}, expected {want['table']}"
+        )
+    return problems
+
+
+def session(name: str) -> str:
+    return (CHOICE_TRANSCRIPTS / f"{name}.txt").read_text(encoding="utf-8")
+
+
+SESSIONS = sorted(path.stem for path in CHOICE_TRANSCRIPTS.glob("*.txt"))
+
+
+def test_each_choice_transcript_follows_the_choice_rules():
+    assert SESSIONS
+    for name in SESSIONS:
+        assert session_problems(session(name)) == [], name
+
+
+def covered_cases() -> set[str]:
+    """The cases that the transcripts replay, read from the replay."""
+    cases: set[str] = set()
+    for name in SESSIONS:
+        _, _, want = replay(session(name))
+        cases.add(
+            "one question" if want["questions"] == 1 and want["table"] is None else ""
+        )
+        cases.add("question re-asked" if want["questions"] == 2 else "")
+        cases.add("fallback to suggested tools" if want["fallback"] else "")
+        cases.add("fallback to suggested tool" if want["menu fallbacks"] else "")
+        cases.add("skip" if want["skipped"] else "")
+        cases.add("legend" if want["legend"] else "")
+        cases.add("install of a chosen tool" if want["installs"] else "")
+        cases.add(
+            "warning without install"
+            if len(want["warnings"]) > len(want["installs"])
+            else ""
+        )
+        for _, menu in want["menus"]:
+            notes = [r["Note"] for r in menu]
+            cases.add(
+                "menu: detected is suggested" if notes[0] == "detected, suggested"
+                else "menu: detected is not suggested" if notes[0] == "detected"
+                else "menu: nothing detected"
+            )  # fmt: skip
+        cases.add(
+            "a tool outside the table"
+            if any(r[2] == "-" for r in (want["table"] or []))
+            else ""
+        )
+    return cases - {""}
+
+
+def test_the_choice_transcripts_cover_each_case_of_the_choice():
+    assert covered_cases() == {
+        "one question", "question re-asked", "fallback to suggested tools",
+        "fallback to suggested tool", "skip", "legend", "install of a chosen tool",
+        "warning without install", "menu: detected is suggested",
+        "menu: detected is not suggested", "menu: nothing detected",
+        "a tool outside the table",
+    }  # fmt: skip
+
+
+# --- seeded-bad copies of the choice transcripts --------------------------
+
+
+def line_of(text: str, start: str, nth: int = 0) -> int:
+    return lines_where(text, lambda ln: ln.startswith(start))[nth]
+
+
+def drop_starting(text: str, start: str, nth: int = 0) -> str:
+    return drop_line(text, line_of(text, start, nth))
+
+
+def repeat_line(text: str, start: str, nth: int = 0) -> str:
+    index = line_of(text, start, nth)
+    return add_line(text, index, text.splitlines()[index])
+
+
+def swap_lines(text: str, first: int, second: int) -> str:
+    lines = text.splitlines()
+    lines[first], lines[second] = lines[second], lines[first]
+    return "\n".join(lines) + "\n"
+
+
+def menu_line(text: str, row: int) -> int:
+    """Index of data row `row` of the first printed menu."""
+    return line_of(text, "| 1 |") + row
+
+
+QUESTION_LINE = fixed_line("question")
+
+SEEDED_BAD_CHOICE = {
+    "a second question after an answer that was accepted": (
+        "accept",
+        lambda t: t + QUESTION_LINE + "\n",
+        "questions: printed 2",
+    ),
+    "a re-ask that never repeats the question": (
+        "unrecognized-then-enter",
+        lambda t: drop_line(t, line_of(t, QUESTION_LINE, 1)),
+        "questions: printed 1",
+    ),
+    "a third question after two unrecognized answers": (
+        "unrecognized-twice",
+        lambda t: t + QUESTION_LINE + "\n",
+        "questions: printed 3",
+    ),
+    "a second unrecognized answer that does not say the suggested tools are used": (
+        "unrecognized-twice",
+        lambda t: drop_starting(t, fixed_line("fallback")),
+        "fallback: printed False",
+    ),
+    "a menu that lists the suggested tool before the detected tool": (
+        "change-detected-is-not-suggested",
+        lambda t: swap_lines(t, menu_line(t, 0), menu_line(t, 1)),
+        "menu of Spec lint",
+    ),
+    "a menu that lists the tool twice when detected is suggested": (
+        "change-detected-is-suggested",
+        lambda t: repeat_line(t, "| 1 |"),
+        "menu of Spec lint",
+    ),
+    "a menu that leaves out an alternative": (
+        "change-nothing-detected",
+        lambda t: drop_line(t, menu_line(t, 1)),
+        "menu of Provider conformance",
+    ),
+    "a menu that lists an alternative before the suggested tool": (
+        "change-nothing-detected",
+        lambda t: swap_lines(t, menu_line(t, 0), menu_line(t, 1)),
+        "menu of Provider conformance",
+    ),
+    "a menu fallback to a tool other than the suggested tool": (
+        "change-menu-fallback",
+        lambda t: t.replace("suggested tool: spectral", "suggested tool: redocly"),
+        "menu fallbacks",
+    ),
+    "a tool outside the table marked verified": (
+        "change-tool-outside-table",
+        lambda t: t.replace(
+            "| mockoon | - | unverified |", "| mockoon | - | verified |"
+        ),
+        "final table",
+    ),
+    "a tool outside the table with a pin": (
+        "change-tool-outside-table",
+        lambda t: t.replace("| mockoon | - |", "| mockoon | 1.0.0 |"),
+        "final table",
+    ),
+    "an unverified tool with no legend": (
+        "change-nothing-detected",
+        lambda t: drop_starting(t, fixed_line("legend")),
+        "legend: printed False",
+    ),
+    "a tool that is not installed with no warning": (
+        "change-detected-is-suggested",
+        lambda t: drop_starting(t, "warning:"),
+        "warnings: printed []",
+    ),
+    "a tool that is not installed with no install command": (
+        "change-detected-is-suggested",
+        lambda t: drop_starting(t, "- redocly:"),
+        "installs: printed []",
+    ),
+    "an install command printed twice": (
+        "change-detected-is-suggested",
+        lambda t: repeat_line(t, "- redocly:"),
+        "installs: printed",
+    ),
+    "an install command printed again for a tool that has one": (
+        "change-menu-fallback",
+        lambda t: add_line(
+            t, line_of(t, "| Test type", 1), "- spectral: `npm install spectral`"
+        ),
+        "installs: printed",
+    ),
+    "a menu tool that the run never checked": (
+        "change-detected-is-suggested",
+        lambda t: drop_starting(t, "$ command -v redocly"),
+        "checks: printed",
+    ),
+    "an install command that the run executed": (
+        "change-detected-is-suggested",
+        lambda t: add_line(
+            t,
+            line_of(t, "$ command -v redocly"),
+            "$ npm install @redocly/cli -> added 1 package",
+        ),
+        "not a presence check",
+    ),
+    "a skipped type that stays in the table": (
+        "skip",
+        lambda t: add_line(
+            t,
+            line_of(t, "| Provider conformance", 1),
+            "| Provider fuzzing | schemathesis | 4.35.3 | verified |",
+        ),
+        "final table",
+    ),
+    "a skipped type with no not-applicable line": (
+        "skip",
+        lambda t: drop_starting(t, "not applicable:"),
+        "skipped: printed []",
+    ),
+    "a skipped type with another reason": (
+        "skip",
+        lambda t: t.replace("skipped by user", "not needed"),
+        "skipped: printed []",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", sorted(SEEDED_BAD_CHOICE))
+def test_the_choice_check_fails_on_a_seeded_bad_copy(case):
+    name, mutate, expected = SEEDED_BAD_CHOICE[case]
+    assert session_problems(session(name)) == []
+    problems = session_problems(mutate(session(name)))
+    assert any(expected in problem for problem in problems), problems
