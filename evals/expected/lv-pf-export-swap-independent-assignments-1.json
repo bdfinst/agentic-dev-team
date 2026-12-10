@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-pf-export-swap-independent-assignments-1",
+  "description": "Generated from lv-pf-export: the independent assignments to `HOOK_TIMEOUT` and `TITLE_SQL` swap places (export.py line 11); a correct review reports nothing.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "swap-independent-assignments:1",
+        "seed": "lv-pf-export",
+        "note": "Label follows from the mutation: the independent assignments to `HOOK_TIMEOUT` and `TITLE_SQL` swap places (export.py line 11). maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

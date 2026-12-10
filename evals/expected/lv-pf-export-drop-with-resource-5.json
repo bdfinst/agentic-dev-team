@@ -1,0 +1,47 @@
+{
+  "fixture": "lv-pf-export-drop-with-resource-5",
+  "description": "Generated from lv-pf-export: `archive` is opened without `with` in `bundle`, so nothing closes it (export.py line 56); a correct review reports drop-with-resource-export-line-56.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-with-resource-export-line-56",
+          "anyOf": [
+            "close",
+            "leak",
+            "context manager",
+            "with",
+            "unclosed",
+            "handle",
+            "resource",
+            "finally",
+            "bundle",
+            "archive"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-with-resource:5",
+        "seed": "lv-pf-export",
+        "note": "Label follows from the mutation: `archive` is opened without `with` in `bundle`, so nothing closes it (export.py line 56). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+      }
+    }
+  }
+}

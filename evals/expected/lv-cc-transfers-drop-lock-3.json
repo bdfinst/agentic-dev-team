@@ -1,0 +1,47 @@
+{
+  "fixture": "lv-cc-transfers-drop-lock-3",
+  "description": "Generated from lv-cc-transfers: `with self._lock` is removed from `transfer`, so its body runs unlocked (transfers.py line 79); a correct review reports drop-lock-transfers-line-79.",
+  "applicableAgents": [
+    "concurrency-review"
+  ],
+  "agents": {
+    "concurrency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-lock-transfers-line-79",
+          "anyOf": [
+            "lock",
+            "race",
+            "atomic",
+            "synchroniz",
+            "thread",
+            "concurren",
+            "unprotected",
+            "shared",
+            "transfer",
+            "self._lock"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-lock:3",
+        "seed": "lv-cc-transfers",
+        "note": "Label follows from the mutation: `with self._lock` is removed from `transfer`, so its body runs unlocked (transfers.py line 79). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Race conditions, and Shared state safety."
+      }
+    }
+  }
+}

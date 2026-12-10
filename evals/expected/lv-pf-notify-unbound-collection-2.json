@@ -1,0 +1,49 @@
+{
+  "fixture": "lv-pf-notify-unbound-collection-2",
+  "description": "Generated from lv-pf-notify: `deque` loses its `maxlen` bound in `__init__` (notify.py line 23); a correct review reports unbound-collection-notify-line-23.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "unbound-collection-notify-line-23",
+          "anyOf": [
+            "unbounded",
+            "bound",
+            "grow",
+            "evict",
+            "limit",
+            "memory",
+            "maxsize",
+            "maxlen",
+            "leak",
+            "__init__",
+            "deque",
+            "maxlen"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "unbound-collection:2",
+        "seed": "lv-pf-notify",
+        "note": "Label follows from the mutation: `deque` loses its `maxlen` bound in `__init__` (notify.py line 23). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Unbounded growth, caches and queues without size limits."
+      }
+    }
+  }
+}

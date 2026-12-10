@@ -1,0 +1,45 @@
+{
+  "fixture": "lv-cr-inventory-drop-guard-3",
+  "description": "Generated from lv-cr-inventory: the `if` guard that raises is removed from `restock` (inventory.py line 30); a correct review reports drop-guard-inventory-line-30.",
+  "applicableAgents": [
+    "correctness-review"
+  ],
+  "agents": {
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-guard-inventory-line-30",
+          "anyOf": [
+            "guard",
+            "validat",
+            "check",
+            "raise",
+            "reject",
+            "missing",
+            "precondition",
+            "restock"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-guard:3",
+        "seed": "lv-cr-inventory",
+        "note": "Label follows from the mutation: the `if` guard that raises is removed from `restock` (inventory.py line 30). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/correctness-review.md § Detect. Category 3, missing guard/validation branch."
+      }
+    }
+  }
+}

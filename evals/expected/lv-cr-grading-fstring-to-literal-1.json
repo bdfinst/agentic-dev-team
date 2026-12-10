@@ -1,0 +1,45 @@
+{
+  "fixture": "lv-cr-grading-fstring-to-literal-1",
+  "description": "Generated from lv-cr-grading: the `f` prefix is removed from a string in `letter_grade` (grading.py line 16); a correct review reports fstring-to-literal-grading-line-16.",
+  "applicableAgents": [
+    "correctness-review"
+  ],
+  "agents": {
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fstring-to-literal-grading-line-16",
+          "anyOf": [
+            "f-string",
+            "interpolat",
+            "literal",
+            "placeholder",
+            "format",
+            "{",
+            "braces",
+            "letter_grade"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fstring-to-literal:1",
+        "seed": "lv-cr-grading",
+        "note": "Label follows from the mutation: the `f` prefix is removed from a string in `letter_grade` (grading.py line 16). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/correctness-review.md § Detect. Category 2, literal-vs-interpolation errors."
+      }
+    }
+  }
+}

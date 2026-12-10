@@ -1,0 +1,47 @@
+{
+  "fixture": "lv-pf-pricing-drop-with-resource-1",
+  "description": "Generated from lv-pf-pricing: `reply` is opened without `with` in `fetch_rate`, so nothing closes it (pricing.py line 27); a correct review reports drop-with-resource-pricing-line-27.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-with-resource-pricing-line-27",
+          "anyOf": [
+            "close",
+            "leak",
+            "context manager",
+            "with",
+            "unclosed",
+            "handle",
+            "resource",
+            "finally",
+            "fetch_rate",
+            "reply"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-with-resource:1",
+        "seed": "lv-pf-pricing",
+        "note": "Label follows from the mutation: `reply` is opened without `with` in `fetch_rate`, so nothing closes it (pricing.py line 27). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+      }
+    }
+  }
+}

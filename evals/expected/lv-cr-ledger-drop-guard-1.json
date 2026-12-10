@@ -1,0 +1,45 @@
+{
+  "fixture": "lv-cr-ledger-drop-guard-1",
+  "description": "Generated from lv-cr-ledger: the `if` guard that raises is removed from `deposit` (ledger.py line 25); a correct review reports drop-guard-ledger-line-25.",
+  "applicableAgents": [
+    "correctness-review"
+  ],
+  "agents": {
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-guard-ledger-line-25",
+          "anyOf": [
+            "guard",
+            "validat",
+            "check",
+            "raise",
+            "reject",
+            "missing",
+            "precondition",
+            "deposit"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-guard:1",
+        "seed": "lv-cr-ledger",
+        "note": "Label follows from the mutation: the `if` guard that raises is removed from `deposit` (ledger.py line 25). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/correctness-review.md § Detect. Category 3, missing guard/validation branch."
+      }
+    }
+  }
+}

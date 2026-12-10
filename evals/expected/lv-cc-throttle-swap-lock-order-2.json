@@ -1,0 +1,47 @@
+{
+  "fixture": "lv-cc-throttle-swap-lock-order-2",
+  "description": "Generated from lv-cc-throttle: `report` takes `self._audit_lock` before `self._budget_lock`, the reverse of its other callers (throttle.py line 98); a correct review reports swap-lock-order-throttle-line-98.",
+  "applicableAgents": [
+    "concurrency-review"
+  ],
+  "agents": {
+    "concurrency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "swap-lock-order-throttle-line-98",
+          "anyOf": [
+            "deadlock",
+            "lock order",
+            "ordering",
+            "inconsistent",
+            "nested",
+            "acquire",
+            "order",
+            "report",
+            "self._budget_lock",
+            "self._audit_lock"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "swap-lock-order:2",
+        "seed": "lv-cc-throttle",
+        "note": "Label follows from the mutation: `report` takes `self._audit_lock` before `self._budget_lock`, the reverse of its other callers (throttle.py line 98). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Resource ordering, nested locks in inconsistent order."
+      }
+    }
+  }
+}

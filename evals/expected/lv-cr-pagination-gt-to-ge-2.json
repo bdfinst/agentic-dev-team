@@ -1,0 +1,42 @@
+{
+  "fixture": "lv-cr-pagination-gt-to-ge-2",
+  "description": "Generated from lv-cr-pagination: `>` at pagination.py line 52 becomes `>=`; a correct review reports gt-to-ge-pagination-line-52.",
+  "applicableAgents": [
+    "correctness-review"
+  ],
+  "agents": {
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "gt-to-ge-pagination-line-52",
+          "anyOf": [
+            ">=",
+            "off-by-one",
+            "boundary",
+            "inclusive",
+            "greater than or equal"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "gt-to-ge:2",
+        "seed": "lv-cr-pagination",
+        "note": "Label follows from the mutation: `>` at pagination.py line 52 becomes `>=`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/correctness-review.md § Detect. Category 4, boundary-condition / off-by-one omission."
+      }
+    }
+  }
+}
