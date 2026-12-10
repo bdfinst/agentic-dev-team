@@ -55,8 +55,9 @@ BEFORE_FILE = GOLDEN_DIR / "skill-before-profiles.txt"
 # The protocols the skill supports, as the Protocol column of the Profile table
 # names them.
 SUPPORTED_PROTOCOLS = {"OpenAPI", "AsyncAPI", "GraphQL", "gRPC", "SOAP"}
-# Tools that only a REST (OpenAPI) artifact needs, from the pins of the REST
-# tool spike plus the tools its source requirements list as unverified.
+# Tools that only a REST (OpenAPI) artifact needs: every tool the tool-stacks
+# table names or installs, plus the tools its source requirements list as
+# unverified.
 REST_ONLY_TOOLS = (
     "spectral",
     "redocly",
@@ -64,12 +65,14 @@ REST_ONLY_TOOLS = (
     "dredd",
     "schemathesis",
     "prism",
+    "prism-docker",
     "openapi-diff",
     "openapi-request-validator",
     "wiremock",
     "Criteo.OpenApi.Comparator",
     "LimeFlight.OpenAPI.Diff",
     "Microsoft.OpenApi",
+    "JsonSchema.Net",
     "nswag",
     "specmatic",
 )
@@ -237,6 +240,31 @@ def rest_only_tools_named(text: str) -> list[str]:
         for tool in REST_ONLY_TOOLS
         if re.search(rf"(?<![\w-]){re.escape(tool)}(?![\w-])", text, re.IGNORECASE)
     ]
+
+
+TOOL_STACKS = SKILL_FILE.parent / "references" / "tool-stacks.md"
+TOOL_STACK_KEYS = ("spring-boot", "node", "dotnet", "cli")
+
+
+def tool_stack_tools(text: str) -> set[str]:
+    """The tool names in the Tool column of each stack section of the table."""
+    return {
+        row["Tool"]
+        for key in TOOL_STACK_KEYS
+        for row in table_rows(h2_section(text, key))
+    }
+
+
+def test_every_tool_the_stacks_table_names_is_on_the_denylist():
+    tools = tool_stack_tools(TOOL_STACKS.read_text(encoding="utf-8"))
+    assert tools
+    assert [t for t in sorted(tools) if not rest_only_tools_named(t)] == []
+
+
+def test_the_stacks_denylist_check_fails_on_a_tool_the_denylist_lacks():
+    table = "## node\n\n| Tool |\n| --- |\n| newtool |\n"
+    tools = tool_stack_tools(table)
+    assert [t for t in sorted(tools) if not rest_only_tools_named(t)] == ["newtool"]
 
 
 def test_skill_names_no_rest_only_tool():
