@@ -1,0 +1,43 @@
+{
+  "fixture": "lv-st-parking-fees-circular-import-2",
+  "description": "Generated from lv-st-parking-fees: `parking.model` now imports `parking.service`, which already imports it; a correct review reports circular-import-model-line-6-2.",
+  "applicableAgents": [
+    "structure-review"
+  ],
+  "agents": {
+    "structure-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "circular-import-model-line-6-2",
+          "anyOf": [
+            "circular",
+            "cycle",
+            "cyclic",
+            "import",
+            "parking.service",
+            "parking.model"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "circular-import:2",
+        "seed": "lv-st-parking-fees",
+        "note": "Label follows from the mutation: `parking.model` now imports `parking.service`, which already imports it. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/structure-review.md § Detect (Coupling issues: circular dependencies)."
+      }
+    }
+  }
+}

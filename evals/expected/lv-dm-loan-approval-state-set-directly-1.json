@@ -1,0 +1,45 @@
+{
+  "fixture": "lv-dm-loan-approval-state-set-directly-1",
+  "description": "Generated from lv-dm-loan-approval: `loan.approve()` in lending/application/service.py becomes `loan._status = LoanStatus.APPROVED`; a correct review reports state-set-directly-service-line-29.",
+  "applicableAgents": [
+    "domain-review"
+  ],
+  "agents": {
+    "domain-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "state-set-directly-service-line-29",
+          "anyOf": [
+            "directly",
+            "bypass",
+            "encapsulat",
+            "invariant",
+            "intention",
+            "private",
+            "approve",
+            "_status"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "state-set-directly:1",
+        "seed": "lv-dm-loan-approval",
+        "note": "Label follows from the mutation: `loan.approve()` in lending/application/service.py becomes `loan._status = LoanStatus.APPROVED`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/domain-review.md § Detect (Anemic domain model: external callers set internal state directly)."
+      }
+    }
+  }
+}

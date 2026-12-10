@@ -1,0 +1,43 @@
+{
+  "fixture": "lv-nm-pet-boarding-magic-number-1",
+  "description": "Generated from lv-nm-pet-boarding: the one use of `LONG_STAY_NIGHTS` becomes the literal `14`; a correct review reports magic-number-pet_boarding-line-32.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "magic-number-pet_boarding-line-32",
+          "anyOf": [
+            "magic",
+            "literal",
+            "hardcoded",
+            "hard-coded",
+            "constant",
+            "named",
+            "LONG_STAY_NIGHTS"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "magic-number:1",
+        "seed": "lv-nm-pet-boarding",
+        "note": "Label follows from the mutation: the one use of `LONG_STAY_NIGHTS` becomes the literal `14`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Magic values)."
+      }
+    }
+  }
+}

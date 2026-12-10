@@ -1,0 +1,47 @@
+{
+  "fixture": "lv-ar-hotel-reservations-application-imports-adapter-1",
+  "description": "Generated from lv-ar-hotel-reservations: `hotel.application.guarantee_reservation` (application) now imports `hotel.adapters.card_http` (adapters); a correct review reports application-imports-adapter-guarantee_reservation-line-8-1.",
+  "applicableAgents": [
+    "arch-review"
+  ],
+  "agents": {
+    "arch-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "application-imports-adapter-guarantee_reservation-line-8-1",
+          "anyOf": [
+            "import",
+            "layer",
+            "boundary",
+            "dependency",
+            "violat",
+            "port",
+            "adapter",
+            "hotel.application.guarantee_reservation",
+            "hotel.adapters.card_http",
+            "adapters"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "application-imports-adapter:1",
+        "seed": "lv-ar-hotel-reservations",
+        "note": "Label follows from the mutation: `hotel.application.guarantee_reservation` (application) now imports `hotel.adapters.card_http` (adapters). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/arch-review.md § Detect (ADR compliance: hexagonal ports bypassed)."
+      }
+    }
+  }
+}

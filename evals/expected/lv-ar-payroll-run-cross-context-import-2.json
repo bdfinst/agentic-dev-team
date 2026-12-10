@@ -1,0 +1,45 @@
+{
+  "fixture": "lv-ar-payroll-run-cross-context-import-2",
+  "description": "Generated from lv-ar-payroll-run: the context `payroll.domain.timekeeping` now imports the context `payroll.domain.payments`; a correct review reports cross-context-import-timekeeping-line-8.",
+  "applicableAgents": [
+    "arch-review"
+  ],
+  "agents": {
+    "arch-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "cross-context-import-timekeeping-line-8",
+          "anyOf": [
+            "context",
+            "bounded",
+            "cross",
+            "import",
+            "coupling",
+            "events",
+            "payroll.domain.timekeeping",
+            "payroll.domain.payments",
+            "context"
+          ],
+          "severityAnyOf": [
+            "error"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "cross-context-import:2",
+        "seed": "lv-ar-payroll-run",
+        "note": "Label follows from the mutation: the context `payroll.domain.timekeeping` now imports the context `payroll.domain.payments`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/arch-review.md § Detect (Layer boundary violations: cross-bounded-context direct imports)."
+      }
+    }
+  }
+}

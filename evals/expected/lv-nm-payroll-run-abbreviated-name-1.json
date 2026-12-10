@@ -1,0 +1,42 @@
+{
+  "fixture": "lv-nm-payroll-run-abbreviated-name-1",
+  "description": "Generated from lv-nm-payroll-run: `withheld_amount` in calculate_net_pay is renamed `withheld_amnt`; a correct review reports abbreviated-name-payroll_run-line-45.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "abbreviated-name-payroll_run-line-45",
+          "anyOf": [
+            "abbreviat",
+            "spell",
+            "unclear",
+            "withheld_amnt",
+            "withheld_amount"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "abbreviated-name:1",
+        "seed": "lv-nm-payroll-run",
+        "note": "Label follows from the mutation: `withheld_amount` in calculate_net_pay is renamed `withheld_amnt`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Consistency: non-standard abbreviations)."
+      }
+    }
+  }
+}

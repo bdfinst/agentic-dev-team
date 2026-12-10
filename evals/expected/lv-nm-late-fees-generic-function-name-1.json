@@ -1,0 +1,42 @@
+{
+  "fixture": "lv-nm-late-fees-generic-function-name-1",
+  "description": "Generated from lv-nm-late-fees: `calculate_late_fee` is renamed `process_data`, a generic verb; a correct review reports generic-function-name-late_fees-line-28.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "generic-function-name-late_fees-line-28",
+          "anyOf": [
+            "generic",
+            "vague",
+            "intent",
+            "process_data",
+            "calculate_late_fee"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "generic-function-name:1",
+        "seed": "lv-nm-late-fees",
+        "note": "Label follows from the mutation: `calculate_late_fee` is renamed `process_data`, a generic verb. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Intent: functions not describing action)."
+      }
+    }
+  }
+}

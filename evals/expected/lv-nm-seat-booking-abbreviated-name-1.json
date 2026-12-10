@@ -1,0 +1,42 @@
+{
+  "fixture": "lv-nm-seat-booking-abbreviated-name-1",
+  "description": "Generated from lv-nm-seat-booking: `discount_amount` in price_booking is renamed `dscnt_amount`; a correct review reports abbreviated-name-seat_booking-line-36.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "abbreviated-name-seat_booking-line-36",
+          "anyOf": [
+            "abbreviat",
+            "spell",
+            "unclear",
+            "dscnt_amount",
+            "discount_amount"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "abbreviated-name:1",
+        "seed": "lv-nm-seat-booking",
+        "note": "Label follows from the mutation: `discount_amount` in price_booking is renamed `dscnt_amount`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Consistency: non-standard abbreviations)."
+      }
+    }
+  }
+}

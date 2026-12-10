@@ -1,0 +1,44 @@
+{
+  "fixture": "lv-st-gradebook-duplicated-block-3",
+  "description": "Generated from lv-st-gradebook: `weighted_average` is inlined in `pooled_average`; a correct review reports duplicated-block-service-line-68.",
+  "applicableAgents": [
+    "structure-review"
+  ],
+  "agents": {
+    "structure-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "duplicated-block-service-line-68",
+          "anyOf": [
+            "duplicat",
+            "copy",
+            "repeat",
+            "DRY",
+            "extract",
+            "inline",
+            "weighted_average"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "duplicated-block:3",
+        "seed": "lv-st-gradebook",
+        "note": "Label follows from the mutation: `weighted_average` is inlined in `pooled_average`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/structure-review.md § Detect (DRY violations: duplicated code blocks)."
+      }
+    }
+  }
+}

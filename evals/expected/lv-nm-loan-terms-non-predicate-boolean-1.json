@@ -1,0 +1,42 @@
+{
+  "fixture": "lv-nm-loan-terms-non-predicate-boolean-1",
+  "description": "Generated from lv-nm-loan-terms: boolean `is_early` in estimate_payoff_penalty is renamed `flag`; a correct review reports non-predicate-boolean-loan_terms-line-51.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "non-predicate-boolean-loan_terms-line-51",
+          "anyOf": [
+            "boolean",
+            "predicate",
+            "prefix",
+            "flag",
+            "is_early"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "non-predicate-boolean:1",
+        "seed": "lv-nm-loan-terms",
+        "note": "Label follows from the mutation: boolean `is_early` in estimate_payoff_penalty is renamed `flag`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Conventions: booleans missing is/has/can/should)."
+      }
+    }
+  }
+}

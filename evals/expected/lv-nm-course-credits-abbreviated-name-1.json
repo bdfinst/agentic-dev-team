@@ -1,0 +1,42 @@
+{
+  "fixture": "lv-nm-course-credits-abbreviated-name-1",
+  "description": "Generated from lv-nm-course-credits: `total_credits` in calculate_gpa is renamed `ttl_credits`; a correct review reports abbreviated-name-course_credits-line-46.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "abbreviated-name-course_credits-line-46",
+          "anyOf": [
+            "abbreviat",
+            "spell",
+            "unclear",
+            "ttl_credits",
+            "total_credits"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "abbreviated-name:1",
+        "seed": "lv-nm-course-credits",
+        "note": "Label follows from the mutation: `total_credits` in calculate_gpa is renamed `ttl_credits`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Consistency: non-standard abbreviations)."
+      }
+    }
+  }
+}

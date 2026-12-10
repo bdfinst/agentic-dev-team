@@ -1,0 +1,45 @@
+{
+  "fixture": "lv-ar-ticket-triage-domain-imports-adapter-2",
+  "description": "Generated from lv-ar-ticket-triage: `helpdesk.domain.escalations` (domain) now imports `helpdesk.adapters.tickets_sqlite` (adapters); a correct review reports domain-imports-adapter-escalations-line-8-2.",
+  "applicableAgents": [
+    "arch-review"
+  ],
+  "agents": {
+    "arch-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "domain-imports-adapter-escalations-line-8-2",
+          "anyOf": [
+            "import",
+            "layer",
+            "boundary",
+            "dependency",
+            "violat",
+            "direction",
+            "helpdesk.domain.escalations",
+            "helpdesk.adapters.tickets_sqlite",
+            "adapters"
+          ],
+          "severityAnyOf": [
+            "error"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "domain-imports-adapter:2",
+        "seed": "lv-ar-ticket-triage",
+        "note": "Label follows from the mutation: `helpdesk.domain.escalations` (domain) now imports `helpdesk.adapters.tickets_sqlite` (adapters). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/arch-review.md § Detect (Layer boundary violations)."
+      }
+    }
+  }
+}

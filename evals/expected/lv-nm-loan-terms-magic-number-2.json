@@ -1,0 +1,43 @@
+{
+  "fixture": "lv-nm-loan-terms-magic-number-2",
+  "description": "Generated from lv-nm-loan-terms: the one use of `PENALTY_WINDOW_MONTHS` becomes the literal `24`; a correct review reports magic-number-loan_terms-line-51.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "magic-number-loan_terms-line-51",
+          "anyOf": [
+            "magic",
+            "literal",
+            "hardcoded",
+            "hard-coded",
+            "constant",
+            "named",
+            "PENALTY_WINDOW_MONTHS"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "magic-number:2",
+        "seed": "lv-nm-loan-terms",
+        "note": "Label follows from the mutation: the one use of `PENALTY_WINDOW_MONTHS` becomes the literal `24`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Magic values)."
+      }
+    }
+  }
+}

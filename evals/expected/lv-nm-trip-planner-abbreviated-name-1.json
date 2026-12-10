@@ -1,0 +1,42 @@
+{
+  "fixture": "lv-nm-trip-planner-abbreviated-name-1",
+  "description": "Generated from lv-nm-trip-planner: `total_distance` in calculate_budget is renamed `ttl_distance`; a correct review reports abbreviated-name-trip_planner-line-49.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "abbreviated-name-trip_planner-line-49",
+          "anyOf": [
+            "abbreviat",
+            "spell",
+            "unclear",
+            "ttl_distance",
+            "total_distance"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "abbreviated-name:1",
+        "seed": "lv-nm-trip-planner",
+        "note": "Label follows from the mutation: `total_distance` in calculate_budget is renamed `ttl_distance`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Consistency: non-standard abbreviations)."
+      }
+    }
+  }
+}

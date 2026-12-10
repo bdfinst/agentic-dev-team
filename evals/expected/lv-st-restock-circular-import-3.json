@@ -1,0 +1,43 @@
+{
+  "fixture": "lv-st-restock-circular-import-3",
+  "description": "Generated from lv-st-restock: `restock.rules` now imports `restock.service`, which already imports it; a correct review reports circular-import-rules-line-6.",
+  "applicableAgents": [
+    "structure-review"
+  ],
+  "agents": {
+    "structure-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "circular-import-rules-line-6",
+          "anyOf": [
+            "circular",
+            "cycle",
+            "cyclic",
+            "import",
+            "restock.service",
+            "restock.rules"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "circular-import:3",
+        "seed": "lv-st-restock",
+        "note": "Label follows from the mutation: `restock.rules` now imports `restock.service`, which already imports it. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/structure-review.md § Detect (Coupling issues: circular dependencies)."
+      }
+    }
+  }
+}
