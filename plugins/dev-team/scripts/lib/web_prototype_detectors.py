@@ -12,7 +12,10 @@ and `children:` arrays): a route that has children is a layout, not a screen,
 and child paths are joined to their parent's. Vue and Angular route lists are
 read flat: `children` routes are not joined into paths, and a layout route that
 names a component still counts as a screen. Next parallel slots (`@slot`) and
-intercepting routes (`(.)x`, `(..)x`, `(...)x`) yield no route.
+intercepting routes (`(.)x`, `(..)x`, `(...)x`) yield no route. `strip_comments`
+treats a quote that never closes (an apostrophe in markup text) as a string to
+the end of the file, so comments after it stay in, and it reads `//` in markup
+text (a bare URL) as a comment start.
 """
 
 from __future__ import annotations
@@ -102,11 +105,19 @@ def _imports_by_name(text: str) -> dict[str, str]:
     return names
 
 
+# Longer than any real tag's attributes; bounds the scan of a tag that never closes.
+_MAX_TAG_CHARS = 10_000
+
+
 def _attrs_at(text: str, start: int) -> str:
-    """The attribute text of the tag whose name ends at `start`, braces and quotes aware."""
+    """The attribute text of the tag whose name ends at `start`, braces and quotes aware.
+
+    A `<` outside braces and quotes starts the next tag, so it ends this one too.
+    """
     i = start
+    end = min(len(text), start + _MAX_TAG_CHARS)
     depth, quote = 0, ""
-    while i < len(text):
+    while i < end:
         ch = text[i]
         if quote:
             quote = "" if ch == quote else quote
@@ -116,7 +127,7 @@ def _attrs_at(text: str, start: int) -> str:
             depth += 1
         elif ch == "}":
             depth -= 1
-        elif ch == ">" and depth <= 0:
+        elif ch in "<>" and depth <= 0:
             break
         i += 1
     return text[start:i]
@@ -218,6 +229,36 @@ def _skip_literal(text: str, start: int) -> int:
     while i < len(text) and text[i] != quote:
         i += 2 if text[i] == "\\" else 1
     return i + 1
+
+
+_HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+
+
+def _blank(comment: str) -> str:
+    """A comment's replacement: its line breaks only, so line numbers hold."""
+    return "\n" * comment.count("\n") or " "
+
+
+def strip_comments(text: str) -> str:
+    """`text` without `//`, `/* */`, and `<!-- -->` comments; strings are kept.
+
+    A quote that never closes (an apostrophe in markup text) hides the comments
+    after it, which are then kept.
+    """
+    text = _HTML_COMMENT.sub(lambda m: _blank(m.group()), text)
+    kept: list[str] = []
+    start = i = 0
+    while i < len(text):
+        end = _skip_literal(text, i)
+        if end == i:
+            i += 1
+            continue
+        if text.startswith(("//", "/*"), i):
+            kept += [text[start:i], _blank(text[i:end])]
+            start = end
+        i = end
+    kept.append(text[start:])
+    return "".join(kept)
 
 
 def _brace_blocks(text: str) -> list[tuple[int | None, str]]:
@@ -331,7 +372,7 @@ def detect_angular_routes(changed: Sequence[str], reader: Reader) -> list[Route]
 def _uses_next(reader: Reader) -> bool:
     try:
         manifest = json.loads(reader.read("package.json") or "")
-    except ValueError:
+    except (ValueError, RecursionError):
         return False
     if not isinstance(manifest, dict):
         return False

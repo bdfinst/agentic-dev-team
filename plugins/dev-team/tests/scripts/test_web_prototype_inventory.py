@@ -1296,3 +1296,200 @@ class TestScopeCheck:
         assert out["counts"]["routes"] == 4
         assert out["scope"]["over_scope"] is True
         assert set(out["scope"]["reasons"]) == {"clusters", "routes"}
+
+
+# -- hostile input (adversarial run) --------------------------------------------
+
+
+def _home_app() -> dict[str, str]:
+    return react_app(
+        {
+            "/": ("Home", "export default () => <p>home</p>;\n"),
+            "/login": ("Login", _link("/")),
+        }
+    )
+
+
+class TestRunFromASubdirectory:
+    def test_an_app_folder_reports_what_the_repository_root_reports(self, tmp_path):
+        files = {f"web/{path}": text for path, text in _home_app().items()}
+        files["web/src/types.ts"] = "export interface Order { id: string }\n"
+        repo = make_repo(tmp_path, files)
+
+        from_root = inventory(repo)
+        from_app = inventory(repo / "web")
+
+        assert from_app == from_root
+        assert [r["path"] for r in from_root["routes"]] == ["/", "/login"]
+        assert [e["name"] for e in from_root["entities"]] == ["Order"]
+
+
+class TestFileNamesAreLiteralPaths:
+    def test_a_bracket_folder_does_not_take_a_sibling_files_types(self, tmp_path):
+        files = _home_app()
+        files["app/i/types.ts"] = "export interface Old {}\nexport interface Ghost {}\n"
+        files["app/[id]/types.ts"] = "export interface Real {}\n"
+        repo = make_repo(
+            tmp_path, files, base_files={"app/i/types.ts": "export interface Old {}\n"}
+        )
+
+        entities = {(e["name"], e["file"]) for e in inventory(repo)["entities"]}
+
+        assert entities == {("Ghost", "app/i/types.ts"), ("Real", "app/[id]/types.ts")}
+
+    @pytest.mark.parametrize("name", [":!x.ts", ":(bad)x.ts", "lib/*.ts"])
+    def test_a_name_git_would_read_as_pathspec_magic_is_one_file(self, tmp_path, name):
+        files = _home_app()
+        files[name] = "export interface Mine {}\n"
+        files["lib/other.ts"] = "export interface Other {}\n"
+        repo = make_repo(tmp_path, files)
+
+        entities = {(e["name"], e["file"]) for e in inventory(repo)["entities"]}
+
+        assert entities == {("Mine", name), ("Other", "lib/other.ts")}
+
+
+class TestDiffRenderingSettings:
+    @pytest.mark.parametrize(
+        ("config", "attributes"),
+        [
+            pytest.param(("diff.external", "false"), None, id="external-diff"),
+            pytest.param(None, "*.ts -diff\n", id="no-diff-attribute"),
+            pytest.param(None, "*.ts binary\n", id="binary-attribute"),
+        ],
+    )
+    def test_the_users_diff_settings_do_not_change_the_report(
+        self, tmp_path, config, attributes
+    ):
+        files = _home_app()
+        files["src/types.ts"] = "export interface Order { id: string }\n"
+        if attributes:
+            files[".gitattributes"] = attributes
+        repo = make_repo(tmp_path, files)
+        if config:
+            git(repo, "config", *config)
+
+        report = inventory(repo)
+
+        assert [e["name"] for e in report["entities"]] == ["Order"]
+        assert report["loc_added"] > 0
+
+
+def _bounded(code: str, seconds: float = 5) -> str:
+    """Run `code` with the scripts importable; fail instead of hanging past `seconds`."""
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        timeout=seconds,
+        check=True,
+        env={"PYTHONPATH": f"{_SCRIPTS}:{_SCRIPTS / 'lib'}", "PATH": "/usr/bin:/bin"},
+    )
+    return result.stdout.strip()
+
+
+class TestPathologicalInput:
+    def test_a_deeply_nested_package_json_is_not_a_next_app(self):
+        files = fixture_files("sveltekit")
+        files["package.json"] = "[" * 100_000
+
+        report = report_for(files)
+
+        assert report["stack"] == ["sveltekit"]
+
+    def test_a_very_long_route_matches_without_recursion(self):
+        route = "/" + "/".join(f"s{i}" for i in range(1500))
+
+        assert inventory_module.match_route(route, [route]) == route
+
+    def test_many_catch_alls_match_in_bounded_time(self):
+        out = _bounded(
+            "import web_prototype_inventory as m\n"
+            "route = '/' + '/'.join(f'[...p{i}]' for i in range(12))\n"
+            "print(m.match_route('/' + '/'.join(['x'] * 40), [route]) == route)\n"
+        )
+
+        assert out == "True"
+
+    def test_many_unclosed_link_tags_are_read_in_bounded_time(self):
+        out = _bounded(
+            "import web_prototype_detectors as d\n"
+            "text = '<Link to=\"/a\"\\n' * 40_000\n"
+            "print(d.extract_links([d.FRAMEWORKS[0]], text))\n"
+        )
+
+        assert out == "['/a']"
+
+
+class TestCommentedOutCode:
+    def test_a_commented_jsx_route_is_no_route(self):
+        files = _home_app()
+        files["src/App.tsx"] = files["src/App.tsx"].replace(
+            "</Routes>", '{/* <Route path="/old" element={<Home />} /> */}</Routes>'
+        )
+
+        assert [r["path"] for r in report_for(files)["routes"]] == ["/", "/login"]
+
+    def test_a_commented_vue_route_is_no_route(self):
+        files = fixture_files("vue-router")
+        files["src/router.ts"] = files["src/router.ts"].replace(
+            "  ],", '    // { path: "/old", component: Home },\n  ],'
+        )
+
+        paths = [r["path"] for r in report_for(files)["routes"]]
+
+        assert paths == ["/", "/login", "/orders/:id"]
+
+    @pytest.mark.parametrize(
+        "login",
+        [
+            '// <Link to="/">old</Link>\nexport default () => <p>x</p>;\n',
+            '/* <a href="/">old</a> */\nexport default () => <p>x</p>;\n',
+        ],
+    )
+    def test_a_commented_link_is_no_edge(self, login):
+        files = _home_app()
+        files["src/pages/Login.tsx"] = (
+            'import { Link } from "react-router-dom";\n' + login
+        )
+
+        assert report_for(files)["flows"] == []
+
+    def test_an_html_comment_in_a_vue_template_is_no_edge(self):
+        files = fixture_files("vue-router")
+        files["src/views/Login.vue"] = (
+            '<template><!-- <router-link to="/">Home</router-link> --></template>\n'
+        )
+
+        assert report_for(files)["flows"] == []
+
+
+class TestEmptyBase:
+    def test_an_empty_base_is_an_error_not_the_default_branch(self, tmp_path):
+        repo = make_repo(tmp_path, {"a.txt": "x\n"})
+
+        result = run_inventory(repo, "--base", "")
+
+        assert result.returncode == 2
+        assert result.stdout == ""
+
+
+class TestCommentsInTypesAndStrings:
+    def test_a_type_declared_inside_a_block_comment_is_no_entity(self):
+        files = _home_app()
+        files["src/types.ts"] = (
+            "export interface Order { id: string }\n"
+            "/*\nexport interface Draft { id: string }\n*/\n"
+        )
+
+        assert [e["name"] for e in report_for(files)["entities"]] == ["Order"]
+
+    def test_a_link_inside_a_string_is_kept(self):
+        files = _home_app()
+        files["src/pages/Login.tsx"] = (
+            'import { Link } from "react-router-dom";\n'
+            'const note = "see http://example.com/*";\n'
+            'export default () => <Link to="/">home</Link>;\n'
+        )
+
+        assert report_for(files)["flows"] == [{"from": "/login", "to": "/"}]

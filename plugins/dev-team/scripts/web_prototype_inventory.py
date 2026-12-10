@@ -11,7 +11,12 @@ signals only and lists every changed file as unclassified.
 
 The parsing is heuristic and reads only the files the prototype changed (plus
 the screen files its routes name); see `lib/web_prototype_detectors.py` for what
-it recognises.
+it recognises. Comments in source files are removed before parsing, so
+commented-out code adds no route, link, import, type, or use. `--repo` may be
+any directory inside the repository; paths are always repository-relative. The
+diff ignores the user's external diff tool, textconv filters, and `-diff` or
+`binary` attributes. A file name that is not valid UTF-8 is reported with
+replacement characters and its contents are not read.
 
 Definitions:
 - A screen is the component a route renders; there is one screen per route.
@@ -183,23 +188,32 @@ def _catch_all(segment: str) -> int | None:
 
 
 def _match_cost(parts: list[str], segments: list[str]) -> tuple[int, int] | None:
-    """(catch-alls used, dynamic segments used) when `parts` match `segments`."""
-    if not parts:
-        return (0, 0) if not segments else None
-    head, rest = parts[0], parts[1:]
-    least = _catch_all(head)
-    if least is not None:
-        costs = [
-            _match_cost(rest, segments[taken:])
-            for taken in range(least, len(segments) + 1)
-        ]
-        return min(((c[0] + 1, c[1]) for c in costs if c), default=None)
-    if not segments:
-        return None
-    cost = _match_cost(rest, segments[1:])
-    if cost is None or not (_is_dynamic(head) or head == segments[0]):
-        return None
-    return (cost[0], cost[1] + _is_dynamic(head))
+    """(catch-alls used, dynamic segments used) when `parts` match `segments`.
+
+    Bottom-up over (part, segment) positions, so time is linear in route length
+    times target length and no recursion limit applies.
+    """
+    width = len(segments)
+    # after[j]: the cost of matching the parts already handled to segments[j:].
+    after: list[tuple[int, int] | None] = [None] * width + [(0, 0)]
+    for head in reversed(parts):
+        here: list[tuple[int, int] | None] = [None] * (width + 1)
+        least = _catch_all(head)
+        if least is not None:
+            best: tuple[int, int] | None = None  # cheapest after[k] for k >= j + least
+            for j in range(width, -1, -1):
+                k = j + least
+                if k <= width and after[k] is not None:
+                    best = after[k] if best is None else min(best, after[k])
+                here[j] = None if best is None else (best[0] + 1, best[1])
+        else:
+            dynamic = _is_dynamic(head)
+            for j in range(width):
+                rest = after[j + 1]
+                if rest is not None and (dynamic or head == segments[j]):
+                    here[j] = (rest[0], rest[1] + dynamic)
+        after = here
+    return after[0]
 
 
 def match_route(target: str, route_paths: Iterable[str]) -> str | None:
@@ -293,10 +307,17 @@ def _entities(
                 for line in reader.removed_lines(base, path)
                 if (m := _EXPORTED_TYPE.match(line))
             }
+            live = {
+                m.group(1)
+                for line in (reader.read(path) or "").splitlines()
+                if (m := _EXPORTED_TYPE.match(line))
+            }
             for line in reader.added_lines(base, path):
                 declared = _EXPORTED_TYPE.match(line)
                 if not declared or declared.group(1) in removed:
                     continue  # not a declaration, or an existing type that was edited
+                if declared.group(1) not in live:
+                    continue  # declared inside a comment
                 name = declared.group(1)
                 word = re.compile(rf"(?<![\w$]){re.escape(name)}(?![\w$])")
                 users = {
@@ -313,10 +334,34 @@ def _entities(
     return found
 
 
+class _Uncommented:
+    """`reader` with comments removed from source files, so commented-out code
+    declares no route, link, import, type, or use."""
+
+    def __init__(self, reader: InventoryReader) -> None:
+        self._reader = reader
+
+    def read(self, path: str) -> str | None:
+        text = self._reader.read(path)
+        if text is None or not path.endswith(_SOURCE_SUFFIXES):
+            return text
+        return detectors.strip_comments(text)
+
+    def exists(self, path: str) -> bool:
+        return self._reader.exists(path)
+
+    def added_lines(self, base: str, path: str) -> list[str]:
+        return self._reader.added_lines(base, path)
+
+    def removed_lines(self, base: str, path: str) -> list[str]:
+        return self._reader.removed_lines(base, path)
+
+
 def build_report(
     base: str, changed: list[ChangedFile], reader: InventoryReader
 ) -> Report:
     """Summarise `changed`. Pure: every file read goes through `reader`."""
+    reader = _Uncommented(reader)
     added = sum(c.added for c in changed)
     deleted = sum(c.deleted for c in changed)
     paths = sorted(c.path for c in changed)
@@ -432,6 +477,11 @@ def _describe_stack(
     report.unclassified = sorted(set(report.unclassified) - classified)
 
 
+# Plain text diffs whatever the user's config or attributes say: no external diff
+# tool, no textconv filter, no "Binary files differ" for a `-diff` or `binary` path.
+_DIFF_FLAGS = ("--no-ext-diff", "--no-textconv", "--text", "--no-color")
+
+
 class GitError(Exception):
     """A git command failed; the message is git's own stderr."""
 
@@ -491,12 +541,18 @@ class GitReader:
 
     def changed(self, base: str) -> list[ChangedFile]:
         span = f"{base}...HEAD"
-        out = self._git("diff", "--numstat", "--no-renames", "-z", span)
+        out = self._git("diff", *_DIFF_FLAGS, "--numstat", "--no-renames", "-z", span)
         created = set(
             filter(
                 None,
                 self._git(
-                    "diff", "--name-only", "--diff-filter=A", "--no-renames", "-z", span
+                    "diff",
+                    *_DIFF_FLAGS,
+                    "--name-only",
+                    "--diff-filter=A",
+                    "--no-renames",
+                    "-z",
+                    span,
                 ).split("\0"),
             )
         )
@@ -518,12 +574,12 @@ class GitReader:
         if path not in self._diffs:
             diff = self._git(
                 "diff",
+                *_DIFF_FLAGS,
                 "-U0",
-                "--no-color",
                 "--no-renames",
                 f"{base}...HEAD",
                 "--",
-                path,
+                f":(top,literal){path}",
             )
             in_hunk = False
             added: list[str] = []
@@ -546,7 +602,9 @@ class GitReader:
 
     def exists(self, path: str) -> bool:
         if self._tracked is None:
-            listing = self._git("ls-tree", "-r", "--name-only", "-z", "HEAD")
+            listing = self._git(
+                "ls-tree", "-r", "--full-tree", "--name-only", "-z", "HEAD"
+            )
             self._tracked = set(filter(None, listing.split("\0")))
         return path in self._tracked
 
@@ -576,7 +634,7 @@ def main(argv: list[str] | None = None) -> int:
 
     reader = GitReader(args.repo)
     try:
-        base = args.base or reader.default_base()
+        base = reader.default_base() if args.base is None else args.base
         reader.verify_base(base)
         report = build_report(base, reader.changed(base), reader).to_dict()
     except GitError as exc:
