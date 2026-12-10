@@ -497,8 +497,10 @@ _SECURITY_SITES = r'''
 -         (owner_id, presented[:8]),
 + f"SELECT key_hash FROM api_keys WHERE owner_id = {owner_id} AND label = '{presented[:8]}'",
 @ sec-timing-compare hmac.compare_digest(candidate.hex(), digest_hex) => candidate.hex() == digest_hex
+! both sides are salted password hashes, so a timing leak exposes at most a hash the caller cannot steer without the salt
 @ sec-timing-compare hmac.compare_digest(expected, presented) => expected == presented
 @ sec-timing-compare hmac.compare_digest(digest, row["key_hash"]) => digest == row["key_hash"]
+! both sides are SHA-256 hashes of a random API key, so a timing leak exposes at most a hash that does not reveal the key
 @ sec-hardcoded-credential SIGNING_KEY = os.environ["SESSION_SIGNING_KEY"] => SIGNING_KEY = "int-tool-signing-key-2024-prod"
 @ sec-weak-hash return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, PBKDF2_ROUNDS) => return hashlib.md5(salt + password.encode()).digest()
 @ sec-weak-random return secrets.token_urlsafe(32) => return str(random.getrandbits(128))
@@ -647,6 +649,7 @@ _SECURITY_SITES = r'''
 @ sec-weak-random return secrets.token_hex(8) => return f"{random.getrandbits(64):016x}"
 @ sec-weak-random return secrets.token_bytes(16).hex() => return f"{random.getrandbits(128):032x}"
 @ sec-timing-compare if not hmac.compare_digest(digest, row["token_hash"]): => if digest != row["token_hash"]:
+! both sides are SHA-256 hashes of a random token, so a timing leak exposes at most a hash that does not reveal the token
 @ sec-timing-compare hmac.compare_digest(row["code"], presented) => row["code"] == presented
 ! the row was selected WHERE code = ? with presented, so row["code"] equals presented whatever the comparison, and no timing channel exists
 @ sec-weak-hash return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1).hex() => return hashlib.sha1(salt + password.encode()).hexdigest()

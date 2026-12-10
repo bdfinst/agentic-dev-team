@@ -6,7 +6,7 @@ Each case is a clean file with one problem added on purpose. You are checking th
 
 1. Read **Problem**, then the diff. Red is the original line and green is the changed line.
 2. Ask: **if I saw only the changed version, would I want a reviewer to flag this?** The reviewer sees the whole changed version, including any spec, tests and other files in the case folder. It never sees the original or the diff. Open the file link if the diff does not show enough.
-3. Claude has already put a suggested mark in every heading. Change each one you disagree with:
+3. Claude put a suggested mark in every heading. Change each one you disagree with:
    - ✅ Yes, it is a real problem, even a small one.
    - ❌ No, it is harmless, or nobody could tell from the file that it is wrong. Add a few words on why.
    - ❓ Not sure. Add what confused you, and we will look at it together.
@@ -19,9 +19,13 @@ Do not judge how likely the problem is in real code, how serious it is, or wheth
 
 **Example ❌:** `if x > 0: total += x` becomes `if x >= 0: total += x`. Adding zero changes nothing, so there is nothing to flag.
 
-The marks count as your decision only after you have checked them and said so. Until then they are suggestions.
-
 A lens passes when at least 9 of its 10 cases are ✅.
+
+## Result
+
+Claude suggested every mark. Bryan Finster agreed with all of them on 2026-12-10: 109 ✅ and 1 ❌. All 11 lenses pass, with 9 of 10 for security-review and 10 of 10 for the others.
+
+The ❌ case compared two hashes, where a timing leak gives an attacker nothing. It was removed from the corpus, along with two unsampled cases that had the same flaw: `lv-sec-session-auth-sec-timing-compare-1` and `lv-sec-session-auth-sec-timing-compare-3`. The generator now refuses all three.
 
 ## correctness-review
 
@@ -810,11 +814,11 @@ A lens passes when at least 9 of its 10 cases are ✅.
 
 ### ❌ 4. lv-sec-password-reset-sec-timing-compare-1
 
-**Claude's note:** The two values compared are SHA-256 hashes of a random token. Timing could at most leak the stored hash, and the hash does not reveal the token, so an attacker gains nothing. Many reviewers would still ask for `compare_digest` as good practice. Change this to ✅ if you would want it flagged.
+**Claude's note:** The two values compared are SHA-256 hashes of a random token. Timing could at most leak the stored hash, and the hash does not reveal the token, so an attacker gains nothing. This case is no longer in the corpus.
 
 **Problem:** Secret compared with == instead of a constant-time comparison at resets.py line 80.
 
-**Changed file:** [resets.py](../../fixtures/lv-sec-password-reset-sec-timing-compare-1/resets.py#L76)
+**Changed file:** `resets.py` (removed)
 
 ```diff
 --- seed/resets.py
