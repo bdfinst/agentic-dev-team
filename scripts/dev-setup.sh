@@ -416,6 +416,16 @@ for pytool in ruff mypy; do
   require_tool "$pytool" "declared in requirements-dev.txt" "$pytool" --version
 done
 
+# --- impact map (optional) -------------------------------------------------
+# The pre-push hook narrows pytest to the tests a push reaches with this map;
+# without it the hook runs the full suite. Re-run this script to refresh it.
+section "Impact map for pre-push test selection"
+if python3 scripts/fetch_impact_map.py; then
+  ok "impact map fetched"
+else
+  warn "no impact map — pre-push runs the full pytest suite (needs gh auth; optional)"
+fi
+
 # --- summary ---------------------------------------------------------------
 section "Summary"
 if [ "$FAILURES" -eq 0 ]; then

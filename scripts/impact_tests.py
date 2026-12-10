@@ -290,6 +290,23 @@ def _changed_from_git(root: Path) -> list[str]:
     return sorted({*tracked, *untracked})
 
 
+def _changed_in_range(root: Path, base: str, head: str) -> list[str]:
+    """Files a commit range touches, deletions included.
+
+    A deleted source file still selects the tests that reached it, and a
+    deleted test file refuses like any changed test file. The trailing ``--``
+    stops a revision that starts with ``-`` from being read as a git option.
+    """
+    return subprocess.run(
+        ["git", "diff", "--name-only", base, head, "--"],
+        cwd=str(root),
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    ).stdout.split()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="impact_tests.py",
@@ -318,6 +335,15 @@ def main(argv: list[str] | None = None) -> int:
         "--changed-from-git",
         action="store_true",
         help="derive the changed set from the working tree",
+    )
+    s.add_argument(
+        "--changed-from-range",
+        nargs=2,
+        metavar=("BASE", "HEAD"),
+        help=(
+            "add the files changed between two revisions, such as a push "
+            "range. Combine with --changed-from-git to add uncommitted edits."
+        ),
     )
     s.add_argument(
         "--granularity",
@@ -361,12 +387,14 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_RUN_EVERYTHING
 
     changed = list(args.changed)
-    if args.changed_from_git:
-        try:
+    try:
+        if args.changed_from_range:
+            changed.extend(_changed_in_range(root, *args.changed_from_range))
+        if args.changed_from_git:
             changed.extend(_changed_from_git(root))
-        except (subprocess.SubprocessError, OSError) as exc:
-            print(f"impact_tests: {exc} — run the full suite", file=sys.stderr)
-            return EXIT_RUN_EVERYTHING
+    except (subprocess.SubprocessError, OSError) as exc:
+        print(f"impact_tests: {exc} — run the full suite", file=sys.stderr)
+        return EXIT_RUN_EVERYTHING
 
     selected, refusal = select(mapping, sorted(set(changed)))
     if refusal:

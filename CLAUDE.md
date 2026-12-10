@@ -80,7 +80,9 @@ Edit files directly in `plugins/dev-team/`. All plugin components (agents, skill
    ```
 
    `select` exits **2** (run the full suite) whenever it can't be sure — missing/malformed map, an unmapped changed file, or a changed test file. Rebuild the map after adding tests or source files.
-3. **The full directory list** — what `pre-push` and CI run, and the fallback whenever selection refuses.
+3. **The full directory list** — what CI runs, and the fallback whenever selection refuses.
+
+`pre-push` runs step 2 for you: it narrows pytest to the tests the push range reaches, using the map that the `impact-map` workflow builds daily on `main` and `dev-setup.sh` fetches (needs `gh` auth). Without a map, or on any refusal, it runs the full list and prints the reason. `CI_LOCAL_FULL=1` forces the full list.
 
 `scripts/ci_tree_cache.py` skips `chk_hook_units` outright when the working tree is byte-identical to one that already passed; `CI_LOCAL_NO_TREE_CACHE=1` forces a run.
 

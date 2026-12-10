@@ -6,7 +6,7 @@
 # agent-eval is NOT here — it is opt-in and lives in scripts/eval-changed.sh.
 #
 # Usage:
-#   bash scripts/ci-local.sh [--changed-only] [BASE HEAD]
+#   bash scripts/ci-local.sh [--changed-only] [--impact-select] [BASE HEAD]
 #
 # BASE/HEAD (optional) enable the eval-corpus semver-contract check, which needs
 # a commit range (the pre-push hook passes the push range). Without them that one
@@ -17,6 +17,14 @@
 # default and the pre-push hook does not pass it. The changed-file set is the
 # BASE..HEAD range when supplied, otherwise the working tree vs HEAD plus
 # untracked files. If `git diff` fails or the set is empty, all suites run.
+#
+# --impact-select (passed by the pre-push hook only) narrows the pytest run to
+# the test files that scripts/impact_tests.py maps to BASE..HEAD plus
+# uncommitted edits. Any refusal, a missing map, a missing range, or
+# CI_LOCAL_FULL=1 runs the full directory list. The output names the mode
+# and the reason. CI never passes it, so CI still runs every test. Map lookup:
+# CI_LOCAL_IMPACT_MAP, else .cache/impact-map.json, else the copy that
+# dev-setup.sh fetches to ~/.cache/agentic-dev-team/impact-map.json.
 #
 # Parallelism: the independent gates run concurrently in a bounded pool capped at
 # the core count (portable across Linux + macOS, no bash-4 features). Output is
@@ -58,6 +66,7 @@ cd "$(git rev-parse --show-toplevel)" || exit 2
 # keep their existing meaning so the pre-push hook's `ci-local.sh BASE HEAD`
 # invocation is unaffected.
 CHANGED_ONLY=0
+IMPACT_SELECT=0
 # --only=fn[,fn...] runs just the named checks. CI calls it so each gate job
 # invokes the same definitions this script owns (single source of truth),
 # keeping the required-status-check job names stable. The per-job tool installs
@@ -67,6 +76,7 @@ positional=()
 for arg in "$@"; do
   case "$arg" in
     --changed-only) CHANGED_ONLY=1 ;;
+    --impact-select) IMPACT_SELECT=1 ;;
     --only=*) ONLY="${arg#--only=}" ;;
     *) positional+=("$arg") ;;
   esac
@@ -462,6 +472,9 @@ _check_doctor_probe_below_floor() {
 # directory list, chosen by scripts/pytest_shard.py; unset runs every test.
 # Fills the global PYTEST_TARGETS array. A shard that cannot be resolved fails
 # the check: running zero files and exiting 0 would be a silent green.
+#
+# Under --impact-select (and no shard), _impact_select_targets may replace the
+# list with the selected test files and set IMPACT_NARROWED=1.
 _pytest_targets() {
   PYTEST_TARGETS=(
     plugins/dev-team/tests tests/repo tests/agents tests/commands
@@ -469,7 +482,11 @@ _pytest_targets() {
     --ignore=tests/scripts/test_csharp_stryker_net_wrapper.py
     --ignore=tests/scripts/test_csharp_stryker_net_status_loop.py
   )
-  [ -n "${CI_LOCAL_SHARD:-}" ] || return 0
+  IMPACT_NARROWED=0
+  if [ -z "${CI_LOCAL_SHARD:-}" ]; then
+    [ "$IMPACT_SELECT" = "1" ] && _impact_select_targets
+    return 0
+  fi
   local listed line
   listed="$(python3 scripts/pytest_shard.py --shard "$CI_LOCAL_SHARD" \
     plugins/dev-team/tests tests/repo tests/agents tests/commands \
@@ -480,6 +497,60 @@ _pytest_targets() {
   while IFS= read -r line; do PYTEST_TARGETS+=("$line"); done <<EOT
 $listed
 EOT
+}
+
+_impact_map_path() {
+  local candidate
+  for candidate in "${CI_LOCAL_IMPACT_MAP:-}" .cache/impact-map.json \
+    "${XDG_CACHE_HOME:-$HOME/.cache}/agentic-dev-team/impact-map.json"; do
+    [ -n "$candidate" ] && [ -f "$candidate" ] && { printf '%s\n' "$candidate"; return 0; }
+  done
+  return 1
+}
+
+# Narrow PYTEST_TARGETS to the impact-selected test files, or keep the full
+# list and print why. Every path that cannot prove the selection runs the full
+# list: a narrowed run that misses a test is the failure to avoid here.
+_impact_select_targets() {
+  local full_reason="" map selected errfile line rc
+  local files=()
+  if [ "${CI_LOCAL_FULL:-0}" = "1" ]; then
+    full_reason="CI_LOCAL_FULL=1"
+  elif [ -z "$BASE" ] || [ -z "$HEAD" ]; then
+    full_reason="no push range supplied"
+  elif ! map="$(_impact_map_path)"; then
+    full_reason="no impact map (run: bash scripts/dev-setup.sh)"
+  else
+    errfile="$(mktemp "${TMPDIR:-/tmp}/impact-select-XXXXXX")"
+    selected="$(python3 scripts/impact_tests.py select --map "$map" \
+      --changed-from-range "$BASE" "$HEAD" --changed-from-git 2>"$errfile")"
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+      full_reason="$(tail -n 1 "$errfile")"
+      full_reason="${full_reason#impact_tests: }"
+      [ -n "$full_reason" ] || full_reason="impact_tests.py exited $rc"
+    else
+      while IFS= read -r line; do
+        case "$line" in
+          '' | tests/scripts/test_csharp_stryker_net_wrapper.py | \
+            tests/scripts/test_csharp_stryker_net_status_loop.py) ;;
+          *) files+=("$line") ;;
+        esac
+      done <<EOT
+$selected
+EOT
+      [ "${#files[@]}" -gt 0 ] || full_reason="the selection holds only excluded test files"
+    fi
+    rm -f "$errfile"
+  fi
+  if [ -n "$full_reason" ]; then
+    printf 'pytest: full suite — %s\n' "$full_reason"
+    return 0
+  fi
+  PYTEST_TARGETS=("${files[@]}")
+  IMPACT_NARROWED=1
+  printf 'pytest: impact-selected %d test file(s) from %s (CI_LOCAL_FULL=1 runs all)\n' \
+    "${#files[@]}" "$map"
 }
 
 chk_python_floor() {
@@ -863,8 +934,10 @@ chk_hook_units() {
   local rc=$?
   # Record ONLY on green (#2002): a red run must never poison the cache into
   # skipping the very failure it just found.
-  # A passing shard says nothing about the other shards, so it never records.
-  if [ "$rc" -eq 0 ] && [ "${CI_LOCAL_NO_TREE_CACHE:-0}" != "1" ] && [ -z "${CI_LOCAL_SHARD:-}" ]; then
+  # A passing shard or impact-selected subset says nothing about the rest of
+  # the suite, so neither records.
+  if [ "$rc" -eq 0 ] && [ "${CI_LOCAL_NO_TREE_CACHE:-0}" != "1" ] && [ -z "${CI_LOCAL_SHARD:-}" ] \
+    && [ "$IMPACT_NARROWED" != "1" ]; then
     python3 scripts/ci_tree_cache.py record chk_hook_units >/dev/null 2>&1 || true
   fi
   return "$rc"
