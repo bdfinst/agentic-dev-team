@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -159,6 +160,7 @@ def run_inventory(repo: Path, *extra: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=False,
+        env={**os.environ, "LC_ALL": "C"},
     )
 
 
@@ -1328,21 +1330,34 @@ class TestFileNamesAreLiteralPaths:
     def test_a_bracket_folder_does_not_take_a_sibling_files_types(self, tmp_path):
         files = _home_app()
         files["app/i/types.ts"] = "export interface Old {}\nexport interface Ghost {}\n"
-        files["app/[id]/types.ts"] = "export interface Real {}\n"
+        # [id] already declares Ghost, so a diff that leaked i's lines would
+        # report Ghost as new in [id].
+        files["app/[id]/types.ts"] = (
+            "export interface Ghost {}\nexport interface Real {}\n"
+        )
         repo = make_repo(
-            tmp_path, files, base_files={"app/i/types.ts": "export interface Old {}\n"}
+            tmp_path,
+            files,
+            base_files={
+                "app/i/types.ts": "export interface Old {}\n",
+                "app/[id]/types.ts": "export interface Ghost {}\n",
+            },
         )
 
         entities = {(e["name"], e["file"]) for e in inventory(repo)["entities"]}
 
         assert entities == {("Ghost", "app/i/types.ts"), ("Real", "app/[id]/types.ts")}
 
-    @pytest.mark.parametrize("name", [":!x.ts", ":(bad)x.ts", "lib/*.ts"])
+    @pytest.mark.parametrize("name", [":!x.ts", ":(bad)x.ts", "lib/*.ts", "lib/ü.ts"])
     def test_a_name_git_would_read_as_pathspec_magic_is_one_file(self, tmp_path, name):
         files = _home_app()
-        files[name] = "export interface Mine {}\n"
+        # The file already declares Other, so a diff that leaked lib/other.ts's
+        # lines would report Other as new here too.
+        files[name] = "export interface Other {}\nexport interface Mine {}\n"
         files["lib/other.ts"] = "export interface Other {}\n"
-        repo = make_repo(tmp_path, files)
+        repo = make_repo(
+            tmp_path, files, base_files={name: "export interface Other {}\n"}
+        )
 
         entities = {(e["name"], e["file"]) for e in inventory(repo)["entities"]}
 
@@ -1382,9 +1397,14 @@ def _bounded(code: str, seconds: float = 5) -> str:
         capture_output=True,
         text=True,
         timeout=seconds,
-        check=True,
-        env={"PYTHONPATH": f"{_SCRIPTS}:{_SCRIPTS / 'lib'}", "PATH": "/usr/bin:/bin"},
+        check=False,
+        env={
+            "PYTHONPATH": os.pathsep.join([str(_SCRIPTS), str(_SCRIPTS / "lib")]),
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PATH": os.environ.get("PATH", ""),
+        },
     )
+    assert result.returncode == 0, result.stderr
     return result.stdout.strip()
 
 
@@ -1420,21 +1440,43 @@ class TestPathologicalInput:
 
         assert out == "['/a']"
 
+    def test_a_tag_that_never_closes_is_read_in_bounded_time(self):
+        out = _bounded(
+            "import web_prototype_detectors as d\n"
+            "text = '<Link to={\\n' * 40_000\n"
+            "print(d.extract_links([d.FRAMEWORKS[0]], text))\n"
+        )
+
+        assert out == "[]"
+
+    def test_a_route_tag_that_never_closes_is_read_in_bounded_time(self):
+        out = _bounded(
+            "import web_prototype_detectors as d\n"
+            "text = 'react-router <Route path={\\n' * 40_000\n"
+            "print(d._jsx_route_nodes(text)[:1])\n"
+        )
+
+        assert out.startswith("[_RouteNode(")
+
 
 class TestCommentedOutCode:
     def test_a_commented_jsx_route_is_no_route(self):
         files = _home_app()
-        files["src/App.tsx"] = files["src/App.tsx"].replace(
+        app = files["src/App.tsx"]
+        files["src/App.tsx"] = app.replace(
             "</Routes>", '{/* <Route path="/old" element={<Home />} /> */}</Routes>'
         )
+        assert files["src/App.tsx"] != app
 
         assert [r["path"] for r in report_for(files)["routes"]] == ["/", "/login"]
 
     def test_a_commented_vue_route_is_no_route(self):
         files = fixture_files("vue-router")
-        files["src/router.ts"] = files["src/router.ts"].replace(
+        router = files["src/router.ts"]
+        files["src/router.ts"] = router.replace(
             "  ],", '    // { path: "/old", component: Home },\n  ],'
         )
+        assert files["src/router.ts"] != router
 
         paths = [r["path"] for r in report_for(files)["routes"]]
 
@@ -1493,3 +1535,171 @@ class TestCommentsInTypesAndStrings:
         )
 
         assert report_for(files)["flows"] == [{"from": "/login", "to": "/"}]
+
+
+class TestGitDiffShape:
+    def test_commits_on_the_base_after_branching_are_not_the_prototypes(self, tmp_path):
+        repo = make_repo(tmp_path, {"proto.txt": "x\n"})
+        git(repo, "switch", "-q", "main")
+        _write(repo, {"later-on-main.txt": "y\n"})
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "main moves on")
+        git(repo, "switch", "-q", "proto/x")
+
+        report = inventory(repo)
+
+        assert (report["files_changed"], report["unclassified"]) == (1, ["proto.txt"])
+
+    def test_a_renamed_file_counts_as_a_delete_and_an_add(self, tmp_path):
+        repo = make_repo(tmp_path, {}, base_files={"old.txt": "a\nb\n"})
+        git(repo, "mv", "old.txt", "new.txt")
+        git(repo, "commit", "-q", "-m", "rename")
+
+        report = inventory(repo)
+
+        assert report["files_changed"] == 2
+        assert (report["loc_added"], report["loc_deleted"]) == (2, 2)
+        assert report["unclassified"] == ["new.txt", "old.txt"]
+
+
+class TestCountsMatchTheLists:
+    def test_every_count_is_the_length_of_its_list(self):
+        files = entity_app()
+        files["src/pages/Cart.tsx"] += _link("/checkout").split("\n", 1)[1]
+
+        report = report_for(files)
+
+        assert report["counts"] == {
+            "routes": 2,
+            "screens": 2,
+            "flows": 1,
+            "components": 2,
+            "entities": 2,
+            "isolated_entities": 1,
+            "clusters": 1,
+        }
+        assert {r["defined_in"] for r in report["routes"]} == {"src/App.tsx"}
+
+
+def _routes_app(routes_jsx: str, pages: tuple[str, ...]) -> dict[str, str]:
+    imports = "".join(f'import {p} from "./pages/{p}";\n' for p in pages)
+    files = {
+        "src/App.tsx": (
+            'import { Navigate, Route, Routes } from "react-router-dom";\n'
+            'import { Suspense } from "react";\n'
+            'import RequireAuth from "./RequireAuth";\n'
+            f"{imports}export default () => <Routes>{routes_jsx}</Routes>;\n"
+        ),
+        "src/RequireAuth.tsx": "export default ({ children }) => children;\n",
+    }
+    for page in pages:
+        files[f"src/pages/{page}.tsx"] = "export default () => <p>x</p>;\n"
+    return files
+
+
+class TestWhatARouteRenders:
+    def test_a_redirect_route_is_no_route(self):
+        files = _routes_app(
+            '<Route path="/" element={<Home />} />'
+            '<Route path="*" element={<Navigate to="/" replace />} />',
+            ("Home",),
+        )
+
+        assert [r["path"] for r in report_for(files)["routes"]] == ["/"]
+
+    def test_an_object_redirect_route_is_no_route(self):
+        files = _routes_app("", ("Home",))
+        files["src/routes.tsx"] = (
+            'import { Navigate } from "react-router-dom";\n'
+            'import Home from "./pages/Home";\n'
+            "export const routes = [\n"
+            '  { path: "/", element: <Home /> },\n'
+            '  { path: "*", element: <Navigate to="/" /> },\n'
+            "];\n"
+        )
+
+        assert [r["path"] for r in report_for(files)["routes"]] == ["/"]
+
+    @pytest.mark.parametrize(
+        "element",
+        [
+            "<RequireAuth><Orders /></RequireAuth>",
+            "<Suspense fallback={<Home />}><Orders /></Suspense>",
+        ],
+    )
+    def test_the_screen_is_the_wrapped_element_not_the_wrapper(self, element):
+        files = _routes_app(
+            f'<Route path="/orders" element={{{element}}} />', ("Home", "Orders")
+        )
+
+        screens = report_for(files)["screens"]
+
+        assert screens == [{"route": "/orders", "file": "src/pages/Orders.tsx"}]
+
+    def test_the_screen_is_the_wrapped_element_in_an_object_route(self):
+        files = _routes_app("", ("Orders",))
+        files["src/routes.tsx"] = (
+            'import { Route } from "react-router-dom";\n'
+            'import RequireAuth from "./RequireAuth";\n'
+            'import Orders from "./pages/Orders";\n'
+            "export const routes = [\n"
+            '  { path: "/orders", element: <RequireAuth><Orders /></RequireAuth> },\n'
+            "];\n"
+        )
+
+        screens = report_for(files)["screens"]
+
+        assert screens == [{"route": "/orders", "file": "src/pages/Orders.tsx"}]
+
+    def test_a_screen_imported_through_a_barrel_is_its_own_file(self):
+        files = {
+            "src/App.tsx": (
+                'import { Route, Routes } from "react-router-dom";\n'
+                'import { Home, Orders } from "./pages";\n'
+                'export default () => <Routes><Route path="/" element={<Home />} />'
+                '<Route path="/orders" element={<Orders />} /></Routes>;\n'
+            ),
+            "src/pages/index.ts": (
+                'export { Home } from "./Home";\nexport * from "./Orders";\n'
+            ),
+            "src/pages/Home.tsx": "export function Home() { return <p>h</p>; }\n",
+            "src/pages/Orders.tsx": (
+                'import { Link } from "react-router-dom";\n'
+                'export const Orders = () => <Link to="/">home</Link>;\n'
+            ),
+        }
+
+        report = report_for(files)
+
+        assert report["screens"] == [
+            {"route": "/", "file": "src/pages/Home.tsx"},
+            {"route": "/orders", "file": "src/pages/Orders.tsx"},
+        ]
+        assert report["flows"] == [{"from": "/orders", "to": "/"}]
+
+
+class TestTestDataIsNotAnEntity:
+    def test_json_under_mocks_or_tests_is_no_fixture(self):
+        files = _home_app()
+        files["src/__mocks__/orders.json"] = "[]\n"
+        files["src/__tests__/fixtures/cart.json"] = "[]\n"
+        files["src/data/menu.json"] = "[]\n"
+
+        names = [e["name"] for e in report_for(files)["entities"]]
+
+        assert names == ["menu"]
+
+
+class TestApostropheInMarkup:
+    def test_an_apostrophe_in_jsx_text_does_not_hide_later_routes(self):
+        files = _routes_app(
+            "<p>Don't miss</p>"
+            "\n<Route path='/' element={<Home />} />"
+            "\n<Route path='/orders' element={<Orders />} />"
+            "\n<Route path='/*' element={<Orders />} />",
+            ("Home", "Orders"),
+        )
+
+        paths = [r["path"] for r in report_for(files)["routes"]]
+
+        assert paths == ["/", "/*", "/orders"]

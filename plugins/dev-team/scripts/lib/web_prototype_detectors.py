@@ -12,10 +12,13 @@ and `children:` arrays): a route that has children is a layout, not a screen,
 and child paths are joined to their parent's. Vue and Angular route lists are
 read flat: `children` routes are not joined into paths, and a layout route that
 names a component still counts as a screen. Next parallel slots (`@slot`) and
-intercepting routes (`(.)x`, `(..)x`, `(...)x`) yield no route. `strip_comments`
-treats a quote that never closes (an apostrophe in markup text) as a string to
-the end of the file, so comments after it stay in, and it reads `//` in markup
-text (a bare URL) as a comment start.
+intercepting routes (`(.)x`, `(..)x`, `(...)x`) yield no route. A React Router
+screen is the innermost component its `element` renders (`<RequireAuth><Orders
+/></RequireAuth>` gives `Orders`); a route that renders `Navigate` or `Redirect`
+is no screen. A screen imported through a barrel resolves to the file that
+declares it. `strip_comments` ends a `'` or `"` string at its line, so an
+apostrophe in markup text hides comments only on that line, and it reads `//`
+in markup text (a bare URL) as a comment start.
 """
 
 from __future__ import annotations
@@ -105,19 +108,14 @@ def _imports_by_name(text: str) -> dict[str, str]:
     return names
 
 
-# Longer than any real tag's attributes; bounds the scan of a tag that never closes.
-_MAX_TAG_CHARS = 10_000
-
-
 def _attrs_at(text: str, start: int) -> str:
     """The attribute text of the tag whose name ends at `start`, braces and quotes aware.
 
     A `<` outside braces and quotes starts the next tag, so it ends this one too.
     """
     i = start
-    end = min(len(text), start + _MAX_TAG_CHARS)
     depth, quote = 0, ""
-    while i < end:
+    while i < len(text):
         ch = text[i]
         if quote:
             quote = "" if ch == quote else quote
@@ -134,18 +132,71 @@ def _attrs_at(text: str, start: int) -> str:
 
 
 def _tag_attrs(text: str, names: str) -> Iterator[str]:
-    """The attribute text of each `<name ...>` tag."""
+    """The attribute text of each `<name ...>` tag.
+
+    A tag inside an earlier tag's attribute text is not read again, so the
+    total scan stays linear even when a tag never closes.
+    """
+    scanned_to = 0
     for match in re.finditer(rf"<(?:{names})\b", text):
-        yield _attrs_at(text, match.end())
+        if match.start() < scanned_to:
+            continue
+        attrs = _attrs_at(text, match.end())
+        scanned_to = match.end() + len(attrs)
+        yield attrs
+
+
+_REEXPORT = re.compile(r"""\bexport\s*\{([^}]*)\}\s*from\s*["']([^"']+)["']""")
+_REEXPORT_ALL = re.compile(r"""\bexport\s*\*\s*from\s*["']([^"']+)["']""")
+_MAX_BARREL_HOPS = 8
+
+
+def _declares(text: str, name: str) -> bool:
+    return bool(
+        re.search(
+            rf"\bexport\s+(?:default\s+)?(?:async\s+)?(?:function|class|const|let|var)"
+            rf"\s+{re.escape(name)}\b",
+            text,
+        )
+    )
+
+
+def _through_barrels(file: str, name: str, reader: Reader) -> str:
+    """The file that declares `name`, following re-exports from `file`."""
+    seen = {file}
+    for _ in range(_MAX_BARREL_HOPS):
+        text = reader.read(file) or ""
+        if _declares(text, name):
+            return file
+        target = None
+        for names, spec in _REEXPORT.findall(text):
+            for part in filter(None, (n.strip() for n in names.split(","))):
+                if part.split(" as ")[-1].strip() == name:
+                    target = resolve_import(file, spec, reader)
+        if target is None:
+            starred = (
+                resolve_import(file, s, reader) for s in _REEXPORT_ALL.findall(text)
+            )
+            target = next(
+                (t for t in starred if t and _declares(reader.read(t) or "", name)),
+                None,
+            )
+        if target is None or target in seen:
+            return file
+        seen.add(target)
+        file = target
+    return file
 
 
 def _screen_file(
     defined_in: str, name: str | None, spec: str | None, reader: Reader
 ) -> str | None:
-    """Resolve a route's component, named (through the file's imports) or imported inline."""
+    """Resolve a route's component, named (through the file's imports and any
+    re-exporting barrels) or imported inline."""
     if name:
         spec = _imports_by_name(reader.read(defined_in) or "").get(name)
-    return resolve_import(defined_in, spec, reader) if spec else None
+    resolved = resolve_import(defined_in, spec, reader) if spec else None
+    return _through_barrels(resolved, name, reader) if resolved and name else resolved
 
 
 def _read_scripts(
@@ -162,13 +213,83 @@ def _read_scripts(
 # -- route detectors ---------------------------------------------------------
 
 _JSX_PATH = re.compile(r"""\bpath\s*=\s*["']([^"']*)["']""")
-_JSX_COMPONENT = re.compile(
-    r"""(?:\belement\s*=\s*\{\s*<\s*|\bComponent\s*=\s*\{\s*)([A-Z]\w*)"""
-)
+_JSX_COMPONENT = re.compile(r"""\bComponent\s*=\s*\{\s*([A-Z]\w*)""")
+_JSX_ELEMENT = re.compile(r"\belement\s*=\s*\{")
 _ROUTE_TAG = re.compile(r"<Route\b|</Route\s*>")
 _RR_PATH = re.compile(r"""\bpath\s*:\s*["']([^"']*)["']""")
 _RR_INDEX = re.compile(r"\bindex\s*:\s*true\b")
-_RR_COMPONENT = re.compile(r"""(?:\belement\s*:\s*<\s*|\bComponent\s*:\s*)([A-Z]\w*)""")
+_RR_COMPONENT = re.compile(r"""\bComponent\s*:\s*([A-Z]\w*)""")
+_RR_ELEMENT = re.compile(r"\belement\s*:\s*(?=<)")
+# One JSX tag: closing slash, name, self-closing slash. Nested `{...}` is
+# flattened first, so `>` in an attribute expression does not end the tag.
+_JSX_TAG = re.compile(r"<\s*(/?)\s*([A-Za-z][\w.]*)[^<>]*?(/?)\s*>")
+# Elements that send the user elsewhere; a route that renders one is no screen.
+_REDIRECTS = frozenset({"Navigate", "Redirect"})
+
+
+def _flatten_braces(text: str) -> str:
+    """`text` with every `{...}` block replaced by a space."""
+    kept: list[str] = []
+    depth = 0
+    for ch in text:
+        if ch == "{":
+            depth += 1
+            if depth == 1:
+                kept.append(" ")
+        elif ch == "}" and depth:
+            depth -= 1
+        elif not depth:
+            kept.append(ch)
+    return "".join(kept)
+
+
+def _rendered(jsx: str) -> str | None:
+    """The screen component an element expression renders, or None.
+
+    The screen is the last capitalised element of the outermost JSX element, so
+    a wrapper (`<RequireAuth><Orders /></RequireAuth>`) gives `Orders`. Attribute
+    expressions (`fallback={<Spin />}`) are not read. A redirect renders no screen.
+    """
+    names: list[str] = []
+    depth = 0
+    for tag in _JSX_TAG.finditer(_flatten_braces(jsx)):
+        closing, name, self_closing = tag.groups()
+        if closing:
+            depth -= 1
+            if depth <= 0:
+                break
+            continue
+        if name[0].isupper():
+            names.append(name)
+        if not self_closing:
+            depth += 1
+        elif depth == 0:
+            break
+    if not names or names[-1] in _REDIRECTS:
+        return None
+    return names[-1]
+
+
+def _jsx_element_component(attrs: str) -> str | None:
+    found = _JSX_ELEMENT.search(attrs)
+    if found is None:
+        named = _JSX_COMPONENT.search(attrs)
+        return named.group(1) if named else None
+    depth, i = 1, found.end()
+    while i < len(attrs) and depth:
+        depth += {"{": 1, "}": -1}.get(attrs[i], 0)
+        i += 1
+    return _rendered(attrs[found.end() : i - 1 if not depth else i])
+
+
+def _object_element_component(own: str) -> str | None:
+    found = _RR_ELEMENT.search(own)
+    if found is None:
+        named = _RR_COMPONENT.search(own)
+        return named.group(1) if named else None
+    return _rendered(own[found.end() :])
+
+
 _RR_CHILDREN = re.compile(r"\bchildren\s*:")
 
 
@@ -190,14 +311,18 @@ def _join_path(parent: str, raw: str) -> str:
 def _jsx_route_nodes(text: str) -> list[_RouteNode]:
     nodes: list[_RouteNode] = []
     open_tags: list[int] = []
+    scanned_to = 0  # as in _tag_attrs: a tag inside another's attributes is skipped
     for tag in _ROUTE_TAG.finditer(text):
+        if tag.start() < scanned_to:
+            continue
         if tag.group().startswith("</"):
             if open_tags:
                 open_tags.pop()
             continue
         attrs = _attrs_at(text, tag.end())
+        scanned_to = tag.end() + len(attrs)
         found = _JSX_PATH.search(attrs)
-        component = _JSX_COMPONENT.search(attrs)
+        component = _jsx_element_component(attrs)
         parent = open_tags[-1] if open_tags else None
         if parent is not None:
             nodes[parent].has_children = True
@@ -205,7 +330,7 @@ def _jsx_route_nodes(text: str) -> list[_RouteNode]:
             _RouteNode(
                 found.group(1) if found else None,
                 bool(re.search(r"\bindex\b", attrs)),
-                component.group(1) if component else None,
+                component,
                 parent,
             )
         )
@@ -225,10 +350,13 @@ def _skip_literal(text: str, start: int) -> int:
     quote = text[start]
     if quote not in "\"'`":
         return start
+    # Only a template literal spans lines; a lone apostrophe in markup text
+    # (`Don't`) then ends at its line instead of pairing with a later quote.
+    stops = quote if quote == "`" else quote + "\n"
     i = start + 1
-    while i < len(text) and text[i] != quote:
+    while i < len(text) and text[i] not in stops:
         i += 2 if text[i] == "\\" else 1
-    return i + 1
+    return i + 1 if i < len(text) and text[i] == quote else i
 
 
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
@@ -242,8 +370,8 @@ def _blank(comment: str) -> str:
 def strip_comments(text: str) -> str:
     """`text` without `//`, `/* */`, and `<!-- -->` comments; strings are kept.
 
-    A quote that never closes (an apostrophe in markup text) hides the comments
-    after it, which are then kept.
+    A `'` or `"` that does not close on its line (an apostrophe in markup text)
+    hides the comments after it on that line, which are then kept.
     """
     text = _HTML_COMMENT.sub(lambda m: _blank(m.group()), text)
     kept: list[str] = []
@@ -303,7 +431,7 @@ def _object_route_nodes(text: str) -> list[_RouteNode]:
         enclosing = parent
         while enclosing is not None and enclosing not in node_of:
             enclosing = blocks[enclosing][0]
-        component = _RR_COMPONENT.search(own)
+        component = _object_element_component(own)
         parent_node = node_of[enclosing] if enclosing is not None else None
         if parent_node is not None:
             nodes[parent_node].has_children = True
@@ -312,7 +440,7 @@ def _object_route_nodes(text: str) -> list[_RouteNode]:
             _RouteNode(
                 found.group(1) if found else None,
                 index,
-                component.group(1) if component else None,
+                component,
                 parent_node,
                 bool(_RR_CHILDREN.search(own)),
             )

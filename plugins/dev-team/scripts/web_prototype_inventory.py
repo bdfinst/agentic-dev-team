@@ -15,8 +15,7 @@ it recognises. Comments in source files are removed before parsing, so
 commented-out code adds no route, link, import, type, or use. `--repo` may be
 any directory inside the repository; paths are always repository-relative. The
 diff ignores the user's external diff tool, textconv filters, and `-diff` or
-`binary` attributes. A file name that is not valid UTF-8 is reported with
-replacement characters and its contents are not read.
+`binary` attributes. File names that are not valid UTF-8 are not supported.
 
 Definitions:
 - A screen is the component a route renders; there is one screen per route.
@@ -292,7 +291,11 @@ def _entities(
     found: list[tuple[str, str, str, set[str]]] = []
     for path in paths:
         if path.endswith(".json"):
-            if path not in new_files or _is_tooling_json(path):
+            if (
+                path not in new_files
+                or _is_tooling_json(path)
+                or _TEST_FILE.search(path)
+            ):
                 continue
             users = {
                 f
