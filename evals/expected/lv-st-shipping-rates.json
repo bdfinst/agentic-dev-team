@@ -1,0 +1,25 @@
+{
+  "fixture": "lv-st-shipping-rates",
+  "description": "Clean seed: a parcel quoting package split into model, rules and a quote service; every module has one job, no function nests past three levels, no block repeats, collaborators are injected and no import cycle exists; a correct review reports nothing.",
+  "applicableAgents": [
+    "structure-review"
+  ],
+  "agents": {
+    "structure-review": {
+      "grader": "finding_ids",
+      "requiredFields": [
+        "issues"
+      ],
+      "findingFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Hand-written clean seed for the lens-validation corpus; the generator derives its labelled cases. Not measured against a live run."
+      }
+    }
+  }
+}

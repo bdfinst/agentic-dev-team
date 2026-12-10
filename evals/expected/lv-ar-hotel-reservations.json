@@ -1,0 +1,25 @@
+{
+  "fixture": "lv-ar-hotel-reservations",
+  "description": "Clean seed: a reservations and housekeeping service in domain, application and adapters layers; ARCHITECTURE.md rules hold: imports point inward, the contexts only share events, and database and HTTP clients stay in the adapters; a correct review reports nothing.",
+  "applicableAgents": [
+    "arch-review"
+  ],
+  "agents": {
+    "arch-review": {
+      "grader": "finding_ids",
+      "requiredFields": [
+        "issues"
+      ],
+      "findingFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Hand-written clean seed for the lens-validation corpus; the generator derives its labelled cases. Not measured against a live run."
+      }
+    }
+  }
+}
