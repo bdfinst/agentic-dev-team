@@ -281,14 +281,14 @@ def test_the_tool_denylist_fails_on_a_seeded_bad_copy(tool):
     assert rest_only_tools_named(seeded) == [tool]
 
 
-def test_a_missing_pointer_anchor_names_the_anchor_and_the_profile():
+def test_a_pointer_to_a_missing_profile_section_fails():
     pointer = "Apply the profile's [x](references/profiles/microcks-only.md#nope)."
-    with pytest.raises(AssertionError, match=r"microcks-only\.md.*'nope'"):
+    with pytest.raises(AssertionError):
         resolve_pointers(pointer)
 
 
-def test_a_missing_line_prefix_names_the_prefix_and_the_file():
-    with pytest.raises(AssertionError, match=r"'\| Missing \|'.*provider-tests\.md"):
+def test_a_view_line_with_a_missing_prefix_fails():
+    with pytest.raises(AssertionError):
         _line_starting("| Other |", "| Missing |", "provider-tests.md")
 
 

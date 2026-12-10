@@ -479,7 +479,7 @@ def rest_pin_leaks(files: dict[str, str], pins: set[tuple[str, str]]) -> list[st
 def test_no_other_skill_file_names_a_rest_tool_with_its_pin(stacks_text):
     pins = rest_tool_pins(stacks_text)
     files = {
-        path.name: path.read_text(encoding="utf-8")
+        path.relative_to(SKILL_DIR).as_posix(): path.read_text(encoding="utf-8")
         for path in sorted(SKILL_DIR.rglob("*.md"))
         if path != TOOL_STACKS_FILE
     }

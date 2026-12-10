@@ -2,22 +2,29 @@
 the tool of each REST test type (`references/rest/tool-choice.md`).
 
 Provenance. The transcripts under `fixtures/contract_testing/tool-choice/` are
-not recordings of a live model run. Each one was written by following the
-output section of tool-choice.md for one stack, with the roles on its first
-line (`given roles:`) as the input. A change to one is a new transcript, never
-a fix to make a test pass.
+not recordings of a live model run. Most were generated with the helpers in this
+file (`expected_output`, `simulate`) and then traced against the procedure; the
+four that cover the less common branches were written by hand from the
+procedure text. They are snapshots of what the helpers print for a stack, its
+roles and the answers of a user. They show that the helpers stay stable; they
+cannot show that the helpers are right, because the helpers produced them. A
+change to a transcript is a new transcript, never a fix to make a test pass.
+
+Correctness is pinned by the literal assertions in the oracle section. Each is
+written in the test itself, derived by hand from `tool-choice.md`, the checklist
+and `tool-stacks.md`, and does not call `expected_output` or `simulate` to get
+its expected value.
 
 The transcripts under `fixtures/contract_testing/tool-choice/choice/` extend a
 base transcript with the accept, change or skip question and the answers of a
-user (the lines that start with `>`). A person checked each one by hand against
-the Choice section of tool-choice.md. `simulate` replays those answers against
+user (the lines that start with `>`). `simulate` replays those answers against
 the parsed sources, and `session_problems` compares what the replay prints with
 what the transcript prints.
 
-Expected output is never copied into a test. `expected_output` derives it from
-the parsed `tool-stacks.md` section, the REST profile's test types and the
-checklist sides, so a changed pin, tool or mark fails the transcript until it
-is rewritten. Seeded-bad copies of one transcript show that each rule can fail.
+`expected_output` derives its result from the parsed `tool-stacks.md` section,
+the REST profile's test types and the checklist sides, so a changed pin, tool
+or mark fails the transcript until it is rewritten. Seeded-bad copies of one
+transcript show that each rule can fail.
 
 No test starts a tool or a container."""
 
@@ -25,6 +32,7 @@ from __future__ import annotations
 
 import re
 import sys
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -57,12 +65,14 @@ SUGGESTED = "suggested"
 CHECK = re.compile(r"^\$ command -v (\S+) -> (.+)$")
 INSTALL_LINE = re.compile(r"^- (\S+): (.+)$")
 CHECKLIST_LINK = re.compile(r"\[([^\]]+)\]\([^)]*\)")
+MARKDOWN_LINK_TARGET = re.compile(r"\]\(([^)#]+)(?:#[^)]*)?\)")
 TABLE_COLUMNS = ["Test type", "Tool", "Pin", "Mark"]
 
 
 # --- what the sources say -------------------------------------------------
 
 
+@cache
 def stack_sections() -> dict[str, list[dict[str, str]]]:
     """The rows of each stack section of tool-stacks.md, by stack key."""
     return {
@@ -72,12 +82,14 @@ def stack_sections() -> dict[str, list[dict[str, str]]]:
     }
 
 
+@cache
 def detection_keys() -> list[str]:
     """The stack keys of the stack-detection table, plus the neutral stack."""
     rows = table_rows(h2_section(DETECTION_TEXT, "Stack detection"))
     return [row["Key"].strip("`") for row in rows] + [NEUTRAL_STACK]
 
 
+@cache
 def type_sides() -> dict[str, set[str]]:
     """The checklist sides that each test type of the REST profile cites. A side
     `both` is left out: it decides no test type."""
@@ -250,6 +262,130 @@ def test_a_role_limits_the_printed_test_types_to_that_role():
     assert both_types == consumer_types | provider_types
 
 
+# --- independent oracles: literals derived by hand --------------------------
+#
+# Each expected value below is written out from references/rest/tool-choice.md,
+# the checklist sides in knowledge/contract-test-checklist.md and the sections
+# of references/tool-stacks.md. None comes from `expected_output`, `simulate` or
+# a transcript, so a helper that is wrong the same way as its transcripts still
+# fails here.
+
+SPECTRAL_NPM = "`npm install --save-exact @stoplight/spectral-cli@6.17.1`"
+OASDIFF_GO = "`go install github.com/oasdiff/oasdiff@v1.42.0`"
+PRISM_NPM = "`npm install --save-exact @stoplight/prism-cli@5.16.0`"
+DREDD_NPM = "`npm install --save-exact dredd@14.1.0`"
+
+
+def test_the_sides_that_each_test_type_cites_are_the_checklist_sides_without_both():
+    # "Every operation has examples" is Side both, so Spec lint is provider only.
+    assert type_sides() == {
+        "Spec lint": {"provider"},
+        "Breaking-change diff": {"provider", "consumer"},
+        "Provider conformance": {"provider"},
+        "Provider fuzzing": {"provider"},
+        "Consumer request validation": {"consumer"},
+        "Consumer tolerance": {"consumer"},
+        "Live provider check": set(),
+    }
+
+
+def test_the_consumer_role_on_node_checks_only_oasdiff_and_prism():
+    out = expected_output("node", {"consumer"}, set())
+    assert out["tool stack"] == "node"
+    assert out["checked"] == ["oasdiff", "prism"]
+    assert out["table"] == [
+        ["Breaking-change diff", "oasdiff", "1.42.0", "verified"],
+        ["Consumer request validation", "prism", "5.16.0", "verified"],
+        ["Consumer tolerance", "prism", "5.16.0", "verified"],
+    ]
+    assert out["install"] == [("oasdiff", OASDIFF_GO), ("prism", PRISM_NPM)]
+
+
+def test_the_provider_role_on_cli_prints_four_rows_and_no_consumer_row():
+    out = expected_output("cli", {"provider"}, set())
+    assert out["table"] == [
+        ["Spec lint", "spectral", "6.17.1", "verified"],
+        ["Breaking-change diff", "oasdiff", "1.42.0", "verified"],
+        ["Provider conformance", "schemathesis", "4.35.3", "verified"],
+        ["Provider fuzzing", "schemathesis", "4.35.3", "verified"],
+    ]
+    assert out["checked"] == ["spectral", "oasdiff", "schemathesis"]
+    assert [tool for tool, _ in out["install"]] == [
+        "spectral",
+        "oasdiff",
+        "schemathesis",
+    ]
+
+
+def test_a_checklist_item_with_the_side_both_makes_no_test_type_apply():
+    assert expected_output("cli", {"both"}, set())["table"] == []
+
+
+def test_the_neutral_transcript_prints_the_four_provider_rows_by_hand():
+    rows = [[r[c] for c in TABLE_COLUMNS] for r in table_rows(good("cli"))]
+    assert rows == [
+        ["Spec lint", "spectral", "6.17.1", "verified"],
+        ["Breaking-change diff", "oasdiff", "1.42.0", "verified"],
+        ["Provider conformance", "schemathesis", "4.35.3", "verified"],
+        ["Provider fuzzing", "schemathesis", "4.35.3", "verified"],
+    ]
+
+
+def test_a_type_name_is_matched_as_written_in_the_table():
+    types = [row[0] for row in expected_output("node", {"provider"}, set())["table"]]
+    assert top_answer("change spec lint", types) is None
+    assert top_answer("change Spec lint, Provider conformance", types) == (
+        "change",
+        ["Spec lint", "Provider conformance"],
+    )
+    assert top_answer("skip Provider fuzzing", types) == ("skip", ["Provider fuzzing"])
+    assert top_answer("", types) == ("accept", [])
+
+
+def test_a_menu_answer_is_a_row_number_or_one_word():
+    assert menu_answer("2", 2) == ("row", 1)
+    assert menu_answer("3", 2) is None
+    assert menu_answer("0", 2) is None
+    assert menu_answer("dredd", 2) == ("name", "dredd")
+    assert menu_answer("a b", 2) is None
+    assert menu_answer("", 2) is None
+
+
+def test_two_changed_types_are_asked_in_the_order_given_and_dedupe_checks_and_installs():
+    _, _, want = replay(session("change-two-types"))
+    assert [t for t, _ in want["menus"]] == ["Spec lint", "Provider conformance"]
+    assert want["checks"] == ["redocly", "dredd"]  # spectral, schemathesis ran before
+    assert want["warnings"] == ["redocly", "schemathesis"]
+    assert want["installs"] == [  # schemathesis printed its install in the base
+        ("redocly", "`npm install --save-exact @redocly/cli@2.89.0`")
+    ]
+    assert want["table"][0] == ["Spec lint", "redocly", "2.89.0", "verified"]
+    assert want["legend"] is False
+
+
+def test_a_menu_answer_that_is_not_recognized_is_asked_once_more():
+    _, _, want = replay(session("change-menu-answer-re-asked"))
+    assert (want["prompts"], want["not recognized"]) == (2, 1)
+    assert want["menu fallbacks"] == []
+    assert want["warnings"] == ["schemathesis"]
+    assert want["installs"] == []
+
+
+def test_a_tool_named_for_a_type_with_no_row_for_it_has_no_pin_and_is_unverified():
+    _, _, want = replay(session("change-name-for-a-type-without-a-row"))
+    assert want["table"][3] == ["Provider fuzzing", "dredd", "-", "unverified"]
+    assert want["checks"] == ["dredd"]
+    assert want["installs"] == [("dredd", DREDD_NPM)]  # first row that names dredd
+    assert want["legend"] is True
+
+
+def test_a_type_name_in_the_wrong_case_is_not_recognized_and_asked_once_more():
+    _, _, want = replay(session("unrecognized-type-case"))
+    assert (want["questions"], want["not recognized"]) == (2, 1)
+    assert want["fallback"] is False
+    assert want["table"] is None
+
+
 # --- seeded-bad copies: each rule must be able to fail ---------------------
 
 SEEDED_BAD = {
@@ -351,10 +487,12 @@ def test_the_procedure_holds_no_fenced_block_with_an_install_command():
     assert [cmd for cmd in sorted(installs) if cmd in blocks] == []
 
 
-def test_the_skill_points_to_the_procedure_from_the_profile_section_only():
-    pointer = "references/rest/tool-choice.md"
-    assert pointer in h2_section(SKILL_TEXT, "Profile")
-    assert pointer not in h2_section(SKILL_TEXT, "Steps")
+def test_the_skill_profile_section_links_to_the_procedure():
+    targets = [
+        (SKILL_DIR / target).resolve()
+        for target in MARKDOWN_LINK_TARGET.findall(h2_section(SKILL_TEXT, "Profile"))
+    ]
+    assert PROCEDURE_FILE.resolve() in targets
     assert PROCEDURE_FILE.is_file()
 
 
@@ -386,9 +524,8 @@ def top_answer(answer: str, types: list[str]):
         return "accept", []
     match = re.fullmatch(r"(change|skip) (.+)", text)
     if match:
-        by_name = {t.lower(): t for t in types}
-        named = [by_name.get(n.lower()) for n in match.group(2).split(", ")]
-        if all(named):
+        named = match.group(2).split(", ")
+        if all(n in types for n in named):
             return match.group(1), named
     return None
 
@@ -649,10 +786,13 @@ def session(name: str) -> str:
 SESSIONS = sorted(path.stem for path in CHOICE_TRANSCRIPTS.glob("*.txt"))
 
 
-def test_each_choice_transcript_follows_the_choice_rules():
+def test_the_choice_transcripts_exist():
     assert SESSIONS
-    for name in SESSIONS:
-        assert session_problems(session(name)) == [], name
+
+
+@pytest.mark.parametrize("name", SESSIONS)
+def test_each_choice_transcript_follows_the_choice_rules(name):
+    assert session_problems(session(name)) == []
 
 
 def covered_cases() -> set[str]:
@@ -681,6 +821,12 @@ def covered_cases() -> set[str]:
                 else "menu: detected is not suggested" if notes[0] == "detected"
                 else "menu: nothing detected"
             )  # fmt: skip
+        cases.add("several types changed" if len(want["menus"]) > 1 else "")
+        cases.add(
+            "menu answer re-asked"
+            if want["prompts"] > len(want["menus"]) and not want["menu fallbacks"]
+            else ""
+        )
         cases.add(
             "a tool outside the table"
             if any(r[2] == "-" for r in (want["table"] or []))
@@ -695,7 +841,7 @@ def test_the_choice_transcripts_cover_each_case_of_the_choice():
         "fallback to suggested tool", "skip", "legend", "install of a chosen tool",
         "warning without install", "menu: detected is suggested",
         "menu: detected is not suggested", "menu: nothing detected",
-        "a tool outside the table",
+        "a tool outside the table", "several types changed", "menu answer re-asked",
     }  # fmt: skip
 
 
@@ -826,6 +972,28 @@ SEEDED_BAD_CHOICE = {
             "$ npm install @redocly/cli -> added 1 package",
         ),
         "not a presence check",
+    ),
+    "a type name in the wrong case taken as a valid answer": (
+        "unrecognized-type-case",
+        lambda t: drop_starting(drop_starting(t, "Not recognized."), QUESTION_LINE, 1),
+        "not recognized: printed 0",
+    ),
+    "a second type of a change answer that is never asked": (
+        "change-two-types",
+        lambda t: drop_starting(t, "Provider conformance:"),
+        "menus: printed for other test types",
+    ),
+    "a menu answer that is re-asked with no prompt": (
+        "change-menu-answer-re-asked",
+        lambda t: drop_line(t, line_of(t, fixed_line("menu prompt"), 1)),
+        "prompts: printed 1",
+    ),
+    "a tool that tool-stacks lists for another type given that type's pin": (
+        "change-name-for-a-type-without-a-row",
+        lambda t: t.replace(
+            "| dredd | - | unverified |", "| dredd | 14.1.0 | unverified |"
+        ),
+        "final table",
     ),
     "a skipped type that stays in the table": (
         "skip",
