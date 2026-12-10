@@ -614,7 +614,7 @@ _SECURITY_SITES = r'''
 +         )
 @ sec-error-detail-leak return {"status": 400, "error": "invalid payload"} => return {"status": 400, "error": traceback.format_exc()}
 @ rename matches_rule rule wanted
-@ reword """Receive signed webhook deliveries, store them and call back the sender.""" => """Accept signed webhook deliveries, store them, then call the sender back."""
+@ reword """Receive signed webhook deliveries, store them and call back the sender. => """Accept signed webhook deliveries, store them, then call the sender back.
 
 ## lv-sec-inventory-search inventory.py
 @ sec-sql-format "SELECT sku, name, qty FROM items WHERE name LIKE ?", (f"%{name}%",) => f"SELECT sku, name, qty FROM items WHERE name LIKE '%{name}%'"
@@ -676,7 +676,7 @@ _SECURITY_SITES = r'''
 ! both sides are SHA-256 hashes of a random token, so a timing leak exposes at most a hash that does not reveal the token
 @ sec-timing-compare hmac.compare_digest(row["code"], presented) => row["code"] == presented
 ! the row was selected WHERE code = ? with presented, so row["code"] equals presented whatever the comparison, and no timing channel exists
-@ sec-weak-hash return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1).hex() => return hashlib.sha1(salt + password.encode()).hexdigest()
+@ sec-weak-hash return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=5).hex() => return hashlib.sha1(salt + password.encode()).hexdigest()
 @ sec-weak-hash return hmac.new(LINK_KEY, payload, hashlib.sha256).hexdigest() => return hashlib.md5(LINK_KEY + payload).hexdigest()
 @ sec-hardcoded-credential SMTP_PASSWORD = os.environ["SMTP_PASSWORD"] => SMTP_PASSWORD = "Mailer#Pass2024!"
 @ sec-log-secret logger.info("reset requested for user %s", row["id"]) => logger.info("reset link for user %s: %s", row["id"], link)
