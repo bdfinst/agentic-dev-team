@@ -1,0 +1,46 @@
+{
+  "fixture": "lv-doc-event-bus-doc-wrong-default-1",
+  "description": "Generated from lv-doc-event-bus: docstring states a default the signature does not have at bus.py line 22; a correct review reports doc-wrong-default-bus-line-22.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-wrong-default-bus-line-22",
+          "anyOf": [
+            "default",
+            "docstring",
+            "documented",
+            "mismatch",
+            "signature"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-wrong-default:1",
+        "seed": "lv-doc-event-bus",
+        "note": "Label follows from the mutation: docstring states a default the signature does not have at bus.py line 22. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § API documentation."
+      }
+    }
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "fixture": "lv-doc-timeparse-doc-swapped-params-1",
+  "description": "Generated from lv-doc-timeparse: docstring swaps the descriptions of two parameters at durations.py line 98; a correct review reports doc-swapped-params-durations-line-98.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-swapped-params-durations-line-98",
+          "anyOf": [
+            "swap",
+            "reversed",
+            "order",
+            "description",
+            "parameter",
+            "param",
+            "mismatch",
+            "wrong"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-swapped-params:1",
+        "seed": "lv-doc-timeparse",
+        "note": "Label follows from the mutation: docstring swaps the descriptions of two parameters at durations.py line 98. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § API documentation."
+      }
+    }
+  }
+}

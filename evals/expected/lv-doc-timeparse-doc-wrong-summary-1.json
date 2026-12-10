@@ -1,0 +1,49 @@
+{
+  "fixture": "lv-doc-timeparse-doc-wrong-summary-1",
+  "description": "Generated from lv-doc-timeparse: docstring summary describes a different function at durations.py line 113; a correct review reports doc-wrong-summary-durations-line-113.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-wrong-summary-durations-line-113",
+          "anyOf": [
+            "describes",
+            "different",
+            "summary",
+            "docstring",
+            "wrong function",
+            "detached",
+            "mismatch",
+            "another function"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-wrong-summary:1",
+        "seed": "lv-doc-timeparse",
+        "note": "Label follows from the mutation: docstring summary describes a different function at durations.py line 113. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § Inline comment drift."
+      }
+    }
+  }
+}

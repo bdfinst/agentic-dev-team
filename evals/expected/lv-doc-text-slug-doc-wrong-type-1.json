@@ -1,0 +1,47 @@
+{
+  "fixture": "lv-doc-text-slug-doc-wrong-type-1",
+  "description": "Generated from lv-doc-text-slug: docstring states a parameter type the signature does not have at textkit.py line 58; a correct review reports doc-wrong-type-textkit-line-58.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-wrong-type-textkit-line-58",
+          "anyOf": [
+            "type",
+            "docstring",
+            "documented",
+            "annotation",
+            "signature",
+            "mismatch"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-wrong-type:1",
+        "seed": "lv-doc-text-slug",
+        "note": "Label follows from the mutation: docstring states a parameter type the signature does not have at textkit.py line 58. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § API documentation."
+      }
+    }
+  }
+}

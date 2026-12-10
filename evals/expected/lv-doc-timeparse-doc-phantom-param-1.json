@@ -1,0 +1,49 @@
+{
+  "fixture": "lv-doc-timeparse-doc-phantom-param-1",
+  "description": "Generated from lv-doc-timeparse: docstring documents a parameter the signature does not have at durations.py line 74; a correct review reports doc-phantom-param-durations-line-74.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-phantom-param-durations-line-74",
+          "anyOf": [
+            "param",
+            "argument",
+            "does not exist",
+            "not in the signature",
+            "no longer",
+            "undocumented",
+            "not accept",
+            "extra"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-phantom-param:1",
+        "seed": "lv-doc-timeparse",
+        "note": "Label follows from the mutation: docstring documents a parameter the signature does not have at durations.py line 74. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § API documentation."
+      }
+    }
+  }
+}

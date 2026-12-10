@@ -1,0 +1,47 @@
+{
+  "fixture": "lv-sec-user-profile-sec-xss-unescaped-1",
+  "description": "Generated from lv-sec-user-profile: user text placed in HTML without escaping at profiles.py line 74; a correct review reports sec-xss-unescaped-profiles-line-74.",
+  "applicableAgents": [
+    "security-review"
+  ],
+  "agents": {
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sec-xss-unescaped-profiles-line-74",
+          "anyOf": [
+            "xss",
+            "cross-site",
+            "escap",
+            "html injection",
+            "sanitiz",
+            "unescaped"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sec-xss-unescaped:1",
+        "seed": "lv-sec-user-profile",
+        "note": "Label follows from the mutation: user text placed in HTML without escaping at profiles.py line 74. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A03: Injection."
+      }
+    }
+  }
+}
