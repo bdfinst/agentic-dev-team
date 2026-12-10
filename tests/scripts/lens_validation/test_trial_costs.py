@@ -27,7 +27,8 @@ def write(path: Path, raw: dict) -> Path:
 def test_an_arm_costs_the_mean_over_the_trials_of_every_run(tmp_path):
     short = write(tmp_path / "a.json", corpus_run(LENS, {}, cost=0.1, **SMALL))
     long = write(
-        tmp_path / "b.json", corpus_run(LENS, {}, findings=3, clean=0, cost=0.5)
+        tmp_path / "b.json",
+        corpus_run(LENS, {}, findings=3, clean=0, cost=0.5, run_id="run-2"),
     )
 
     arm = trial_costs.measure([short, long]).arms[LENS]
@@ -64,13 +65,20 @@ def test_correctness_review_is_measured_once_as_the_baseline(tmp_path):
 
 def test_an_arm_that_ran_on_two_models_is_refused(tmp_path):
     first = write(tmp_path / "a.json", corpus_run(LENS, {}, **SMALL))
-    moved = corpus_run(LENS, {}, **SMALL)
+    moved = corpus_run(LENS, {}, run_id="run-2", **SMALL)
     for arm in moved["arms"]:
         arm["model"] = "haiku"
     second = write(tmp_path / "b.json", moved)
 
     with pytest.raises(UsageError, match=r"b\.json.*ran on haiku, but on sonnet"):
         trial_costs.measure([first, second])
+
+
+def test_a_run_listed_twice_is_refused(tmp_path):
+    path = write(tmp_path / "a.json", corpus_run(LENS, {}, **SMALL))
+
+    with pytest.raises(UsageError, match="run-1 is listed twice"):
+        trial_costs.measure([path, path])
 
 
 def test_an_incomplete_run_is_refused(tmp_path):
@@ -98,10 +106,20 @@ def test_a_missing_file_measures_nothing(tmp_path):
         {"schema_version": 2},
         {"arms": []},
         {"arms": {LENS: {"model": "haiku", "trials": 3}}},
+        {"arms": {LENS: {"model": None, "trials": 3, "per_trial_usd": 0.2}}},
+        {"arms": {LENS: {"model": "haiku", "trials": 0, "per_trial_usd": 0.2}}},
         {"arms": {LENS: {"model": "haiku", "trials": 3, "per_trial_usd": 0}}},
         {"arms": {LENS: {"model": "haiku", "trials": 3, "per_trial_usd": True}}},
     ],
-    ids=["other schema", "arms a list", "no cost", "zero cost", "boolean cost"],
+    ids=[
+        "other schema",
+        "arms a list",
+        "no cost",
+        "no model",
+        "no trials",
+        "zero cost",
+        "boolean cost",
+    ],
 )
 def test_a_damaged_file_is_refused_and_named(tmp_path, changes):
     path = lens_costs.write_trial_costs(tmp_path / "costs.json", {LENS: 0.2})

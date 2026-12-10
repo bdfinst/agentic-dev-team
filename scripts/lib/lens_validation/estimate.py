@@ -9,17 +9,22 @@ size model's estimate ("modelled").
 The estimate carries a hash of its content, which includes each arm's trials,
 per-trial cost and cost source. A change to a per-trial cost, from the
 trial-costs file or the price list, changes the hash, so an approval names exactly
-what it approved. The estimate file freezes those per-arm costs.
+what it approved. The estimate file freezes those per-arm costs. A measured cost
+does not depend on the cases, so each arm also carries a digest of what its trials
+read: its model, effort and prompt, and the name, task and content of every case.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 from model_effort import estimate as size_model
+from model_effort.arm import Arm
+from model_effort.fixtures import ResolvedFixture
 from model_effort.paths import REPO_ROOT
 
 from .planning import LensPlan
@@ -29,7 +34,9 @@ ESTIMATES_DIR = REPO_ROOT / "evals" / "lens-validation" / "estimates"
 MEASURED = "measured"
 SAME_MODEL = "same model"
 MODELLED = "modelled"
-ESTIMATE_SCHEMA_VERSION = 1
+ESTIMATE_SCHEMA_VERSION = 2
+# What tools leave in a fixture directory; git ignores it, so it is not part of a case.
+UNTRACKED_FIXTURE_NAMES = frozenset({"__pycache__", ".DS_Store"})
 
 
 @dataclass(frozen=True)
@@ -40,6 +47,7 @@ class ArmEstimate:
     trials: int
     per_trial_usd: float
     source: str
+    inputs_sha256: str
 
     @property
     def total_usd(self) -> float:
@@ -92,6 +100,7 @@ class SweepEstimate:
                             "trials": arm.trials,
                             "per_trial_usd": arm.per_trial_usd,
                             "cost_source": arm.source,
+                            "inputs_sha256": arm.inputs_sha256,
                             "total_usd": arm.total_usd,
                         }
                         for arm in lens.arms
@@ -140,8 +149,48 @@ def estimate_lens(
         else:
             per_trial = modelled.per_trial_usd(arm.label) if trials else 0.0
             source = MODELLED
-        arms.append(ArmEstimate(arm.label, trials, _usd(per_trial), source))
+        arms.append(
+            ArmEstimate(
+                arm.label,
+                trials,
+                _usd(per_trial),
+                source,
+                _inputs_sha256(arm, plan.fixtures_for(arm)),
+            )
+        )
     return LensEstimate(lens_plan.lens, trials_per_case, tuple(arms))
+
+
+def _inputs_sha256(arm: Arm, fixtures: Iterable[ResolvedFixture]) -> str:
+    """A digest of everything the arm's trials read, whatever order the cases come in."""
+    cases = {
+        fixture.stem: {
+            "task": fixture.task,
+            "files": {
+                name: hashlib.sha256(path.read_bytes()).hexdigest()
+                for name, path in _files_of(fixture.path)
+            },
+        }
+        for fixture in fixtures
+    }
+    inputs = {
+        "model": arm.model,
+        "effort": arm.effort,
+        "prompt": arm.require_prompt().text,
+        "cases": cases,
+    }
+    return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
+
+
+def _files_of(fixture: Path) -> Iterator[tuple[str, Path]]:
+    """Each file of a fixture with its path inside it; a single-file fixture is named by its suffix."""
+    if not fixture.is_dir():
+        yield fixture.suffix, fixture
+        return
+    for path in fixture.rglob("*"):
+        name = path.relative_to(fixture)
+        if path.is_file() and UNTRACKED_FIXTURE_NAMES.isdisjoint(name.parts):
+            yield name.as_posix(), path
 
 
 def write_estimate(estimate: SweepEstimate, directory: Path) -> Path:

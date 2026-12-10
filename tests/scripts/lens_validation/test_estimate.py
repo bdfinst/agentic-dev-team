@@ -5,8 +5,10 @@ from __future__ import annotations
 import hashlib
 import json
 from contextlib import contextmanager
+from pathlib import Path
 
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
+import pytest
 from lens_costs import BASELINE_LABELS, costs_of
 from lens_validation import estimate, planning
 from lens_validation.trial_costs import MeasuredArm, TrialCosts
@@ -31,6 +33,13 @@ LENS_USD = 0.25
 # test-review in the world owns one case, and its measured cost differs from the others.
 OTHER_LENS_CASES = 1
 OTHER_LENS_USD = 2.0
+
+
+def rename_case(root: Path, stem: str, to: str) -> None:
+    """Swap the case `stem` for one named `to` with the same block."""
+    (root / "expected" / f"{stem}.json").unlink()
+    (root / "fixtures" / f"{stem}.py").unlink()
+    write_case(root, to, LENS, finding_block("race"))
 
 
 @contextmanager
@@ -178,6 +187,37 @@ class TestSweepEstimate:
 
         assert hash_with(cheap) == hash_with(cheap)
         assert hash_with(cheap) != hash_with(dear)
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            lambda root: (root / "fixtures" / f"{FINDING_CASES[0]}.py").write_text("x"),
+            lambda root: rename_case(root, FINDING_CASES[0], "renamed"),
+        ],
+        ids=["a fixture edited", "a case swapped for another"],
+    )
+    def test_the_hash_moves_when_the_cases_do_at_the_same_measured_cost(
+        self, lens_world, change
+    ):
+        costs = costs_of({**dict.fromkeys(BASELINE_LABELS, 0.1), LENS: LENS_USD})
+        before = estimate.SweepEstimate((estimate_of(lens_world, costs),))
+
+        change(lens_world.root)
+        after = estimate.SweepEstimate((estimate_of(lens_world, costs),))
+
+        assert after.grand_total_usd == before.grand_total_usd
+        assert after.hash != before.hash
+
+    def test_files_git_ignores_do_not_move_the_hash(self, tmp_path):
+        (tmp_path / "pkg").mkdir()
+        (tmp_path / "pkg" / "a.py").write_text("x")
+        before = dict(estimate._files_of(tmp_path / "pkg"))
+
+        (tmp_path / "pkg" / "__pycache__").mkdir()
+        (tmp_path / "pkg" / "__pycache__" / "a.pyc").write_text("x")
+
+        assert dict(estimate._files_of(tmp_path / "pkg")) == before
+        assert list(before) == ["a.py"]
 
     def test_the_estimate_file_holds_totals_and_a_hash_of_its_content(
         self, lens_world, tmp_path

@@ -68,14 +68,18 @@ def measure(paths: Sequence[Path]) -> TrialCosts:
     of B-correctness's trials and is left out too.
 
     Raises:
-        UsageError: an artifact cannot be read or is incomplete, or an arm ran on
-            two models, whose costs have no common mean.
+        UsageError: an artifact cannot be read or is incomplete, one run is listed
+            twice, or an arm ran on two models, whose costs have no common mean.
     """
+    read: set[str] = set()
     models: dict[str, str] = {}
     costs: dict[str, list[float]] = {}
     for path in paths:
         load_lens_run(path)  # refuses an unreadable or incomplete run, naming the file
         run = read_artifact(json.loads(path.read_text(encoding="utf-8")))
+        if run.run_id in read:
+            raise UsageError(f"{path}: run {run.run_id} is listed twice")
+        read.add(run.run_id)
         for arm in run.arms:
             if models.setdefault(arm.label, arm.model) != arm.model:
                 raise UsageError(
@@ -142,6 +146,11 @@ def read_trial_costs(path: Path) -> TrialCosts:
 
 
 def _measured_arm(entry: Mapping) -> MeasuredArm:
+    model, trials = entry["model"], entry["trials"]
+    if not isinstance(model, str) or not model:
+        raise ValueError(f"model must be a name, got {model!r}")
+    if isinstance(trials, bool) or not isinstance(trials, int) or trials < 1:
+        raise ValueError(f"trials must be a positive integer, got {trials!r}")
     per_trial = entry["per_trial_usd"]
     if (
         isinstance(per_trial, bool)
@@ -149,4 +158,4 @@ def _measured_arm(entry: Mapping) -> MeasuredArm:
         or not 0 < per_trial < float("inf")
     ):
         raise ValueError(f"per_trial_usd must be a positive number, got {per_trial!r}")
-    return MeasuredArm(entry["model"], entry["trials"], float(per_trial))
+    return MeasuredArm(model, trials, float(per_trial))

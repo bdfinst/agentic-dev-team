@@ -36,7 +36,7 @@ APPROVED_USD = 5.0
 
 
 def sweep_of(lens: str = LENS_A, per_trial_usd: float = 0.5) -> SweepEstimate:
-    arm = ArmEstimate("B-generalist", 9, per_trial_usd, "measured")
+    arm = ArmEstimate("B-generalist", 9, per_trial_usd, "measured", "digest")
     return SweepEstimate((LensEstimate(lens, 3, (arm,)),))
 
 

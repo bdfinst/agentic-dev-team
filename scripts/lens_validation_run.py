@@ -25,7 +25,8 @@ A live run needs a human's approval of its estimate. `--estimate-only` prices th
 run (every arm's trials at its per-trial cost: the size model's estimate, or
 the cost measured in earlier runs, from --trial-costs),
 writes the estimate file, prints the path of the approval record that approves it
-and dispatches nothing. The estimate hash covers each arm's per-trial cost. A
+and dispatches nothing. The estimate hash covers each arm's per-trial cost,
+prompt and cases. A
 live run recomputes the estimate and refuses, exit 2, unless
 `<approvals dir>/<estimate hash>.json` is committed at HEAD with no change since,
 is not a symlink, names that hash and approves at least the estimate. The
