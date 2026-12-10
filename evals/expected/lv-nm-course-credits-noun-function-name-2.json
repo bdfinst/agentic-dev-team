@@ -1,0 +1,40 @@
+{
+  "fixture": "lv-nm-course-credits-noun-function-name-2",
+  "description": "Generated from lv-nm-course-credits: `find_missing_credits` is renamed `missing_credits`, a noun; a correct review reports noun-function-name-course_credits-line-59.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "noun-function-name-course_credits-line-59",
+          "anyOf": [
+            "noun",
+            "verb",
+            "missing_credits",
+            "find_missing_credits"
+          ],
+          "severityAnyOf": [
+            "error"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "noun-function-name:2",
+        "seed": "lv-nm-course-credits",
+        "note": "Label follows from the mutation: `find_missing_credits` is renamed `missing_credits`, a noun. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Severity Anchors (noun used as function name)."
+      }
+    }
+  }
+}

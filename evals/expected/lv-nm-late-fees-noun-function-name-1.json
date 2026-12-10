@@ -1,0 +1,40 @@
+{
+  "fixture": "lv-nm-late-fees-noun-function-name-1",
+  "description": "Generated from lv-nm-late-fees: `calculate_late_fee` is renamed `late_fee`, a noun; a correct review reports noun-function-name-late_fees-line-28.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "noun-function-name-late_fees-line-28",
+          "anyOf": [
+            "noun",
+            "verb",
+            "late_fee",
+            "calculate_late_fee"
+          ],
+          "severityAnyOf": [
+            "error"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "noun-function-name:1",
+        "seed": "lv-nm-late-fees",
+        "note": "Label follows from the mutation: `calculate_late_fee` is renamed `late_fee`, a noun. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Severity Anchors (noun used as function name)."
+      }
+    }
+  }
+}

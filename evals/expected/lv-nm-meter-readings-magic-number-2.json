@@ -1,0 +1,43 @@
+{
+  "fixture": "lv-nm-meter-readings-magic-number-2",
+  "description": "Generated from lv-nm-meter-readings: the one use of `OUTLIER_FACTOR` becomes the literal `3.0`; a correct review reports magic-number-meter_readings-line-50.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "magic-number-meter_readings-line-50",
+          "anyOf": [
+            "magic",
+            "literal",
+            "hardcoded",
+            "hard-coded",
+            "constant",
+            "named",
+            "OUTLIER_FACTOR"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "magic-number:2",
+        "seed": "lv-nm-meter-readings",
+        "note": "Label follows from the mutation: the one use of `OUTLIER_FACTOR` becomes the literal `3.0`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Magic values)."
+      }
+    }
+  }
+}

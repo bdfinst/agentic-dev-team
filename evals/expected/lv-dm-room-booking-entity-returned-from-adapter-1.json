@@ -1,0 +1,46 @@
+{
+  "fixture": "lv-dm-room-booking-entity-returned-from-adapter-1",
+  "description": "Generated from lv-dm-room-booking: `return to_booking_dto(booking)` in hotel/api/handlers.py returns `booking` itself; a correct review reports entity-returned-from-adapter-handlers-line-12.",
+  "applicableAgents": [
+    "domain-review"
+  ],
+  "agents": {
+    "domain-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "entity-returned-from-adapter-handlers-line-12",
+          "anyOf": [
+            "dto",
+            "entity",
+            "domain object",
+            "transfer",
+            "expos",
+            "leak",
+            "boundary",
+            "to_booking_dto",
+            "booking"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "entity-returned-from-adapter:1",
+        "seed": "lv-dm-room-booking",
+        "note": "Label follows from the mutation: `return to_booking_dto(booking)` in hotel/api/handlers.py returns `booking` itself. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/domain-review.md § Detect (Entity/DTO confusion: domain objects used for data transfer)."
+      }
+    }
+  }
+}

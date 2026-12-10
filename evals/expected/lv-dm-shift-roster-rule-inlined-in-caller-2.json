@@ -1,0 +1,45 @@
+{
+  "fixture": "lv-dm-shift-roster-rule-inlined-in-caller-2",
+  "description": "Generated from lv-dm-shift-roster: `shift.overtime_hours` in the adapters layer of rostering/api/dto.py becomes `max(shift.duration_hours - shift.REGULAR_HOURS, 0)`; a correct review reports rule-inlined-in-caller-dto-line-14.",
+  "applicableAgents": [
+    "domain-review"
+  ],
+  "agents": {
+    "domain-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "rule-inlined-in-caller-dto-line-14",
+          "anyOf": [
+            "business rule",
+            "domain",
+            "logic",
+            "inline",
+            "duplicat",
+            "belongs",
+            "entity",
+            "overtime_hours"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "rule-inlined-in-caller:2",
+        "seed": "lv-dm-shift-roster",
+        "note": "Label follows from the mutation: `shift.overtime_hours` in the adapters layer of rostering/api/dto.py becomes `max(shift.duration_hours - shift.REGULAR_HOURS, 0)`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/domain-review.md § Detect (Business logic placement)."
+      }
+    }
+  }
+}

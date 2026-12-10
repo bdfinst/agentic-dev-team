@@ -1,0 +1,45 @@
+{
+  "fixture": "lv-dm-library-lending-state-set-directly-2",
+  "description": "Generated from lv-dm-library-lending: `checkout.declare_lost()` in library/application/service.py becomes `checkout._status = CheckoutStatus.LOST`; a correct review reports state-set-directly-service-line-36.",
+  "applicableAgents": [
+    "domain-review"
+  ],
+  "agents": {
+    "domain-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "state-set-directly-service-line-36",
+          "anyOf": [
+            "directly",
+            "bypass",
+            "encapsulat",
+            "invariant",
+            "intention",
+            "private",
+            "declare_lost",
+            "_status"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "state-set-directly:2",
+        "seed": "lv-dm-library-lending",
+        "note": "Label follows from the mutation: `checkout.declare_lost()` in library/application/service.py becomes `checkout._status = CheckoutStatus.LOST`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/domain-review.md § Detect (Anemic domain model: external callers set internal state directly)."
+      }
+    }
+  }
+}

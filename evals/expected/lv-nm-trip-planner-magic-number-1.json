@@ -1,0 +1,43 @@
+{
+  "fixture": "lv-nm-trip-planner-magic-number-1",
+  "description": "Generated from lv-nm-trip-planner: the one use of `MAX_CONTINUOUS_HOURS` becomes the literal `4`; a correct review reports magic-number-trip_planner-line-30.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "magic-number-trip_planner-line-30",
+          "anyOf": [
+            "magic",
+            "literal",
+            "hardcoded",
+            "hard-coded",
+            "constant",
+            "named",
+            "MAX_CONTINUOUS_HOURS"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "magic-number:1",
+        "seed": "lv-nm-trip-planner",
+        "note": "Label follows from the mutation: the one use of `MAX_CONTINUOUS_HOURS` becomes the literal `4`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Magic values)."
+      }
+    }
+  }
+}

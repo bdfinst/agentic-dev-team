@@ -1,0 +1,45 @@
+{
+  "fixture": "lv-dm-loan-approval-rule-inlined-in-caller-2",
+  "description": "Generated from lv-dm-loan-approval: `loan.approved_amount` in the adapters layer of lending/api/dto.py becomes `loan.requested_amount * loan.APPROVAL_FRACTION`; a correct review reports rule-inlined-in-caller-dto-line-14.",
+  "applicableAgents": [
+    "domain-review"
+  ],
+  "agents": {
+    "domain-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "rule-inlined-in-caller-dto-line-14",
+          "anyOf": [
+            "business rule",
+            "domain",
+            "logic",
+            "inline",
+            "duplicat",
+            "belongs",
+            "entity",
+            "approved_amount"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "rule-inlined-in-caller:2",
+        "seed": "lv-dm-loan-approval",
+        "note": "Label follows from the mutation: `loan.approved_amount` in the adapters layer of lending/api/dto.py becomes `loan.requested_amount * loan.APPROVAL_FRACTION`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/domain-review.md § Detect (Business logic placement)."
+      }
+    }
+  }
+}

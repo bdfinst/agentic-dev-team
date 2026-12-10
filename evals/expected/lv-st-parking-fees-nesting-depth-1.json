@@ -1,0 +1,45 @@
+{
+  "fixture": "lv-st-parking-fees-nesting-depth-1",
+  "description": "Generated from lv-st-parking-fees: the guard clauses of `lot_revenue` become four nested levels; a correct review reports nesting-depth-rules-line-30.",
+  "applicableAgents": [
+    "structure-review"
+  ],
+  "agents": {
+    "structure-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "nesting-depth-rules-line-30",
+          "anyOf": [
+            "nest",
+            "depth",
+            "level",
+            "indent",
+            "guard clause",
+            "early return",
+            "flatten",
+            "lot_revenue"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "nesting-depth:1",
+        "seed": "lv-st-parking-fees",
+        "note": "Label follows from the mutation: the guard clauses of `lot_revenue` become four nested levels. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/structure-review.md § Detect (Nesting: >3 levels)."
+      }
+    }
+  }
+}

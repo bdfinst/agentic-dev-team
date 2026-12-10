@@ -1,0 +1,46 @@
+{
+  "fixture": "lv-dm-warranty-claim-entity-returned-from-adapter-3",
+  "description": "Generated from lv-dm-warranty-claim: `return to_claim_dto(claim)` in claims/api/handlers.py returns `claim` itself; a correct review reports entity-returned-from-adapter-handlers-line-26.",
+  "applicableAgents": [
+    "domain-review"
+  ],
+  "agents": {
+    "domain-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "entity-returned-from-adapter-handlers-line-26",
+          "anyOf": [
+            "dto",
+            "entity",
+            "domain object",
+            "transfer",
+            "expos",
+            "leak",
+            "boundary",
+            "to_claim_dto",
+            "claim"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "entity-returned-from-adapter:3",
+        "seed": "lv-dm-warranty-claim",
+        "note": "Label follows from the mutation: `return to_claim_dto(claim)` in claims/api/handlers.py returns `claim` itself. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/domain-review.md § Detect (Entity/DTO confusion: domain objects used for data transfer)."
+      }
+    }
+  }
+}

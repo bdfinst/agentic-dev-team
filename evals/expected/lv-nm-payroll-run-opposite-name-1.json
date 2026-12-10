@@ -1,0 +1,41 @@
+{
+  "fixture": "lv-nm-payroll-run-opposite-name-1",
+  "description": "Generated from lv-nm-payroll-run: `paid_sheets` in summarize_run is renamed `unpaid_sheets`, the opposite of what it holds; a correct review reports opposite-name-payroll_run-line-51.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "opposite-name-payroll_run-line-51",
+          "anyOf": [
+            "misleading",
+            "opposite",
+            "contradict",
+            "unpaid_sheets",
+            "paid_sheets"
+          ],
+          "severityAnyOf": [
+            "error"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "opposite-name:1",
+        "seed": "lv-nm-payroll-run",
+        "note": "Label follows from the mutation: `paid_sheets` in summarize_run is renamed `unpaid_sheets`, the opposite of what it holds. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Severity Anchors (name signals the opposite of the value)."
+      }
+    }
+  }
+}

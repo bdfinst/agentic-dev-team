@@ -1,0 +1,42 @@
+{
+  "fixture": "lv-nm-seat-booking-non-predicate-boolean-2",
+  "description": "Generated from lv-nm-seat-booking: boolean `can_refund` in calculate_refund is renamed `check`; a correct review reports non-predicate-boolean-seat_booking-line-50.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "non-predicate-boolean-seat_booking-line-50",
+          "anyOf": [
+            "boolean",
+            "predicate",
+            "prefix",
+            "check",
+            "can_refund"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "non-predicate-boolean:2",
+        "seed": "lv-nm-seat-booking",
+        "note": "Label follows from the mutation: boolean `can_refund` in calculate_refund is renamed `check`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Conventions: booleans missing is/has/can/should)."
+      }
+    }
+  }
+}
