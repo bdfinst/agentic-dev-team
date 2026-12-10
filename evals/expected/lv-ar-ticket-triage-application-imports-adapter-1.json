@@ -1,0 +1,64 @@
+{
+  "fixture": "lv-ar-ticket-triage-application-imports-adapter-1",
+  "description": "Generated from lv-ar-ticket-triage: `helpdesk.application.triage_ticket` (application) now imports `helpdesk.adapters.pager_http` (adapters); a correct review reports application-imports-adapter-triage_ticket-line-8-1.",
+  "applicableAgents": [
+    "arch-review"
+  ],
+  "agents": {
+    "arch-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "application-imports-adapter-triage_ticket-line-8-1",
+          "anyOf": [
+            "dependency rule",
+            "layer violation",
+            "layering",
+            "layer boundary",
+            "boundary violation",
+            "dependency direction",
+            "inward",
+            "hexagonal",
+            "ports and adapters",
+            "concrete adapter",
+            "bypass"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "helpdesk.adapters.pager_http"
+            ],
+            "places": [
+              {
+                "file": "helpdesk/application/triage_ticket.py",
+                "line": 8
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "application-imports-adapter:1",
+        "seed": "lv-ar-ticket-triage",
+        "note": "Label follows from the mutation: `helpdesk.application.triage_ticket` (application) now imports `helpdesk.adapters.pager_http` (adapters). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/arch-review.md § Detect (ADR compliance: hexagonal ports bypassed)."
+      }
+    }
+  }
+}

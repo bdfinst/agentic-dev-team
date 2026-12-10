@@ -16,8 +16,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+
+from .near_names import identifying_names, moved, opcodes
 
 GENERATOR = "scripts/eval_fixture_gen.py"
 PLAN_SCRIPTS = Path(__file__).resolve().parents[2] / "plugins" / "dev-team" / "scripts"
@@ -29,6 +31,15 @@ DERIVED_FILES = {
 # A planted defect is usually reported twice: as the unmet criterion and as its
 # uncovered scenario or balance issue. The cap leaves room for both.
 PLANTED_FINDING_ALLOWANCE = 2
+# A finding is near a changed line when its line is at most this far from it; a
+# reviewer's line numbers drift by a few lines. Places are one window either side
+# apart, so every changed line of a long hunk is within the window of one.
+NEAR_WINDOW = 5
+# A lens whose answers sit on neighbouring lines takes the exact line instead: the
+# constants of adjacent acceptance criteria are on adjacent lines. A deleted check
+# leaves only its neighbours to point at, so there a report of a neighbour's own
+# criterion still counts as near.
+NEAR_WINDOW_BY_LENS = {"spec-compliance-review": 0}
 # The block keys that say how an agent's output is read; a derived entry keeps
 # the seed's, and falls back to the profile's when the seed leaves one implicit.
 CONFIG_KEYS = ("grader", "task", "statusField", "findingFields", "requiredFields")
@@ -43,6 +54,23 @@ class MutationKind:
     name: str
     noun: str  # what `--index` counts, for messages
     indexed: bool = True
+
+
+@dataclass(frozen=True)
+class Near:
+    """Where a planted defect is, besides the lines the edit changes.
+
+    `names` are words a correct report of the site quotes; `generate` keeps only
+    those that identify the site (see `near_names`). `exact` are kept as given, such
+    as a criterion's wordings. `places` are further
+    `(file, seed line)` spots a correct report may point at, such as the other
+    module of a circular import or the spec line of an unmet criterion; a place
+    may add a third item, its own window in place of `NEAR_WINDOW`.
+    """
+
+    names: tuple[str, ...] = ()
+    places: tuple[tuple, ...] = ()
+    exact: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -61,6 +89,7 @@ class Target:
     finding_id: str | None = None
     keywords: tuple[str, ...] = ()
     match: dict = field(default_factory=dict)
+    near: Near | None = None
     provenance: str = ""
     blocked: str | None = None
     # Extra findings the cap allows beyond the seed's, in place of the default
@@ -151,7 +180,8 @@ def generate(
             f"{seed}: the seed's expected file has no `agents.{profile.agent}` object"
         )
     try:
-        tree = load_tree(seed_dir)
+        seed_tree = load_tree(seed_dir)
+        tree = dict(seed_tree)
         for edit in target.edits:
             edit.apply(tree)
         regenerate_derived_files(tree)
@@ -160,11 +190,79 @@ def generate(
 
     stem = f"{seed}-{mutation}-{index}" if kind.indexed else f"{seed}-{mutation}"
     label = f"{mutation}:{index}" if kind.indexed else mutation
-    return Generated(stem, tree, build_entry(profile, seed_entry, stem, label, target))
+    near = target.near
+    window = NEAR_WINDOW_BY_LENS.get(profile.agent, NEAR_WINDOW)
+    places = changed_places(seed_tree, tree, near.places, window) if near else []
+    if near:
+        near = replace(
+            near,
+            names=identifying_names(
+                near.names, near.exact, seed_tree, tree, near.places
+            ),
+            exact=(),
+        )
+    return Generated(
+        stem,
+        tree,
+        build_entry(
+            profile, seed_entry, stem, label, replace(target, near=near), places, window
+        ),
+    )
+
+
+def changed_places(
+    seed: dict[str, str],
+    mutant: dict[str, str],
+    extra: tuple[tuple, ...] = (),
+    window: int = NEAR_WINDOW,
+) -> list[dict]:
+    """The `{"file", "line"}` places a correct report of the mutant's change points at.
+
+    A reviewer reads the mutant, so lines are the mutant's. A replaced or added
+    run of lines is covered by places a window either side apart; a deleted run by the
+    line above and the line below. Each `extra` place is a seed line, moved to
+    where the edit left it; a third item is that place's own window, for a place
+    whose neighbours are other answers, such as the lines of a spec's criteria.
+    """
+    places: list[tuple] = []
+    for path in sorted(mutant):
+        if mutant[path] == seed.get(path):
+            continue
+        after = mutant[path].splitlines()
+        for tag, _, _, first, last in opcodes(seed.get(path, ""), mutant[path]):
+            if tag == "equal":
+                continue
+            lines = (
+                [*range(first + 1, last + 1)]
+                if last > first
+                else [
+                    number for number in (first, first + 1) if 1 <= number <= len(after)
+                ]
+            )
+            places += [(path, number) for number in _spaced(lines, window)]
+    for path, line, *own in extra:
+        where = moved(seed.get(path, ""), mutant.get(path, ""), line)
+        places.append((path, where, *own))
+    return [
+        {"file": path, "line": line, **({"within": own[0]} if own else {})}
+        for path, line, *own in dict.fromkeys(places)
+    ]
+
+
+def _spaced(lines: list[int], window: int) -> list[int]:
+    """Every `2 * window + 1`-th line of a run, and its last, so no line is out of reach."""
+    picked = lines[: len(lines) : 2 * window + 1]
+    return [*picked, lines[-1]] if lines and picked[-1] != lines[-1] else picked
 
 
 def build_entry(
-    profile: SeedProfile, seed_entry: dict, stem: str, label: str, target: Target
+    profile: SeedProfile,
+    seed_entry: dict,
+    stem: str,
+    label: str,
+    target: Target,
+    places: list[dict] | None = None,
+    window: int = NEAR_WINDOW,
 ) -> dict:
     seed_block = seed_entry.get("agents", {}).get(profile.agent, {})
     block = {
@@ -191,6 +289,11 @@ def build_entry(
                 "id": target.finding_id,
                 "anyOf": list(target.keywords),
                 **target.match,
+                **(
+                    {"near": _near_label(target.near, places, window)}
+                    if target.near
+                    else {}
+                ),
             }
         )
     seed_cap = _seed_cap(seed_block, profile)
@@ -229,6 +332,15 @@ def build_entry(
         "applicableAgents": [profile.agent],
         "agents": {profile.agent: block},
     }
+
+
+def _near_label(near: Near, places: list[dict] | None, window: int) -> dict:
+    label: dict = {}
+    if near.names:
+        label["names"] = list(near.names)
+    label["places"] = places or []
+    label["within"] = window
+    return label
 
 
 def regenerate_derived_files(tree: dict[str, str]) -> None:

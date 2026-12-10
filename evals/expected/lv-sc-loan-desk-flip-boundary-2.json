@@ -1,0 +1,85 @@
+{
+  "fixture": "lv-sc-loan-desk-flip-boundary-2",
+  "description": "Generated from lv-sc-loan-desk: the comparison `>=` at line 30 becomes `>`, so the boundary of criterion 4 moves by one; a correct review reports flip-boundary-loan_desk-line-30.",
+  "applicableAgents": [
+    "spec-compliance-review"
+  ],
+  "agents": {
+    "spec-compliance-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds one change: its specification under `{fixture}/docs/specs/`, its source under `{fixture}/src/` and its tests under `{fixture}/tests/`. Review the implementation against the specification. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedStatus": "fail",
+      "expectedFindingIds": [
+        {
+          "id": "flip-boundary-loan_desk-line-30",
+          "anyOf": [
+            "criteri",
+            "unmet",
+            "not met",
+            "no longer met",
+            "no longer satisfied",
+            "no longer enforced",
+            "acceptance",
+            "specification",
+            "requirement",
+            "does not meet",
+            "boundary",
+            "off-by-one",
+            "inclusive",
+            "exclusive"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`renew`",
+              "renew(",
+              ".renew",
+              "MAX_RENEWALS",
+              "criterion 4",
+              "criterion #4",
+              "AC4",
+              "AC-4"
+            ],
+            "places": [
+              {
+                "file": "src/loan_desk.py",
+                "line": 30
+              },
+              {
+                "file": "docs/specs/loan-desk.md",
+                "line": 8,
+                "within": 0
+              }
+            ],
+            "within": 0
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "flip-boundary:2",
+        "seed": "lv-sc-loan-desk",
+        "note": "Label follows from the mutation: the comparison `>=` at line 30 becomes `>`, so the boundary of criterion 4 moves by one. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/spec-compliance-review.md § Detection Patterns (Unmet acceptance criteria) and Severity Rules (an unmet criterion is always an error)."
+      }
+    }
+  }
+}

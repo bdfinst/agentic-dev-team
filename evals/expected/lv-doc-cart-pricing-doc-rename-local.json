@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-doc-cart-pricing-doc-rename-local",
+  "description": "Generated from lv-doc-cart-pricing: local `before` of remove_item renamed to `count_before`; a correct review reports nothing.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-rename-local",
+        "seed": "lv-doc-cart-pricing",
+        "note": "Label follows from the mutation: local `before` of remove_item renamed to `count_before`. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

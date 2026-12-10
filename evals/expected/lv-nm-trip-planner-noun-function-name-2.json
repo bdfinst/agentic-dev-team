@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-nm-trip-planner-noun-function-name-2",
+  "description": "Generated from lv-nm-trip-planner: `find_fuel_stops` is renamed `fuel_stops`, a noun; a correct review reports noun-function-name-trip_planner-line-37.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "noun-function-name-trip_planner-line-37",
+          "anyOf": [
+            "noun",
+            "a verb",
+            "verb-",
+            "verb phrase",
+            "action verb"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "find_fuel_stops",
+              "fuel_stops"
+            ],
+            "places": [
+              {
+                "file": "trip_planner.py",
+                "line": 37
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "noun-function-name:2",
+        "seed": "lv-nm-trip-planner",
+        "note": "Label follows from the mutation: `find_fuel_stops` is renamed `fuel_stops`, a noun. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Severity Anchors (noun used as function name)."
+      }
+    }
+  }
+}

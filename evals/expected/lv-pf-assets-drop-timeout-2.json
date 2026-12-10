@@ -1,0 +1,61 @@
+{
+  "fixture": "lv-pf-assets-drop-timeout-2",
+  "description": "Generated from lv-pf-assets: the timeout is removed from the call to `urlopen` in `fetch` (assets.py line 36); a correct review reports drop-timeout-assets-line-36.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-timeout-assets-line-36",
+          "anyOf": [
+            "timeout",
+            "hang",
+            "indefinite",
+            "deadline",
+            "unbounded wait",
+            "no time limit"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`fetch`",
+              "fetch(",
+              ".fetch"
+            ],
+            "places": [
+              {
+                "file": "assets.py",
+                "line": 36
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-timeout:2",
+        "seed": "lv-pf-assets",
+        "note": "Label follows from the mutation: the timeout is removed from the call to `urlopen` in `fetch` (assets.py line 36). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Timeouts and degradation, network calls without timeout."
+      }
+    }
+  }
+}

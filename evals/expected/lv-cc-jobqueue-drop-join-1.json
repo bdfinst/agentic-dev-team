@@ -1,0 +1,69 @@
+{
+  "fixture": "lv-cc-jobqueue-drop-join-1",
+  "description": "Generated from lv-cc-jobqueue: the wait on `self._jobs` is removed from `drain` (jobqueue.py line 80); a correct review reports drop-join-jobqueue-line-80.",
+  "applicableAgents": [
+    "concurrency-review"
+  ],
+  "agents": {
+    "concurrency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-join-jobqueue-line-80",
+          "anyOf": [
+            "join",
+            "does not wait",
+            "doesn't wait",
+            "never waits",
+            "without waiting",
+            "not waited",
+            "still running",
+            "not finished",
+            "unfinished",
+            "orphan"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`drain`",
+              "drain(",
+              ".drain"
+            ],
+            "places": [
+              {
+                "file": "jobqueue.py",
+                "line": 79
+              },
+              {
+                "file": "jobqueue.py",
+                "line": 80
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-join:1",
+        "seed": "lv-cc-jobqueue",
+        "note": "Label follows from the mutation: the wait on `self._jobs` is removed from `drain` (jobqueue.py line 80). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
+      }
+    }
+  }
+}

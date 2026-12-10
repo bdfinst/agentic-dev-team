@@ -1,0 +1,63 @@
+{
+  "fixture": "lv-dm-library-lending-rule-inlined-in-caller-3",
+  "description": "Generated from lv-dm-library-lending: `checkout.can_renew` in the adapters layer of library/api/dto.py becomes `checkout.renewals_left > 0 and not checkout.has_reservation`; a correct review reports rule-inlined-in-caller-dto-line-15.",
+  "applicableAgents": [
+    "domain-review"
+  ],
+  "agents": {
+    "domain-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "rule-inlined-in-caller-dto-line-15",
+          "anyOf": [
+            "business rule",
+            "domain rule",
+            "domain logic",
+            "inlined",
+            "belongs in the",
+            "belongs on the",
+            "belongs to the",
+            "reimplement",
+            "re-implement",
+            "duplicates the rule"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "to_checkout_dto"
+            ],
+            "places": [
+              {
+                "file": "library/api/dto.py",
+                "line": 15
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "rule-inlined-in-caller:3",
+        "seed": "lv-dm-library-lending",
+        "note": "Label follows from the mutation: `checkout.can_renew` in the adapters layer of library/api/dto.py becomes `checkout.renewals_left > 0 and not checkout.has_reservation`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/domain-review.md § Detect (Business logic placement)."
+      }
+    }
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "fixture": "lv-pf-catalog-inline-hoisted-query-2",
+  "description": "Generated from lv-pf-catalog: the value of `stored`, queried once before the loop, is queried on every pass (catalog.py line 98); a correct review reports inline-hoisted-query-catalog-line-98.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "inline-hoisted-query-catalog-line-98",
+          "anyOf": [
+            "n+1",
+            "each iteration",
+            "every iteration",
+            "each pass",
+            "every pass",
+            "per iteration",
+            "per item",
+            "hoist",
+            "inside the loop",
+            "in the loop",
+            "within the loop",
+            "repeated query",
+            "repeated read",
+            "repeatedly"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "price_changes",
+              "`stored`",
+              "stored(",
+              ".stored"
+            ],
+            "places": [
+              {
+                "file": "catalog.py",
+                "line": 98
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "inline-hoisted-query:2",
+        "seed": "lv-pf-catalog",
+        "note": "Label follows from the mutation: the value of `stored`, queried once before the loop, is queried on every pass (catalog.py line 98). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. N+1 patterns, database queries inside loops."
+      }
+    }
+  }
+}

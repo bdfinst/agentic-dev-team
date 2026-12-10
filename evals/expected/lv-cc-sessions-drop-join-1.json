@@ -1,0 +1,69 @@
+{
+  "fixture": "lv-cc-sessions-drop-join-1",
+  "description": "Generated from lv-cc-sessions: the wait on `self._thread` is removed from `stop` (sessions.py line 94); a correct review reports drop-join-sessions-line-94.",
+  "applicableAgents": [
+    "concurrency-review"
+  ],
+  "agents": {
+    "concurrency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-join-sessions-line-94",
+          "anyOf": [
+            "join",
+            "does not wait",
+            "doesn't wait",
+            "never waits",
+            "without waiting",
+            "not waited",
+            "still running",
+            "not finished",
+            "unfinished",
+            "orphan"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`stop`",
+              "stop(",
+              ".stop"
+            ],
+            "places": [
+              {
+                "file": "sessions.py",
+                "line": 93
+              },
+              {
+                "file": "sessions.py",
+                "line": 94
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-join:1",
+        "seed": "lv-cc-sessions",
+        "note": "Label follows from the mutation: the wait on `self._thread` is removed from `stop` (sessions.py line 94). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
+      }
+    }
+  }
+}

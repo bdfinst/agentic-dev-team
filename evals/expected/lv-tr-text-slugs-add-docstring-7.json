@@ -1,0 +1,32 @@
+{
+  "fixture": "lv-tr-text-slugs-add-docstring-7",
+  "description": "Generated from lv-tr-text-slugs: a one-line docstring added to test_truncate_words_keeps_a_short_text_unchanged, behavior unchanged; a correct review reports nothing.",
+  "applicableAgents": [
+    "test-review"
+  ],
+  "agents": {
+    "test-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests against the module. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedStatus": "pass",
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "add-docstring:7",
+        "seed": "lv-tr-text-slugs",
+        "note": "Label follows from the mutation: a one-line docstring added to test_truncate_words_keeps_a_short_text_unchanged, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

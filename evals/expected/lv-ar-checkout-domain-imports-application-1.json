@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-ar-checkout-domain-imports-application-1",
+  "description": "Generated from lv-ar-checkout: `shop.domain.events` (domain) now imports `shop.application.place_order` (application); a correct review reports domain-imports-application-events-line-6.",
+  "applicableAgents": [
+    "arch-review"
+  ],
+  "agents": {
+    "arch-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "domain-imports-application-events-line-6",
+          "anyOf": [
+            "dependency rule",
+            "layer violation",
+            "layering",
+            "layer boundary",
+            "boundary violation",
+            "dependency direction",
+            "inward",
+            "hexagonal",
+            "ports and adapters",
+            "application layer",
+            "domain layer"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "shop/domain/events.py",
+                "line": 6
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "domain-imports-application:1",
+        "seed": "lv-ar-checkout",
+        "note": "Label follows from the mutation: `shop.domain.events` (domain) now imports `shop.application.place_order` (application). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/arch-review.md § Detect (Layer boundary violations)."
+      }
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "fixture": "lv-dm-shift-roster-rule-inlined-in-caller-3",
+  "description": "Generated from lv-dm-shift-roster: `shift.can_assign` in the adapters layer of rostering/api/dto.py becomes `shift.is_open and shift.duration_hours > 0`; a correct review reports rule-inlined-in-caller-dto-line-15.",
+  "applicableAgents": [
+    "domain-review"
+  ],
+  "agents": {
+    "domain-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "rule-inlined-in-caller-dto-line-15",
+          "anyOf": [
+            "business rule",
+            "domain rule",
+            "domain logic",
+            "inlined",
+            "belongs in the",
+            "belongs on the",
+            "belongs to the",
+            "reimplement",
+            "re-implement",
+            "duplicates the rule"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "to_shift_dto"
+            ],
+            "places": [
+              {
+                "file": "rostering/api/dto.py",
+                "line": 15
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "rule-inlined-in-caller:3",
+        "seed": "lv-dm-shift-roster",
+        "note": "Label follows from the mutation: `shift.can_assign` in the adapters layer of rostering/api/dto.py becomes `shift.is_open and shift.duration_hours > 0`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/domain-review.md § Detect (Business logic placement)."
+      }
+    }
+  }
+}

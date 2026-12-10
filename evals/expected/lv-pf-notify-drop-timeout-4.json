@@ -1,0 +1,59 @@
+{
+  "fixture": "lv-pf-notify-drop-timeout-4",
+  "description": "Generated from lv-pf-notify: the timeout is removed from the call to `SMTP` in `deliver_all` (notify.py line 70); a correct review reports drop-timeout-notify-line-70.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-timeout-notify-line-70",
+          "anyOf": [
+            "timeout",
+            "hang",
+            "indefinite",
+            "deadline",
+            "unbounded wait",
+            "no time limit"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "deliver_all"
+            ],
+            "places": [
+              {
+                "file": "notify.py",
+                "line": 70
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-timeout:4",
+        "seed": "lv-pf-notify",
+        "note": "Label follows from the mutation: the timeout is removed from the call to `SMTP` in `deliver_all` (notify.py line 70). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Timeouts and degradation, network calls without timeout."
+      }
+    }
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "fixture": "lv-cc-spooler-drop-join-1",
+  "description": "Generated from lv-cc-spooler: the wait on `thread` is removed from `print_all` (spooler.py line 86); a correct review reports drop-join-spooler-line-86.",
+  "applicableAgents": [
+    "concurrency-review"
+  ],
+  "agents": {
+    "concurrency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-join-spooler-line-86",
+          "anyOf": [
+            "join",
+            "does not wait",
+            "doesn't wait",
+            "never waits",
+            "without waiting",
+            "not waited",
+            "still running",
+            "not finished",
+            "unfinished",
+            "orphan"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "print_all"
+            ],
+            "places": [
+              {
+                "file": "spooler.py",
+                "line": 85
+              },
+              {
+                "file": "spooler.py",
+                "line": 86
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-join:1",
+        "seed": "lv-cc-spooler",
+        "note": "Label follows from the mutation: the wait on `thread` is removed from `print_all` (spooler.py line 86). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
+      }
+    }
+  }
+}
