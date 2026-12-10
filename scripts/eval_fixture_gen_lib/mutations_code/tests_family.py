@@ -116,7 +116,7 @@ def declare(kind: Kind) -> Kind:
 class SiteEdit:
     """Apply the `index`-th (1-based) site of `kind` in the file `path`.
 
-        `line` and `text` are where that site was when the target was built. `tied` is
+    `line` and `text` are where that site was when the target was built. `tied` is
     the criterion the site breaks, as `_criteria` listed it then: a spec that has
     drifted would give the label the wrong criterion, so the edit refuses it.
     """
