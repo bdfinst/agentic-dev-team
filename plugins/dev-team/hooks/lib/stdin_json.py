@@ -62,6 +62,13 @@ def read_stdin_json(*, gate: bool = False) -> dict | None:
     return None
 
 
+def payload_string(payload: dict, key: str) -> str | None:
+    """The payload's `key` when it is a non-empty string with no NUL byte, else
+    None. A NUL in `cwd` would raise `ValueError` from `subprocess.run`."""
+    value = payload.get(key)
+    return value if isinstance(value, str) and value and "\0" not in value else None
+
+
 def resolve_cwd(payload: dict) -> str:
     """Return the hook payload's ``cwd`` if it names a real directory, else
     the process's own working directory.

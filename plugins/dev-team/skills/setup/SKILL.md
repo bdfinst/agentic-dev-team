@@ -973,7 +973,7 @@ memory/
 reports/
 metrics/
 plans/
-.pr-review-passed" >> .gitignore
+.pr-review-*" >> .gitignore
   echo "gitignore-updated"
 else
   echo "gitignore-already-covered"

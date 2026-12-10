@@ -104,7 +104,7 @@ def test_step4_boundary_event_command_names_an_existing_script_and_a_valid_event
     assert flag_listed_in_help(event.group(1), output), "--event rejects the value"
 
 
-# PR gate (hooks/pre_pr_review.py _dispatch_failure_verdict) vetoes on a dispatch-failure event, so a recovered dispatch must never emit one
+# PR gate (hooks/lib/pr_review_evidence.py _dispatch_failure_verdict) vetoes on a dispatch-failure event, so a recovered dispatch must never emit one
 # contract-pin: fix:93420aab
 def test_step4_recovered_dispatch_never_emits_the_event():
     # Anchored to the guarantee, not a bare tool name: a rewrite that drops it
