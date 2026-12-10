@@ -37,13 +37,17 @@ from ..core import (
     register_mutation,
     register_seed,
 )
-from ._edit import FINDING_TEXT_FIELDS, mutant_hazard, require_one_hunk
-from ._sites import SourceIndex
+from ._edit import (
+    FINDING_TEXT_FIELDS,
+    mutant_hazard,
+    require_fixtures_dir,
+    require_one_hunk,
+)
+from ._sites import SourceIndex, comparison_operator_sites
 
 TEST_REVIEW = "test-review"
 SPEC_COMPLIANCE = "spec-compliance-review"
 
-FIXTURES_DIR = Path(__file__).resolve().parents[3] / "evals" / "fixtures"
 FINDINGS_FIELD = "issues"
 
 
@@ -814,6 +818,7 @@ def find_flip_boundary(path: str, files: dict[str, str]) -> list[Change]:
         and len(node.ops) == 1
         and type(node.ops[0]) in _FLIPPED
     ]
+    token_sites = {op: comparison_operator_sites(source.text, op) for op in _FLIPPED}
     changes = []
     for node in sorted(compares, key=lambda n: (n.lineno, n.col_offset)):
         limits = [
@@ -829,9 +834,12 @@ def find_flip_boundary(path: str, files: dict[str, str]) -> list[Change]:
         op = type(node.ops[0])
         gap_start = source.span(node.left)[1]
         gap_end = source.span(node.comparators[0])[0]
-        at = source.text.find(_TOKEN[op], gap_start, gap_end)
-        if at < 0:
+        site = next(
+            (s for s in token_sites[op] if gap_start <= s.start < gap_end), None
+        )
+        if site is None:
             continue
+        at = site.start
         criterion, blocked = _tie(files, _number(limits[0]))
         summary = (
             f"the comparison `{_TOKEN[op]}` at line {node.lineno} becomes "
@@ -1298,5 +1306,5 @@ def profile_for(spec: SeedSpec, fixtures_dir: Path) -> SeedProfile:
 
 
 for _spec in SEED_SPECS:
-    if (FIXTURES_DIR / _spec.stem).is_dir():
-        register_seed(profile_for(_spec, FIXTURES_DIR))
+    if (require_fixtures_dir() / _spec.stem).is_dir():
+        register_seed(profile_for(_spec, require_fixtures_dir()))

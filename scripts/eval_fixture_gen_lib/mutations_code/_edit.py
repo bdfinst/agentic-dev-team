@@ -1,8 +1,10 @@
-"""Edits that plant a code defect, and the one-hunk rule every such edit obeys.
+"""Shared edit helpers for the code-defect families, and the one-hunk rule every edit obeys.
 
-`OperatorSwap` is the only place a code mutation changes a seed, and it calls
-`require_one_hunk` on every change, so a mutation family built on it cannot skip
-the rule. A family declares its swap as data through `operator_swap_targets`.
+`require_one_hunk` is the one place the rule lives. `OperatorSwap` (a comparison
+operator swap) and `RenameLocal` (a clean rename) call it, and each family's own
+edits do too, so a family cannot skip it. `mutant_hazard` finds a mutant that
+would crash instead of showing its labelled defect, and `FINDING_TEXT_FIELDS`
+names the finding fields a label's keywords search.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ import difflib
 import re
 from collections import Counter
 from dataclasses import dataclass
+from pathlib import Path
 
 from ..core import MutationError, Target, read_file
 from ._sites import (
@@ -26,6 +29,19 @@ from ._sites import (
 # mutation name, and its `category` and `criterion` echo the lens's rule ids and
 # the spec; a keyword is looked for in these two fields only.
 FINDING_TEXT_FIELDS = ["message", "suggestedFix"]
+
+FIXTURES_DIR = Path(__file__).resolve().parents[3] / "evals" / "fixtures"
+
+
+def require_fixtures_dir() -> Path:
+    """The fixtures directory; a missing one is an error, not an empty corpus.
+
+    A seed whose own directory is absent is skipped by its family, which is only
+    safe while the directory that holds every seed is there.
+    """
+    if not FIXTURES_DIR.is_dir():
+        raise MutationError(f"the fixtures directory {FIXTURES_DIR} does not exist")
+    return FIXTURES_DIR
 
 
 def replace_site(text: str, site: Site, replacement: str) -> str:

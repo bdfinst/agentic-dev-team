@@ -20,7 +20,6 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from itertools import pairwise
-from pathlib import Path
 
 from ..core import (
     MutationError,
@@ -35,22 +34,18 @@ from ._edit import (
     FINDING_TEXT_FIELDS,
     RenameLocal,
     mutant_hazard,
-    operator_swap_targets,
     replace_site,
+    require_fixtures_dir,
     require_one_hunk,
 )
 from ._sites import Site, SourceIndex
-from .comparison import LT_TO_LE, lt_to_le_targets
+from .comparison import LT_TO_LE, boundary_targets, lt_to_le_targets
 
 CORRECTNESS = "correctness-review"
 CONCURRENCY = "concurrency-review"
 PERFORMANCE = "performance-review"
 
-FIXTURES = Path(__file__).resolve().parents[3] / "evals" / "fixtures"
 
-GT_TO_GE = "gt-to-ge"
-GE_TO_GT = "ge-to-gt"
-LE_TO_LT = "le-to-lt"
 DROP_GUARD = "drop-guard"
 DROP_ASSIGNMENT = "drop-assignment"
 FSTRING_TO_LITERAL = "fstring-to-literal"
@@ -294,49 +289,6 @@ def _names(node: ast.AST, ctx: type) -> set[str]:
         for child in ast.walk(node)
         if isinstance(child, ast.Name) and isinstance(child.ctx, ctx)
     }
-
-
-# --- correctness: boundary swaps (the helpers comparison.py already provides) ---
-
-
-def _boundary_targets(ast_type: type, new: str, keywords: tuple[str, ...]):
-    def targets(path: str, source: str) -> tuple[Target, ...]:
-        return operator_swap_targets(
-            path,
-            source,
-            ast_type,
-            new,
-            finding_id_prefix=_BOUNDARY_NAMES[ast_type],
-            keywords=keywords,
-            match=_match(),
-        )
-
-    return targets
-
-
-_BOUNDARY_NAMES = {ast.Gt: GT_TO_GE, ast.GtE: GE_TO_GT, ast.LtE: LE_TO_LT}
-_BOUNDARY_COMMON = ("off-by-one", "boundary")
-_BOUNDARY_TARGETS = {
-    GT_TO_GE: _boundary_targets(
-        ast.Gt, ">=", (">=", *_BOUNDARY_COMMON, "inclusive", "greater than or equal")
-    ),
-    GE_TO_GT: _boundary_targets(
-        ast.GtE,
-        ">",
-        ("`>`", "'>'", *_BOUNDARY_COMMON, "exclusive", "strict", "greater than"),
-    ),
-    LE_TO_LT: _boundary_targets(
-        ast.LtE,
-        "<",
-        ("`<`", "'<'", *_BOUNDARY_COMMON, "exclusive", "strict", "less than"),
-    ),
-}
-for _name, _noun in (
-    (GT_TO_GE, "comparison"),
-    (GE_TO_GT, "comparison"),
-    (LE_TO_LT, "comparison"),
-):
-    register_mutation(MutationKind(_name, _noun))
 
 
 # --- correctness: guards, assignments, interpolation, polarity --------------------
@@ -1424,10 +1376,8 @@ def code_profile(
         targets[LT_TO_LE] = _with_contract(
             lt_to_le_targets(path, source), _comparison_contract(LT_TO_LE)
         )
-        for name, build in _BOUNDARY_TARGETS.items():
-            targets[name] = _with_contract(
-                build(path, source), _comparison_contract(name)
-            )
+        for name, found in boundary_targets(path, source).items():
+            targets[name] = _with_contract(found, _comparison_contract(name))
     for name in (*_LENS_KINDS.get(lens, ()), *CLEAN_KINDS):
         targets[name] = rewrite_targets(path, source, KINDS[name])
     targets[RENAME_LOCAL] = _rename_targets(path, source, renames)
@@ -1515,8 +1465,9 @@ _CORPUS: tuple[tuple[str, str, str, tuple[tuple[str, str, str], ...]], ...] = (
 
 
 def _register_corpus() -> None:
+    fixtures = require_fixtures_dir()
     for stem, lens, filename, renames in _CORPUS:
-        seed = FIXTURES / stem / filename
+        seed = fixtures / stem / filename
         if seed.is_file():
             source = seed.read_text(encoding="utf-8")
             register_seed(code_profile(stem, lens, filename, source, renames))

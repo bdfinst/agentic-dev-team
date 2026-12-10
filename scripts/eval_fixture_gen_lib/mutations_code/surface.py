@@ -46,10 +46,9 @@ from ._edit import (
     FINDING_TEXT_FIELDS,
     RenameLocal,
     mutant_hazard,
+    require_fixtures_dir,
     require_one_hunk,
 )
-
-FIXTURES_DIR = Path(__file__).resolve().parents[3] / "evals" / "fixtures"
 
 SECURITY = "security-review"
 DOC = "doc-review"
@@ -446,9 +445,10 @@ def defect_targets(
 
 
 def seed_profile(
-    spec: SeedSpec, lens: str, fixtures_dir: Path = FIXTURES_DIR
+    spec: SeedSpec, lens: str, fixtures_dir: Path | None = None
 ) -> SeedProfile | None:
     """The profile for a seed, or None when its fixture is not on disk."""
+    fixtures_dir = fixtures_dir or require_fixtures_dir()
     texts = {}
     for name in (spec.code, spec.readme):
         if name and (path := fixtures_dir / spec.stem / name).is_file():

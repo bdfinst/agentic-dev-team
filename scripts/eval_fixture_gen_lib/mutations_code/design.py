@@ -21,7 +21,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from itertools import pairwise
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 
 from ..core import (
     MutationError,
@@ -33,10 +33,13 @@ from ..core import (
     register_mutation,
     register_seed,
 )
-from ._edit import FINDING_TEXT_FIELDS, mutant_hazard, require_one_hunk
+from ._edit import (
+    FINDING_TEXT_FIELDS,
+    mutant_hazard,
+    require_fixtures_dir,
+    require_one_hunk,
+)
 from ._sites import SourceIndex
-
-FIXTURES_DIR = Path(__file__).resolve().parents[3] / "evals" / "fixtures"
 
 STRUCTURE, NAMING, DOMAIN, ARCH = (
     "structure-review",
@@ -2002,11 +2005,12 @@ _kind(
 
 
 def _register_seeds() -> None:
+    fixtures = require_fixtures_dir()
     for lens, stems in SEED_STEMS.items():
         for stem in stems:
-            if not (FIXTURES_DIR / stem).is_dir():
+            if not (fixtures / stem).is_dir():
                 continue
-            tree = load_tree(FIXTURES_DIR / stem)
+            tree = load_tree(fixtures / stem)
             register_seed(
                 SeedProfile(
                     stem=stem,
