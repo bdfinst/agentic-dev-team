@@ -26,8 +26,11 @@ cost for checks unrelated to doubling detection).
 from __future__ import annotations
 
 import json
+import re
 import sys
 from typing import ClassVar
+
+import pytest
 
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
@@ -229,6 +232,64 @@ class TestNoAssertion:
 
         assert len(_findings_by_category(result, "no-assertion")) == 1
         assert result["mechanicalFail"] is True
+
+    @pytest.mark.parametrize(
+        ("filename", "source"),
+        [
+            pytest.param(
+                "test_widget.py",
+                "def test_renders(\n"
+                "    widget,  # the caller's widget\n"
+                "):\n"
+                "    assert widget.render()\n"
+                "\n"
+                "\n"
+                "def helper():\n"
+                "    return split(')')\n",
+                id="python-comment-quote-is-inert",
+            ),
+            pytest.param(
+                "test_widget.py",
+                "def test_renders(widget, n=4 // 2):\n"
+                "    assert widget.render(n)\n"
+                "\n"
+                "\n"
+                "def helper():\n"
+                "    return split(')')\n",
+                id="python-floor-division-is-not-a-comment",
+            ),
+            pytest.param(
+                "test_widget.py",
+                'def test_renders(widget, sep="#\'"):\n'
+                "    assert widget.render(sep)\n"
+                "\n"
+                "\n"
+                "def helper():\n"
+                '    return split("\')")\n',
+                id="python-hash-in-string-is-string-content",
+            ),
+            pytest.param(
+                "widget.test.js",
+                "it('reads', () => { expect(this.#v.get(')')).toBe(1); });\n",
+                id="js-private-field-hash-is-not-a-comment",
+            ),
+        ],
+    )
+    def test_comment_syntax_follows_the_file_language(self, tmp_path, filename, source):
+        """Comment masking follows the file's language: Python masks `#`
+        to end of line and leaves `//` alone; JS/TS masks `//` and leaves
+        `#` alone. A wrong rule blanks a real `)` or opens a fake string,
+        moving the test's body boundary and firing a false no-assertion or
+        parse-failure."""
+        test_file = _tests_dir(tmp_path) / filename
+        test_file.write_text(source, encoding="utf-8")
+
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
+
+        assert result["findings"] == []
+        assert result["mechanicalFail"] is False
 
 
 class TestJsTestCallMemberAccessRegression:
@@ -1082,4 +1143,10 @@ class TestGatingCategoryDriftGuard:
 
     def test_test_review_md_references_this_script_by_path(self):
         text = AGENT_MD.read_text(encoding="utf-8")
-        assert "scripts/test_review_mechanics.py" in text
+        refs = re.findall(
+            r"\$\{CLAUDE_PLUGIN_ROOT\}/(scripts/[\w./-]*test_review_mechanics\.py)\b",
+            text,
+        )
+        assert refs
+        for ref in refs:
+            assert (_REPO_ROOT / "plugins" / "dev-team" / ref).is_file(), ref

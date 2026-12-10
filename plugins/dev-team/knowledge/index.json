@@ -2191,7 +2191,7 @@
       "anchor": "preferred-vs-backup"
     },
     "Catalog": {
-      "summary": "| Stack | Library | Protocol scope |",
+      "summary": "| Stack | Library | Protocol scope | Gate |",
       "anchor": "catalog"
     },
     "Resolution order": {
@@ -3167,7 +3167,7 @@
       "anchor": "8-save-correction-prompts-for-remaining-issues"
     },
     "9. Write pre-commit gate file": {
-      "summary": "**This step is NOT skipped by `--json` (issue #1904 Bug 2b) — see step 7's own note.** It applies whenever the scope condition below holds, `--json` or not; step 7 only skips step **8** for `--json`.",
+      "summary": "**This step is NOT skipped by `--json` (issue #1904 Bug 2b) — see step 7's own note.** It runs when the review was auto-scoped to uncommitted changes or scoped via `--since <base>` (`/pr`'s path to `gh pr create`).",
       "anchor": "9-write-pre-commit-gate-file"
     },
     "Lint candidate finder": {
@@ -3319,6 +3319,68 @@
     "5. Load phase context": {
       "summary": "Based on the identified phase:",
       "anchor": "5-load-phase-context"
+    }
+  },
+  "plugins/dev-team/skills/contract-testing/SKILL.md": {
+    "Parse Arguments": {
+      "summary": "Positional: `<target>`.",
+      "anchor": "parse-arguments"
+    },
+    "Glossary": {
+      "summary": "| Term | Meaning |",
+      "anchor": "glossary"
+    },
+    "Steps": {
+      "summary": "Run the gates in this order.",
+      "anchor": "steps"
+    },
+    "1. Component": {
+      "summary": "1.",
+      "anchor": "1-component"
+    },
+    "2. Preflight": {
+      "summary": "1.",
+      "anchor": "2-preflight"
+    },
+    "3. Roles": {
+      "summary": "1.",
+      "anchor": "3-roles"
+    },
+    "4. Artifact approval": {
+      "summary": "Follow [contract-artifacts](references/contract-artifacts.md) for the artifact rules.",
+      "anchor": "4-artifact-approval"
+    },
+    "5. Write": {
+      "summary": "1.",
+      "anchor": "5-write"
+    },
+    "6. Verify": {
+      "summary": "1.",
+      "anchor": "6-verify"
+    },
+    "7. Report": {
+      "summary": "1.",
+      "anchor": "7-report"
+    },
+    "Stop conditions": {
+      "summary": "Each row has an id.",
+      "anchor": "stop-conditions"
+    },
+    "Flag rules": {
+      "summary": "`--yes` approves the component and its roles.",
+      "anchor": "flag-rules"
+    },
+    "Audit trail": {
+      "summary": "Each human gate (roles, artifact or draft approval, other-tool) and each `--yes` bypass appends an `approval` entry to `.claude/metrics/config-changelog.jsonl` in the target repo.",
+      "anchor": "audit-trail"
+    },
+    "Constraints": {
+      "summary": "Write only test code, test configuration, test dependencies, contract artifacts, and the audit entry.",
+      "anchor": "constraints"
+    },
+    "Final line": {
+      "summary": "The last line of every run is `contract-testing-result: <passed|draft-only|blocked|not-run|failed>`.",
+      "anchor": "final-line"
     }
   },
   "plugins/dev-team/skills/cost-report/SKILL.md": {

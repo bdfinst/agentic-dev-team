@@ -9,29 +9,48 @@ commonly bakes in the absolute
 filesystem path of the machine that wrote it (Repowise/CodeGraph MCP
 registration) and breaks for every other clone if committed — issue #1376.
 
-These are structural sensors over shipped SKILL.md prose — pure text greps,
-matching the pattern in test_setup_install_guards.py — not state-mutating
-filesystem tests, since the actual `.gitignore` append is a shell block an
-agent runs, not a standalone script this suite can invoke directly.
+The gate-file test runs the skill's `.gitignore` block in a throwaway repository
+and asks git. The others are structural sensors over shipped SKILL.md prose,
+matching the pattern in test_setup_install_guards.py.
 """
 
 from __future__ import annotations
 
 import re
+import subprocess
+import sys
+from functools import partial
 
+import pytest
 from skill_doc_helpers import PLUGIN_ROOT, collapsed, section_outside_code
+
+sys.path.insert(0, str(PLUGIN_ROOT / "tests" / "lib"))
+from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 
 SETUP = (PLUGIN_ROOT / "skills" / "setup" / "SKILL.md").read_text(encoding="utf-8")
 
 
-def test_review_passed_is_appended_to_runtime_artifacts_gitignore_block():
-    body = collapsed(SETUP)
-    # Bound the match to the fenced bash block itself (MARKER= line up to
-    # the closing ```), not the whole document — .pr-review-passed also
-    # appears, unrelated, in the Step 12 sample report further down.
-    block = re.search(r'MARKER="# dev-team workflow runtime artifacts.*?```', body)
-    assert block
-    assert ".pr-review-passed" in block.group(0)
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".claude/memory/.pr-review-passed",
+        ".claude/memory/review-round-state.json",
+        ".pr-review-passed",  # where older plugin versions wrote the gate file
+    ],
+)
+def test_the_runtime_artifacts_block_makes_git_ignore_the_review_state(tmp_path, path):
+    block = next(
+        body
+        for body in re.findall(r"```bash\n(.*?)```", SETUP, re.DOTALL)
+        if 'MARKER="# dev-team workflow runtime artifacts' in body
+    )
+    env = hermetic_git_env(tmp_path)
+    run = partial(subprocess.run, cwd=tmp_path, env=env, capture_output=True, text=True)
+    run(["git", "init", "-q"], check=True)
+
+    run(["bash", "-c", block], check=True)
+
+    assert run(["git", "check-ignore", "-q", path]).returncode == 0
 
 
 def test_dev_team_reports_line_is_anchored_not_a_blanket_ignore():

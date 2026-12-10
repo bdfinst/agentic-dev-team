@@ -249,6 +249,9 @@ plugin's own settings.json sets them:
   (`freeze-state.json`, `careful-state.json`). It is NOT operator-authored
   hook code, despite the name collision with the top-level `hooks/` directory
   that plugin authors do own.
+- `CLAUDE_PLUGIN_ROOT` — absolute path to the installed plugin. The write
+  guards expand it in a Bash command to recognize a sanctioned writer script.
+  When it is unset, they block a writer call that names the variable.
 - `CLAUDE_TOOL_NAME` — name of the tool being invoked (`Bash`, `Edit`, …).
 - `CLAUDE_SESSION_ID` — current session UUID. The UUID is also on stdin, but
   Claude Code sets this env var for hooks that do not parse stdin.

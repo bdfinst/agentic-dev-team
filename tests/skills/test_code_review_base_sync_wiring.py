@@ -63,6 +63,7 @@ NON_SKIP_FLAGS = {
     "--resume",
     "--no-slice",
     "--expand",
+    "--deep",
     "--pdf",
     "--init-risks",
     "--force",

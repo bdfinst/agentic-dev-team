@@ -30,6 +30,13 @@ import pytest
 
 from _repo_root import REPO_ROOT
 
+_TESTS_LIB = REPO_ROOT / "plugins" / "dev-team" / "tests" / "lib"
+if str(_TESTS_LIB) not in sys.path:
+    sys.path.insert(0, str(_TESTS_LIB))
+from review_panel import (
+    full_review_panel,  # type: ignore[import-not-found]
+)
+
 COMMIT_HOOK = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "pre_commit_review.py"
 PR_HOOK = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "pre_pr_review.py"
 LIB_DIR = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib"
@@ -113,7 +120,7 @@ def _write_gate(cwd: Path) -> None:
 
 
 def _write_dispatch_evidence(cwd: Path) -> None:
-    """Seed .claude/metrics/boundary-events.jsonl with 2 distinct genuine
+    """Seed .claude/metrics/boundary-events.jsonl with the full lens panel of genuine
     review-agent dispatches (#1461/#1886), bound to the CURRENT branch-diff
     hash."""
     subject_hash = _rgh.branch_diff_gate_hash("main", cwd=cwd)
@@ -121,7 +128,7 @@ def _write_dispatch_evidence(cwd: Path) -> None:
     log.parent.mkdir(parents=True, exist_ok=True)
     now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     with log.open("a", encoding="utf-8") as fh:
-        for agent in ("security-review", "structure-review"):
+        for agent in full_review_panel():
             fh.write(
                 json.dumps(
                     {

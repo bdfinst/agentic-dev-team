@@ -10,7 +10,7 @@ kills only the direct git process on a timeout, not its process group.
 
 Import whitelist (pinned by an AST test): the standard library, `lane_core`,
 `git_origin_host` and, from the plugin's `hooks/lib`, `artifact_paths`,
-`git_safe_diff` and `review_gate_hash`. The PR hook `hooks/pre_pr_review.py`
+`branch_diff` and `review_gate_hash`. The PR hook `hooks/pre_pr_review.py`
 is loaded by path inside `_review_gate_refusal`, never imported. Stdlib only
 otherwise. See ADR 0014 and ADR 0031.
 """
@@ -39,8 +39,8 @@ import lane_core
 # isort: split
 
 import artifact_paths
+import branch_diff
 import git_origin_host
-import git_safe_diff
 import review_gate_hash
 
 #: Between the primary checkout's name and the lane name in a default path.
@@ -632,9 +632,6 @@ GATE_RULE_WORDING = {
         "a review agent failed to dispatch for this content and has not been dispatched again"
     ),
     "dispatch-ledger-read-failure": "the review dispatch ledger could not be read",
-    "dispatch-evidence-insufficient": (
-        "too few distinct review agents were dispatched for this content"
-    ),
     "dispatch-evidence-stale": (
         "the review-agent dispatches for this content are outside the recency window"
     ),
@@ -643,6 +640,12 @@ GATE_RULE_WORDING = {
     ),
     "dispatch-evidence-missing": (
         "no review-agent dispatch was recorded for this content"
+    ),
+    "lens-roster-unresolvable": (
+        "the review lenses this lane's diff requires could not be computed"
+    ),
+    "lens-roster-incomplete": (
+        "not every review lens this lane's diff requires was dispatched for this content"
     ),
 }
 GATE_RULE_FALLBACK_WORDING = "the review gate rejected this lane"
@@ -655,29 +658,30 @@ def _gate_rejection_why(matched_rule: str) -> str:
     return f"{wording} (rule: {matched_rule or NO_RULE_NAMED})"
 
 
-def _changed_files(lane_path: Path, trunk_ref: str) -> list[str]:
-    """The paths of the lane's diff against trunk.
+def _branch_diff(lane_path: Path, trunk_ref: str):
+    """The lane's diff against trunk, as the review gate reads it.
 
     Raises `RefusalError` (`git command failed`) when git cannot say: a
     timeout, a launch failure or a non-zero exit.
     """
-    target = f"{trunk_ref}...HEAD"
-    command = shlex.join(["git", "diff", "--name-only", target])
+    run_diff = branch_diff.git_diff_runner(
+        lane_path,
+        [f"{trunk_ref}...HEAD"],
+        timeout=lane_core.GIT_TIMEOUT_SECONDS,
+    )
     try:
-        completed = git_safe_diff.run_safe_git_diff(
-            ["--name-only"],
-            cwd=lane_path,
-            text=True,
-            target=target,
-            timeout=lane_core.GIT_TIMEOUT_SECONDS,
-        )
+        return branch_diff.read_branch_diff(run_diff)
     except subprocess.TimeoutExpired as failure:
-        raise _git_failed(command, lane_core.GIT_TIMED_OUT_DETAIL) from failure
-    except OSError as failure:
-        raise _git_failed(command, str(failure)) from failure
-    if completed.returncode != 0:
-        raise _git_failed(command, lane_core.git_message(completed))
-    return [line for line in completed.stdout.splitlines() if line]
+        raise _git_failed(
+            shlex.join(failure.cmd), lane_core.GIT_TIMED_OUT_DETAIL
+        ) from failure
+    except branch_diff.GitDiffError as failure:
+        detail = (
+            lane_core.git_message(failure.completed)
+            if failure.completed is not None
+            else str(failure)
+        )
+        raise _git_failed(shlex.join(failure.argv), detail) from failure
 
 
 def _git_failed(command: str, detail: str) -> lane_core.RefusalError:
@@ -729,7 +733,7 @@ def _review_gate_refusal(lane_path: Path, trunk_ref: str) -> lane_core.Refusal |
     try:
         with lane_core.filtered_process_environment():
             hook = _load_pr_hook()
-            if hook.branch_diff_gate_hash is not review_gate_hash.branch_diff_gate_hash:
+            if getattr(hook, "DEGRADED", True):
                 return _refuse(
                     "the review-gate check loaded in degraded mode, so its decision cannot be used"
                 )
@@ -749,7 +753,7 @@ def _review_gate_refusal(lane_path: Path, trunk_ref: str) -> lane_core.Refusal |
                 _gate_file(lane_path),
                 gate_hash,
                 str(lane_path),
-                _changed_files(lane_path, trunk_ref),
+                _branch_diff(lane_path, trunk_ref),
             )
             if verdict.passed:
                 return None

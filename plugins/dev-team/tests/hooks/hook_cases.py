@@ -16,8 +16,8 @@ and developer receive.
 Block paths with no case, because a subprocess run cannot reach them
 deterministically:
 
-- `pre_pr_review`: `gate-setup-failure-empty-digest` and
-  `dispatch-evidence-insufficient` are unreachable from `main()`.
+- `pre_pr_review`: `gate-setup-failure-empty-digest` is unreachable from
+  `main()`.
 - `mutation_testing_smoke_gate`: an existing but unreadable report prints the
   report-missing message; forcing it needs file modes that root ignores.
 - `scan_worktree_for_banned_scripts`: the note appended to a block after a
@@ -405,6 +405,44 @@ def _ledger_write(_sandbox: Sandbox) -> Invocation:
     return _write_call(_LEDGER)
 
 
+# ---------------------------------------------------------------------------
+# pr_gate_write_guard
+# ---------------------------------------------------------------------------
+
+_GATE_FILE = ".claude/memory/.pr-review-passed"
+_ROUND_LEDGER = ".claude/memory/review-round-state.json"
+
+
+def _gate_file_write(_sandbox: Sandbox) -> Invocation:
+    return _write_call(_GATE_FILE)
+
+
+def _gate_file_redirect(_sandbox: Sandbox) -> Invocation:
+    return _bash_call(f"echo abc > {_GATE_FILE}")
+
+
+def _round_ledger_write(_sandbox: Sandbox) -> Invocation:
+    return _write_call(_ROUND_LEDGER)
+
+
+def _gate_file_removal(_sandbox: Sandbox) -> Invocation:
+    return _bash_call(f"rm -f {_GATE_FILE}")
+
+
+# Literal on purpose: the hook's own constant is not the oracle.
+_GATE_BLOCK_MESSAGE = (
+    "BLOCKED: .pr-review-passed is written only by the gate writer. Run: "
+    'python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/'
+    'write_pr_review_gate.py" --overall <pass|warn|fail>. '
+    "To clear a stale gate, rm the file.\n"
+)
+_ROUND_LEDGER_BLOCK_MESSAGE = (
+    "BLOCKED: review-round-state.json is written only by finding_signature.py "
+    "(/dev-team:code-review step 6a). To reset the round ledger, rerun "
+    "/dev-team:code-review.\n"
+)
+
+
 def _ledger_redirect(_sandbox: Sandbox) -> Invocation:
     return _bash_call(f"echo x >> {_LEDGER}")
 
@@ -447,18 +485,23 @@ def _write_ledger_row(
     decision: str,
     subject_hash: str,
     age: timedelta = timedelta(),
+    agents: tuple[str, ...] = ("security-review",),
 ) -> None:
+    """Write the ledger: one `decision` row per agent (replaces the file)."""
     hook, tool = _LEDGER_WRITERS[decision]
-    row = {
-        "ts": _timestamp(age),
-        "hook": hook,
-        "tool": tool,
-        "decision": decision,
-        "matched_rule": "security-review",
-        "plugin_version": "0.0.0",
-        "subject_hash": subject_hash,
-    }
-    sandbox.write(_LEDGER, json.dumps(row) + "\n")
+    rows = [
+        {
+            "ts": _timestamp(age),
+            "hook": hook,
+            "tool": tool,
+            "decision": decision,
+            "matched_rule": agent,
+            "plugin_version": "0.0.0",
+            "subject_hash": subject_hash,
+        }
+        for agent in agents
+    ]
+    sandbox.write(_LEDGER, "".join(json.dumps(row) + "\n" for row in rows))
 
 
 def _pr_without_gate_file(sandbox: Sandbox) -> Invocation:
@@ -495,6 +538,19 @@ def _pr_with_ledger(
         return _bash_call(_PR_CREATE)
 
     return arrange
+
+
+def _pr_with_full_panel(sandbox: Sandbox) -> Invocation:
+    """A reviewed branch whose ledger records every review lens."""
+    # Imported here, not at module load: scaffold tests copy this module
+    # into a tree without the plugin's tests/lib.
+    if str(PLUGIN_ROOT / "tests" / "lib") not in sys.path:
+        sys.path.insert(0, str(PLUGIN_ROOT / "tests" / "lib"))
+    from review_panel import full_review_panel  # type: ignore[import-not-found]
+
+    diff_hash = _create_reviewed_branch(sandbox)
+    _write_ledger_row(sandbox, "record", diff_hash, agents=full_review_panel())
+    return _bash_call(_PR_CREATE)
 
 
 # ---------------------------------------------------------------------------
@@ -673,6 +729,29 @@ def _repeated_command(_sandbox: Sandbox) -> Invocation:
 
 def _verify_command_with_threshold_zero(_sandbox: Sandbox) -> Invocation:
     return _bash_call("pytest -q", env={"DEV_TEAM_VERIFY_THRESHOLD": "0"})
+
+
+_PROTO_PUSH_BLOCK = (
+    "[BLOCK] proto_push_guard: proto/login is a local-only prototype branch and "
+    "must not be pushed. Run /web-prototype graduate to publish a handoff branch "
+    "for review instead.\n"
+)
+
+
+def _push_naming_a_prototype_branch(sandbox: Sandbox) -> Invocation:
+    sandbox.init_repo()
+    sandbox.git("branch", "proto/login")
+    return _bash_call("git push fork proto/login")
+
+
+def _bare_push_from_a_prototype_branch(sandbox: Sandbox) -> Invocation:
+    sandbox.init_repo()
+    sandbox.git("checkout", "-q", "-b", "proto/login")
+    return _bash_call("git push")
+
+
+def _bare_push_outside_a_repository(_sandbox: Sandbox) -> Invocation:
+    return _bash_call("git push")
 
 
 def _plain_command(_sandbox: Sandbox) -> Invocation:
@@ -1210,6 +1289,32 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "post_compact_state_reinject.py": NEVER_BLOCKS,
     "post_format.py": NEVER_BLOCKS,
     "post_lint.py": NEVER_BLOCKS,
+    "pr_gate_write_guard.py": (
+        BlockCase(
+            rule="gate-file-write-blocked",
+            matched_rule="gate-file-write-blocked",
+            variant="write",
+            arrange=_gate_file_write,
+            on_stdout=False,
+            message=_GATE_BLOCK_MESSAGE,
+        ),
+        BlockCase(
+            rule="gate-file-write-blocked",
+            matched_rule="gate-file-write-blocked",
+            variant="bash",
+            arrange=_gate_file_redirect,
+            on_stdout=False,
+            message=_GATE_BLOCK_MESSAGE,
+        ),
+        BlockCase(
+            rule="round-ledger-write-blocked",
+            matched_rule="round-ledger-write-blocked",
+            variant="write",
+            arrange=_round_ledger_write,
+            on_stdout=False,
+            message=_ROUND_LEDGER_BLOCK_MESSAGE,
+        ),
+    ),
     "pre_commit_knowledge_index.py": (
         BlockCase(
             rule="stale-knowledge-index",
@@ -1328,6 +1433,31 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
                 "BLOCKED: Write to '.env' is not allowed.\n"
                 "This path matches a sensitive-file pattern in .claude/hooks/guards.json.\n"
                 "If this write is intentional, confirm with the user before proceeding.\n"
+            ),
+        ),
+    ),
+    "proto_push_guard.py": (
+        BlockCase(
+            rule="named-ref",
+            arrange=_push_naming_a_prototype_branch,
+            on_stdout=False,
+            message=_PROTO_PUSH_BLOCK,
+        ),
+        BlockCase(
+            rule="bare-push",
+            arrange=_bare_push_from_a_prototype_branch,
+            on_stdout=False,
+            message=_PROTO_PUSH_BLOCK,
+        ),
+        BlockCase(
+            rule="unreadable-branch",
+            arrange=_bare_push_outside_a_repository,
+            on_stdout=False,
+            message=(
+                "[BLOCK] proto_push_guard: the branch could not be checked (the "
+                "current branch could not be read), so this push is blocked in "
+                "case it sends a local-only prototype branch. Name the branch to "
+                "push, or run it where the current branch can be read.\n"
             ),
         ),
     ),
@@ -1534,9 +1664,11 @@ ALLOW_STATES: dict[str, Callable[[Sandbox], Invocation]] = {
     "feature_record_guard.py": _complete_spec,
     "internal_double_gate.py": _pr_without_a_double,
     "mutation_testing_smoke_gate.py": _smoke_report("Killed"),
+    "pr_gate_write_guard.py": _gate_file_removal,
     "pre_commit_knowledge_index.py": _fresh_knowledge_index,
-    "pre_pr_review.py": _pr_with_ledger("record"),
+    "pre_pr_review.py": _pr_with_full_panel,
     "pre_tool_guard.py": _source_write,
+    "proto_push_guard.py": _plain_command,
     "refactor_test_bash_guard.py": _source_redirect_during_refactor,
     "refactor_test_freeze_guard.py": _source_write_during_refactor,
     "scan_bash_command_for_banned_scripts.py": _redirect_to_python_module,

@@ -42,7 +42,7 @@ WHAT CHANGED, MECHANICALLY, FROM THE COMMIT-TIME GATE:
   when some earlier `/dev-team:code-review` run happened to write the gate file means
   the window's only real question is "did genuine, distinct review-agent
   dispatches occur recently, for THIS exact branch-diff content" — not "did
-  they happen within `WINDOW_SECONDS` of an arbitrary earlier file write".
+  they happen shortly before an arbitrary earlier file write".
 - **Gate file**: `.claude/memory/.pr-review-passed` (new; distinct from
   `.claude/memory/.review-passed`, whose only remaining writer/reader is now
   historical prose — see `pre_commit_review.py`'s docstring).
@@ -56,25 +56,25 @@ WHAT CHANGED, MECHANICALLY, FROM THE COMMIT-TIME GATE:
   the reason" message, because there is no separate flag to detect trying
   without one.
 
-WHAT DID NOT CHANGE: the underlying corroboration architecture is reused
-as-is from `hooks/lib/review_gate_corroboration.py` — >= 1 distinct,
-registered review-agent dispatch (or a sanctioned doc-only/single-agent
-exemption) recorded in the recency window, live-registry re-validated, with
-the same #1763 dispatch-failure veto taking priority over every exemption.
-See that module's own docstring for the full account of why this raises the
-bar without cryptographically closing #1461's self-certification gap.
+EVIDENCE CHECK: the ledger half of the decision lives in
+`hooks/lib/pr_review_evidence.py`, shared with the gate writer. If that module
+cannot import, this hook fails closed: every `gh pr create` is blocked, and the
+lane's `integrate` reports the review-gate check as degraded (`DEGRADED`).
 
-`_MIN_DISTINCT_DISPATCHES` was lowered from 2 to 1 (#2147): a single
-`/dev-team:code-review` invocation already dispatches a full multi-agent panel
-internally, so requiring a SECOND, separate top-level dispatch on top of
-that bought no additional corroboration — it only produced false blocks on
-a legitimately-reviewed branch (e.g. a single `--agent <name>` review, or a
-session whose panel dispatch shape records fewer ledger rows than a prior
-plugin version did). The single-agent exemption event
-(`single-agent-review-exempt`) is consequently now redundant with the
-ordinary count check for the case it was built for — kept anyway, since it
-is a harmless, already-audited alternate path, not because anything still
-requires it.
+CORROBORATION: reused from `hooks/lib/review_gate_corroboration.py` — >= 1
+distinct, registered review-agent dispatch (or a sanctioned doc-only
+exemption) recorded in the recency window, live-registry re-validated, with
+the #1763 dispatch-failure veto taking priority over every exemption.
+
+ROSTER COVERAGE: a dispatch count cannot tell a full panel from a partial
+one, and the orchestrator picks which lenses it dispatches. The gate
+therefore recomputes the lens roster for the branch diff with the same
+computation `/code-review` step 3 dispatches from
+(`skills/code-review/scripts/required_roster.py`, through
+`hooks/lib/review_roster_coverage.py`) and
+blocks unless every roster lens has an in-window dispatch for this content.
+A roster it cannot compute blocks. A single-agent `--agent <name>` review
+is a partial panel, so its exemption event no longer opens the gate.
 
 DELIBERATELY DROPPED, not carried forward from `pre_commit_review.py`
 (explicit scope decisions, not oversights):
@@ -93,9 +93,10 @@ DELIBERATELY DROPPED, not carried forward from `pre_commit_review.py`
    `gh pr create` analogue (a PR is always opened against whatever is
    already committed to the branch).
 
-CLOSED (#1886 follow-up, extended by #1904 Bug 2b): `skills/code-review/SKILL.md`
-step 9 WRITES `.claude/memory/.pr-review-passed` with a hash bound to the
-branch diff (`branch_diff_gate_hash(default_base_ref(cwd), cwd)`, via this
+CLOSED (#1886 follow-up, extended by #1904 Bug 2b): `/code-review` step 9
+calls `skills/code-review/scripts/write_pr_review_gate.py`, which applies
+the same evidence checks (`hooks/lib/pr_review_evidence.py`) and only then writes
+`.claude/memory/.pr-review-passed` with a hash bound to the branch diff (`branch_diff_gate_hash(default_base_ref(cwd), cwd)`, via this
 module's own `review_gate_hash.py --branch-diff` CLI mode), for an
 auto-scoped uncommitted-changes review OR a `--since <base>`-scoped one
 that passed — the latter is the shape `/pr`'s own `/dev-team:code-review --since
@@ -150,12 +151,6 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-# The digest `sha256(b"")` produces — never treated as a valid subject-hash
-# match here (issue #1904 Bug 1). Computed locally via hashlib rather than
-# imported from `review_gate_hash.EMPTY_DIGEST` so this constant is available
-# even on the degraded-import fallback path below.
-_EMPTY_DIGEST = hashlib.sha256(b"").hexdigest()
-
 _HOOK_DIR = Path(__file__).resolve().parent
 _LIB_DIR = _HOOK_DIR / "lib"
 
@@ -177,6 +172,9 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             return on_error
 
 
+# Set by either import fallback below; read once, after both.
+_degraded = False
+
 try:
     from artifact_paths import (
         resolve_file as _resolve_file,  # type: ignore[import-not-found]
@@ -190,26 +188,11 @@ try:
     from gh_pr_create_detect import (  # type: ignore[import-not-found]
         is_gh_pr_create_command,
     )
-    from git_safe_diff import run_safe_git_diff  # type: ignore[import-not-found]
     from hook_output import block  # type: ignore[import-not-found]
-    from pre_commit_doc_classifier import (  # type: ignore[import-not-found]
-        is_doc_only_changeset as _is_doc_only_changeset,
-    )
-    from review_gate_corroboration import (  # type: ignore[import-not-found]
-        evaluate as _evaluate_ledger,
-    )
-    from review_gate_corroboration import (  # type: ignore[import-not-found]
-        has_doc_only_exemption as _has_doc_only_exemption,
-    )
-    from review_gate_corroboration import (  # type: ignore[import-not-found]
-        has_single_agent_exemption as _has_single_agent_exemption,
-    )
-    from review_gate_hash import (  # type: ignore[import-not-found]
-        branch_diff_gate_hash,
-        default_base_ref,
-    )
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded-import fallback
+    _degraded = True
+
     # `block` has no stand-in: with no payload, `main()` returns before it.
     def read_stdin_json(gate: bool = False) -> dict | None:  # type: ignore[misc]
         # With no payload the gate allows every command, so it is off for this
@@ -244,37 +227,65 @@ except ImportError:  # pragma: no cover - degraded-import fallback
         if not fail_open:
             raise OSError("atomic_state unavailable (degraded import)")
 
-    def run_safe_git_diff(extra_flags, cwd=None, text=False, target=None):  # type: ignore[misc]
-        raise OSError("git_safe_diff unavailable (degraded import)")
 
-    def _is_doc_only_changeset(files: list[str]) -> bool:  # type: ignore[misc]
-        return False
+# Two constants, imported on their own with literal fallbacks: a module that
+# lacks one of them (a partial upgrade) must not switch the whole hook off
+# through the block above. `_GATE_FILE_NAME` is not used here: the lane reads
+# it to remove the same gate file this hook checks.
+try:
+    from artifact_paths import (  # type: ignore[import-not-found]
+        PR_REVIEW_GATE_FILE_NAME as _GATE_FILE_NAME,
+    )
+except Exception:  # noqa: BLE001 - fall back to the literal name
+    _GATE_FILE_NAME = ".pr-review-passed"
+try:
+    from review_gate_hash import (  # type: ignore[import-not-found]
+        EMPTY_DIGEST as _EMPTY_DIGEST,
+    )
+except Exception:  # noqa: BLE001 - the digest `sha256(b"")`
+    _EMPTY_DIGEST = hashlib.sha256(b"").hexdigest()
 
-    def branch_diff_gate_hash(base_ref: str, cwd=None) -> str:  # type: ignore[misc]
-        return ""
+# The evidence check has its own import, apart from the block above: when only
+# it fails, `main()` still runs and the gate fails closed. Falling back with
+# the block above would instead turn the whole hook off. Any exception counts,
+# not only `ImportError`: one escaping here exits 1, which Claude Code treats
+# as non-blocking, so `gh pr create` would be allowed.
+try:
+    from pr_review_evidence import (  # type: ignore[import-not-found]
+        GateVerdict,
+        evidence_verdict,
+        prepare_gate,
+    )
+except Exception:  # noqa: BLE001 - fail closed: any import failure blocks every PR
+    # Fail closed: with no evidence check, no PR is allowed. `prepare_gate`
+    # returning `None` is the gate-setup failure, which `main()` blocks after
+    # the bypass check; `DEGRADED` makes the lane report degraded mode.
+    _degraded = True
 
-    def default_base_ref(cwd=None) -> str:  # type: ignore[misc]
-        return "HEAD"
+    class GateVerdict:  # type: ignore[no-redef]
+        __slots__ = ("matched_rule", "message", "passed")
 
-    class _DegradedLedgerEvidence:  # type: ignore[misc]
-        agents_in_window: frozenset = frozenset()
-        any_dispatch_ever = False
-        same_subject_dispatch_ever = False
-        read_failure_reason = "unreadable"
-        dispatch_failure_agents: frozenset | None = None
+        def __init__(self, passed: bool, message: str = "", matched_rule: str = ""):
+            self.passed = passed
+            self.message = message
+            self.matched_rule = matched_rule
 
-    def _evaluate_ledger(cwd, before_ts, window_seconds, subject_hash):  # type: ignore[misc]
-        return _DegradedLedgerEvidence()
+    def prepare_gate(cwd: str):  # type: ignore[misc]
+        return None
 
-    def _has_doc_only_exemption(  # type: ignore[misc]
-        cwd, before_ts, window_seconds, subject_hash
-    ) -> bool:
-        return False
+    def evidence_verdict(current_hash: str, cwd: str, diff):  # type: ignore[misc]
+        return GateVerdict(
+            False,
+            "BLOCKED: The review-evidence check could not be loaded — this is "
+            "an infra problem, not evidence that no review happened.\n",
+            "dispatch-ledger-read-failure",
+        )
 
-    def _has_single_agent_exemption(  # type: ignore[misc]
-        cwd, before_ts, window_seconds, subject_hash
-    ) -> bool:
-        return False
+
+#: True when an import fallback above stands in for part of the hook, so its
+#: decision is not the real gate's. The lane's `integrate` reads it before
+#: it trusts the hook.
+DEGRADED = _degraded
 
 
 def emit_boundary_event(*args, **kwargs) -> None:
@@ -284,8 +295,6 @@ def emit_boundary_event(*args, **kwargs) -> None:
     with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
 
-
-_GATE_FILE_NAME = ".pr-review-passed"
 
 # The env var must be set in a process environment this hook's own process
 # actually inherits — e.g. `export PR_GATE_BYPASS_REASON=<reason>` in your
@@ -310,47 +319,6 @@ _BLOCK_MESSAGE = (
     "\n"
     "Run /dev-team:code-review scoped to this branch's diff vs. its base, then\n"
     "retry `gh pr create` — the PR will be allowed once review passes.\n"
-    "\n" + _BYPASS_HINT
-)
-
-# Recency window (#1886, mirrors #1461's WINDOW_SECONDS): how far back before
-# `gh pr create`'s own invocation time a genuine review-agent dispatch still
-# counts as corroborating evidence. Anchored on NOW (see module docstring's
-# "Recency window anchor" bullet), not a gate file's mtime.
-WINDOW_SECONDS = 1800
-
-# #2147: lowered from 2 to 1 — a single `/dev-team:code-review` invocation already
-# dispatches a full multi-agent panel internally, so a second, separate
-# top-level dispatch was never additional corroboration. See the module
-# docstring's "`_MIN_DISTINCT_DISPATCHES` was lowered..." paragraph.
-_MIN_DISTINCT_DISPATCHES = 1
-
-_NO_DISPATCH_MESSAGE = (
-    f"BLOCKED: No genuine review-agent dispatch found in the last "
-    f"{WINDOW_SECONDS}s — run /dev-team:code-review (scoped to this branch's diff "
-    f"vs. its base) before opening a PR.\n"
-    "\n" + _BYPASS_HINT
-)
-
-_STALE_MESSAGE = (
-    f"BLOCKED: Review-agent dispatch evidence found but outside the "
-    f"{WINDOW_SECONDS}s window — run /dev-team:code-review again before opening a "
-    "PR.\n"
-    "\n" + _BYPASS_HINT
-)
-
-_DIFFERENT_CONTENT_MESSAGE = (
-    "BLOCKED: Review-agent dispatch evidence found, but for different "
-    "branch-diff content (the branch changed since that review) — run "
-    "/dev-team:code-review again before opening a PR.\n"
-    "\n" + _BYPASS_HINT
-)
-
-_READ_FAILURE_MESSAGE = (
-    "BLOCKED: Could not read the dispatch ledger "
-    "(.claude/metrics/boundary-events.jsonl) — check hook registration; "
-    "this is an infra problem, not evidence that no review happened.\n"
-    "\n" + _BYPASS_HINT
 )
 
 _GATE_SETUP_FAILURE_MESSAGE = (
@@ -359,52 +327,13 @@ _GATE_SETUP_FAILURE_MESSAGE = (
     ".claude/memory is a writable directory and the git repository is "
     "healthy; this is an infra problem, not evidence that no review "
     "happened.\n"
-    "\n" + _BYPASS_HINT
-)
-
-_REGISTRY_READ_FAILURE_MESSAGE = (
-    "BLOCKED: Could not read the registered review-agent set — cannot "
-    "prove no dispatch failure exists for this content; this is an infra "
-    "problem, not evidence that no review happened.\n"
-    "\n" + _BYPASS_HINT
 )
 
 
-def _insufficient_message(n: int) -> str:
-    return (
-        f"BLOCKED: Only {n} distinct review agent(s) dispatched (need >= "
-        f"{_MIN_DISTINCT_DISPATCHES}) — run /dev-team:code-review before opening a "
-        "PR.\n"
-        "\n" + _BYPASS_HINT
-    )
-
-
-def _dispatch_failure_message(agents: frozenset) -> str:
-    names = ", ".join(sorted(agents)) or "an unnamed review agent"
-    return (
-        f"BLOCKED: Dispatch failure recorded for {names} — this is a "
-        "dispatch/infra failure, not a code-review finding.\n"
-        "\n"
-        "Run /dev-team:code-review again against this same, unchanged branch diff — "
-        "a clean rerun clears this block.\n"
-        "\n" + _BYPASS_HINT
-    )
-
-
-def _branch_diff_names(base_ref: str, cwd: str | None) -> list[str] | None:
-    """Return the branch-diff file list (`git diff <base>...HEAD
-    --name-only`), or `None` when git could not be asked at all — same
-    `None`-means-"couldn't determine" contract `pre_commit_review.py`'s own
-    `_staged_names()` established."""
-    try:
-        completed = run_safe_git_diff(
-            ["--name-only"], cwd=(cwd or None), text=True, target=f"{base_ref}...HEAD"
-        )
-    except Exception:  # noqa: BLE001 - "couldn't determine", not "nothing changed"
-        return None
-    if completed.returncode != 0:
-        return None
-    return [line for line in completed.stdout.splitlines() if line]
+def _block_with_bypass_hint(message: str) -> int:
+    """Block with `message`, then the bypass hint, which every block of this
+    hook ends with: the hint is a remedy for the user."""
+    return block(f"{message}\n{_BYPASS_HINT}", user_remedy=True)
 
 
 def _current_branch(cwd: str | None = None) -> str:
@@ -462,15 +391,6 @@ def _record_bypass_audit(reason: str, file_count: int, cwd: str) -> None:
         sys.stderr.write(f"[pre_pr_review] failed to record bypass audit: {exc}\n")
 
 
-class GateVerdict:
-    __slots__ = ("matched_rule", "message", "passed")
-
-    def __init__(self, passed: bool, message: str = "", matched_rule: str = "") -> None:
-        self.passed = passed
-        self.message = message
-        self.matched_rule = matched_rule
-
-
 def _stored_gate_hash(gate_file: Path) -> str:
     """Read `.pr-review-passed`'s single line: the raw branch-diff hash.
 
@@ -491,11 +411,11 @@ def _hash_verdict(gate_file: Path, current_hash: str) -> GateVerdict | None:
 
     `current_hash == _EMPTY_DIGEST` is rejected with `_GATE_SETUP_FAILURE_MESSAGE`
     rather than treated as an ordinary mismatch (issue #1904 Bug 1) — defense
-    in depth alongside `_prepare_gate()`'s own guard, which already refuses to
+    in depth alongside `prepare_gate()`'s own guard, which already refuses to
     hand out an empty-digest `current_hash` in the first place, so this branch
     is not expected to fire via `main()`'s normal call path; it exists so a
     future caller of this function directly can't reintroduce the constant-hash
-    collapse by skipping `_prepare_gate()`.
+    collapse by skipping `prepare_gate()`.
 
     Returns a rejecting `GateVerdict` when the hash doesn't match; `None`
     when it matches, meaning "continue to the dispatch-ledger corroboration
@@ -513,102 +433,23 @@ def _hash_verdict(gate_file: Path, current_hash: str) -> GateVerdict | None:
     return None
 
 
-def _dispatch_failure_verdict(evidence) -> GateVerdict | None:
-    """Lens (#1763, reused as-is): the mechanical dispatch-failure veto.
-    Takes priority over every exemption AND the terminal distinct-dispatch
-    count."""
-    if evidence.dispatch_failure_agents is None:
-        return GateVerdict(
-            False, _REGISTRY_READ_FAILURE_MESSAGE, "registry-read-failure"
-        )
-    if evidence.dispatch_failure_agents:
-        return GateVerdict(
-            False,
-            _dispatch_failure_message(evidence.dispatch_failure_agents),
-            "dispatch-failure-veto",
-        )
-    return None
-
-
-def _doc_only_exemption_verdict(
-    cwd: str, before_ts: str, subject_hash: str, files: list[str]
-) -> GateVerdict | None:
-    if _has_doc_only_exemption(
-        cwd, before_ts, WINDOW_SECONDS, subject_hash
-    ) and _is_doc_only_changeset(files):
-        return GateVerdict(True)
-    return None
-
-
-def _single_agent_exemption_verdict(
-    cwd: str, before_ts: str, subject_hash: str, n: int
-) -> GateVerdict | None:
-    if n >= 1 and _has_single_agent_exemption(
-        cwd, before_ts, WINDOW_SECONDS, subject_hash
-    ):
-        return GateVerdict(True)
-    return None
-
-
-def _dispatch_count_verdict(evidence, n: int) -> GateVerdict:
-    if n >= _MIN_DISTINCT_DISPATCHES:
-        return GateVerdict(True)
-    if n >= 1:
-        return GateVerdict(
-            False, _insufficient_message(n), "dispatch-evidence-insufficient"
-        )
-    if evidence.same_subject_dispatch_ever:
-        return GateVerdict(False, _STALE_MESSAGE, "dispatch-evidence-stale")
-    if evidence.any_dispatch_ever:
-        return GateVerdict(
-            False, _DIFFERENT_CONTENT_MESSAGE, "dispatch-evidence-different-content"
-        )
-    return GateVerdict(False, _NO_DISPATCH_MESSAGE, "dispatch-evidence-missing")
-
-
 def _evaluate_gate(
-    gate_file: Path, current_hash: str, cwd: str, files: list[str]
+    gate_file: Path,
+    current_hash: str,
+    cwd: str,
+    diff,
 ) -> GateVerdict:
     """Decide whether `.pr-review-passed` corroborates a genuine, recent,
     multi-agent review of the branch's full diff vs. its base (#1886).
 
-    A short pipeline over named decision lenses, mirroring
-    `pre_commit_review.py`'s own (now-retired) pipeline shape: `_hash_verdict`
-    first (always decisive on mismatch), then — only once the hash matches
-    and the ledger read succeeds — `_dispatch_failure_verdict`,
-    `_doc_only_exemption_verdict`, `_single_agent_exemption_verdict`, and
-    finally `_dispatch_count_verdict` as the terminal fallback.
+    `_hash_verdict` first (always decisive on mismatch), then — only once the
+    hash matches — `pr_review_evidence.evidence_verdict`, the ledger half of
+    the decision that `write_pr_review_gate.py` applies too.
     """
     verdict = _hash_verdict(gate_file, current_hash)
     if verdict is not None:
         return verdict
-
-    try:
-        before_ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-        evidence = _evaluate_ledger(cwd, before_ts, WINDOW_SECONDS, current_hash)
-        if evidence.read_failure_reason is not None:
-            return GateVerdict(
-                False, _READ_FAILURE_MESSAGE, "dispatch-ledger-read-failure"
-            )
-
-        verdict = _dispatch_failure_verdict(evidence)
-        if verdict is not None:
-            return verdict
-
-        n = len(evidence.agents_in_window)
-
-        verdict = _doc_only_exemption_verdict(cwd, before_ts, current_hash, files)
-        if verdict is not None:
-            return verdict
-
-        verdict = _single_agent_exemption_verdict(cwd, before_ts, current_hash, n)
-        if verdict is not None:
-            return verdict
-
-        return _dispatch_count_verdict(evidence, n)
-    except Exception:  # noqa: BLE001 - fail CLOSED: an unexpected error is not a pass
-        return GateVerdict(False, _READ_FAILURE_MESSAGE, "dispatch-ledger-read-failure")
+    return evidence_verdict(current_hash, cwd, diff)
 
 
 def _handle_bypass(cwd: str, file_count: int, session_id) -> int | None:
@@ -628,44 +469,6 @@ def _handle_bypass(cwd: str, file_count: int, session_id) -> int | None:
     return 0
 
 
-def _prepare_gate(cwd: str) -> tuple[str, list[str], Path] | None:
-    """`main()` lens: resolve the branch's base ref, the current branch-diff
-    hash, its file list, and the `.pr-review-passed` gate-file path,
-    creating its parent directory. Returns `(current_hash, files, gate_file)`
-    on success; `None` on failure (message/event already emitted).
-
-    Two additional failure modes, both issue #1904 Bug 1:
-
-    - `default_base_ref()` returning `None` (the base ref could not be
-      resolved at all — a routine state in a shallow/single-branch clone) is
-      a hard setup failure, not a reason to fall back to `"HEAD"` and
-      evaluate `git diff HEAD...HEAD`, which would succeed with an
-      empty-input digest and silently pass the gate.
-    - `current_hash == _EMPTY_DIGEST` — whether from the `None`-base-ref
-      case above, a genuinely empty branch diff, or any other git failure
-      `branch_diff_gate_hash()` fails closed to — is refused outright rather
-      than handed to `_hash_verdict()` as an ordinary hash to compare: the
-      empty digest is a CONSTANT, and treating it as comparable evidence
-      would let one dispatch recorded while nothing was staged corroborate
-      any later PR whose gate hash also happens to be empty.
-    """
-    try:
-        base_ref = default_base_ref(cwd)
-        if base_ref is None:
-            raise OSError("could not resolve the branch's base ref")
-        current_hash = branch_diff_gate_hash(base_ref, cwd)
-        if current_hash == _EMPTY_DIGEST:
-            raise OSError("branch diff hashed to the empty-input digest")
-        files = _branch_diff_names(base_ref, cwd)
-        if files is None:
-            raise OSError("could not determine the branch diff's file list")
-        gate_file = _resolve_file("memory", _GATE_FILE_NAME, cwd)
-        gate_file.parent.mkdir(parents=True, exist_ok=True)
-        return current_hash, files, gate_file
-    except Exception:  # noqa: BLE001 - fail CLOSED: setup failure is not a pass
-        return None
-
-
 def main() -> int:
     payload = read_stdin_json(gate=True)
     if payload is None:
@@ -682,36 +485,35 @@ def main() -> int:
     cwd = payload.get("cwd") or "."
     session_id = payload.get("session_id")
 
-    prepared = _prepare_gate(cwd)
+    prepared = prepare_gate(cwd)
 
     # Bug 2a (#1904): check the bypass BEFORE a gate-setup failure returns —
     # `_GATE_SETUP_FAILURE_MESSAGE` itself documents `PR_GATE_BYPASS_REASON`
     # as the way out, but that was previously unreachable on this path since
-    # `_prepare_gate()`'s failure short-circuited before `_handle_bypass()`
+    # `prepare_gate()`'s failure short-circuited before `_handle_bypass()`
     # ever ran. `-1` (module docstring: "branch diff unavailable") is the
     # sentinel file count for the audit record when setup itself failed —
     # there is no real file list to report a count for.
-    file_count = len(prepared[1]) if prepared is not None else -1
+    file_count = len(prepared.diff.files) if prepared is not None else -1
     bypass_exit_code = _handle_bypass(cwd, file_count, session_id)
     if bypass_exit_code is not None:
         return bypass_exit_code
 
     if prepared is None:
-        exit_code = block(_GATE_SETUP_FAILURE_MESSAGE, user_remedy=True)
+        exit_code = _block_with_bypass_hint(_GATE_SETUP_FAILURE_MESSAGE)
         emit_boundary_event(
             cwd, "pre_pr_review", "Bash", "block", "gate-setup-failure", session_id
         )
         return exit_code
-    current_hash, files, gate_file = prepared
+    current_hash, diff, gate_file = prepared
 
-    verdict = _evaluate_gate(gate_file, current_hash, cwd, files)
+    verdict = _evaluate_gate(gate_file, current_hash, cwd, diff)
     if verdict.passed:
         with contextlib.suppress(OSError):
             gate_file.unlink()
         return 0
 
-    # Every block message ends with the bypass hint, a remedy for the user.
-    exit_code = block(verdict.message, user_remedy=True)
+    exit_code = _block_with_bypass_hint(verdict.message)
     emit_boundary_event(
         cwd, "pre_pr_review", "Bash", "block", verdict.matched_rule, session_id
     )

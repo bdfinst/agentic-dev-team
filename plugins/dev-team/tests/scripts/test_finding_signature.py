@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -22,8 +23,10 @@ _SCRIPTS_DIR = (
     _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
 )
 sys.path.insert(0, str(_SCRIPTS_DIR))
+sys.path.insert(0, str(_REPO_ROOT / "plugins" / "dev-team" / "tests" / "lib"))
 
 import finding_signature as fs
+from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 
 
 def _f(**kw):
@@ -241,6 +244,25 @@ class TestSeverityFloor:
             fs.is_actionable(_f(severity=severity, confidence=confidence)) is expected
         )
 
+    def test_is_actionable_refuted_finding_is_not_actionable(self):
+        finding = _f(severity="error", confidence="high", verdict="REFUTED")
+        assert fs.is_actionable(finding, honor_verdict=True) is False
+
+    def test_is_actionable_refuted_verdict_is_ignored_unless_the_caller_trusts_it(
+        self,
+    ):
+        finding = _f(severity="error", confidence="high", verdict="REFUTED")
+        assert fs.is_actionable(finding) is True
+
+    def test_is_actionable_refuted_check_leaves_plausible_verdict_actionable(self):
+        finding = _f(severity="error", confidence="high", verdict="PLAUSIBLE")
+        assert fs.is_actionable(finding, honor_verdict=True) is True
+
+    def test_is_actionable_refuted_check_leaves_verdictless_finding_actionable(self):
+        finding = _f(severity="error", confidence="high")
+        assert "verdict" not in finding
+        assert fs.is_actionable(finding, honor_verdict=True) is True
+
 
 class TestClassifyRound:
     def test_first_round_findings_are_all_new(self):
@@ -290,12 +312,22 @@ class TestClassifyRound:
         assert second["terminate"] is False
         assert second["reason"] is None
 
-    def test_hard_round_cap_escalates_regardless_of_findings(self):
-        result = fs.classify_round(
-            [_f(line=500, rule="other")], [], round_number=fs.MAX_ROUNDS
-        )
-        assert result["terminate"] is True
-        assert result["reason"] == "round-cap"
+    @pytest.mark.parametrize("is_carried", [False, True], ids=["new", "carried"])
+    def test_the_last_round_escalates_with_an_actionable_finding(self, is_carried):
+        finding = _f(line=500, rule="other")
+        prior = [fs.finding_key(finding)] if is_carried else []
+
+        result = fs.classify_round([finding], prior, round_number=fs.MAX_ROUNDS)
+
+        assert (result["terminate"], result["reason"]) == (True, "round-cap")
+
+    @pytest.mark.parametrize(
+        "findings", [[], [_f(severity="suggestion")]], ids=["none", "suggestion"]
+    )
+    def test_the_last_round_converges_with_nothing_actionable(self, findings):
+        result = fs.classify_round(findings, [], round_number=fs.MAX_ROUNDS)
+
+        assert (result["terminate"], result["reason"]) == (True, "converged")
 
     def test_round_cap_would_have_surfaced_1619_churn_at_round_four(self):
         # #1619 ran 9 rounds. With the cap, a human sees the ledger at 4.
@@ -317,9 +349,55 @@ class TestClassifyRound:
         second = fs.classify_round([_f(line=43)], first["all_keys"], round_number=2)
         assert len(second["all_keys"]) == 1
 
+    def test_a_refuted_finding_is_not_new_and_leaves_no_key(self):
+        result = fs.classify_round(
+            [_f(verdict="REFUTED")], [], round_number=1, honor_verdict=True
+        )
+
+        assert result["new"] == []
+        assert result["carried"] == []
+        assert result["new_keys"] == []
+        assert result["all_keys"] == []
+
+    def test_a_refuted_verdict_is_ignored_unless_the_caller_trusts_it(self):
+        result = fs.classify_round([_f(verdict="REFUTED")], [], round_number=1)
+
+        assert len(result["new"]) == 1
+        assert len(result["actionable_new"]) == 1
+        assert len(result["all_keys"]) == 1
+
+    def test_a_finding_refuted_then_confirmed_later_is_new_and_actionable(self):
+        first = fs.classify_round(
+            [_f(verdict="REFUTED")], [], round_number=1, honor_verdict=True
+        )
+
+        second = fs.classify_round(
+            [_f(line=43, verdict="CONFIRMED")],
+            first["all_keys"],
+            round_number=2,
+            honor_verdict=True,
+        )
+
+        assert len(second["new"]) == 1
+        assert len(second["actionable_new"]) == 1
+        assert second["terminate"] is False
+
     def test_non_dict_entries_are_ignored(self):
         result = fs.classify_round(["oops", None, _f()], [], round_number=1)
         assert len(result["new"]) == 1
+
+
+def _run_cli(args: list[str], stdin: str | None = None):
+    """Run finding_signature.py with `args` and `stdin`; return the finished
+    process without raising, so a test can assert on `stderr`."""
+    return subprocess.run(
+        [sys.executable, str(_SCRIPTS_DIR / "finding_signature.py"), *args],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
 
 
 class TestCli:
@@ -328,42 +406,20 @@ class TestCli:
         findings = tmp_path / "r1.json"
         findings.write_text(json.dumps([_f()]), encoding="utf-8")
 
-        first = subprocess.run(
-            [
-                sys.executable,
-                str(_SCRIPTS_DIR / "finding_signature.py"),
-                "--round",
-                "1",
-                "--findings",
-                str(findings),
-                "--state",
-                str(state),
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
+        first = _run_cli(
+            ["--round", "1", "--findings", str(findings), "--state", str(state)]
         )
+        assert first.returncode == 0, first.stderr
         assert json.loads(first.stdout)["new"] == 1
         assert state.is_file()
 
         # Round 2 re-reports the same finding, shifted by 2 lines.
         findings2 = tmp_path / "r2.json"
         findings2.write_text(json.dumps([_f(line=44)]), encoding="utf-8")
-        second = subprocess.run(
-            [
-                sys.executable,
-                str(_SCRIPTS_DIR / "finding_signature.py"),
-                "--round",
-                "2",
-                "--findings",
-                str(findings2),
-                "--state",
-                str(state),
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
+        second = _run_cli(
+            ["--round", "2", "--findings", str(findings2), "--state", str(state)]
         )
+        assert second.returncode == 0, second.stderr
         payload = json.loads(second.stdout)
         assert payload["new"] == 0
         assert payload["carried"] == 1
@@ -373,38 +429,34 @@ class TestCli:
         ledger = json.loads(state.read_text(encoding="utf-8"))
         assert [r["round"] for r in ledger["rounds"]] == [1, 2]
 
-    def test_cli_accepts_findings_on_stdin(self, tmp_path):
-        result = subprocess.run(
-            [
-                sys.executable,
-                str(_SCRIPTS_DIR / "finding_signature.py"),
-                "--round",
-                "1",
-            ],
-            input=json.dumps({"findings": [_f()]}),
-            capture_output=True,
-            text=True,
-            check=True,
-        )
+    def test_cli_accepts_findings_on_stdin(self):
+        result = _run_cli(["--round", "1"], json.dumps({"findings": [_f()]}))
+
+        assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout)["new"] == 1
+
+    @pytest.mark.parametrize(
+        ("extra_args", "expected_new"),
+        [([], 1), (["--deep-applied"], 0)],
+        ids=["verdict-untrusted", "verdict-written-by-the-refute-pass"],
+    )
+    def test_cli_honors_a_refuted_verdict_only_with_deep_applied(
+        self, extra_args, expected_new
+    ):
+        result = _run_cli(
+            ["--round", "1", *extra_args], json.dumps([_f(verdict="REFUTED")])
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout)["new"] == expected_new
 
     def test_corrupt_state_file_does_not_crash_the_run(self, tmp_path):
         state = tmp_path / "state.json"
         state.write_text("{not json", encoding="utf-8")
-        result = subprocess.run(
-            [
-                sys.executable,
-                str(_SCRIPTS_DIR / "finding_signature.py"),
-                "--round",
-                "1",
-                "--state",
-                str(state),
-            ],
-            input=json.dumps([_f()]),
-            capture_output=True,
-            text=True,
-            check=True,
-        )
+
+        result = _run_cli(["--round", "1", "--state", str(state)], json.dumps([_f()]))
+
+        assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout)["new"] == 1
 
 
@@ -415,22 +467,26 @@ class TestRoundStateLifecycle:
     round counter toward the cap on unrelated history."""
 
     def _run(self, tmp_path, state, round_number, findings, run_id=None, reset=False):
-        cmd = [
-            sys.executable,
-            str(_SCRIPTS_DIR / "finding_signature.py"),
-            "--round",
-            str(round_number),
-            "--state",
-            str(state),
-        ]
+        args = ["--round", str(round_number), "--state", str(state)]
         if run_id:
-            cmd += ["--run-id", run_id]
+            args += ["--run-id", run_id]
         if reset:
-            cmd += ["--reset"]
-        result = subprocess.run(
-            cmd, input=json.dumps(findings), capture_output=True, text=True, check=True
-        )
+            args += ["--reset"]
+        result = _run_cli(args, json.dumps(findings))
+        assert result.returncode == 0, result.stderr
         return json.loads(result.stdout)
+
+    def test_an_empty_run_id_is_refused_and_no_ledger_is_written(self, tmp_path):
+        state = tmp_path / "s.json"
+
+        result = _run_cli(
+            ["--round", "1", "--state", str(state), "--run-id", ""],
+            json.dumps([_f()]),
+        )
+
+        assert result.returncode == 2
+        assert "--run-id is empty" in result.stderr
+        assert not state.exists()
 
     def test_round_one_always_starts_a_fresh_ledger(self, tmp_path):
         state = tmp_path / "s.json"
@@ -503,17 +559,255 @@ class TestRoundStateLifecycle:
         self._run(tmp_path, state, 2, [_f(line=90, rule="other")], run_id="abc")
         assert json.loads(state.read_text(encoding="utf-8"))["started_at"] == first
 
-    def test_no_state_path_still_works(self, tmp_path):
-        result = subprocess.run(
-            [
-                sys.executable,
-                str(_SCRIPTS_DIR / "finding_signature.py"),
-                "--round",
-                "1",
-            ],
-            input=json.dumps([_f()]),
-            capture_output=True,
-            text=True,
-            check=True,
-        )
+    def test_no_state_path_still_works(self):
+        result = _run_cli(["--round", "1"], json.dumps([_f()]))
+
+        assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout)["new"] == 1
+
+
+_CLOCK = datetime(2026, 12, 9, 12, 0, 0, tzinfo=timezone.utc)
+
+
+def _stamp(moment: datetime) -> str:
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+#: `_write_ledger`'s `started_at` for "the usual start time" and for "no
+#: `started_at` key at all".
+_USUAL = object()
+_OMITTED = object()
+
+
+def _write_ledger(path, *, run_id="abc", started_at=_USUAL, rounds=None):
+    ledger = {
+        "run_id": run_id,
+        "started_at": (
+            _stamp(_CLOCK - timedelta(hours=1)) if started_at is _USUAL else started_at
+        ),
+        "all_keys": [],
+        "rounds": [{"round": 4, "reason": "round-cap"}] if rounds is None else rounds,
+    }
+    if started_at is _OMITTED:
+        del ledger["started_at"]
+    path.write_text(json.dumps(ledger), encoding="utf-8")
+
+
+class TestLastRoundOutcome:
+    """The writer's read-only view of the ledger: what ended the last round, or
+    that there is no usable evidence."""
+
+    def test_a_usable_ledger_reports_its_last_rounds_reason_and_number(self, tmp_path):
+        state = tmp_path / "s.json"
+        _write_ledger(
+            state,
+            rounds=[
+                {"round": 1, "reason": None},
+                {"round": 2, "reason": "converged"},
+            ],
+        )
+
+        outcome = fs.last_round_outcome(state, "abc", now=_CLOCK)
+
+        assert outcome == fs.RoundOutcome(True, "converged", 2, False)
+
+    def test_a_round_still_running_reports_no_reason(self, tmp_path):
+        state = tmp_path / "s.json"
+        _write_ledger(state, rounds=[{"round": 1, "reason": None}])
+
+        outcome = fs.last_round_outcome(state, "abc", now=_CLOCK)
+
+        assert (outcome.found, outcome.reason) == (True, None)
+
+    def test_a_ledger_for_another_run_id_is_no_evidence_and_is_reported(self, tmp_path):
+        state = tmp_path / "s.json"
+        _write_ledger(state, run_id="other")
+
+        outcome = fs.last_round_outcome(state, "abc", now=_CLOCK)
+
+        assert outcome == fs.RoundOutcome(False, None, None, True)
+
+    def test_an_absent_ledger_is_no_evidence(self, tmp_path):
+        outcome = fs.last_round_outcome(tmp_path / "missing.json", "abc", now=_CLOCK)
+
+        assert outcome == fs.RoundOutcome(False, None, None, False)
+
+    @pytest.mark.parametrize(
+        "content",
+        ["{not json", "[]", json.dumps({"run_id": "abc", "rounds": []})],
+        ids=["malformed", "not-an-object", "empty-rounds"],
+    )
+    def test_a_malformed_or_empty_ledger_is_no_evidence(self, tmp_path, content):
+        state = tmp_path / "s.json"
+        state.write_text(content, encoding="utf-8")
+
+        outcome = fs.last_round_outcome(state, "abc", now=_CLOCK)
+
+        assert outcome == fs.RoundOutcome(False, None, None, False)
+
+    @pytest.mark.parametrize(
+        ("age", "found"),
+        [
+            (timedelta(hours=23, minutes=59), True),
+            (timedelta(hours=24), False),
+            (timedelta(hours=24, minutes=1), False),
+        ],
+        ids=["23h59m-honored", "24h-exactly-ignored", "24h01m-ignored"],
+    )
+    def test_a_ledger_24_hours_old_or_older_is_no_evidence(self, tmp_path, age, found):
+        state = tmp_path / "s.json"
+        _write_ledger(state, started_at=_stamp(_CLOCK - age))
+
+        outcome = fs.last_round_outcome(state, "abc", now=_CLOCK)
+
+        assert outcome.found is found
+
+    @pytest.mark.parametrize(
+        "rounds",
+        ["not-a-list", {"round": 1}, ["not-a-dict"], [3]],
+        ids=["string", "object", "last-is-a-string", "last-is-a-number"],
+    )
+    def test_a_rounds_value_that_is_not_a_list_of_rounds_is_no_evidence(
+        self, tmp_path, rounds
+    ):
+        state = tmp_path / "s.json"
+        _write_ledger(state, rounds=rounds)
+
+        outcome = fs.last_round_outcome(state, "abc", now=_CLOCK)
+
+        assert outcome == fs.RoundOutcome(False, None, None, False)
+
+    @pytest.mark.parametrize(
+        "started_at",
+        [
+            _OMITTED,
+            "",
+            "yesterday",
+            "2026-12-09 11:00:00",
+            _stamp(_CLOCK + timedelta(hours=1)),
+        ],
+        ids=["missing", "empty", "unparseable", "wrong-format", "in-the-future"],
+    )
+    def test_a_ledger_with_no_usable_start_time_is_no_evidence(
+        self, tmp_path, started_at
+    ):
+        """An unknown age can never expire, so it must not refuse a review
+        forever."""
+        state = tmp_path / "s.json"
+        _write_ledger(state, started_at=started_at)
+
+        outcome = fs.last_round_outcome(state, "abc", now=_CLOCK)
+
+        assert outcome == fs.RoundOutcome(False, None, None, False)
+
+    def test_reading_never_writes_the_ledger(self, tmp_path):
+        state = tmp_path / "s.json"
+        _write_ledger(state, run_id="other")
+        before = state.read_text(encoding="utf-8")
+
+        fs.last_round_outcome(state, "abc", now=_CLOCK)
+
+        assert state.read_text(encoding="utf-8") == before
+
+
+class TestEscalationCause:
+    """Whether a ledger's last round is an escalation, and how to say so."""
+
+    @pytest.mark.parametrize(
+        ("outcome", "cause"),
+        [
+            (fs.RoundOutcome(True, "converged", 3, False), None),
+            (
+                fs.RoundOutcome(True, "round-cap", 4, False),
+                "round cap reached at round 4",
+            ),
+            (fs.RoundOutcome(True, None, 2, False), "fix loop unfinished at round 2"),
+            (fs.RoundOutcome(True, None, 3, False), "fix loop unfinished at round 3"),
+            (fs.RoundOutcome(True, None, 1, False), None),
+            (
+                fs.RoundOutcome(True, "stalled", 3, False),
+                "fix loop ended with stalled at round 3",
+            ),
+            (fs.RoundOutcome(False, None, None, False), None),
+            (fs.RoundOutcome(False, None, None, True), None),
+        ],
+        ids=[
+            "converged",
+            "round-cap",
+            "unfinished-at-2",
+            "unfinished-at-3",
+            "report-only-round-1",
+            "other-reason",
+            "no-ledger",
+            "other-changeset",
+        ],
+    )
+    def test_the_cause_names_how_the_loop_ended_or_is_none(self, outcome, cause):
+        assert outcome.escalation_cause() == cause
+
+    def test_a_last_round_with_no_reason_and_no_round_number_is_unfinished(
+        self, tmp_path
+    ):
+        """Without a round number the loop cannot be shown to have stayed in
+        round 1, so it counts as an unfinished fix loop."""
+        state = tmp_path / "s.json"
+        _write_ledger(state, rounds=[{"reason": None}])
+
+        outcome = fs.last_round_outcome(state, "abc", now=_CLOCK)
+
+        assert outcome.round_number is None
+        assert outcome.escalation_cause() == "fix loop unfinished"
+
+
+def test_round_one_with_no_findings_over_a_round_capped_ledger_converges(tmp_path):
+    state = tmp_path / "s.json"
+    _write_ledger(
+        state, started_at=_stamp(datetime.now(timezone.utc) - timedelta(hours=1))
+    )
+
+    result = _run_cli(["--round", "1", "--run-id", "abc", "--state", str(state)], "[]")
+
+    assert result.returncode == 0, result.stderr
+    rounds = json.loads(state.read_text(encoding="utf-8"))["rounds"]
+    assert [(r["round"], r["reason"]) for r in rounds] == [(1, "converged")]
+
+
+def test_a_relative_state_path_is_taken_from_the_project_root(tmp_path):
+    """Run from a subdirectory, the ledger lands where the gate writer reads it."""
+    subprocess.run(
+        ["git", "init", "-q", str(tmp_path)],
+        check=True,
+        env=hermetic_git_env(tmp_path),
+    )
+    subdir = tmp_path / "pkg" / "inner"
+    subdir.mkdir(parents=True)
+    state = ".claude/memory/review-round-state.json"
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(_SCRIPTS_DIR / "finding_signature.py"),
+            "--round",
+            "1",
+            "--run-id",
+            "abc",
+            "--state",
+            state,
+        ],
+        input="[]",
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+        cwd=subdir,
+        env=hermetic_git_env(tmp_path),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / state).is_file()
+    assert not (subdir / ".claude").exists()
+
+
+def test_normalize_path_uses_forward_slashes_and_drops_a_leading_dot_slash():
+    assert fs.normalize_path(".\\src\\cache.js") == "src/cache.js"
+    assert fs.normalize_path(None) == ""

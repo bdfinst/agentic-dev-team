@@ -6,7 +6,7 @@ argument-hint: >-
   [--expand <finding-id>|all]
   [--internal] [--force --reason "<text>"]
   [--static-analysis|--no-static-analysis] [--init-risks] [--background]
-  [--pdf]
+  [--deep] [--pdf]
 user-invocable: true
 allowed-tools: >-
   Read, Write, Edit, Grep, Glob, AskUserQuestion, Agent,
@@ -69,7 +69,14 @@ Arguments: $ARGUMENTS
 | `--reason "<text>"` | Override justification (required with `--force`) |
 | `--static-analysis` / `--no-static-analysis` | Force on/off the static analysis pre-pass (Semgrep, ESLint, TypeScript, Ruff, mypy). Auto-enabled when tools are detected. |
 | `--background` | Drift review mode — review default branch for documentation, naming, and structural drift. Runs doc-review, arch-review, naming-review, structure-review only. Skips pre-flight gates. |
+| `--deep` | After aggregation (step 5d), run a gap sweep in round 1: one extra `correctness-review` dispatch that reports up to 8 defects the panel missed. Then send each `error`/`warning` issue, sweep findings included, to its own `finding-verifier` dispatch. A REFUTED issue leaves `totals`, `overall`, the fix loop, and the gate, and is listed in `refuted[]`. Cost: one `correctness-review` dispatch (plus one retry on a bad reply), at most 8 verifier dispatches for its findings, and one verifier dispatch per panel error/warning issue. Not with `--background`; ignored in sliced mode; `/pr` does not pass it. |
 | (no flags) | **Auto-scope**: review uncommitted changes if any exist, otherwise full repository |
+
+`--deep` with `--background` stops before step 1 with:
+
+```
+ERROR: --deep cannot be combined with --background. Re-run with one of them; --deep needs a foreground session to dispatch verifiers.
+```
 
 Step 1a updates the branch from `origin/<default>` first. `--background`, `--json`, `--internal`, `--path`, `--all`, and `--since` with a ref other than the default branch skip that update. See [`base-sync.md`](base-sync.md).
 
@@ -132,6 +139,7 @@ even past the threshold; Exactly at 500 files does not auto-engage.
 **Non-full-repo scope** (`--path`, `--since`, auto-scoped uncommitted changes)
 **never** auto-engages, regardless of file count — the review proceeds exactly
 as before this feature. Sliced mode is **report-only** (no interactive fix loop).
+Under sliced mode `--deep` prints `--deep is ignored in sliced mode.` and the run continues unchanged.
 
 **1d. Documentation-only short-circuit.** After the target set is known, classify each file. A file is **documentation** when it matches a doc type or path:
 
@@ -144,12 +152,14 @@ as before this feature. Sliced mode is **report-only** (no interactive fix loop)
 If **every** target file is documentation, short-circuit:
 
 1. Emit: `Documentation-only changeset ({N} files) — skipping code review. Re-run with --force --reason "<text>" to review anyway.`
-2. If the review was auto-scoped to uncommitted changes or scoped via `--since <base>` (issue #1904 Bug 2b — same extension as step 9's own gate condition, and for the same reason: `/pr`'s only path to `gh pr create` reviews via `--since <base>`), write the `.pr-review-passed` gate file (per step 9) so `hooks/pre_pr_review.py` allows the next `gh pr create`. **Contemporaneously** (before or immediately after that write), record the doc-only exemption as an explicit, auditable boundary event — the `.pr-review-passed` gate's dispatch-ledger corroboration (#1461, #1886) reads this event, bound to the gate's own hash, to let the doc-only path stay exempt from agent-dispatch evidence without being a silent, unaccountable code-path skip:
+2. If the review was auto-scoped to uncommitted changes or scoped via `--since <base>` (step 9's scope), record the doc-only exemption as a boundary event bound to the branch-diff hash, then call step 9's gate writer. The writer accepts the exemption only when its own check also finds the whole branch diff doc-only. It then ignores the round ledger, because this path stops before round 1 and has no round of its own:
+
    ```bash
    HASH=$(python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/review_gate_hash.py" --branch-diff)
-   mkdir -p .claude/memory && echo "$HASH" > .claude/memory/.pr-review-passed
    python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/boundary_events.py" --event doc-only --subject-hash "$HASH"
+   python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/write_pr_review_gate.py" --overall pass
    ```
+
 3. In `--json` mode, emit `{"status": "skipped", "reason": "documentation-only", "files": [<list>]}` instead.
 4. **Stop.** Do not run pre-flight gates, static analysis, or any agent.
 
@@ -351,7 +361,7 @@ It runs `sql_anti_patterns.py --gate` and prints `{"dispatch", "status", "messag
 - `dispatch: false`, `status: "ok"` — no SQL in the changeset (docs, SQL-free source). Do not dispatch `sql-review`, and do not report it.
 - `status: "error"` — the detector failed. Do not skip the lens and do not report a pass. Report `sql-review` with status error, naming `message`, and carry `dispatchFailure` into step 5's `dispatchFailures` list (`attempts: 0`: the lens never ran). This is fail-equivalent, same as any other lens that never ran.
 
-If `review-config.json` exists at the repo root, honor its per-agent `"enabled": false` flags.
+`review-config.json`'s per-agent `"enabled": false` flags narrow the roster through `required_roster.py` (below), which reports each disabled lens under the reason `review-config`. It reads the config at the merge base of `HEAD` and the repository's default base branch, whatever `--since` ref the review uses, so a flag the branch itself adds or changes takes effect only after it merges.
 
 **Change-shape gate for low-yield lenses (#1254).** After the eligible roster is
 known, drop the two low-yield code lenses (`performance-review`,
@@ -411,16 +421,11 @@ explicit single-agent request always runs that agent).
 **Change-size gate for small changesets (#1339).** After `Scope:` eligibility
 and the change-shape gate above have both been applied, apply this gate —
 never before, and never in a way that re-adds an agent either already removed.
-It narrows the `Scope: always` roster by diff *size* rather than file *type*:
-the pre-PR hook (`hooks/pre_pr_review.py`, #1886) requires a `.pr-review-passed`
-hash match **and** (#1461, floor lowered to 1 by #2147) >= 1 distinct, recent,
-registered review-agent dispatch recorded in the dispatch ledger — so this
-gate must never narrow `keepAgents` below 1, and today's four-agent floor
-(`security-review`, `correctness-review`, `spec-compliance-review`,
-`doc-review`) clears that with room to spare. Which specific agents to keep at
-a given diff size remains this step's decision, not the hook's — the hook
-only enforces the *count*
-floor, never which agents satisfy it.
+It narrows the `Scope: always` roster by diff *size* rather than file *type*.
+The pre-PR hook (`hooks/pre_pr_review.py`) requires a recent dispatch of
+every lens in the roster `required_roster.py` computes, and that roster
+applies this gate too — so a review that dispatches the narrowed panel
+passes, and one that narrows further does not.
 
 **Applies only to diff-scoped reviews** — auto-scoped uncommitted changes, or
 `--since <ref>`. `--path`, `--all`, and the full-repository fallback review
@@ -514,6 +519,18 @@ structural signal — exactly the diff shape this gate skips. Widen
 which lens probably no-ops. Same evidence-first discipline
 `knowledge/verification-mode.md` applies to tier-down opt-ins.
 
+**Compute the roster to dispatch with `required_roster.py`.** For a diff-scoped run, dispatch the `lenses` this script prints. It runs `select_lenses.py`, the `review-config.json` flags, and the change-shape, change-size, and diff-signal gates above, in that order, over the same diff. The PR gate recomputes the roster with the same function, so a panel narrowed by hand is refused at `gh pr create`. Report its `skipped` map (lens to gate) as the skip notes above:
+
+```bash
+# Auto-scope (uncommitted changes):
+python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/required_roster.py"
+
+# --since <ref>:
+python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/required_roster.py" --since <ref>
+```
+
+Then add the manifest-governed reactivity lenses and `sql-review` by their own rules. `--force` and `--agent <name>` bypass the three gates; dispatch the `select_lenses.py` roster then. A non-zero exit means the roster could not be computed: treat it as `fail`, the same as an unreadable registry.
+
 **Focus list.** `$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/change_focus.py --base <rev>`
 lists, for a diff, each
 removed or replaced hunk with its enclosing function, and the call sites of
@@ -571,9 +588,11 @@ Prints `{"included": bool, "reason": ..., "detail": ..., "prompt": ...}`. When `
 
 - **File scope**: pass only files matching each agent's declared scope. Skip the agent if no files match.
 - **Ledger-scoped dispatch (#2167).** Once every agent's File scope above is known, consult the per-lens verdict ledger before building any dispatch prompt — a repeat review must not pay to re-derive an outcome an exact `(lens, file, content)` match already recorded:
+
   ```bash
   python3 "$CLAUDE_PLUGIN_ROOT/scripts/verdict_scope.py" --root . --lens-files '<JSON: {"<agent>": [<its File-scope files from the bullet above>], ...} for every agent surviving step 3''s gates>'
   ```
+
   Prints `{"toDispatch": {<agent>: [...]}, "skipped": {<agent>: [{"file": ..., "verdict": {...}}]}, "fullySkippedLenses": [...]}`.
   - Narrow each agent's File scope to `toDispatch[<agent>]` before building its dispatch prompt and Scope marker (below) — its ledger-cleared files are simply removed from both, never added to. An agent named in `fullySkippedLenses` gets exactly the same treatment the File-scope bullet above already describes for "no files match": do not dispatch it this round, and leave its wave slot unused — no change to how `dispatch_waves.py` is invoked above.
   - **Report loudly, never silently.** A second `/code-review` over an unchanged target set must dispatch zero lenses AND say why: the report (step 7) and `--json` output name every ledger-skipped `(lens, file)` pair together with the matched row's `ts`/`file_content_hash`/`plugin_version` (`verdict_scope.py`'s own `skipped[<agent>]` entries carry this verbatim). A run whose entire roster lands in `fullySkippedLenses` states so explicitly ("N lenses skipped via ledger evidence, 0 dispatched this run") — an empty per-agent table with no such note is indistinguishable from a broken run and must never appear.
@@ -614,11 +633,13 @@ Both flags are required — pass an empty string (`--returned ""`) when no agent
 2. Run the retry's raw output through `validate_review_output.py` the same way as the first attempt above before deciding it succeeded. If it comes back valid, use its result and continue as normal — this never shows up as a failure in the final report. A recovered dispatch — one that fails once but succeeds on its single retry — never reaches the dispatch-failure emission point in step 3 below: no `dispatch-failure` boundary event is ever emitted for it.
 3. If the retry also fails contract validation, do **not** proceed as if that lens's coverage were complete:
    - Carry it into step 5's aggregation as a `dispatchFailures` entry (`{agentName, attempts: 2, error, shape, extraction}`), using the retry attempt's `validate_review_output.py` `shape`/`extraction`/`error` when the retry returned unparseable output — the same specific reason already logged to `contract-failures.jsonl` — or the transport error text (`"Tool result missing due to internal error"`, etc.) in `error` with `shape`/`extraction` both `null` when it never returned at all. The `dispatchFailures` key itself is always present in `--json` output (an empty array when there are none, per `output-format.md`); the prose report's `## Dispatch Failures` section renders only when the array is non-empty, and is never omitted in that case because "the rest of the panel passed."
-   - At this same moment — the point an unrecovered failure is determined — also emit a `dispatch-failure` boundary event, bound to the `subject_hash` in effect for this dispatch (the same `branch_diff_gate_hash(default_base_ref(cwd), cwd)` value this file's doc-only/single-agent exemption calls already compute, per #1886) — so `hooks/pre_pr_review.py`'s own `_dispatch_failure_verdict` can find it at `gh pr create` time:
+   - At this same moment — the point an unrecovered failure is determined — also emit a `dispatch-failure` boundary event, bound to the `subject_hash` in effect for this dispatch (the same `branch_diff_gate_hash(default_base_ref(cwd), cwd)` value this file's doc-only/single-agent exemption calls already compute, per #1886) — so `hooks/lib/pr_review_evidence.py`'s own `_dispatch_failure_verdict` can find it at `gh pr create` time:
+
      ```bash
      HASH=$(python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/review_gate_hash.py" --branch-diff)
      python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/boundary_events.py" --event dispatch-failure --agent "<name>" --subject-hash "$HASH"
      ```
+
    - Treat it as fail-equivalent for step 9's gate-write condition — the same treatment step 3's `unreadable-registry`/`unreadable-files-from` handling already gets: a lens that never ran is a coverage gap, not a passing result, so `.pr-review-passed` must not be written while any dispatch failure is outstanding.
    - State plainly, in both prose and `--json` output, which agent(s) failed twice and the error text — a missing lens must always be visible, never inferred from a shorter-than-expected agent table.
 
@@ -642,7 +663,7 @@ SUPPRESSED: <file>:<line> [<rule_id>] by ACCEPTED-RISKS rule <rule.id>
 - Rules with `broad: true` (wildcard `rule_id` or multi-file globs) emit an informational notice for auditor attention.
 - Schema-invalid rules fail the run with a parse error naming the rule id.
 
-Suppressed findings are removed from scoring, listed under "Suppressed by ACCEPTED-RISKS" in the report (grouped by rule id), and bypass the fix loop.
+Suppressed findings are removed from scoring, listed under "Suppressed by ACCEPTED-RISKS" in the report (grouped by rule id), and bypass the fix loop. A suppressed issue is also removed from its agent's `issues` list, so every later step sees only the issues that remain.
 
 #### 5b. Health scoring
 
@@ -690,6 +711,23 @@ Every later round records itself the same way from step 6a — see that step's
 "Record each round" item for the `--fix-diff` argument that turns
 `fix_provenance_new` into the "the previous fix introduced this" signal.
 
+**Reset the round ledger at round 1.** Also classify round 1 against the round
+ledger (step 6a's "Round ledger and termination rules"), with the same
+findings file. Put the `RUN_ID=` line from the step 6a block that matches this
+review's scope ahead of the call below and run both as one command; a separate
+Bash call does not keep `RUN_ID`. Round 1 discards any ledger
+an earlier review left, so the gate writer in step 9 never reads an earlier
+review's round cap as this review's escalation:
+
+```bash
+python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/finding_signature.py" \
+  --round 1 --findings <path-to-this-round's-findings.json> \
+  --run-id "$RUN_ID" \
+  --state .claude/memory/review-round-state.json
+```
+
+Do not pass `--deep-applied`: the refute pass has not run yet.
+
 #### 5c. Consolidate cross-agent findings
 
 When multiple agents flag the same `file:line`, emit one `topFindings` entry: `severity` = the single **highest** enum for that finding, `agents` = an array of the reporting agents (e.g. `["structure-review", "correctness-review"]`). Never pack multiple values into `severity` or any agent scalar — no slash- or comma-joined strings. Every scalar field stays single-valued; multi-agent attribution lives only in the `agents: []` array. Schema: [`output-format.md`](output-format.md#aggregated-json-result---json-flag).
@@ -698,9 +736,15 @@ When multiple agents flag the same `file:line`, emit one `topFindings` entry: `s
 
 **Condensation cap.** Condense each surviving finding to ≤ 3 lines per finding before final synthesis output — the essential defect description and fix, not each agent's full reasoning. Applies only to the human-facing summary/report; `topFindings` entries keep their full `message`/`suggestedFix` text unchanged.
 
+#### 5d. Gap sweep and refute pass (`--deep` only)
+
+Skipped without `--deep`: nothing here runs and the aggregate is unchanged. With `--deep`, round 1 first reads `${CLAUDE_PLUGIN_ROOT}/skills/code-review/references/gap-sweep.md` and runs the gap sweep. Then read `${CLAUDE_PLUGIN_ROOT}/skills/code-review/references/refute-pass.md` and follow it. The sweep runs in round 1 only: later step 6a rounds run the refute pass alone. The applied aggregate the refute pass produces replaces this step's aggregate for steps 6 to 9. When the refute pass is skipped, `round-1/aggregate.json` is this step's aggregate for steps 6 to 9: it holds the folded sweep, or the unchanged panel aggregate when the sweep was skipped.
+
+Only `refute_pass.py` writes `verdict`. `apply` drops any `verdict` an agent supplied before it writes its own, and without `--deep` no step honors a `verdict`: a review agent cannot refute its own issue.
+
 ### 6. Present findings and ask for direction
 
-If zero actionable issues, skip to step 7.
+If zero actionable issues, skip to step 7. With `--deep`, honor `verdict: "REFUTED"` only when this round's step 5d `apply` produced the aggregate (its `applied.json` exists): then a REFUTED issue is never actionable (`finding_signature.is_actionable` with `honor_verdict`). Without `--deep`, or when step 5d was skipped this round, a `verdict` is ignored.
 
 Otherwise present the Review Findings prompt (template: [`output-format.md`](output-format.md#review-findings-prompt-interactive--step-6)) and ask: **"Fix these issues automatically, or save as report only?"**
 
@@ -778,7 +822,9 @@ while actionable_issues > 0 AND iteration ≤ MAX_ITERATIONS:
        "$CLAUDE_PLUGIN_ROOT/scripts/verify_tier.py" --agent <name>`. Full
        contract: [`knowledge/verification-mode.md`](../../knowledge/verification-mode.md).
        Carry forward statuses of agents that passed.
-    5. Re-aggregate. Reclassify remaining issues.
+    5. Re-aggregate. Reclassify remaining issues. With `--deep`, pass the new
+       aggregate through step 5d with `--prior-refuted` set to the previous
+       round's `applied.json`.
     5a. **Classify the round against the ledger (#1625).** Run the round
        ledger (below). It decides new-vs-carried by finding signature and
        returns `terminate`/`reason` — honor it: `converged` and `round-cap`
@@ -797,15 +843,27 @@ iteration cap but, on its own, no notion of finding *identity* across rounds
 — so nothing detects "this round found only residue from the last fix" or
 "we are churning". Classify every round's findings with the shared helper:
 
+`RUN_ID` identifies this changeset; the ledger is discarded if it belongs to a different one. Run exactly one of these two blocks, as one command. When step 9 will run (auto-scoped or `--since`), the gate writer finds this ledger by the branch diff's run id, so compute it the same way. An auto-scoped review of a branch with no commit ahead of its base has no branch diff, so `--branch-diff` prints no id and `finding_signature.py` rejects the empty one: use the second block for that review.
+
 ```bash
-# RUN_ID identifies this changeset; the ledger is discarded if it belongs to
-# a different one. Any stable digest of the target set works.
-RUN_ID=$(printf '%s\n' <target files> | sort | sha256sum | cut -c1-16)
+RUN_ID=$(python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/review_run_id.py" --branch-diff)
 python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/finding_signature.py" \
   --round <N> --findings <this-round's-findings.json> \
   --run-id "$RUN_ID" \
   --state .claude/memory/review-round-state.json
 ```
+
+Otherwise (`--path`, `--all`, full-repository fallback, sliced mode, no commit ahead of the base), hash the target files:
+
+```bash
+RUN_ID=$(printf '%s\n' <target files> | python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/review_run_id.py")
+python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/finding_signature.py" \
+  --round <N> --findings <this-round's-findings.json> \
+  --run-id "$RUN_ID" \
+  --state .claude/memory/review-round-state.json
+```
+
+With `--deep`, add `--deep-applied` so the ledger skips REFUTED issues, only when this round's `refute_pass.py apply` produced the findings' aggregate (its `applied.json` exists). When step 5d was skipped this round, omit the flag. Without `--deep`, never pass it.
 
 It prints `{"round", "new", "carried", "actionable_new", "ledger_reset",
 "terminate", "reason"}` and maintains the durable ledger at
@@ -822,9 +880,9 @@ triggers, in precedence order, all handled by the script:
 | Trigger | When |
 | --- | --- |
 | `--reset` | Explicit, caller-forced |
-| Round 1 | The initial panel **is** the start of a new run by definition. `/code-review` always calls round 1 first, so an abandoned ledger can never leak into the next review — no caller bookkeeping needed |
-| `run-id-mismatch` | The stored ledger was built for different target files. Catches a resume that legitimately starts at round ≥ 2 against a different changeset |
-| `stale-state` | The run started more than 24h ago — abandoned residue |
+| Round 1 | The initial panel **is** the start of a new run by definition. `/code-review` always calls round 1 first, so an abandoned ledger can never leak into the next review — no caller bookkeeping needed. The documentation-only short-circuit (step 1d) stops before round 1. The gate writer skips the ledger there only when it accepts the doc-only exemption for the whole branch diff; otherwise it reads the ledger as usual |
+| `run-id-mismatch` | The stored ledger was built for another changeset: different target files, or with `--branch-diff` a branch diff that touches different files. Catches a resume that legitimately starts at round ≥ 2 against a different changeset |
+| `stale-state` | The run started 24 h or more ago — abandoned residue |
 
 This ledger covers rounds *within* one `/code-review` invocation only — a
 caller that re-invokes `/code-review` across separate command runs is the
@@ -845,7 +903,7 @@ wins** — the helper implements all three, this text is the contract:
 
 | Rule | Trigger | Effect |
 | --- | --- | --- |
-| **Hard round cap** | `round >= 4` (initial panel + 3) | Escalate to human, attaching the round ledger as evidence — which rounds found what, with fix provenance. Same posture as the existing `MAX_ITERATIONS` escalation, and step 9 treats it the same way (no gate write). Applied to #1619's case study, this alone would have surfaced the churn at round 4 instead of round 9. |
+| **Hard round cap** | `round >= 4` (initial panel + 3), and the round has an `error`/`warning` finding at `high`/`medium` confidence, new or carried | Escalate to human, attaching the round ledger as evidence — which rounds found what, with fix provenance. Same posture as the existing `MAX_ITERATIONS` escalation, and step 9 treats it the same way (no gate write). Applied to #1619's case study, this alone would have surfaced the churn at round 4 instead of round 9. |
 | **Severity floor** (rounds ≥ 2) | No *new-signature* finding is `error`/`warning` at `high`/`medium` confidence | Converged — leave the loop. Suggestion-tier and low-confidence findings from round ≥ 2 still go to `corrections/` and the report: **logged, never chased.** Round 1 is unaffected — its actionability is step 5b's table, not this floor. |
 | **Loop-until-dry** | A round produces zero new-signature findings clearing the floor | Converged. Carried signatures that survived a fix attempt are already covered by the existing "same issues persist → escalate" exit; they are not a reason to keep going here. |
 
@@ -896,7 +954,7 @@ python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/closing_pass.py" \
 It prints `{"agents", "scope", "escape_hatch", "reason", "topped_up"}`. Dispatch exactly the `agents` it returns, and record them with `dispatch_purpose: "closing"` (#1624) so the cost effect is measurable.
 
 - **Composition**: every agent whose findings were fixed during the loop (each verifies its own fixes at the final hash), plus — only if that set has fewer than 1 distinct agent — a cheap-first top-up from the resolver's eligible roster until 1 distinct registered agent has dispatched at the final hash.
-- **Why this is sound**: 1 is `pre_pr_review.py`'s `_MIN_DISTINCT_DISPATCHES` (#2147; lowered from 2), so the gate's corroboration floor is satisfied **by construction** — no hook change, no exemption event, no ledger change. The threat model #1461 closed (self-certification without dispatch) is untouched: these are genuine dispatches carrying real review authority over the only content that changed since full-panel coverage. A drift test pins the script's constant to the hook's, so raising the gate's floor can never silently under-compose this pass.
+- **What it does not do**: the closing pass verifies fixes; it does not open the PR gate. The gate requires a recent dispatch of every lens `required_roster.py` computes for the committed branch diff, which a `--since <base>` review (`/pr`'s path) provides. The threat model #1461 closed (self-certification without dispatch) is untouched: these are genuine dispatches carrying real review authority over the only content that changed since full-panel coverage.
 - **Scope**: the closing pass reviews the **cumulative fix delta** — the diff between what the round-1 panel reviewed and the final staged content — with the round ledger's fixed findings as context. Not the whole changeset: the panel's round-1 coverage of unchanged content is still valid; only the fix delta is unreviewed.
 - **Escape hatch**: when the fix delta touches files outside the original panel's target set (scope grew mid-loop), the script returns `escape_hatch: true` and `scope: "full-changeset"` — fall back to the full re-dispatch. This is a set comparison of two file lists, not a judgment call.
 
@@ -907,10 +965,10 @@ It prints `{"agents", "scope", "escape_hatch", "reason", "topped_up"}`. Dispatch
 | Condition | Action |
 | --- | --- |
 | Zero actionable issues | Exit → step 7 |
-| Round ledger returns `converged` (#1625) | Exit → step 7. A clean convergence, not an escalation: no new-signature finding cleared the severity floor, so step 9's gate write proceeds normally |
+| Round ledger returns `converged` (#1625) and no actionable issue persists | Exit → step 7. A clean convergence, not an escalation: no new-signature finding cleared the severity floor, so step 9's gate write proceeds normally |
 | Round ledger returns `round-cap` (#1625) | Exit → escalate with the round ledger attached. Treated exactly like the iteration-limit row below for step 9's gate-write condition |
 | Iteration limit (5) | Exit → escalate (#1461: step 9 treats this as `fail` for its gate-write condition, even if remaining issues are only `warning`-severity) |
-| Same issues persist | Exit → escalate — not converging (same #1461 step 9 treatment as the iteration-limit row: this is also an escalation with actionable issues outstanding, not a quiet exit) |
+| Same issues persist, whatever the round ledger returns (it looks only at new signatures, so it returns `converged` here) | Exit → escalate — not converging (same #1461 step 9 treatment as the iteration-limit row: this is also an escalation with actionable issues outstanding, not a quiet exit) |
 | Tests fail after fix and revert | Mark issue human-required; continue |
 
 The round cap (4) binds before `MAX_ITERATIONS` (5) in practice: the cap
@@ -920,7 +978,7 @@ control, the iteration limit the original backstop.
 
 **Record the escalation state for step 7, not only step 9 (issue #1880).**
 Whichever exit condition above was hit — `round-cap`, iteration limit, or
-"same issues persist" — is an **escalation**; `converged` (including the
+"same issues persist" — is an **escalation**; a clean convergence (the
 zero-actionable-issues and round-ledger-`converged` rows) is not. Carry that
 boolean (escalated vs. converged) forward out of this loop: step 9 already
 consults it for the `.pr-review-passed` gate-write condition, and step 7 now
@@ -942,6 +1000,8 @@ Read `knowledge/review-template.md` for the structure.
 
 **Focus list unavailable.** When step 4's focus payload had `reason` `error`, print `Focus list unavailable: <detail>; correctness-review ran without it.` in the prose report. Under `--json`, append the same sentence to `summary` (no new field).
 
+**Gap sweep (`--deep` only).** Take `gapSweep` from `.claude/memory/refute-pass/<run-id>/round-1/applied.json`, or from `round-1/aggregate.json` when round 1's refute pass was skipped. Copy it into the final `--json` object, and write the `## Gap sweep` section from the same file. When `round-1/gap-sweep-skipped.txt` exists, the sweep was skipped: set `gapSweep` to `{"status": "skipped", "reason": <its text>}`, append `Gap sweep skipped: <reason>; the panel result stands.` to `summary`, and print that sentence under `## Gap sweep`. A step 6a round rebuilds its issues from re-dispatched lenses, so its aggregate has no `gapSweep` and its issues carry no `source`. A fix loop also rebuilds `summary`, so for every `gapSweep` status append the matching sentence to the final `summary` when it is not already there: `Gap sweep: <k> new findings.` for `ok`, `Gap sweep: no new findings.` for `empty`, `Gap sweep failed: <reason>; the panel result stands.` for `failed`, and the skipped sentence for `skipped`.
+
 **If `--json`: the JSON object is the ONLY thing printed to stdout for this run — non-negotiable, not model discretion.** Emit the aggregated JSON object per the schema in [`output-format.md`](output-format.md#aggregated-json-result---json-flag) to **stdout**, write no report file, and **skip step 8 in this run, regardless of how many issues were found or whether any are actionable.** There is no fallback to prose, and no `corrections/` persistence, in `--json` mode — ever. (`/pr`'s `--json` call already only reads this JSON object's `overall`/`status` field, so this loses nothing a caller depends on.)
 
 **Step 9 is NOT skipped by `--json` (issue #1904 Bug 2b) — emitting `--json` output and writing the PR-time gate file are orthogonal concerns.** `/pr`'s only path to `gh pr create` (`skills/pr/SKILL.md` step 2.4) invokes `/code-review --since "$BASE" --json` — so a review that is BOTH `--json` AND scoped via `--since <base>` is exactly the shape that must reach step 9, or `.claude/memory/.pr-review-passed` is never written on the only path that actually opens a PR, leaving `PR_GATE_BYPASS_REASON` as the only way to ever open one (the "gate that cannot fail is worse than no gate" anti-pattern this repo's own root `CLAUDE.md` names explicitly). After emitting the JSON object above, continue to step 9 unconditionally — its own scope condition already narrows correctly (a no-op for `--path`/`--all`/full-repository scope, same as before). Anything step 9 itself produces (boundary events, file writes) goes to disk or stderr, never stdout — stdout must stay pure JSON.
@@ -950,7 +1010,7 @@ Read `knowledge/review-template.md` for the structure.
 
 **A sentence describing the JSON is not the JSON.** A completed run whose final text reads like "Aggregated JSON emitted to stdout per `--json` contract; run stops here" — with no `{...}` object actually present anywhere in that text — is a contract violation, not compliance, even though it correctly stopped rather than proceeding further. The literal final output of the turn must be the JSON object itself, not a narration of having produced it. If the next action being considered is a summary sentence announcing that the JSON was (or is about to be) emitted, that is the signal to emit the actual object instead — there is no valid end state for a `--json` run that consists of prose alone.
 
-Otherwise (no `--json`): emit the prose summary using the Code Review Summary template in [`output-format.md`](output-format.md#code-review-summary-report-step-7-prose-mode). For that template's per-finding listing, render this round's aggregated finding list (the same list already assembled for the `--json` branch above and for step 8 — not re-derived) with `render_tiered_findings.py` (#2170) instead of listing each finding's full message inline:
+Otherwise (no `--json`): emit the prose summary using the Code Review Summary template in [`output-format.md`](output-format.md#code-review-summary-report-step-7-prose-mode). With `--deep`, tag each error/warning line with its verdict and add the `## Refuted` section, as that template shows. For that template's per-finding listing, render this round's aggregated finding list (the same list already assembled for the `--json` branch above and for step 8 — not re-derived) with `render_tiered_findings.py` (#2170) instead of listing each finding's full message inline:
 
 ```bash
 python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/render_tiered_findings.py" --findings <path-to-this-round's-finding-list.json> [--expand <finding-id>|all]
@@ -1001,65 +1061,27 @@ For issues NOT auto-fixed (confidence: none, auto-fix failed, or suggestions), g
 
 ### 9. Write pre-commit gate file
 
-**This step is NOT skipped by `--json` (issue #1904 Bug 2b) — see step 7's own note.** It applies whenever the scope condition below holds, `--json` or not; step 7 only skips step **8** for `--json`.
+**This step is NOT skipped by `--json` (issue #1904 Bug 2b) — see step 7's own note.** It runs when the review was auto-scoped to uncommitted changes or scoped via `--since <base>` (`/pr`'s path to `gh pr create`). For `--path`, `--all`, the full-repository fallback, and sliced mode, skip it.
 
-**Dispatch failures block the gate (issue #1752).** If step 5's `dispatchFailures` list is non-empty — any agent that failed dispatch and then failed its single retry — do not write `.pr-review-passed`: `.pr-review-passed` must not be written while any dispatch failure is outstanding, regardless of the overall status computed from the agents that did return. The same rationale as step 3's `unreadable-registry` treatment: a lens that never ran is a coverage gap, not a passing result, so this condition is checked **before** the status check below, not folded into it. This prose rule now has a mechanical backstop (issue #1763, carried forward to the PR-time gate by #1886): `hooks/pre_pr_review.py`'s own `_dispatch_failure_verdict` independently vetoes the gate at `gh pr create` time when a `dispatch-failure` boundary event (emitted at Step 4, above) is on record for the current branch-diff content — so a bug or a future caller that skips this step's condition, or writes `.pr-review-passed` directly, still can't silently bypass it on this path. Two disclosed limits, neither exploitable today but both worth naming rather than silently assuming away (#1763 security review):
-
-- The backstop is inert on [`sliced-mode.md`](sliced-mode.md)'s path: sliced mode auto-engages only on a full-repo scope with nothing staged, and never writes `.pr-review-passed` at all — it replaces this step entirely, report-only — so the backstop's inertness there holds unconditionally, regardless of what `branch_diff_gate_hash()` evaluates to for that scope.
-- The backstop queries only the CURRENT branch-diff hash. A dispatch failure recorded against an earlier hash — e.g. one orphaned by a later commit landing on the same branch, or by step 6a's fix loop, before that step's own condition (above) is (mis)evaluated — is not queried here. `hooks/pre_pr_review.py` has no analogue of the retired cosmetic-delta carry-forward mechanism (deliberately dropped, per that module's own docstring) to union multiple hash bindings, so a branch-diff change since a real dispatch failure silently drops that failure's veto power until a fresh review re-emits it against the new hash.
-
-**Scope condition, extended by issue #1904 Bug 2b.** If the review was auto-scoped to uncommitted changes **OR scoped via `--since <base>`** — and the overall status is `pass` or `warn` **and step 6a did not exit with actionable issues outstanding** — whether via the iteration limit or the "not converging" exit, both of which are escalations, per that step's Exit conditions table (regardless of whether those outstanding issues are only `warning`-severity — either escalation overrides `warn` for this condition specifically, since escalating and then writing a passing gate anyway would silently defeat the escalation) — write `.pr-review-passed` to `.claude/memory/` so `hooks/pre_pr_review.py` allows the next `gh pr create` (#1886). Use the **shared gate-hash helper**, in its `--branch-diff` mode, so the writer and the pre-PR hook compute the hash identically — it hashes the branch's diff against its base (`git diff <base>...HEAD`), not the staged patch, so a commit landed on the branch after this write invalidates the gate:
-
-**Why `--since <base>` belongs here (closing the gap Bug 2b's premise names):** `/pr`'s only path to `gh pr create` (`skills/pr/SKILL.md` step 2.4) invokes `/code-review --since "$BASE" --json` — before this fix, this condition fired ONLY for auto-scoped uncommitted changes, so `.claude/memory/.pr-review-passed` was NEVER written on the one real path that opens a PR, making `PR_GATE_BYPASS_REASON` the only way to ever open one (the "gate that cannot fail is worse than no gate" anti-pattern named in this repo's own root `CLAUDE.md`). This also resolves the hash-timing-mismatch the auto-scope path still has (see the "Known limitation" note below): `/pr`'s step 1 requires a CLEAN working tree before invoking `--since`, so the hash computed here — AFTER those commits already landed — is computed against exactly the same content `hooks/pre_pr_review.py` recomputes at `gh pr create` time; there is no "staged while uncommitted" content this write could omit.
+**Never write `.claude/memory/.pr-review-passed` yourself.** Call the gate writer and report what it prints. It writes the gate file only when the evidence passes, and on a refusal it removes any gate file an earlier review left:
 
 ```bash
-HASH=$(python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/review_gate_hash.py" --branch-diff)
-mkdir -p .claude/memory && printf '%s\n' "$HASH" > .claude/memory/.pr-review-passed
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/write_pr_review_gate.py" --overall <pass|warn|fail> [--escalated]
 ```
 
-Single line, unlike the retired `.review-passed`'s two-line format —
-`hooks/pre_pr_review.py`'s own `_stored_gate_hash()` reads only the first
-line. There is no normalization-invariant second line here: the
-cosmetic-delta carry-forward mechanism that line existed for (#1627) was
-deliberately dropped for this gate (per `pre_pr_review.py`'s own docstring),
-since it fires once, at PR-creation time, rather than at every commit — the
-friction that mechanism relieved does not arise here.
+Who decides each condition:
 
-**Known limitation, narrowed by issue #1904 Bug 2b (was #1886 follow-up).**
-`agent_dispatch_ledger.py` stamps a dispatch's `subject_hash` with
-`review_gate_hash()` (the staged `--cached` diff) whenever something IS
-staged, but falls back to `branch_diff_gate_hash(default_base_ref(cwd),
-cwd)` — the SAME content domain this step writes and
-`hooks/pre_pr_review.py` checks — whenever nothing is staged (see that
-hook's own module docstring for the fallback's rationale). For a `--since
-<base>`-scoped review, nothing is EVER staged (`/pr`'s step 1 requires a
-clean working tree first), so every dispatch during that review stamps the
-branch-diff hash directly — the write above and every corroborating
-dispatch now agree on one content domain for this mode, closing the gap for
-the shape #1886 identified it in.
+| Condition | Decided by |
+| --- | --- |
+| `overall` (`pass`/`warn`/`fail`; a non-empty `dispatchFailures` list forces `fail`, per step 7) | This review's aggregated result, passed as `--overall` |
+| Step 6a exited because the same issues persist, at any severity | You, with `--escalated`: the round ledger records that round as `converged` |
+| Step 6a exited at the round cap or the iteration limit, at any severity | The writer, from the round ledger (`.claude/memory/review-round-state.json`): a ledger for this changeset, under 24 h old, whose last round did not converge refuses. A last round with no `reason` refuses only from round 2 on ("fix loop unfinished"); a round-1 ledger with no `reason` is a review that never entered the fix loop (report-only, `--json`), which is not an escalation. `--escalated` can only make the check stricter; it never opens the gate |
+| Branch-diff hash | The writer (`review_gate_hash` branch-diff mode, same as the PR hook) |
+| No outstanding `dispatch-failure` event for this content — the gate file must not be written while any dispatch failure is outstanding | The writer, from the dispatch ledger |
+| Every required lens dispatched recently for this content | The writer, from the dispatch ledger against the roster it recomputes from the diff — never this run's own roster |
+| Doc-only exemption | The writer, from the `doc-only` boundary event plus its own doc-only check of the diff |
 
-The residual gap that remains is narrower: on an **auto-scoped
-uncommitted-changes** review with multiple separate review-and-commit
-cycles on the same branch, a dispatch's staged-diff `subject_hash` and this
-step's branch-diff hash are mathematically identical only in the common
-single-commit-then-PR shape (a branch cut from its base, reviewed once
-while staged, committed, then a PR opened immediately) — exactly as before.
-On a branch with multiple such cycles, the branch-diff hash written here
-will not match an EARLIER cycle's dispatch `subject_hash`, and
-`hooks/pre_pr_review.py` correctly fails closed at `gh pr create` time,
-requiring a fresh `/code-review` run against the branch's current diff (or
-a `--since <base>`-scoped re-review, which now closes cleanly per the
-paragraph above) before opening the PR.
-
-**If `--agent <name>` was used** (a sanctioned single-agent review — it deliberately dispatches exactly 1 agent, which now clears the dispatch-ledger gate's `>= 1` distinct-dispatch floor on its own since #2147 lowered it from 2; the explicit exemption event below is consequently no longer load-bearing for this case, but is still written for an unambiguous, explicit audit trail rather than relying on the ordinary count path to imply "this was a sanctioned single-agent review" after the fact), record that as an explicit, auditable exemption event bound to this same hash **contemporaneously** with the write above — same pattern as the doc-only short-circuit's exemption event (step 1d):
-
-```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/boundary_events.py" --event single-agent --subject-hash "$HASH"
-```
-
-This step only runs when the review was auto-scoped to uncommitted changes or scoped via `--since <base>` (see the gate condition above). Do not `git add` a different file set, and do not recompute `$HASH` against different content, at this point: staging or hashing something other than what this run actually reviewed would write a gate hash unrelated to the review that produced it.
-
-If overall status is `fail`, do **not** write the gate file — `hooks/pre_pr_review.py` will keep blocking `gh pr create` until issues are resolved and the review re-run.
+`hooks/pre_pr_review.py` applies the same ledger checks again at `gh pr create` time, through the same function, so a gate file written any other way still has to pass them. A refusal exits 1 and names the reason on stderr. Report it; do not retry the write. A refusal for an unfinished or escalated fix loop names its own way out: fix the outstanding findings and rerun `/dev-team:code-review`, whose round 1 resets the round ledger. A `--agent <name>` review is a partial panel: the writer refuses it, and the PR needs a full `/code-review` first.
 
 ## Lint candidate finder
 
