@@ -121,7 +121,7 @@ Sliced mode reviews the repository in module-aligned slices and is report-only. 
 
 ### 1d. Documentation-only short-circuit
 
-After the target set is known, if **every** file is documentation, `/code-review` short-circuits. It emits `Documentation-only changeset — skipping code review`. When the review is auto-scoped to uncommitted changes or scoped with `--since <base>`, it records a `doc-only` boundary event, so the gate has an audit entry for the skipped agent dispatch. It then calls `write_pr_review_gate.py --overall pass`, which writes the `.pr-review-passed` gate file so the eventual `gh pr create` is not blocked. It then stops before any gate or agent runs. In `--json` mode it emits `{"status": "skipped", "reason": "documentation-only"}`.
+After the target set is known, if **every** file is documentation, `/code-review` short-circuits. It emits `Documentation-only changeset — skipping code review`. When the review is auto-scoped to uncommitted changes or scoped with `--since <base>`, it records a `doc-only` boundary event, so the gate has an audit entry for the skipped agent dispatch. It then calls `write_pr_review_gate.py --overall pass`, which writes the `.pr-review-passed` gate file so the eventual `gh pr create` is not blocked. The writer skips the round ledger only when it accepts the doc-only exemption for the whole branch diff, so an earlier review's round cap cannot refuse the gate. Otherwise it reads the ledger as usual. It then stops before any gate or agent runs. In `--json` mode it emits `{"status": "skipped", "reason": "documentation-only"}`.
 
 Documentation = `.md`/`.mdx`/`.rst`/`.txt`/`.adoc`, `docs/**`, and root docs (`README*`, `CHANGELOG*`, `LICENSE*`, …). The exception is **functional Claude-config markdown** (`.claude/**`, `agents/`, `skills/`, `prompts/`, `knowledge/`, `templates/agents/`, `CLAUDE.md`, `AGENTS.md`). `/code-review` always reviews that markdown. `--force --reason`, `--agent`, and `--background` bypass the short-circuit.
 
@@ -272,7 +272,7 @@ Step 3 keeps the staged diff, and so the dispatch evidence for the gate, in step
 | ----------- | --------- |
 | Zero actionable issues | Converged → generate report |
 | From round 2, no new `error` or `warning` finding at high or medium confidence | Converged → generate report. Lower-severity findings go to `corrections/` and the report, and the loop does not chase them |
-| Round cap (4 dispatch rounds, counting the first panel) reached | Escalate remaining issues to human with the round ledger |
+| Round cap (4 dispatch rounds, counting the first panel) reached with an actionable finding | Escalate remaining issues to human with the round ledger |
 | Iteration limit (5) reached | Escalate remaining issues to human |
 | Same issues persist after fix attempt | Not converging → exit and escalate |
 | Test failure after fix + revert | Mark issue human-required, continue |
@@ -300,9 +300,9 @@ The orchestrator never writes `.claude/memory/.pr-review-passed` itself. It call
 
 - The review supplies its own outcome: `overall` (`fail` refuses) and whether step 6a escalated (any escalation refuses). `--json` does not skip this step.
 - The script computes the branch-diff hash (`git diff <base>...HEAD`), the same way the PR hook does. An edit or commit after review changes this hash and invalidates the gate.
-- The script reads the dispatch ledger through the PR hook's own evidence check: no outstanding dispatch failure, and a recent dispatch, for this content, of every lens in the roster it recomputes from the diff. The orchestrator's own choice of lenses is never the roster. A lens that never ran is a coverage gap, so it blocks the gate.
+- The script reads the dispatch ledger through the evidence check it shares with the PR hook (`hooks/lib/pr_review_evidence.py`): no outstanding dispatch failure, and a recent dispatch, for this content, of every lens in the roster it recomputes from the diff. The orchestrator's own choice of lenses is never the roster. A lens that never ran is a coverage gap, so it blocks the gate.
 
-On a refusal it exits 1, names the reason, and removes any gate file an earlier review left. A `--agent <name>` review is a partial panel and never opens the gate.
+On a refusal it exits 1, names the reason, and removes any gate file an earlier review left. A refusal covers an evidence module that fails to import. In that state the PR hook also blocks every `gh pr create`. A `--agent <name>` review is a partial panel and never opens the gate.
 
 **#1886: the gate moved from `git commit` to `gh pr create`.** `hooks/pre_pr_review.py` reads `.claude/memory/.pr-review-passed` at PR-creation time. The hash binds to the branch's diff vs. its base (`branch_diff_gate_hash()`), not the staged-patch hash (`review_gate_hash()`) that the retired `.review-passed` used. `hooks/pre_commit_review.py` (the former reader of `.review-passed`) is now a documented no-op. This step no longer writes `.review-passed`, and nothing reads it.
 

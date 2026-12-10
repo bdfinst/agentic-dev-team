@@ -1,0 +1,54 @@
+name: Impact map
+
+# Builds the per-test impact map (ci-local.sh chk_impact_map) on main and
+# publishes it as the `impact-map` artifact. scripts/fetch_impact_map.py
+# (run by dev-setup.sh) downloads it, and the pre-push hook uses it to run only
+# the tests a push reaches. Not a status check: test failures here do not
+# block anything, because the map records which tests reach which file either
+# way. The full suite stays the required CI check.
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: impact-map
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build impact map
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install node dev dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Install jq + Python dev dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y jq
+          python3 -m pip install --break-system-packages -r requirements-dev.txt
+
+      - name: Build the map (via ci-local)
+        run: bash scripts/ci-local.sh --only=chk_impact_map
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: impact-map
+          path: .cache/impact-map.json
+          retention-days: 14
+          if-no-files-found: error

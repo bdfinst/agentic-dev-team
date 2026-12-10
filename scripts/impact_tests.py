@@ -1,27 +1,22 @@
 #!/usr/bin/env python3
-"""impact_tests.py — select the tests a change can actually affect (issue #2005).
+"""impact_tests.py — select the tests a change can actually affect.
 
-The inner loop had two speeds: run one file (46% of observed invocations) or
-run the full 9,469-test directory list (27%). Nothing in between, so "I changed
-something, what does it affect?" was answered by a developer's guess. Per
-CLAUDE.md, that is a mechanical question and inference fails it in the
-expensive direction twice over: guess narrow and miss a regression, guess wide
-and pay for the whole suite.
+"I changed something, what does it affect?" is a mechanical question. A guess
+fails it in both expensive directions: guess narrow and miss a regression,
+guess wide and pay for the whole suite. This tool answers it from a per-test
+coverage map.
 
 Why coverage contexts, not pytest-testmon
 -----------------------------------------
-#2005 lists testmon as option 2 and, as option 3, asks whether an existing
-per-test map can be built on instead of adding a dependency. It can.
-`pytest-cov` is ALREADY in requirements-dev.txt and already runs under
-`chk_coverage_report`, and `--cov-context=test` records which test executed
-which line. That is the exact per-test map testmon would install a new
-dependency to provide, so this adds none.
+`pytest-cov` is already in requirements-dev.txt, and `--cov-context=test`
+records which test executed which line. That is the per-test map testmon
+would add a dependency to provide, so this adds none.
 
-Relationship to the tree-hash cache (#2002)
--------------------------------------------
-They answer different questions and compose. #2002 answers "has anything
-changed at all" and skips the suite outright when nothing has. This answers
-"given that something changed, what does it reach". Neither subsumes the other.
+Relationship to the tree-hash cache
+-----------------------------------
+scripts/ci_tree_cache.py answers "has anything changed at all" and skips the
+suite outright when nothing has. This answers "given that something changed,
+what does it reach". Neither subsumes the other.
 
 Safety posture — never silently narrow
 --------------------------------------
@@ -34,10 +29,25 @@ Selecting a subset is only sound when the map can account for the change.
     indistinguishable from "the map predates it"
   - a changed file is itself a test file — it must run regardless, and a test
     added since the map was built has no entry at all
-  - the map is older than the current tree in a way it cannot reconcile
+  - every changed file is in the map but no test covers any of them
+  - with --changed-since-map: the map records no build commit, or git cannot
+    diff from it. That flag adds every file changed since the map was built,
+    so a test added after the build (on main or on this branch) refuses
+    instead of being skipped
+  - a selected test file no longer exists (the map is stale)
+  - every selected test file is one the caller excludes with --exclude
 
 Exit 2 means "run the full suite". A caller must treat any non-zero exit as
 the full suite, never as an empty selection.
+
+Two sources feed the map. Coverage contexts credit each test with the lines
+it ran. Coverage credits code that runs once per process (module import,
+session fixtures, cached results) to no test, or to the first test only, so
+build also credits every test FILE with each repo module it imports, directly,
+transitively, or through a conftest.py above it.
+
+Known blind spot: a test that reaches a file only through a subprocess, or by
+reading it as text or data, is in neither source.
 
 Stdlib-only at read time (the build step shells out to pytest). Python 3.10+
 floor. Repo-root developer tooling, not shipped with the plugin.
@@ -47,6 +57,7 @@ Usage:
     python3 scripts/impact_tests.py select --map .cache/impact-map.json \\
         --changed plugins/dev-team/hooks/telemetry.py
     python3 scripts/impact_tests.py select --map <path> --changed-from-git
+    python3 scripts/impact_tests.py locate-map   # first map that exists
 
 Feeding the result to pytest (file granularity, the default):
 
@@ -62,6 +73,7 @@ Exact node ids need NUL separation — a parametrized id can contain spaces:
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import sqlite3
@@ -69,31 +81,54 @@ import subprocess
 import sys
 from pathlib import Path
 
-MAP_VERSION = 1
+MAP_VERSION = 2
+MAP_FILENAME = "impact-map.json"
+GIT_TIMEOUT_SECONDS = 60
 
-#: Suffixes that mark a path as a test file. A changed test file always runs,
-#: and a test added since the map was built has no entry, so the map can never
-#: prove its reach.
-_TEST_MARKERS = ("test_", "_test.")
+#: A changed test file always runs, and a test added since the map was built
+#: has no entry, so the map can never prove its reach. `test_*.py` and
+#: `*_test.py` are the two pytest naming conventions.
+TEST_FILE_PREFIX = "test_"
+TEST_FILE_INFIX = "_test."
 
 EXIT_OK = 0
 EXIT_RUN_EVERYTHING = 2
 
 
-def _repo_root() -> Path:
-    out = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"],
+class Refusal(Exception):
+    """The selection cannot be proven; the caller must run the full suite."""
+
+
+def _git(root: Path | None, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args],
+        cwd=None if root is None else str(root),
         capture_output=True,
         text=True,
         check=True,
-        timeout=60,
-    )
-    return Path(out.stdout.strip()).resolve()
+        timeout=GIT_TIMEOUT_SECONDS,
+    ).stdout
+
+
+def _repo_root() -> Path:
+    return Path(_git(None, "rev-parse", "--show-toplevel").strip()).resolve()
+
+
+def shared_map_path() -> Path:
+    """Where scripts/fetch_impact_map.py stores the map every worktree reads."""
+    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(base) / "agentic-dev-team" / MAP_FILENAME
+
+
+def map_candidates(root: Path, preferred: Path | None) -> list[Path]:
+    """Map locations in lookup order: explicit, this checkout's, the shared one."""
+    local = root / ".cache" / MAP_FILENAME
+    return [p for p in (preferred, local, shared_map_path()) if p is not None]
 
 
 def is_test_path(rel: str) -> bool:
     name = Path(rel).name
-    return name.startswith(_TEST_MARKERS[0]) or _TEST_MARKERS[1] in name
+    return name.startswith(TEST_FILE_PREFIX) or TEST_FILE_INFIX in name
 
 
 def _table_exists(connection: sqlite3.Connection, name: str) -> bool:
@@ -134,19 +169,24 @@ def read_contexts(coverage_db: Path, root: Path) -> dict[str, list[str]]:
     finally:
         connection.close()
 
+    # One path repeats across every test that reached it, so resolve each
+    # distinct path once.
+    relative: dict[str, str | None] = {}
     for context, path in rows:
         if not context:
             # The empty context is coverage recorded outside any test (import
             # time). It names no test, so it cannot select one.
             continue
-        node = context.split("|", 1)[0]
-        try:
-            rel = str(Path(path).resolve().relative_to(root))
-        except ValueError:
-            # Outside the repo (site-packages). Not a change we can be asked
-            # about, so it cannot affect selection.
-            continue
-        mapping.setdefault(rel, set()).add(node)
+        if path not in relative:
+            try:
+                relative[path] = str(Path(path).resolve().relative_to(root))
+            except ValueError:
+                # Outside the repo (site-packages). Not a change we can be
+                # asked about, so it cannot affect selection.
+                relative[path] = None
+        rel = relative[path]
+        if rel is not None:
+            mapping.setdefault(rel, set()).add(context.split("|", 1)[0])
     return {path: sorted(nodes) for path, nodes in sorted(mapping.items())}
 
 
@@ -164,6 +204,101 @@ DEFAULT_COV_TARGETS = (
     "plugins/dev-team/skills",
     "scripts",
 )
+
+
+def _module_keys(rel: str) -> list[str]:
+    """Dotted names a file can be imported as, under any sys.path entry."""
+    parts = list(Path(rel).with_suffix("").parts)
+    if parts[-1] == "__init__":
+        parts = parts[:-1]
+    return [".".join(parts[i:]) for i in range(len(parts))]
+
+
+def _imported_names(rel: str, source: str) -> set[str]:
+    """Dotted names a file imports. Relative imports resolve against its path."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return set()
+    package = list(Path(rel).parent.parts)
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                anchor = package[: len(package) - (node.level - 1)] or [""]
+                base = ".".join(p for p in [*anchor, node.module or ""] if p)
+            else:
+                base = node.module or ""
+            if base:
+                names.add(base)
+            # `from pkg import mod` may name a submodule, not an attribute.
+            names.update(f"{base}.{a.name}" if base else a.name for a in node.names)
+    return names
+
+
+def static_import_edges(
+    root: Path, python_files: list[str], test_files: list[str]
+) -> dict[str, set[str]]:
+    """Map each repo module to the test files that import it, at any depth.
+
+    Include-biased: a name that matches several files (two `utils.py`) credits
+    all of them, because an extra selected test costs seconds and a missed one
+    is a regression the hook lets through.
+    """
+    index: dict[str, set[str]] = {}
+    for rel in python_files:
+        for key in _module_keys(rel):
+            index.setdefault(key, set()).add(rel)
+
+    imports: dict[str, set[str]] = {}
+
+    def resolved_imports(rel: str) -> set[str]:
+        if rel not in imports:
+            try:
+                source = (root / rel).read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                source = ""
+            found: set[str] = set()
+            for name in _imported_names(rel, source):
+                found.update(index.get(name, ()))
+            imports[rel] = found
+        return imports[rel]
+
+    known = set(python_files)
+    edges: dict[str, set[str]] = {}
+    for test in test_files:
+        start = {test}
+        for parent in Path(test).parents:
+            conftest = str(parent / "conftest.py").removeprefix("./")
+            if conftest in known:
+                start.add(conftest)
+        seen: set[str] = set()
+        pending = list(start)
+        while pending:
+            rel = pending.pop()
+            if rel in seen:
+                continue
+            seen.add(rel)
+            pending.extend(resolved_imports(rel) - seen)
+        for rel in seen - {test}:
+            edges.setdefault(rel, set()).add(test)
+    return edges
+
+
+def _tracked_python_files(root: Path) -> list[str]:
+    return _git(root, "ls-files", "-z", "--", "*.py").split("\0")[:-1]
+
+
+def _test_files_under(python_files: list[str], pytest_args: list[str]) -> list[str]:
+    """Tracked test files inside the paths pytest was given."""
+    roots = [a.rstrip("/") for a in pytest_args if not a.startswith("-")]
+    return [
+        rel
+        for rel in python_files
+        if is_test_path(rel) and any(rel == r or rel.startswith(f"{r}/") for r in roots)
+    ]
 
 
 def build(out: Path, pytest_args: list[str], root: Path, cov_targets: list[str]) -> int:
@@ -206,11 +341,16 @@ def build(out: Path, pytest_args: list[str], root: Path, cov_targets: list[str])
             file=sys.stderr,
         )
         return EXIT_RUN_EVERYTHING
+    python_files = _tracked_python_files(root)
+    test_files = _test_files_under(python_files, pytest_args)
+    for rel, tests in static_import_edges(root, python_files, test_files).items():
+        mapping[rel] = sorted({*mapping.get(rel, []), *tests})
     out.write_text(
         json.dumps(
             {
                 "version": MAP_VERSION,
                 "pytest_returncode": result.returncode,
+                "commit": _git(root, "rev-parse", "HEAD").strip(),
                 "files": mapping,
             },
             indent=2,
@@ -221,6 +361,15 @@ def build(out: Path, pytest_args: list[str], root: Path, cov_targets: list[str])
         f"impact_tests: mapped {len(mapping)} source file(s) -> tests", file=sys.stderr
     )
     return EXIT_OK
+
+
+def map_commit(path: Path) -> str | None:
+    """The commit the map was built at, or None when the map records none."""
+    try:
+        commit = json.loads(path.read_text(encoding="utf-8")).get("commit")
+    except (OSError, json.JSONDecodeError, AttributeError):
+        return None
+    return commit if isinstance(commit, str) and commit else None
 
 
 def load_map(path: Path) -> dict[str, list[str]] | None:
@@ -270,36 +419,83 @@ def select(mapping: dict[str, list[str]], changed: list[str]) -> tuple[list[str]
     return sorted(selected), ""
 
 
+def filter_test_files(
+    files: list[str], exclude: set[str], root: Path
+) -> tuple[list[str], str]:
+    """Drop excluded test files; refuse when one is missing or none remain.
+
+    A selected file that no longer exists means the map is stale: pytest would
+    exit 4 on it, blocking a push for a reason unrelated to the change.
+    """
+    kept: list[str] = []
+    for rel in files:
+        if rel in exclude:
+            continue
+        if not (root / rel).is_file():
+            return [], f"selected test {rel} no longer exists (map is stale)"
+        kept.append(rel)
+    if not kept:
+        return [], "the selection holds only excluded test files"
+    return kept, ""
+
+
 def _changed_from_git(root: Path) -> list[str]:
-    tracked = subprocess.run(
-        ["git", "diff", "--name-only", "HEAD", "--"],
-        cwd=str(root),
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=60,
-    ).stdout.split()
-    untracked = subprocess.run(
-        ["git", "ls-files", "--others", "--exclude-standard"],
-        cwd=str(root),
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=60,
-    ).stdout.split()
+    tracked = _git(root, "diff", "--name-only", "HEAD", "--").split()
+    untracked = _git(root, "ls-files", "--others", "--exclude-standard").split()
     return sorted({*tracked, *untracked})
 
 
-def main(argv: list[str] | None = None) -> int:
+def _changed_in_range(root: Path, base: str, head: str) -> list[str]:
+    """Files a commit range touches, deletions included.
+
+    A deleted source file still selects the tests that reached it, and a
+    deleted test file refuses like any changed test file. The trailing ``--``
+    stops a revision that starts with ``-`` from being read as a git option.
+    """
+    return _git(root, "diff", "--name-only", base, head, "--").split()
+
+
+def _changed_since(root: Path, commit: str) -> list[str]:
+    """Files changed from the map's build commit to HEAD, via their merge base.
+
+    The merge base keeps main's later history out when the branch forked
+    before the build, and keeps it in when the branch forked after.
+    """
+    base = _git(root, "merge-base", commit, "HEAD").strip()
+    return _changed_in_range(root, base, "HEAD")
+
+
+def _collect_changed(args: argparse.Namespace, root: Path) -> list[str]:
+    """Union every requested change source. Raises Refusal when one fails."""
+    changed = list(args.changed)
+    try:
+        if args.changed_since_map:
+            commit = map_commit(args.map_path)
+            if commit is None:
+                raise Refusal(
+                    "the map records no build commit, so tests added since it "
+                    "was built cannot be found"
+                )
+            changed.extend(_changed_since(root, commit))
+        if args.changed_from_range:
+            changed.extend(_changed_in_range(root, *args.changed_from_range))
+        if args.changed_from_git:
+            changed.extend(_changed_from_git(root))
+    except (subprocess.SubprocessError, OSError) as exc:
+        raise Refusal(str(exc)) from exc
+    return sorted(set(changed))
+
+
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="impact_tests.py",
         description="Select the tests a change can actually affect.",
     )
-    sub = parser.add_subparsers(dest="command", required=True)
+    subparsers = parser.add_subparsers(dest="command", required=True)
 
-    b = sub.add_parser("build", help="build the per-test impact map")
-    b.add_argument("--out", type=Path, required=True)
-    b.add_argument(
+    build_parser = subparsers.add_parser("build", help="build the per-test impact map")
+    build_parser.add_argument("--out", type=Path, required=True)
+    build_parser.add_argument(
         "--cov",
         dest="cov_targets",
         action="append",
@@ -309,17 +505,58 @@ def main(argv: list[str] | None = None) -> int:
             f"{', '.join(DEFAULT_COV_TARGETS)} — NOT .coveragerc's narrower list."
         ),
     )
-    b.add_argument("pytest_args", nargs="*", help="paths/args passed to pytest")
+    build_parser.add_argument(
+        "pytest_args", nargs="*", help="paths/args passed to pytest"
+    )
 
-    s = sub.add_parser("select", help="print the tests a change can affect")
-    s.add_argument("--map", dest="map_path", type=Path, required=True)
-    s.add_argument("--changed", nargs="*", default=[])
-    s.add_argument(
+    locate_parser = subparsers.add_parser(
+        "locate-map",
+        help=(
+            "print the first map that exists: --prefer, then .cache/"
+            f"{MAP_FILENAME}, then the shared copy fetch_impact_map.py stores. "
+            "Exits 1 when none exists."
+        ),
+    )
+    locate_parser.add_argument("--prefer", type=Path, default=None)
+
+    select_parser = subparsers.add_parser(
+        "select", help="print the tests a change can affect"
+    )
+    select_parser.add_argument("--map", dest="map_path", type=Path, required=True)
+    select_parser.add_argument("--changed", nargs="*", default=[])
+    select_parser.add_argument(
         "--changed-from-git",
         action="store_true",
         help="derive the changed set from the working tree",
     )
-    s.add_argument(
+    select_parser.add_argument(
+        "--changed-from-range",
+        nargs=2,
+        metavar=("BASE", "HEAD"),
+        help=(
+            "add the files changed between two revisions, such as a push "
+            "range. Combine with --changed-from-git to add uncommitted edits."
+        ),
+    )
+    select_parser.add_argument(
+        "--changed-since-map",
+        action="store_true",
+        help=(
+            "add every file changed since the commit the map was built at. "
+            "Refuses when the map records no commit or git cannot reach it."
+        ),
+    )
+    select_parser.add_argument(
+        "--exclude",
+        action="append",
+        default=[],
+        metavar="TEST_FILE",
+        help=(
+            "a test file never to select (repeatable). File granularity only. "
+            "Refuses when nothing else remains."
+        ),
+    )
+    select_parser.add_argument(
         "--granularity",
         choices=("file", "test"),
         default="file",
@@ -332,7 +569,7 @@ def main(argv: list[str] | None = None) -> int:
             "more robust."
         ),
     )
-    s.add_argument(
+    select_parser.add_argument(
         "--null",
         action="store_true",
         help=(
@@ -340,8 +577,40 @@ def main(argv: list[str] | None = None) -> int:
             "--granularity test consumption, since node ids may contain spaces."
         ),
     )
-    args = parser.parse_args(argv)
+    return parser
 
+
+def _refuse(reason: str) -> int:
+    print(f"impact_tests: {reason} — run the full suite", file=sys.stderr)
+    return EXIT_RUN_EVERYTHING
+
+
+def _run_select(args: argparse.Namespace, root: Path) -> int:
+    mapping = load_map(args.map_path)
+    if mapping is None:
+        return _refuse("no usable impact map")
+    try:
+        changed = _collect_changed(args, root)
+    except Refusal as refusal:
+        return _refuse(str(refusal))
+
+    selected, reason = select(mapping, changed)
+    if reason:
+        return _refuse(reason)
+
+    if args.granularity == "file":
+        files = sorted({node.split("::", 1)[0] for node in selected})
+        selected, reason = filter_test_files(files, set(args.exclude), root)
+        if reason:
+            return _refuse(reason)
+
+    terminator = "\0" if args.null else "\n"
+    sys.stdout.write(terminator.join(selected) + terminator)
+    return EXIT_OK
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
     try:
         root = _repo_root()
     except (subprocess.SubprocessError, OSError) as exc:
@@ -351,34 +620,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "build":
         targets = args.cov_targets or list(DEFAULT_COV_TARGETS)
         return build(args.out, args.pytest_args, root, targets)
-
-    mapping = load_map(args.map_path)
-    if mapping is None:
-        print(
-            "impact_tests: no usable impact map — run the full suite",
-            file=sys.stderr,
-        )
-        return EXIT_RUN_EVERYTHING
-
-    changed = list(args.changed)
-    if args.changed_from_git:
-        try:
-            changed.extend(_changed_from_git(root))
-        except (subprocess.SubprocessError, OSError) as exc:
-            print(f"impact_tests: {exc} — run the full suite", file=sys.stderr)
-            return EXIT_RUN_EVERYTHING
-
-    selected, refusal = select(mapping, sorted(set(changed)))
-    if refusal:
-        print(f"impact_tests: {refusal} — run the full suite", file=sys.stderr)
-        return EXIT_RUN_EVERYTHING
-
-    if args.granularity == "file":
-        selected = sorted({node.split("::", 1)[0] for node in selected})
-
-    terminator = "\0" if args.null else "\n"
-    sys.stdout.write(terminator.join(selected) + terminator)
-    return EXIT_OK
+    if args.command == "locate-map":
+        for candidate in map_candidates(root, args.prefer):
+            if candidate.is_file():
+                print(candidate)
+                return EXIT_OK
+        return 1
+    return _run_select(args, root)
 
 
 if __name__ == "__main__":  # pragma: no cover

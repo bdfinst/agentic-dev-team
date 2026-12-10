@@ -31,10 +31,34 @@ _HOOKS_LIB = _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib"
 if str(_HOOKS_LIB) not in sys.path:
     sys.path.insert(0, str(_HOOKS_LIB))
 
+import branch_diff  # type: ignore[import-not-found]
 import review_roster_coverage  # type: ignore[import-not-found]
 from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 
 _required_roster_module = review_roster_coverage._import_required_roster()
+
+
+def _commit(repo: Path, message: str, *paths: str) -> None:
+    """Stage `paths` (when given) and commit what is staged."""
+    env = hermetic_git_env(home=repo)
+    if paths:
+        subprocess.run(["git", "add", *paths], cwd=repo, env=env, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-q",
+            "-m",
+            message,
+        ],
+        cwd=repo,
+        env=env,
+        check=True,
+    )
 
 
 def _branch_adding(tmp_path: Path, path: str, content: str) -> Path:
@@ -162,35 +186,44 @@ def test_a_malformed_review_config_disables_nothing(tmp_path: Path) -> None:
     assert _roster(repo)["lenses"] == expected
 
 
-def test_an_unreadable_registry_yields_no_roster(monkeypatch) -> None:
-    monkeypatch.setattr(
-        _required_roster_module.select_lenses,
-        "resolve_lenses",
-        lambda *a, **k: (["security-review"], ["unreadable-registry: gone"]),
-    )
-
+def test_an_unreadable_registry_yields_no_roster(tmp_path: Path) -> None:
     assert (
-        _required_roster_module.required_roster(["a.ts"], ["a.ts"], "1\t0\ta.ts\n", "")
+        _required_roster_module.required_roster(
+            ["a.ts"],
+            ["a.ts"],
+            "1\t0\ta.ts\n",
+            "",
+            registry=tmp_path / "no-such-registry.md",
+        )
         is None
     )
 
 
-def test_an_empty_roster_for_a_non_empty_diff_is_unresolvable(monkeypatch) -> None:
-    monkeypatch.setattr(
-        _required_roster_module,
-        "required_roster",
-        lambda *a, **k: {"lenses": [], "skipped": {}},
-    )
-    diff = review_roster_coverage.BranchDiff(["a.ts"], ["a.ts"], "1\t0\ta.ts\n", "")
+def _repo_whose_review_config_disables_every_required_lens(tmp_path: Path) -> Path:
+    """A branch whose merge base disables every lens its diff requires, so the
+    roster comes back empty for a non-empty diff."""
+    repo = _branch_adding(tmp_path, "a.ts", "v1\n")
+    config = {"agents": {lens: {"enabled": False} for lens in _roster(repo)["lenses"]}}
+    _commit_on(repo, "main", "review-config.json", json.dumps(config))
+    _rebase_feature_onto_main(repo)
+    return repo
 
-    assert review_roster_coverage.roster_for(diff, None) is None
+
+def test_an_empty_roster_for_a_non_empty_diff_is_unresolvable(tmp_path: Path) -> None:
+    repo = _repo_whose_review_config_disables_every_required_lens(tmp_path)
+    diff = branch_diff.read_branch_diff(
+        branch_diff.git_diff_runner(str(repo), ["main...HEAD"])
+    )
+
+    assert diff.files == ["a.ts"]
+    assert review_roster_coverage.roster_for(diff, str(repo)) is None
 
 
 def test_a_non_ascii_path_reaches_the_roster_unquoted(tmp_path: Path) -> None:
     repo = _branch_adding(tmp_path, "src/café.ts", "v1\n")
 
-    diff = review_roster_coverage.read_branch_diff(
-        review_roster_coverage.git_diff_runner(str(repo), ["main...HEAD"])
+    diff = branch_diff.read_branch_diff(
+        branch_diff.git_diff_runner(str(repo), ["main...HEAD"])
     )
 
     assert diff.files == ["src/café.ts"]
@@ -204,40 +237,13 @@ def test_a_code_file_renamed_to_markdown_still_counts_as_code(tmp_path: Path) ->
     subprocess.run(
         ["git", "mv", "src/auth.py", "docs/auth.md"], cwd=repo, env=env, check=True
     )
-    subprocess.run(
-        [
-            "git",
-            "-c",
-            "user.email=t@t",
-            "-c",
-            "user.name=t",
-            "commit",
-            "-q",
-            "-m",
-            "mv",
-        ],
-        cwd=repo,
-        env=env,
-        check=True,
-    )
+    _commit(repo, "mv")
 
-    diff = review_roster_coverage.read_branch_diff(
-        review_roster_coverage.git_diff_runner(str(repo), ["main...HEAD"])
+    diff = branch_diff.read_branch_diff(
+        branch_diff.git_diff_runner(str(repo), ["main...HEAD"])
     )
 
     assert sorted(diff.files) == ["docs/auth.md", "src/auth.py"]
-
-
-def test_a_binary_diff_attribute_does_not_hide_the_patch(tmp_path: Path) -> None:
-    repo = _branch_adding(tmp_path, "src/app.py", "import os\n")
-    (repo / ".git" / "info").mkdir(parents=True, exist_ok=True)
-    (repo / ".git" / "info" / "attributes").write_text("* -diff\n")
-
-    diff = review_roster_coverage.read_branch_diff(
-        review_roster_coverage.git_diff_runner(str(repo), ["main...HEAD"])
-    )
-
-    assert "+import os" in diff.patch
 
 
 def test_a_config_main_adds_after_the_branch_point_is_not_read_yet(
@@ -258,8 +264,71 @@ def test_a_zero_context_setting_does_not_strip_the_patch(tmp_path: Path) -> None
         ["git", "config", "diff.context", "0"], cwd=repo, env=env, check=True
     )
 
-    diff = review_roster_coverage.read_branch_diff(
-        review_roster_coverage.git_diff_runner(str(repo), ["main...HEAD"])
+    diff = branch_diff.read_branch_diff(
+        branch_diff.git_diff_runner(str(repo), ["main...HEAD"])
     )
 
     assert "\n a = 1\n" in diff.patch
+
+
+# -- The CLI ------------------------------------------------------------------
+
+# Large enough to miss the change-size fast path, so only the diff-signal gate
+# can narrow the roster.
+_COMMENT_ONLY_APP = "".join(f"# comment {i}\n" for i in range(600)) + "x = 1\n"
+
+
+def _comment_only_branch(tmp_path: Path) -> Path:
+    """`main` holds `app.py` and a binary `logo.png`; `feature` adds only
+    comment lines to `app.py`."""
+    repo = _branch_adding(tmp_path, "app.py", "x = 1\n")
+    (repo / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00")
+    _commit(repo, "p", "logo.png")
+    env = hermetic_git_env(home=repo)
+    subprocess.run(["git", "branch", "-q", "-f", "main"], cwd=repo, env=env, check=True)
+    (repo / "app.py").write_text(_COMMENT_ONLY_APP)
+    _commit(repo, "c", "app.py")
+    return repo
+
+
+def _cli(repo: Path) -> subprocess.CompletedProcess[str]:
+    done = subprocess.run(
+        ["python3", str(_SCRIPT), "--since", "main"],
+        cwd=str(repo),
+        env=hermetic_git_env(home=repo),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    # Shown by `pytest -rP`, so a reader of the output sees the real result.
+    print(f"exit code: {done.returncode}")
+    print(f"stdout: {done.stdout}")
+    print(f"stderr: {done.stderr}")
+    return done
+
+
+def test_a_changed_binary_does_not_change_the_roster(tmp_path: Path) -> None:
+    repo = _comment_only_branch(tmp_path)
+    without_binary = _cli(repo)
+    (repo / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00" + b"\xff" * 2048)
+    _commit(repo, "q", "logo.png")
+
+    with_binary = _cli(repo)
+
+    assert with_binary.returncode == 0, with_binary.stderr
+    assert with_binary.stdout == without_binary.stdout
+    assert with_binary.stderr == ""
+    assert json.loads(with_binary.stdout)["skipped"] == {
+        "arch-review": _required_roster_module.GATE_DIFF_SIGNAL,
+        "concurrency-review": _required_roster_module.GATE_DIFF_SIGNAL,
+    }
+
+
+def test_the_cli_fails_when_a_non_empty_diff_leaves_no_lens(tmp_path: Path) -> None:
+    repo = _repo_whose_review_config_disables_every_required_lens(tmp_path)
+
+    done = _cli(repo)
+
+    assert done.returncode == 1
+    assert done.stdout == ""
+    assert "the lens roster could not be computed" in done.stderr

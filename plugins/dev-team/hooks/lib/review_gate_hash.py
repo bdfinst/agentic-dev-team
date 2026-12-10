@@ -31,7 +31,8 @@ matching `.review-passed` without any independent review ever running.
 git failure OR on a genuinely empty diff — a CONSTANT shared by every such
 case, regardless of the real content involved. A caller that compares a
 computed hash against stored/ledger evidence as proof of subject-binding
-(`hooks/pre_pr_review.py`'s `_hash_verdict`/`_prepare_gate`,
+(`hooks/pre_pr_review.py`'s `_hash_verdict` and
+`hooks/lib/pr_review_evidence.py`'s `prepare_gate`,
 `hooks/agent_dispatch_ledger.py`'s dispatch-stamping) MUST refuse to treat
 `EMPTY_DIGEST` as a match — otherwise one honest review's dispatch evidence,
 recorded while nothing was staged, would corroborate ANY later PR whose gate
@@ -244,8 +245,8 @@ def default_base_ref(
     would otherwise look like an ordinary, passable "empty diff" rather
     than the gate-setup failure it actually is. Every caller MUST treat a
     `None` return as a hard setup failure and refuse to evaluate a diff
-    against a non-existent ref — see `hooks/pre_pr_review.py`'s
-    `_prepare_gate()`.
+    against a non-existent ref — see `hooks/lib/pr_review_evidence.py`'s
+    `prepare_gate()`.
     """
     try:
         completed = subprocess.run(
