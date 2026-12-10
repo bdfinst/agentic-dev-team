@@ -18,13 +18,15 @@
 # BASE..HEAD range when supplied, otherwise the working tree vs HEAD plus
 # untracked files. If `git diff` fails or the set is empty, all suites run.
 #
-# --impact-select (passed by the pre-push hook only) narrows the pytest run to
+# --impact-select (passed by the pre-push hook only) narrows chk_hook_units to
 # the test files that scripts/impact_tests.py maps to BASE..HEAD, the files
-# changed since the map's build commit, and uncommitted edits. Any refusal, a missing map, a missing range, or
-# CI_LOCAL_FULL=1 runs the full directory list. The output names the mode
-# and the reason. CI never passes it, so CI still runs every test. Map lookup:
-# CI_LOCAL_IMPACT_MAP, else .cache/impact-map.json, else the copy that
-# dev-setup.sh fetches to ~/.cache/agentic-dev-team/impact-map.json.
+# changed since the map's build commit, and uncommitted edits. Any refusal, a
+# missing map, a missing range, or CI_LOCAL_FULL=1 runs the full directory
+# list. The output names the mode and the reason. CI never passes it, so CI
+# still runs every test. Map lookup (impact_tests.py locate-map):
+# CI_LOCAL_IMPACT_MAP, else .cache/impact-map.json, else the copy dev-setup.sh
+# fetches. The map misses tests that reach a file only through a subprocess or
+# by reading it as text; CI's full run is the backstop for those.
 #
 # Parallelism: the independent gates run concurrently in a bounded pool capped at
 # the core count (portable across Linux + macOS, no bash-4 features). Output is
@@ -468,93 +470,94 @@ _check_doctor_probe_below_floor() {
   done
 }
 
+# The pytest directory list every full run uses, and the test files it
+# excludes (the csharp stryker wrapper suites are timing/signal sensitive and
+# run on wrapper-windows.yml). Defined once: the --ignore flags, the shard
+# list, the impact-map build, and the impact selection all derive from it.
+PYTEST_DIRS=(
+  plugins/dev-team/tests tests/repo tests/agents tests/commands
+  tests/docs tests/knowledge tests/stack_aware tests/skills tests/scripts tests/hooks
+)
+PYTEST_EXCLUDES=(
+  tests/scripts/test_csharp_stryker_net_wrapper.py
+  tests/scripts/test_csharp_stryker_net_status_loop.py
+)
+
+# Prints "<flag>=<path>" (or "<flag> <path>" with a second arg) per exclude.
+_pytest_exclude_flags() {
+  local path
+  for path in "${PYTEST_EXCLUDES[@]}"; do
+    if [ -n "${2:-}" ]; then printf '%s\n%s\n' "$1" "$path"; else printf '%s=%s\n' "$1" "$path"; fi
+  done
+}
+
 # CI_LOCAL_SHARD=i/N (CI matrix jobs) runs one slice of the full pytest
 # directory list, chosen by scripts/pytest_shard.py; unset runs every test.
 # Fills the global PYTEST_TARGETS array. A shard that cannot be resolved fails
 # the check: running zero files and exiting 0 would be a silent green.
-#
-# Under --impact-select (and no shard), _impact_select_targets may replace the
-# list with the selected test files and set IMPACT_NARROWED=1.
 _pytest_targets() {
-  PYTEST_TARGETS=(
-    plugins/dev-team/tests tests/repo tests/agents tests/commands
-    tests/docs tests/knowledge tests/stack_aware tests/skills tests/scripts tests/hooks
-    --ignore=tests/scripts/test_csharp_stryker_net_wrapper.py
-    --ignore=tests/scripts/test_csharp_stryker_net_status_loop.py
-  )
-  IMPACT_NARROWED=0
-  if [ -z "${CI_LOCAL_SHARD:-}" ]; then
-    [ "$IMPACT_SELECT" = "1" ] && _impact_select_targets
-    return 0
-  fi
-  local listed line
+  local listed line flags=()
+  while IFS= read -r line; do flags+=("$line"); done <<EOT
+$(_pytest_exclude_flags --ignore)
+EOT
+  PYTEST_TARGETS=("${PYTEST_DIRS[@]}" "${flags[@]}")
+  [ -n "${CI_LOCAL_SHARD:-}" ] || return 0
+  flags=()
+  while IFS= read -r line; do flags+=("$line"); done <<EOT
+$(_pytest_exclude_flags --ignore separate)
+EOT
   listed="$(python3 scripts/pytest_shard.py --shard "$CI_LOCAL_SHARD" \
-    plugins/dev-team/tests tests/repo tests/agents tests/commands \
-    tests/docs tests/knowledge tests/stack_aware tests/skills tests/scripts tests/hooks \
-    --ignore tests/scripts/test_csharp_stryker_net_wrapper.py \
-    --ignore tests/scripts/test_csharp_stryker_net_status_loop.py)" || return 1
+    "${PYTEST_DIRS[@]}" "${flags[@]}")" || return 1
   PYTEST_TARGETS=()
   while IFS= read -r line; do PYTEST_TARGETS+=("$line"); done <<EOT
 $listed
 EOT
 }
 
-_impact_map_path() {
-  local candidate
-  for candidate in "${CI_LOCAL_IMPACT_MAP:-}" .cache/impact-map.json \
-    "${XDG_CACHE_HOME:-$HOME/.cache}/agentic-dev-team/impact-map.json"; do
-    [ -n "$candidate" ] && [ -f "$candidate" ] && { printf '%s\n' "$candidate"; return 0; }
-  done
-  return 1
+# Why the impact selection cannot run, or nothing when it can.
+_impact_precondition() {
+  if [ "${CI_LOCAL_FULL:-0}" = "1" ]; then
+    echo "CI_LOCAL_FULL=1"
+  elif [ -n "${CI_LOCAL_SHARD:-}" ]; then
+    echo "CI_LOCAL_SHARD is set"
+  elif [ -z "$BASE" ] || [ -z "$HEAD" ]; then
+    echo "no push range supplied"
+  fi
 }
 
-# Narrow PYTEST_TARGETS to the impact-selected test files, or keep the full
-# list and print why. Every path that cannot prove the selection runs the full
-# list: a narrowed run that misses a test is the failure to avoid here.
+# Narrow PYTEST_TARGETS to the impact-selected test files and set
+# IMPACT_NARROWED=1, or keep the full list and print why. impact_tests.py owns
+# every refusal; this only reads its exit code and output.
 _impact_select_targets() {
-  local full_reason="" map selected errfile line rc
-  local files=()
-  if [ "${CI_LOCAL_FULL:-0}" = "1" ]; then
-    full_reason="CI_LOCAL_FULL=1"
-  elif [ -z "$BASE" ] || [ -z "$HEAD" ]; then
-    full_reason="no push range supplied"
-  elif ! map="$(_impact_map_path)"; then
-    full_reason="no impact map (run: bash scripts/dev-setup.sh)"
-  else
-    errfile="$(mktemp "${TMPDIR:-/tmp}/impact-select-XXXXXX")"
-    selected="$(python3 scripts/impact_tests.py select --map "$map" \
-      --changed-from-range "$BASE" "$HEAD" --changed-since-map --changed-from-git \
-      2>"$errfile")"
-    rc=$?
-    if [ "$rc" -ne 0 ]; then
-      full_reason="$(tail -n 1 "$errfile")"
-      full_reason="${full_reason#impact_tests: }"
-      [ -n "$full_reason" ] || full_reason="impact_tests.py exited $rc"
-    else
-      while IFS= read -r line; do
-        case "$line" in
-          '' | tests/scripts/test_csharp_stryker_net_wrapper.py | \
-            tests/scripts/test_csharp_stryker_net_status_loop.py) ;;
-          *)
-            if [ ! -f "$line" ]; then
-              full_reason="selected test $line no longer exists (map is stale)"
-              break
-            fi
-            files+=("$line")
-            ;;
-        esac
-      done <<EOT
-$selected
-EOT
-      [ -n "$full_reason" ] || [ "${#files[@]}" -gt 0 ] \
-        || full_reason="the selection holds only excluded test files"
-    fi
-    rm -f "$errfile"
+  local reason map selected errfile line rc
+  local excludes=() files=()
+  IMPACT_NARROWED=0
+  reason="$(_impact_precondition)"
+  if [ -z "$reason" ] && ! map="$(python3 scripts/impact_tests.py locate-map \
+    ${CI_LOCAL_IMPACT_MAP:+--prefer "$CI_LOCAL_IMPACT_MAP"})"; then
+    reason="no impact map (run: bash scripts/dev-setup.sh)"
   fi
-  if [ -n "$full_reason" ]; then
-    printf 'pytest: full suite — %s\n' "$full_reason"
+  if [ -n "$reason" ]; then
+    printf 'pytest: full suite — %s\n' "$reason"
     return 0
   fi
+  while IFS= read -r line; do excludes+=("$line"); done <<EOT
+$(_pytest_exclude_flags --exclude separate)
+EOT
+  errfile="$RUNDIR/impact-select.err"
+  selected="$(python3 scripts/impact_tests.py select --map "$map" \
+    --changed-from-range "$BASE" "$HEAD" --changed-since-map --changed-from-git \
+    "${excludes[@]}" 2>"$errfile")"
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    reason="$(tail -n 1 "$errfile")"
+    reason="${reason#impact_tests: }"
+    printf 'pytest: full suite — %s\n' "${reason:-impact_tests.py exited $rc}"
+    return 0
+  fi
+  while IFS= read -r line; do [ -n "$line" ] && files+=("$line"); done <<EOT
+$selected
+EOT
   PYTEST_TARGETS=("${files[@]}")
   IMPACT_NARROWED=1
   printf 'pytest: impact-selected %d test file(s) from %s (CI_LOCAL_FULL=1 runs all)\n' \
@@ -937,6 +940,8 @@ chk_hook_units() {
     parallel=(-n "$workers" --dist loadgroup)
   fi
   _pytest_targets || return 1
+  IMPACT_NARROWED=0
+  [ "$IMPACT_SELECT" = "1" ] && _impact_select_targets
   python3 -m pytest "${PYTEST_TARGETS[@]}" \
     ${parallel[@]+"${parallel[@]}"}
   local rc=$?
@@ -963,13 +968,23 @@ chk_coverage_report() {
     printf '%s∼ skipped (pytest-cov not installed — see requirements-dev.txt)%s\n' "$yellow" "$reset"
     return 0
   fi
-  python3 -m pytest plugins/dev-team/tests tests/repo tests/agents tests/commands \
-    tests/docs tests/knowledge tests/stack_aware tests/skills tests/scripts tests/hooks \
-    --ignore=tests/scripts/test_csharp_stryker_net_wrapper.py \
-    --ignore=tests/scripts/test_csharp_stryker_net_status_loop.py \
+  _pytest_targets || return 1
+  python3 -m pytest "${PYTEST_TARGETS[@]}" \
     --cov=plugins/dev-team/hooks --cov=scripts --cov-report=term -q \
     || printf '%s∼ coverage-instrumented run reported test failures — informational only, not gating%s\n' "$yellow" "$reset"
   return 0
+}
+
+# Builds the impact map (.cache/impact-map.json) that --impact-select reads, over
+# the same targets chk_hook_units runs. The impact-map workflow calls this on
+# main, so the map and the gate cannot disagree about which tests exist.
+chk_impact_map() {
+  local line ignores=()
+  while IFS= read -r line; do ignores+=("$line"); done <<EOT
+$(_pytest_exclude_flags --ignore)
+EOT
+  python3 scripts/impact_tests.py build --out .cache/impact-map.json -- \
+    "${PYTEST_DIRS[@]}" "${ignores[@]}" -n auto --dist loadgroup
 }
 
 # Ordered list of "label::function". Order defines both the replay order and the
@@ -1022,6 +1037,7 @@ CHECKS=(
 # for an informational report most invocations don't need. Run it on demand:
 # `bash scripts/ci-local.sh --only=chk_coverage_report`.
 OPTIONAL_CHECKS=(
+  "impact map build (impact_tests.py build; .cache/impact-map.json)::chk_impact_map"
   "coverage report (informational; pytest --cov)::chk_coverage_report"
   "Python ceiling (full suite on a real $PYTHON_CEILING)::chk_python_ceiling"
 )

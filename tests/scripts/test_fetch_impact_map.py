@@ -1,7 +1,7 @@
 """Tests for scripts/fetch_impact_map.py with a fake `gh` on PATH.
 
-The fake answers `gh run list` with a run id and `gh run download` by writing
-the payload in FAKE_GH_MAP to the --dir it was given.
+The fake logs each call, answers `gh run list` with a run id, and answers
+`gh run download` by writing the payload in FAKE_GH_MAP to the --dir it got.
 """
 
 from __future__ import annotations
@@ -25,16 +25,17 @@ case "$1 $2" in
 esac
 """
 VALID_MAP = json.dumps(
-    {"version": 1, "files": {"scripts/a.py": ["tests/test_a.py::t"]}}
+    {"version": 2, "commit": "abc", "files": {"scripts/a.py": ["tests/test_a.py::t"]}}
 )
 
 
-def _run(tmp_path, **env_extra):
+def _run(tmp_path, *, with_gh: bool = True, **env_extra):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
-    gh = bin_dir / "gh"
-    gh.write_text(FAKE_GH)
-    gh.chmod(0o755)
+    if with_gh:
+        gh = bin_dir / "gh"
+        gh.write_text(FAKE_GH)
+        gh.chmod(0o755)
     env = {
         "PATH": f"{bin_dir}{os.pathsep}/usr/bin:/bin",
         "XDG_CACHE_HOME": str(tmp_path / "xdg"),
@@ -51,38 +52,60 @@ def _run(tmp_path, **env_extra):
     )
 
 
-def _stored(tmp_path):
+def _stored_map_path(tmp_path):
     return tmp_path / "xdg" / "agentic-dev-team" / "impact-map.json"
 
 
-def test_a_valid_artifact_is_stored_in_the_shared_cache(tmp_path):
+def _seed_stored_map(tmp_path, text):
+    _stored_map_path(tmp_path).parent.mkdir(parents=True)
+    _stored_map_path(tmp_path).write_text(text)
+
+
+def test_a_valid_artifact_replaces_the_stored_map(tmp_path):
+    _seed_stored_map(tmp_path, "old")
     result = _run(tmp_path, FAKE_GH_MAP=VALID_MAP)
     assert result.returncode == 0, result.stderr
-    assert json.loads(_stored(tmp_path).read_text())["files"] == {
-        "scripts/a.py": ["tests/test_a.py::t"]
-    }
-    list_call, download_call = (tmp_path / "gh.log").read_text().splitlines()
-    assert "--workflow impact-map.yml --branch main --status success" in list_call
-    assert download_call.startswith("run download 42 --name impact-map ")
+    assert _stored_map_path(tmp_path).read_text() == VALID_MAP
 
 
-def test_a_gh_failure_is_reported_without_replacing_the_stored_map(tmp_path):
-    _stored(tmp_path).parent.mkdir(parents=True)
-    _stored(tmp_path).write_text(VALID_MAP)
-    result = _run(tmp_path, FAKE_GH_FAIL="HTTP 401: Bad credentials")
-    assert result.returncode == 1
-    assert "HTTP 401: Bad credentials" in result.stderr
-    assert _stored(tmp_path).read_text() == VALID_MAP
+def test_the_newest_successful_main_run_is_downloaded(tmp_path):
+    _run(tmp_path, FAKE_GH_MAP=VALID_MAP, FAKE_GH_RUN_ID="77")
+    calls = (tmp_path / "gh.log").read_text().splitlines()
+    assert any(
+        "--workflow impact-map.yml --branch main --status success --limit 1" in c
+        for c in calls
+    )
+    assert any(c.startswith("run download 77 --name impact-map ") for c in calls)
 
 
 def test_an_invalid_artifact_is_not_stored(tmp_path):
     result = _run(tmp_path, FAKE_GH_MAP="not json")
     assert result.returncode == 1
     assert "no valid impact-map.json" in result.stderr
-    assert not _stored(tmp_path).exists()
+    assert not _stored_map_path(tmp_path).exists()
+
+
+def test_an_artifact_of_another_map_version_is_not_stored(tmp_path):
+    result = _run(tmp_path, FAKE_GH_MAP=json.dumps({"version": 99, "files": {}}))
+    assert result.returncode == 1
+    assert not _stored_map_path(tmp_path).exists()
 
 
 def test_no_successful_run_is_reported(tmp_path):
     result = _run(tmp_path, FAKE_GH_RUN_ID="", FAKE_GH_MAP=VALID_MAP)
     assert result.returncode == 1
-    assert "no successful impact-map.yml run" in result.stderr
+    assert "no successful impact-map.yml run on main" in result.stderr
+
+
+def test_a_gh_failure_is_reported_and_keeps_the_stored_map(tmp_path):
+    _seed_stored_map(tmp_path, VALID_MAP)
+    result = _run(tmp_path, FAKE_GH_FAIL="HTTP 401: Bad credentials")
+    assert result.returncode == 1
+    assert "HTTP 401: Bad credentials" in result.stderr
+    assert _stored_map_path(tmp_path).read_text() == VALID_MAP
+
+
+def test_a_missing_gh_is_reported(tmp_path):
+    result = _run(tmp_path, with_gh=False)
+    assert result.returncode == 1
+    assert "gh is not installed" in result.stderr

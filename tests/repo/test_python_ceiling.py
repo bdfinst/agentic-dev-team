@@ -34,6 +34,7 @@ translation of "no argument narrows what actually executes."
 from __future__ import annotations
 
 import re
+import subprocess
 
 import pytest
 
@@ -294,16 +295,32 @@ class TestTheCeilingCheckClearsAmbientPytestEnv:
         """`_pytest_targets` is where the directory list and `--ignore=` pair
         now live. Unsharded it must hold exactly the declared targets, and the
         sharded call must be handed the same directories and ignores, or a
-        shard would silently run a narrower suite than the ceiling gate."""
-        body = ci_local.split("_pytest_targets() {", 1)[1].split("\n}\n", 1)[0]
-        default = body.split("PYTEST_TARGETS=(", 1)[1].split(")", 1)[0].split()
+        shard would silently run a narrower suite than the ceiling gate.
+
+        Runs the real definitions in bash. `python3` is stubbed to echo the
+        shard call's arguments, one per line, in place of a shard listing."""
+        defs = ci_local[
+            ci_local.index("PYTEST_DIRS=(") : ci_local.index(
+                "# Why the impact selection"
+            )
+        ]
+        script = (
+            defs
+            + '\n_pytest_targets; printf "%s\\n" "${PYTEST_TARGETS[@]}"; echo ---\n'
+            + 'python3() { shift 3; printf "%s\\n" "$@"; }\n'
+            + 'CI_LOCAL_SHARD=1/2 _pytest_targets; printf "%s\\n" "${PYTEST_TARGETS[@]}"\n'
+        )
+        out = subprocess.run(
+            ["bash", "-c", script], capture_output=True, text=True, check=True
+        ).stdout
+        default, sharded = (part.split() for part in out.split("---\n"))
         assert default == list(CEILING_TARGET_ARGS)
-        call = body.split("pytest_shard.py", 1)[1].replace("\\\n", " ")
-        call = call.split(')" ||', 1)[0].split()[2:]
         ignores = [a for a in CEILING_TARGET_ARGS if a.startswith("--ignore=")]
         dirs = [a for a in CEILING_TARGET_ARGS if not a.startswith("--ignore=")]
-        shard_ignores = [call[i + 1] for i, a in enumerate(call) if a == "--ignore"]
-        assert [a for a in call if a not in ("--ignore", *shard_ignores)] == dirs
+        shard_ignores = [
+            sharded[i + 1] for i, a in enumerate(sharded) if a == "--ignore"
+        ]
+        assert [a for a in sharded if a not in ("--ignore", *shard_ignores)] == dirs
         assert [f"--ignore={p}" for p in shard_ignores] == ignores
 
     def test_the_check_does_not_suppress_its_own_verdict(self, ci_local):

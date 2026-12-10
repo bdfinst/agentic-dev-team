@@ -1,6 +1,6 @@
 name: Impact map
 
-# Builds the per-test impact map (scripts/impact_tests.py build) on main and
+# Builds the per-test impact map (ci-local.sh chk_impact_map) on main and
 # publishes it as the `impact-map` artifact. scripts/fetch_impact_map.py
 # (run by dev-setup.sh) downloads it, and the pre-push hook uses it to run only
 # the tests a push reaches. Not a status check: test failures here do not
@@ -17,7 +17,7 @@ permissions:
 
 concurrency:
   group: impact-map
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -43,16 +43,8 @@ jobs:
           sudo apt-get update && sudo apt-get install -y jq
           python3 -m pip install --break-system-packages -r requirements-dev.txt
 
-      # Same directory list and exclusions as chk_hook_units in
-      # scripts/ci-local.sh.
-      - name: Build the map
-        run: |
-          python3 scripts/impact_tests.py build --out .cache/impact-map.json -- \
-            plugins/dev-team/tests tests/repo tests/agents tests/commands \
-            tests/docs tests/knowledge tests/stack_aware tests/skills tests/scripts tests/hooks \
-            --ignore=tests/scripts/test_csharp_stryker_net_wrapper.py \
-            --ignore=tests/scripts/test_csharp_stryker_net_status_loop.py \
-            -n auto --dist loadgroup
+      - name: Build the map (via ci-local)
+        run: bash scripts/ci-local.sh --only=chk_impact_map
 
       - uses: actions/upload-artifact@v7
         with:
