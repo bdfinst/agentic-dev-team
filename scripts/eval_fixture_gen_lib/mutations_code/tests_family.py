@@ -5,8 +5,8 @@ seed's file tree that lists every place the kind can apply, in source order, eac
 as one text replacement (`Change`). The finder numbers sites for the CLI's
 `--index`, builds the label, and marks a site `blocked` when its mutant would not
 give one unambiguous finding. `SiteEdit` re-finds the sites when it applies, so a
-seed that drifted fails loudly, and it calls `require_one_hunk` so a mutant
-differs from its seed by the planted defect alone.
+seed that drifted fails loudly, and it splices through `splice_site`, which
+requires one hunk, so a mutant differs from its seed by the planted defect alone.
 
 A test-review defect is planted in the seed's test file; a spec-compliance defect
 in its source file, and only where the spec's acceptance criteria tie the site to
@@ -27,7 +27,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..core import (
-    MutationError,
     MutationKind,
     RenameIdentifier,
     SeedProfile,
@@ -42,8 +41,9 @@ from ._edit import (
     make_target,
     mutant_hazard,
     no_site_target,
+    replace_site,
     require_fixtures_dir,
-    require_one_hunk,
+    splice_site,
 )
 from ._sites import SourceIndex, comparison_operator_sites
 
@@ -55,12 +55,12 @@ FINDINGS_FIELD = "issues"
 
 @dataclass(frozen=True)
 class Change:
-    """Replace `text[start:end]` with `new`; `blocked` says why the site cannot be used."""
+    """Replace `text[start:end]` with `replacement`; `blocked` says why the site cannot be used."""
 
     line: int
     start: int
     end: int
-    new: str
+    replacement: str
     summary: str
     blocked: str | None = None
     # Names a report of this site quotes, such as the constant or the function.
@@ -105,18 +105,13 @@ class SiteEdit:
 
     def apply(self, tree: dict[str, str]) -> None:
         seed_text = read_file(tree, self.path)
-        changes = KINDS[self.kind].finder(self.path, tree)
-        if not 1 <= self.index <= len(changes):
-            raise MutationError(
-                f"{self.path}: {self.kind} needs site {self.index}, "
-                f"found {len(changes)} site(s)"
-            )
-        change = changes[self.index - 1]
-        if change.blocked:
-            raise MutationError(f"{self.path}: {change.blocked}")
-        mutant = seed_text[: change.start] + change.new + seed_text[change.end :]
-        require_one_hunk(self.path, seed_text, mutant)
-        tree[self.path] = mutant
+        tree[self.path] = splice_site(
+            self.path,
+            seed_text,
+            KINDS[self.kind].finder(self.path, tree),
+            self.index,
+            f"{self.kind} needs site",
+        )
 
 
 def targets_for(kind: Kind, path: str, files: dict[str, str]) -> tuple[Target, ...]:
@@ -132,8 +127,7 @@ def targets_for(kind: Kind, path: str, files: dict[str, str]) -> tuple[Target, .
             (SiteEdit(path, kind.name, index),),
             blocked=change.blocked
             or mutant_hazard(
-                seed_text,
-                seed_text[: change.start] + change.new + seed_text[change.end :],
+                seed_text, replace_site(seed_text, change, change.replacement)
             ),
             finding_id=finding_id if kind.plants_finding else None,
             keywords=(*kind.keywords, *(a for a in change.anchors if len(a) >= 3)),

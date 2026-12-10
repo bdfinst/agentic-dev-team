@@ -1,10 +1,13 @@
-"""Shared edit helpers for the code-defect families, and the one-hunk rule every edit obeys.
+"""Shared helpers for the code-defect families: target ids, targets, edits and the one-hunk rule.
 
-`require_one_hunk` is the one place the rule lives. `OperatorSwap` (a comparison
-operator swap) and `RenameLocal` (a clean rename) call it, and each family's own
-edits do too, so a family cannot skip it. `mutant_hazard` finds a mutant that
-would crash instead of showing its labelled defect, and `FINDING_TEXT_FIELDS`
-names the finding fields a label's keywords search.
+`finding_ids`, `no_site_target` and `make_target` build the targets of every
+family, so they number their ids, refuse a kind with no site and label a planted
+defect alike. `require_one_hunk` is the one place the one-hunk rule lives:
+`splice_site` (the edit of a found site), `ExactReplace` (the edit of a known
+text), `OperatorSwap` and `RenameLocal` call it, so a family cannot skip it.
+`mutant_hazard` finds a mutant that would crash instead of showing its labelled
+defect, and `FINDING_TEXT_FIELDS` names the finding fields a label's keywords
+search.
 """
 
 from __future__ import annotations
@@ -135,6 +138,58 @@ def require_one_hunk(path: str, seed_text: str, mutant_text: str) -> None:
         )
 
 
+def splice_site(
+    path: str,
+    seed_text: str,
+    sites: Sequence,
+    index: int,
+    needs: str,
+    *,
+    replacement: str | None = None,
+    one_hunk: bool = True,
+) -> str:
+    """The mutant that replaces the `index`-th (1-based) of `sites` in `seed_text`.
+
+    A site is anything with `start` and `end`; its `replacement` is what goes in
+    unless one is given. An index out of range raises `<needs> <index>, found <n>
+    site(s)`, a site with a `blocked` reason raises that reason, and the mutant
+    must differ from the seed in one hunk unless `one_hunk` is False, as it is
+    for a behavior-preserving swap that moves two lines past each other.
+    """
+    if not 1 <= index <= len(sites):
+        raise MutationError(f"{path}: {needs} {index}, found {len(sites)} site(s)")
+    site = sites[index - 1]
+    reason = getattr(site, "blocked", None)
+    if reason:
+        raise MutationError(f"{path}: {reason}")
+    mutant = replace_site(
+        seed_text, site, site.replacement if replacement is None else replacement
+    )
+    if one_hunk:
+        require_one_hunk(path, seed_text, mutant)
+    return mutant
+
+
+@dataclass(frozen=True)
+class ExactReplace:
+    """Replace the one occurrence of `old` in `path` with `new`; one hunk, as ever."""
+
+    path: str
+    old: str
+    new: str
+
+    def apply(self, tree: dict[str, str]) -> None:
+        seed_text = read_file(tree, self.path)
+        found = seed_text.count(self.old)
+        if found != 1:
+            raise MutationError(
+                f"{self.path}: expected one occurrence of {self.old!r}, found {found}"
+            )
+        mutant = seed_text.replace(self.old, self.new)
+        require_one_hunk(self.path, seed_text, mutant)
+        tree[self.path] = mutant
+
+
 @dataclass(frozen=True)
 class RenameLocal:
     """Rename a local variable of the function `function`, and nothing else.
@@ -231,15 +286,14 @@ class OperatorSwap:
     def apply(self, tree: dict[str, str]) -> None:
         seed_text = read_file(tree, self.path)
         token = COMPARISON_TOKENS[self.ast_type]
-        sites = comparison_operator_sites(seed_text, self.ast_type)
-        if not 1 <= self.index <= len(sites):
-            raise MutationError(
-                f"{self.path}: swapping `{token}` for `{self.new}` needs `{token}` "
-                f"comparison {self.index}, found {len(sites)} site(s)"
-            )
-        mutant = replace_site(seed_text, sites[self.index - 1], self.new)
-        require_one_hunk(self.path, seed_text, mutant)
-        tree[self.path] = mutant
+        tree[self.path] = splice_site(
+            self.path,
+            seed_text,
+            comparison_operator_sites(seed_text, self.ast_type),
+            self.index,
+            f"swapping `{token}` for `{self.new}` needs `{token}` comparison",
+            replacement=self.new,
+        )
 
 
 def operator_swap_targets(

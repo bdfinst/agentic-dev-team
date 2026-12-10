@@ -38,7 +38,7 @@ from ._edit import (
     no_site_target,
     replace_site,
     require_fixtures_dir,
-    require_one_hunk,
+    splice_site,
 )
 from ._sites import Site, SourceIndex
 from .comparison import LT_TO_LE, boundary_targets, lt_to_le_targets
@@ -137,21 +137,17 @@ class SiteRewrite:
 
     def apply(self, tree: dict[str, str]) -> None:
         seed_text = read_file(tree, self.path)
-        sites = KINDS[self.kind].finder(seed_text)
-        if not 1 <= self.index <= len(sites):
-            raise MutationError(
-                f"{self.path}: {self.kind} needs {KINDS[self.kind].noun} "
-                f"{self.index}, found {len(sites)} site(s)"
-            )
-        site = sites[self.index - 1]
-        if site.blocked:
-            raise MutationError(f"{self.path}: {site.blocked}")
-        mutant = replace_site(seed_text, site, site.replacement)
-        if KINDS[self.kind].plants_finding:
-            # A behavior-preserving swap moves two lines past each other, which a
-            # diff reads as two hunks; only a planted defect must be one.
-            require_one_hunk(self.path, seed_text, mutant)
-        tree[self.path] = mutant
+        kind = KINDS[self.kind]
+        # A behavior-preserving swap moves two lines past each other, which a
+        # diff reads as two hunks; only a planted defect must be one.
+        tree[self.path] = splice_site(
+            self.path,
+            seed_text,
+            kind.finder(seed_text),
+            self.index,
+            f"{self.kind} needs {kind.noun}",
+            one_hunk=kind.plants_finding,
+        )
 
 
 def _anchors(site: Rewrite) -> tuple[str, ...]:

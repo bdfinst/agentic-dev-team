@@ -2,7 +2,7 @@
 
 Each seed is a clean Python package under `evals/fixtures/lv-*`. A mutation kind
 finds its sites in the seed's file tree, and each site is one exact-text
-replacement that must differ from the seed in a single hunk (`require_one_hunk`).
+replacement that must differ from the seed in a single hunk (`ExactReplace`).
 The finding id is `<kind>-<file stem>-line-<n>`; a site that cannot give one
 unambiguous finding becomes a blocked target, so the generator refuses it.
 
@@ -24,22 +24,20 @@ from itertools import pairwise
 from pathlib import PurePosixPath
 
 from ..core import (
-    MutationError,
     MutationKind,
     SeedProfile,
     Target,
     load_tree,
-    read_file,
     register_mutation,
     register_seed,
 )
 from ._edit import (
+    ExactReplace,
     finding_ids,
     make_target,
     mutant_hazard,
     no_site_target,
     require_fixtures_dir,
-    require_one_hunk,
 )
 from ._sites import SourceIndex
 
@@ -95,26 +93,6 @@ SEED_STEMS = {
 
 
 # --- the edit and the site -----------------------------------------------------
-
-
-@dataclass(frozen=True)
-class _Rewrite:
-    """Replace the one occurrence of `old` with `new`; the mutant stays one hunk."""
-
-    path: str
-    old: str
-    new: str
-
-    def apply(self, tree: dict[str, str]) -> None:
-        text = read_file(tree, self.path)
-        if text.count(self.old) != 1:
-            raise MutationError(
-                f"{self.path}: expected one occurrence of {self.old!r}, "
-                f"found {text.count(self.old)}"
-            )
-        mutant = text.replace(self.old, self.new, 1)
-        require_one_hunk(self.path, text, mutant)
-        tree[self.path] = mutant
 
 
 @dataclass(frozen=True)
@@ -186,7 +164,7 @@ def _checked(site: _Site, tree: dict[str, str]) -> _Site:
 def _target(kind: _Kind, site: _Site, finding_id: str | None) -> Target:
     return make_target(
         site.summary,
-        (_Rewrite(site.path, site.old, site.new),),
+        (ExactReplace(site.path, site.old, site.new),),
         blocked=site.blocked,
         finding_id=finding_id,
         keywords=(*kind.keywords, *site.keywords),

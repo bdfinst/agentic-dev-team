@@ -12,7 +12,6 @@ from eval_fixture_gen_lib.core import MutationError
 from eval_fixture_gen_lib.mutations_code import surface
 from eval_fixture_gen_lib.mutations_code.surface import (
     Defect,
-    PlantEdit,
     RenameLocal,
     Site,
     defect_targets,
@@ -29,27 +28,6 @@ def apply(edit, text: str) -> str:
     edit.apply(tree)
     assert tree["other.txt"] == "untouched\n"
     return tree[PATH]
-
-
-def test_a_plant_edit_replaces_its_one_occurrence():
-    assert apply(PlantEdit(PATH, "b = 2", "b = 3"), "a = 1\nb = 2\nc = 3\n") == (
-        "a = 1\nb = 3\nc = 3\n"
-    )
-
-
-@pytest.mark.parametrize(
-    ("text", "found"), [("a = 1\n", 0), ("b = 2\nb = 2\n", 2)], ids=["absent", "twice"]
-)
-def test_a_plant_edit_refuses_a_site_that_is_not_there_exactly_once(text, found):
-    with pytest.raises(MutationError, match=f"found {found}"):
-        apply(PlantEdit(PATH, "b = 2", "b = 3"), text)
-
-
-def test_a_plant_edit_refuses_a_mutant_that_differs_in_two_hunks():
-    edit = PlantEdit(PATH, "x = 1\nsame\ny = 2", "x = 9\nsame\ny = 8")
-
-    with pytest.raises(MutationError, match="2 hunks"):
-        apply(edit, "x = 1\nsame\ny = 2\n")
 
 
 LOCAL = """\

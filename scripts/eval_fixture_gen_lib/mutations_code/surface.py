@@ -3,7 +3,7 @@
 A `Defect` names one defect class a lens's contract lists. A seed's site table
 lists, per defect, the places in a clean seed where it can be planted: the exact
 text to replace and what replaces it. Each site becomes one `Target`, and
-`PlantEdit` refuses any mutant that differs from its seed in more than one hunk,
+`ExactReplace` refuses any mutant that differs from its seed in more than one hunk,
 so the planted defect is the only difference a lens is graded on.
 
 A site whose mutant would not give one unambiguous finding is declared `blocked`
@@ -33,22 +33,20 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..core import (
-    MutationError,
     MutationKind,
     SeedProfile,
     Target,
-    read_file,
     register_mutation,
     register_seed,
 )
 from ._edit import (
     FINDING_TEXT_FIELDS,
+    ExactReplace,
     RenameLocal,
     finding_ids,
     make_target,
     mutant_hazard,
     require_fixtures_dir,
-    require_one_hunk,
 )
 
 SECURITY = "security-review"
@@ -66,26 +64,6 @@ _AGENT_FILE = "plugins/dev-team/agents/{lens}.md"
 _OWASP_FILE = "plugins/dev-team/knowledge/owasp-detection.md"
 RENAME_LOCAL = {SECURITY: "sec-rename-local", DOC: "doc-rename-local"}
 REWORD = {SECURITY: "sec-reword-docstring", DOC: "doc-reword-docstring"}
-
-
-@dataclass(frozen=True)
-class PlantEdit:
-    """Replace the one occurrence of `old` in `path`; the mutant must differ in one hunk."""
-
-    path: str
-    old: str
-    new: str
-
-    def apply(self, tree: dict[str, str]) -> None:
-        seed_text = read_file(tree, self.path)
-        found = seed_text.count(self.old)
-        if found != 1:
-            raise MutationError(
-                f"{self.path}: expected one occurrence of {self.old!r}, found {found}"
-            )
-        mutant = seed_text.replace(self.old, self.new)
-        require_one_hunk(self.path, seed_text, mutant)
-        tree[self.path] = mutant
 
 
 @dataclass(frozen=True)
@@ -421,7 +399,7 @@ def defect_targets(
         targets.append(
             make_target(
                 f"{defect.summary} at {path} line {line}",
-                (PlantEdit(path, site.old, site.new),),
+                (ExactReplace(path, site.old, site.new),),
                 blocked=reason,
                 finding_id=finding_id,
                 keywords=tuple(defect.keywords.split("|")),
@@ -462,7 +440,7 @@ def seed_profile(
         targets[REWORD[lens]] = (
             Target(
                 f"wording of {spec.code} line {_line_of(texts[spec.code], reword.old)} changed, meaning kept",
-                edits=(PlantEdit(spec.code, reword.old, reword.new),),
+                edits=(ExactReplace(spec.code, reword.old, reword.new),),
             ),
         )
     return SeedProfile(
