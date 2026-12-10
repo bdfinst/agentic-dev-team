@@ -211,13 +211,24 @@ def _through_barrels(file: str, name: str, reader: Reader) -> str:
     return file
 
 
+def _lazy_binding(text: str, name: str) -> str | None:
+    """The module of `const name = lazy(() => import("x"))` or `() => import("x")`."""
+    found = re.search(
+        rf"\b(?:const|let|var)\s+{re.escape(name)}\s*=\s*(?:(?:React\.)?lazy\(\s*)?"
+        r"""\(\s*\)\s*=>\s*import\(\s*["']([^"']+)["']""",
+        text,
+    )
+    return found.group(1) if found else None
+
+
 def _screen_file(
     defined_in: str, name: str | None, spec: str | None, reader: Reader
 ) -> str | None:
     """Resolve a route's component, named (through the file's imports and any
     re-exporting barrels) or imported inline."""
     if name:
-        spec = _imports_by_name(reader.read(defined_in) or "").get(name)
+        text = reader.read(defined_in) or ""
+        spec = _imports_by_name(text).get(name) or _lazy_binding(text, name)
     resolved = resolve_import(defined_in, spec, reader) if spec else None
     return _through_barrels(resolved, name, reader) if resolved and name else resolved
 

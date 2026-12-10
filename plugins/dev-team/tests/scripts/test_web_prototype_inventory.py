@@ -1909,3 +1909,44 @@ class TestImportAliases:
         assert report["components"] == [
             {"name": "Card", "file": "src/lib/Card.svelte", "used_by": ["/"]}
         ]
+
+
+class TestLazyComponentBindings:
+    @pytest.mark.parametrize(
+        "binding",
+        [
+            "const Orders = lazy(() => import('./pages/Orders'));",
+            "const Orders = React.lazy(() => import('./pages/Orders'));",
+        ],
+        ids=["lazy", "react-lazy"],
+    )
+    def test_a_react_lazy_screen_resolves_to_its_module(self, binding):
+        files = {
+            "src/App.tsx": (
+                'import { Route, Routes } from "react-router-dom";\n'
+                f"{binding}\n"
+                'export default () => <Routes><Route path="/orders" '
+                "element={<Orders />} /></Routes>;\n"
+            ),
+            "src/pages/Orders.tsx": "export default () => <p>x</p>;\n",
+        }
+
+        report = report_for(files)
+
+        assert report["screens"] == [
+            {"route": "/orders", "file": "src/pages/Orders.tsx"}
+        ]
+        assert report["components"] == []
+
+    def test_a_vue_component_bound_to_a_dynamic_import_resolves(self):
+        files = fixture_files("vue-router")
+        router = files["src/router.ts"]
+        files["src/router.ts"] = router.replace(
+            'import Order from "./views/Order.vue";',
+            'const Order = () => import("./views/Order.vue");',
+        )
+        assert files["src/router.ts"] != router
+
+        screens = {s["route"]: s["file"] for s in report_for(files)["screens"]}
+
+        assert screens["/orders/:id"] == "src/views/Order.vue"
