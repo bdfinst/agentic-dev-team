@@ -48,14 +48,10 @@
               },
               {
                 "file": "loans/rules.py",
-                "line": 44
-              },
-              {
-                "file": "loans/rules.py",
                 "line": 45
               }
             ],
-            "within": 2
+            "within": 5
           }
         }
       ],

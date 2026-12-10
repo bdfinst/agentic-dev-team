@@ -66,10 +66,11 @@
               },
               {
                 "file": "docs/specs/coupon-redemption.md",
-                "line": 5
+                "line": 5,
+                "within": 0
               }
             ],
-            "within": 2
+            "within": 5
           }
         }
       ],

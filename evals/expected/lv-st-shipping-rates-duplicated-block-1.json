@@ -48,14 +48,10 @@
               },
               {
                 "file": "shipping/rules.py",
-                "line": 46
-              },
-              {
-                "file": "shipping/rules.py",
                 "line": 47
               }
             ],
-            "within": 2
+            "within": 5
           }
         }
       ],

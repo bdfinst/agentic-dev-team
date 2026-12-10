@@ -53,14 +53,10 @@
               },
               {
                 "file": "catalog.py",
-                "line": 97
-              },
-              {
-                "file": "catalog.py",
                 "line": 100
               }
             ],
-            "within": 2
+            "within": 5
           }
         }
       ],

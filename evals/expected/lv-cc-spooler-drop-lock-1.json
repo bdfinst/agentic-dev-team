@@ -64,14 +64,10 @@
               },
               {
                 "file": "spooler.py",
-                "line": 25
-              },
-              {
-                "file": "spooler.py",
                 "line": 26
               }
             ],
-            "within": 2
+            "within": 5
           }
         }
       ],

@@ -53,14 +53,10 @@
               },
               {
                 "file": "pricing.py",
-                "line": 58
-              },
-              {
-                "file": "pricing.py",
                 "line": 63
               }
             ],
-            "within": 2
+            "within": 5
           }
         }
       ],

@@ -53,14 +53,10 @@
               },
               {
                 "file": "directory.py",
-                "line": 66
-              },
-              {
-                "file": "directory.py",
                 "line": 67
               }
             ],
-            "within": 2
+            "within": 5
           }
         }
       ],

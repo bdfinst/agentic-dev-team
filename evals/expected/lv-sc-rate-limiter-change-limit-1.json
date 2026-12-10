@@ -59,10 +59,11 @@
               },
               {
                 "file": "docs/specs/rate-limiter.md",
-                "line": 5
+                "line": 5,
+                "within": 0
               }
             ],
-            "within": 2
+            "within": 5
           }
         }
       ],

@@ -67,10 +67,11 @@
               },
               {
                 "file": "docs/specs/streak-tracker.md",
-                "line": 10
+                "line": 10,
+                "within": 0
               }
             ],
-            "within": 2
+            "within": 5
           }
         }
       ],

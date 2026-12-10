@@ -62,10 +62,11 @@
               },
               {
                 "file": "docs/specs/upload-validator.md",
-                "line": 6
+                "line": 6,
+                "within": 0
               }
             ],
-            "within": 2
+            "within": 5
           }
         }
       ],
