@@ -98,10 +98,10 @@ class TestDevCommandByScript:
             (
                 "dev:prototype",
                 "vite",
-                "npm run dev:prototype -- --port {port} --strictPort",
+                "npm run dev:prototype -- --port {port} --strictPort --host 127.0.0.1",
             ),
             ("dev", "next dev", "npm run dev -- -p {port} -H 127.0.0.1"),
-            ("start", "ng serve", "npm run start -- --port {port}"),
+            ("start", "ng serve", "npm run start -- --port {port} --host 127.0.0.1"),
             (
                 "start",
                 "react-scripts start",
@@ -139,12 +139,15 @@ class TestDevCommandByScript:
         assert found.needs_command
 
     @pytest.mark.parametrize(
-        "body", ["vite --host", "npx vite", "./node_modules/.bin/vite"]
+        "body", ["vite --open", "npx vite", "./node_modules/.bin/vite"]
     )
     def test_vite_is_found_however_it_is_invoked(self, body):
         found = wps.detect(FakeFiles({"package.json": _pkg(dev=body)}))
 
-        assert found.dev_command == "npm run dev -- --port {port} --strictPort"
+        assert (
+            found.dev_command
+            == "npm run dev -- --port {port} --strictPort --host 127.0.0.1"
+        )
 
     def test_precedence_is_dev_prototype_then_dev_then_start(self):
         scripts = {"dev:prototype": "vite", "dev": "vite", "start": "vite"}
@@ -211,7 +214,7 @@ class TestDevCommandByScript:
 
         assert (
             wps.detect(files).dev_command
-            == "npx --no -- vite --port {port} --strictPort"
+            == "npx --no -- vite --port {port} --strictPort --host 127.0.0.1"
         )
 
 
@@ -219,12 +222,18 @@ class TestDevCommandByMarker:
     @pytest.mark.parametrize(
         ("marker", "expected"),
         [
-            ("vite.config.ts", "npx --no -- vite --port {port} --strictPort"),
-            ("svelte.config.js", "npx --no -- vite dev --port {port} --strictPort"),
+            (
+                "vite.config.ts",
+                "npx --no -- vite --port {port} --strictPort --host 127.0.0.1",
+            ),
+            (
+                "svelte.config.js",
+                "npx --no -- vite dev --port {port} --strictPort --host 127.0.0.1",
+            ),
             ("next.config.mjs", "npx --no -- next dev -p {port} -H 127.0.0.1"),
             (
                 "angular.json",
-                "npx --no -p @angular/cli -- ng serve --port {port}",
+                "npx --no -p @angular/cli -- ng serve --port {port} --host 127.0.0.1",
             ),
         ],
     )
@@ -246,7 +255,10 @@ class TestDevCommandByMarker:
     def test_a_sveltekit_project_runs_vite_dev_not_plain_vite(self):
         found = wps.detect(FakeFiles({"svelte.config.js": "", "vite.config.ts": ""}))
 
-        assert found.dev_command == "npx --no -- vite dev --port {port} --strictPort"
+        assert (
+            found.dev_command
+            == "npx --no -- vite dev --port {port} --strictPort --host 127.0.0.1"
+        )
 
     def test_a_package_json_with_only_build_and_test_scripts_falls_to_the_markers(
         self,
@@ -260,7 +272,10 @@ class TestDevCommandByMarker:
 
         found = wps.detect(files)
 
-        assert found.dev_command == "npx --no -- vite --port {port} --strictPort"
+        assert (
+            found.dev_command
+            == "npx --no -- vite --port {port} --strictPort --host 127.0.0.1"
+        )
         assert found.script is None
 
     def test_a_project_with_no_signal_needs_a_configured_command(self):
@@ -308,7 +323,10 @@ class TestDetectOnDisk:
 
         report = json.loads(capsys.readouterr().out)
         assert code == 0
-        assert report["dev_command"] == "npm run dev -- --port {port} --strictPort"
+        assert (
+            report["dev_command"]
+            == "npm run dev -- --port {port} --strictPort --host 127.0.0.1"
+        )
         assert report["install_command"] == "npm ci"
         assert report["needs_command"] is False
 
@@ -610,6 +628,7 @@ class FakeWorld:
             clock=lambda: self.now,
             sleep=self._sleep,
             start_time=lambda pid: START_EPOCH,
+            listener_groups=lambda port: None,
         )
 
     def _http_get(self, url):
@@ -691,12 +710,12 @@ class TestStart:
             "--child-pid-file",
             str(child_file),
         )
-        _configured(main_repo, "--cmd", slow, "--timeout", "1")
+        _configured(main_repo, "--cmd", slow, "--timeout", "5")
 
         result = _cli("start", "--repo", str(main_repo))
 
         assert result.returncode != 0
-        assert "did not answer within 1 s" in result.stderr
+        assert "did not answer within 5 s" in result.stderr
         assert not re.search(r"localhost:\d+", result.stdout)
         server_pid = _read_pid(pid_file)
         child_pid = _read_pid(child_file)
@@ -812,7 +831,10 @@ class TestStart:
         code = wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
 
         assert code == 0
-        assert world.spawned[0][0] == "npm run dev -- --port 41001 --strictPort"
+        assert (
+            world.spawned[0][0]
+            == "npm run dev -- --port 41001 --strictPort --host 127.0.0.1"
+        )
 
     def test_a_server_that_exits_early_is_reported_without_waiting_for_the_timeout(
         self, main_repo, capsys
@@ -1765,7 +1787,10 @@ class TestProcessStartEpoch:
 
         assert epoch is not None
         assert 0 < epoch <= before + 4
-        assert epoch == wps.process_start_epoch(os.getpid())  # stable across reads
+        again = wps.process_start_epoch(os.getpid())
+        assert again is not None
+        # `ps` can round the same start differently; the script allows the same
+        assert abs(epoch - again) <= wps.START_TIME_TOLERANCE_S
 
     def test_it_is_a_fresh_process_start_for_a_fresh_process(self):
         proc = subprocess.Popen(["sleep", "30"])
@@ -1853,7 +1878,7 @@ class TestWorktreeLock:
         assert world.spawned == []
         assert world.killed == []
         assert json.loads(state.read_text())["pid"] == 4242
-        assert "another start, stop, or find" in capsys.readouterr().err
+        assert "another start, stop, find, or install" in capsys.readouterr().err
 
     def test_a_start_that_fails_releases_the_lock(self, main_repo, capsys):
         _configured(main_repo, "--cmd", "serve {port}")
@@ -2074,3 +2099,334 @@ class TestDelayedAnswer:
         assert capsys.readouterr().out.splitlines()[-1] == "http://localhost:41001"
         assert world.now >= 1.0
         assert len(world.polled) > 1
+
+
+# --- PR #2599 review: framework position, loopback, ownership, locks, input ---
+
+
+class TestFrameworkWordPosition:
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "node vite.js",
+            "node server.js --config vite.config.ts",
+            "echo vite",
+            "node ./scripts/vite",
+            "vitest",
+            "vite-node src/server.ts",
+            "echo next dev",
+            "node react-scripts start",
+            "nodemon --exec ng serve",
+        ],
+    )
+    def test_a_framework_name_that_is_only_an_argument_is_not_the_framework(self, body):
+        found = wps.detect(FakeFiles({"package.json": _pkg(dev=body)}))
+
+        assert found.needs_command
+        assert "no known port form" in found.reason
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "cross-env NODE_ENV=development vite",
+            "NODE_ENV=development vite",
+            "npx --no -- vite",
+            "tsc && vite",
+        ],
+    )
+    def test_the_framework_in_command_position_is_found(self, body):
+        found = wps.detect(FakeFiles({"package.json": _pkg(dev=body)}))
+
+        assert found.dev_command == (
+            "npm run dev -- --port {port} --strictPort --host 127.0.0.1"
+        )
+
+
+def _every_built_in_command() -> list[str]:
+    bodies = ["vite", "next dev", "ng serve", "react-scripts start"]
+    markers = [name for names, _ in wps.MARKER_COMMANDS for name in names]
+    commands = [wps.detect(FakeFiles({"package.json": _pkg(dev=b)})) for b in bodies]
+    commands += [wps.detect(FakeFiles({m: ""})) for m in markers]
+    return [found.dev_command for found in commands]
+
+
+class TestEveryBuiltInCommandBindsLoopback:
+    @pytest.mark.parametrize("command", _every_built_in_command())
+    def test_the_command_names_the_loopback_host(self, command):
+        assert command is not None
+        assert wps.LOOPBACK_HOST in command
+
+    def test_the_script_spells_the_loopback_address_only_in_its_constant(self):
+        source = SCRIPT.read_text(encoding="utf-8")
+
+        assert source.count('"127.0.0.1"') == 1
+        assert 'LOOPBACK_HOST = "127.0.0.1"' in source
+
+
+class TestScriptThatSetsItsOwnHost:
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "vite --host 0.0.0.0",
+            "HOST=0.0.0.0 react-scripts start",
+            "next dev -H 0.0.0.0",
+            "ng serve --host=0.0.0.0",
+        ],
+    )
+    def test_a_body_that_sets_its_own_host_asks_for_a_command(self, body):
+        found = wps.detect(FakeFiles({"package.json": _pkg(dev=body)}))
+
+        assert found.needs_command
+        assert "already sets a host" in found.reason
+
+
+class _Proc:
+    def __init__(self, pid=900, exits_at_poll=None):
+        self.pid = pid
+        self.polls = 0
+        self.exits_at_poll = exits_at_poll
+
+    def poll(self):
+        self.polls += 1
+        if self.exits_at_poll is not None and self.polls >= self.exits_at_poll:
+            return 1
+        return None
+
+    def wait(self, timeout=None):
+        return 1
+
+
+def _wait(proc, groups, timeout_s=3):
+    now = [0.0]
+    sleeps = []
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        now[0] += seconds
+
+    rt = wps.Runtime(
+        http_get=lambda url: True,
+        clock=lambda: now[0],
+        sleep=sleep,
+        listener_groups=lambda port: groups,
+    )
+    outcome = wps._wait_for_answer(proc, "http://localhost:41001", 41001, timeout_s, rt)
+    return outcome, sleeps
+
+
+class TestAnswerOwnership:
+    def test_an_answer_from_a_listener_in_the_spawned_group_counts_at_once(self):
+        outcome, sleeps = _wait(_Proc(pid=900), groups={900})
+
+        assert outcome is wps.WaitOutcome.ANSWERED
+        assert wps.ANSWER_CONFIRM_S not in sleeps
+
+    def test_an_answer_from_a_strangers_listener_never_counts(self):
+        outcome, _ = _wait(_Proc(pid=900), groups={4242})
+
+        assert outcome is wps.WaitOutcome.TIMED_OUT
+
+    def test_a_server_that_loses_the_port_to_a_stranger_is_reported_as_exited(self):
+        outcome, _ = _wait(_Proc(pid=900, exits_at_poll=3), groups={4242})
+
+        assert outcome is wps.WaitOutcome.EXITED
+
+    @pytest.mark.parametrize("groups", [None, set()])
+    def test_without_listener_evidence_the_answer_needs_the_confirm_wait(self, groups):
+        outcome, sleeps = _wait(_Proc(pid=900), groups=groups)
+
+        assert outcome is wps.WaitOutcome.ANSWERED
+        assert sleeps == [wps.ANSWER_CONFIRM_S]
+
+
+@posix_only
+class TestPortListenerGroups:
+    @pytest.fixture(autouse=True)
+    def _needs_lsof(self):
+        if not any(
+            (Path(d) / "lsof").is_file()
+            for d in [*os.environ.get("PATH", "").split(os.pathsep), "/usr/sbin"]
+        ):
+            pytest.skip("lsof is not installed")
+
+    def test_a_listener_in_this_process_is_in_this_process_group(self):
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            port = listener.getsockname()[1]
+
+            groups = wps.port_listener_groups(port)
+
+        assert groups == {os.getpgrp()}
+
+    def test_a_port_nobody_listens_on_has_no_groups(self):
+        assert wps.port_listener_groups(_free_port()) == set()
+
+
+class TestConfigLock:
+    def test_a_config_set_while_another_holds_the_lock_changes_nothing(
+        self, main_repo, capsys
+    ):
+        fcntl = pytest.importorskip("fcntl")
+        _configured(main_repo, "--cmd", "serve {port}")
+        config = wps.paths(main_repo).config
+        before = config.read_text()
+        with (config.parent / "config.lock").open("a") as holder:
+            fcntl.flock(holder, fcntl.LOCK_EX)
+            code = wps.main(
+                ["config", "set", "--repo", str(main_repo), "--timeout", "9"]
+            )
+
+        assert code == wps.EXIT_FAILED
+        assert config.read_text() == before
+        assert "another config set is running" in capsys.readouterr().err
+
+    def test_config_set_releases_the_lock(self, main_repo):
+        _configured(main_repo, "--cmd", "serve {port}")
+        _configured(main_repo, "--timeout", "9")
+
+        assert wps.load_config(wps.paths(main_repo)) == {
+            "dev_command": "serve {port}",
+            "start_timeout_s": 9,
+        }
+
+
+class TestInstallLockAndStatus:
+    def test_an_install_while_another_holds_the_lock_runs_nothing(
+        self, main_repo, capsys
+    ):
+        fcntl = pytest.importorskip("fcntl")
+        _with_lockfile(main_repo)
+        installer = FakeInstaller(main_repo, (0, ""))
+        where = wps.paths(main_repo)
+        where.state_dir.mkdir(parents=True, exist_ok=True)
+        with where.lock.open("a") as holder:
+            fcntl.flock(holder, fcntl.LOCK_EX)
+            code = wps.main(
+                ["install", "--repo", str(main_repo)], runtime=installer.runtime()
+            )
+
+        assert code == wps.EXIT_FAILED
+        assert installer.commands == []
+        assert not where.install_marker.exists()
+        assert "another start, stop, find, or install" in capsys.readouterr().err
+
+    @pytest.mark.parametrize(
+        ("results", "expected"),
+        [([], "not run"), ([(1, "boom")], "incomplete"), ([(0, "")], "complete")],
+    )
+    def test_install_status_reports_the_marker(
+        self, main_repo, capsys, results, expected
+    ):
+        _with_lockfile(main_repo)
+        installer = FakeInstaller(main_repo, *results)
+        if results:
+            wps.main(["install", "--repo", str(main_repo)], runtime=installer.runtime())
+        capsys.readouterr()
+
+        code = wps.main(["install", "--status", "--repo", str(main_repo)])
+
+        assert code == wps.EXIT_OK
+        assert capsys.readouterr().out.strip() == expected
+
+    def test_install_status_runs_no_install(self, main_repo):
+        _with_lockfile(main_repo)
+        installer = FakeInstaller(main_repo)
+
+        wps.main(
+            ["install", "--status", "--repo", str(main_repo)],
+            runtime=installer.runtime(),
+        )
+
+        assert installer.commands == []
+
+
+class TestHandEditedInput:
+    @pytest.mark.parametrize("text", ["[1, 2]", '"serve"', "null"])
+    def test_a_config_that_is_not_an_object_is_reported(self, main_repo, capsys, text):
+        config = wps.paths(main_repo).config
+        config.parent.mkdir(parents=True)
+        config.write_text(text)
+
+        code = wps.main(
+            ["start", "--repo", str(main_repo)], runtime=FakeWorld().runtime()
+        )
+
+        assert code == wps.EXIT_FAILED
+        assert "must hold a JSON object" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("command", [42, ["serve", "{port}"], None, True])
+    def test_a_config_command_that_is_not_text_is_refused(
+        self, main_repo, capsys, command
+    ):
+        config = wps.paths(main_repo).config
+        config.parent.mkdir(parents=True)
+        config.write_text(json.dumps({"dev_command": command}))
+        world = FakeWorld()
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        if command is None:  # an explicit null means "no saved command"
+            assert code == wps.EXIT_NEEDS_COMMAND
+        else:
+            assert code == wps.EXIT_FAILED
+            assert "dev_command in the config" in capsys.readouterr().err
+        assert world.spawned == []
+
+    @pytest.mark.parametrize(
+        "state",
+        [
+            "[]",
+            '{"pid": "777", "url": "http://localhost:41500"}',
+            '{"pid": 0, "url": "http://localhost:41500"}',
+            '{"pid": 1, "url": "http://localhost:41500"}',
+            '{"pid": true, "url": "http://localhost:41500"}',
+            '{"pid": 777}',
+        ],
+    )
+    def test_a_state_file_no_server_could_have_written_is_discarded_unsignalled(
+        self, main_repo, state
+    ):
+        where = wps.paths(main_repo)
+        where.state_dir.mkdir(parents=True)
+        where.state.write_text(state)
+        world = FakeWorld()
+
+        code = wps.main(["stop", "--repo", str(main_repo)], runtime=world.runtime())
+
+        assert code == wps.EXIT_OK
+        assert world.killed == []
+        assert not where.state.exists()
+
+    @pytest.mark.parametrize(
+        "package_json",
+        [
+            '{"scripts": ["vite"]}',
+            '{"scripts": {"dev": 42}}',
+            '{"scripts": {"dev": ""}}',
+            "[]",
+            '"vite"',
+        ],
+    )
+    def test_a_package_json_without_usable_scripts_falls_back_to_markers(
+        self, package_json
+    ):
+        found = wps.detect(
+            FakeFiles({"package.json": package_json, "vite.config.ts": ""})
+        )
+
+        assert found.script is None
+        assert found.dev_command == (
+            "npx --no -- vite --port {port} --strictPort --host 127.0.0.1"
+        )
+
+    def test_an_install_marker_with_unknown_text_reads_as_not_run(
+        self, main_repo, capsys
+    ):
+        where = wps.paths(main_repo)
+        where.state_dir.mkdir(parents=True)
+        where.install_marker.write_text("done-ish\n")
+
+        wps.main(["install", "--status", "--repo", str(main_repo)])
+
+        assert capsys.readouterr().out.strip() == "not run"

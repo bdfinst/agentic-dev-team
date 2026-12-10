@@ -9,7 +9,7 @@ Usage:
     web_prototype_server.py detect [--repo DIR]
     web_prototype_server.py config set [--cmd COMMAND] [--timeout SECONDS] [--repo DIR]
     web_prototype_server.py start  [--repo DIR]
-    web_prototype_server.py install [--repo DIR]
+    web_prototype_server.py install [--status] [--repo DIR]
     web_prototype_server.py find   [--repo DIR]
     web_prototype_server.py stop   [--repo DIR]
 
@@ -24,10 +24,12 @@ log, and install marker in <git-dir>/web-prototype/.
 `start` records the server's start time (from `ps`) next to its pid. `find` and
 `stop` trust a pid only while its start time still matches, so a pid that a later
 process reused is stale state, never a target. Limits: a script that already sets
-its own port gets exit 3, and the check that the answering socket belongs to the
-spawned process is "it is still alive 0.5 s after the first answer", not proof.
-`start`, `stop`, and `find` take a per-worktree lock and fail at once when
-another holds it.
+its own port or host gets exit 3. The answering socket counts as the server's when
+`lsof` shows it in the spawned process group; without that evidence (no `lsof`, or
+a listener of another user) the check is "it is still alive 0.5 s after the first
+answer", not proof.
+`start`, `stop`, `find`, and `install` take a per-worktree lock, and `config set`
+a lock on the shared config; each fails at once when another run holds it.
 
 Stdlib-only. See docs/python-hook-contract.md.
 """
@@ -103,12 +105,27 @@ PS_LISTING_TIMEOUT_S = 10
 #: The lowest pid a server can have: 0 and 1 are the kernel and init.
 LOWEST_SERVER_PID = 2
 
-#: Loopback address the detected commands bind to. `next dev` and react-scripts
-#: listen on 0.0.0.0 unless told otherwise
+#: Loopback address every built-in command binds to. A framework default or a
+#: project config can listen on 0.0.0.0 (`next dev`, react-scripts, Vite and
+#: `ng serve` with `host: 0.0.0.0`), which would put a prototype on the local
+#: network. The command-line host overrides the config file
 #: (https://nextjs.org/docs/app/api-reference/cli/next,
-#: https://create-react-app.dev/docs/advanced-configuration/), which would put a
-#: prototype on the local network; the script only ever uses localhost.
+#: https://create-react-app.dev/docs/advanced-configuration/,
+#: https://vite.dev/config/server-options#server-host,
+#: https://angular.dev/cli/serve).
 LOOPBACK_HOST = "127.0.0.1"
+
+#: Where a command starts inside a script body: the body's start, or after `&&`,
+#: `||`, `;`, or `|`; then optional `VAR=value` words, an optional `cross-env`,
+#: an optional `npx` with its options, and an optional `node_modules/.bin/`
+#: path. A framework name anywhere else
+#: (`node vite.js`, `--config vite.config.ts`) is an argument, not the framework.
+COMMAND_START = (
+    r"(?:^|[;&|])\s*(?:\w+=\S*\s+)*(?:cross-env\s+(?:\w+=\S*\s+)*)?"
+    r"(?:npx\s+(?:-\S*\s+)*)?(?:\S*node_modules/\.bin/)?"
+)
+#: The framework word ends at whitespace, a command separator, or the body's end.
+WORD_END = r"(?=[\s;&|]|$)"
 
 #: How a server's log says some port was taken: Node, Vite, react-scripts, and
 #: Python's `OSError: [Errno 48|98]`.
@@ -133,14 +150,22 @@ SCRIPT_PRECEDENCE = ("dev:prototype", "dev", "start")
 #: A body that only builds (`vite build`, `react-scripts build`) must not match.
 PORT_FORMS = (
     (
-        re.compile(r"(?<![\w-])vite(?![\w-])(?!\s+build\b)"),
+        re.compile(COMMAND_START + r"vite" + WORD_END + r"(?!\s+build\b)"),
         "",
-        "--port {port} --strictPort",
+        f"--port {{port}} --strictPort --host {LOOPBACK_HOST}",
     ),
-    (re.compile(r"\bnext\s+dev\b"), "", f"-p {{port}} -H {LOOPBACK_HOST}"),
-    (re.compile(r"\bng\s+serve\b"), "", "--port {port}"),
     (
-        re.compile(r"\breact-scripts\s+start\b"),
+        re.compile(COMMAND_START + r"next\s+dev" + WORD_END),
+        "",
+        f"-p {{port}} -H {LOOPBACK_HOST}",
+    ),
+    (
+        re.compile(COMMAND_START + r"ng\s+serve" + WORD_END),
+        "",
+        f"--port {{port}} --host {LOOPBACK_HOST}",
+    ),
+    (
+        re.compile(COMMAND_START + r"react-scripts\s+start" + WORD_END),
         f"HOST={LOOPBACK_HOST} PORT={{port}} ",
         "",
     ),
@@ -162,6 +187,10 @@ MULTI_COMMAND_RUNNER = re.compile(
 #: the result is a request for a configured command, never a wrong one.
 PORT_ALREADY_SET = re.compile(r"(?<![\w-])PORT=|(?<!\S)--port\b|(?<!\S)-p(?:\s|=|\d)")
 
+#: A script body that already chooses its own address: `HOST=0.0.0.0 ...`,
+#: `--host`, `-H`. Ours would then be a second, conflicting one.
+HOST_ALREADY_SET = re.compile(r"(?<![\w-])HOST=|(?<!\S)--host\b|(?<!\S)-H(?:\s|=)")
+
 #: Config files at the project root that name a framework when no dev script
 #: exists. Order matters: SvelteKit projects carry a vite config too. `npx --no`
 #: runs only a locally installed binary; without it, npx with no TTY installs a
@@ -170,13 +199,16 @@ PORT_ALREADY_SET = re.compile(r"(?<![\w-])PORT=|(?<!\S)--port\b|(?<!\S)-p(?:\s|=
 MARKER_COMMANDS = (
     (
         ("svelte.config.js", "svelte.config.ts", "svelte.config.mjs"),
-        "npx --no -- vite dev --port {port} --strictPort",
+        f"npx --no -- vite dev --port {{port}} --strictPort --host {LOOPBACK_HOST}",
     ),
     (
         ("next.config.js", "next.config.mjs", "next.config.ts", "next.config.cjs"),
         f"npx --no -- next dev -p {{port}} -H {LOOPBACK_HOST}",
     ),
-    (("angular.json",), "npx --no -p @angular/cli -- ng serve --port {port}"),
+    (
+        ("angular.json",),
+        f"npx --no -p @angular/cli -- ng serve --port {{port}} --host {LOOPBACK_HOST}",
+    ),
     (
         (
             "vite.config.ts",
@@ -186,7 +218,7 @@ MARKER_COMMANDS = (
             "vite.config.cjs",
             "vite.config.cts",
         ),
-        "npx --no -- vite --port {port} --strictPort",
+        f"npx --no -- vite --port {{port}} --strictPort --host {LOOPBACK_HOST}",
     ),
 )
 
@@ -265,7 +297,6 @@ def _port_reaches_another_command(body: str) -> bool:
         if match and port_args:
             return bool(
                 MORE_COMMANDS_AFTER.search(FD_REDIRECTION.sub("", body[match.end() :]))
-                or MULTI_COMMAND_RUNNER.search(body)
             )
     return False
 
@@ -285,17 +316,22 @@ def detect(files: Files) -> Detection:
     if chosen is not None:
         body = scripts[chosen].strip()
         command = _command_for_script(chosen, body)
+        if MULTI_COMMAND_RUNNER.search(body) or (
+            command is not None and _port_reaches_another_command(body)
+        ):
+            reason = (
+                f'script "{chosen}" runs "{body}", which runs more than one '
+                "command, so the port would not reach the framework"
+            )
+            return Detection(None, chosen, install, reason)
         if command is None:
             reason = f'script "{chosen}" runs "{body}", which has no known port form'
             return Detection(None, chosen, install, reason)
         if PORT_ALREADY_SET.search(body):
             reason = f'script "{chosen}" runs "{body}", which already sets a port'
             return Detection(None, chosen, install, reason)
-        if _port_reaches_another_command(body):
-            reason = (
-                f'script "{chosen}" runs "{body}", which runs more than one '
-                "command, so the port would not reach the framework"
-            )
+        if HOST_ALREADY_SET.search(body):
+            reason = f'script "{chosen}" runs "{body}", which already sets a host'
             return Detection(None, chosen, install, reason)
         return Detection(command, chosen, install, f'script "{chosen}"')
     for markers, command in MARKER_COMMANDS:
@@ -405,12 +441,13 @@ def set_config(
         _check_dev_command(command)
     if timeout_s is not None:
         _check_start_timeout(timeout_s)
-    config = load_config(where)
-    if command is not None:
-        config["dev_command"] = command
-    if timeout_s is not None:
-        config["start_timeout_s"] = timeout_s
-    _write_atomic(where.config, json.dumps(config, indent=2) + "\n")
+    with config_lock(where):
+        config = load_config(where)
+        if command is not None:
+            config["dev_command"] = command
+        if timeout_s is not None:
+            config["start_timeout_s"] = timeout_s
+        _write_atomic(where.config, json.dumps(config, indent=2) + "\n")
     return config
 
 
@@ -473,6 +510,29 @@ def process_start_epoch(pid: int) -> int | None:
         return int(time.mktime(started))
     except (OSError, ValueError, OverflowError, subprocess.TimeoutExpired):
         return None
+
+
+def port_listener_groups(port: int) -> set[int] | None:
+    """Process group ids of the processes this user can see listening on TCP
+    `port`, from `lsof`; None when `lsof` is missing or fails. A listener owned
+    by another user is invisible, so an empty set proves nothing."""
+    try:
+        result = subprocess.run(
+            ["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"],
+            capture_output=True,
+            text=True,
+            timeout=PS_PROCESS_TIMEOUT_S,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode not in (0, 1) or (result.returncode == 1 and result.stderr):
+        return None
+    groups = set()
+    for line in result.stdout.split():
+        with contextlib.suppress(ValueError, OSError):
+            groups.add(os.getpgid(int(line)))
+    return groups
 
 
 def process_stat(pid: int) -> str | None:
@@ -576,7 +636,7 @@ def kill_process_group(pid: int) -> None:
 def pick_free_port() -> int:
     """Ask the OS for a free port on the loopback interface."""
     with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
+        probe.bind((LOOPBACK_HOST, 0))
         return probe.getsockname()[1]
 
 
@@ -609,6 +669,7 @@ class Runtime:
     leader_alive: Callable[[int], bool] = is_live_group_leader
     start_time: Callable[[int], int | None] = process_start_epoch
     run_install: Callable[[str, Path], tuple[int, str]] = run_shell
+    listener_groups: Callable[[int], set[int] | None] = port_listener_groups
 
 
 def _read_start_timeout_s(config: dict) -> int:
@@ -671,23 +732,29 @@ class WaitOutcome(enum.Enum):
 
 
 def _wait_for_answer(
-    proc: Process, url: str, timeout_s: int, rt: Runtime
+    proc: Process, url: str, port: int, timeout_s: int, rt: Runtime
 ) -> WaitOutcome:
     """Poll until the URL answers, the process exits, or the timeout passes.
 
-    An answer counts only while the spawned process still lives, and again after
-    `ANSWER_CONFIRM_S`: otherwise a stranger that holds the port would pass for
-    the server. This cannot prove the process owns the socket, but a process that
-    lost the race for the port exits within that time."""
+    An answer counts when a listener on the port is in the spawned process group.
+    A visible listener outside the group is a stranger that holds the port: its
+    answer is ignored, and the spawned server, which lost the race, soon exits.
+    When `lsof` shows no listener (it is missing, or the stranger is another
+    user's), the answer counts only while the spawned process lives, and again
+    after `ANSWER_CONFIRM_S`; that heuristic is not proof."""
     deadline = rt.clock() + timeout_s
     while True:
         if proc.poll() is not None:
             return WaitOutcome.EXITED
         if rt.http_get(url):
-            rt.sleep(ANSWER_CONFIRM_S)
-            if proc.poll() is not None:
-                return WaitOutcome.EXITED
-            return WaitOutcome.ANSWERED
+            groups = rt.listener_groups(port)
+            if groups and proc.pid in groups:
+                return WaitOutcome.ANSWERED
+            if not groups:
+                rt.sleep(ANSWER_CONFIRM_S)
+                if proc.poll() is not None:
+                    return WaitOutcome.EXITED
+                return WaitOutcome.ANSWERED
         if rt.clock() >= deadline:
             return WaitOutcome.TIMED_OUT
         rt.sleep(POLL_INTERVAL_S)
@@ -795,27 +862,43 @@ def _unknown_identity_message(state: dict) -> str:
 
 
 class Locked(ScriptError):
-    """Another start, stop, or find runs in this worktree."""
+    """Another run of this script holds the lock it needs."""
 
 
 @contextlib.contextmanager
-def worktree_lock(where: Paths):
-    """Hold this worktree's lock, or raise `Locked` at once. Serialises start,
-    stop, and find, so two starts cannot each spawn a server and leave one
-    untracked, and a find cannot delete state a start has just written."""
-    where.state_dir.mkdir(parents=True, exist_ok=True)
-    with where.lock.open("a") as handle:
+def _exclusive_lock(lock: Path, busy_message: str):
+    """Hold `lock`, or raise `Locked` with `busy_message` at once."""
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with lock.open("a") as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as err:
-            raise Locked(
-                "another start, stop, or find is running in this worktree; "
-                "wait for it to finish"
-            ) from err
+            raise Locked(busy_message) from err
         try:
             yield
         finally:
             fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def worktree_lock(where: Paths):
+    """Hold this worktree's lock, or raise `Locked` at once. Serialises start,
+    stop, find, and install, so two starts cannot each spawn a server and leave
+    one untracked, a find cannot delete state a start has just written, and two
+    installs cannot leave a marker that disagrees with the last result."""
+    return _exclusive_lock(
+        where.lock,
+        "another start, stop, find, or install is running in this worktree; "
+        "wait for it to finish",
+    )
+
+
+def config_lock(where: Paths):
+    """Hold the shared config's lock, or raise `Locked` at once, so two
+    `config set` runs cannot each read the old config and lose one change."""
+    return _exclusive_lock(
+        where.config.parent / "config.lock",
+        "another config set is running in this repository; wait for it to finish",
+    )
 
 
 def find_command(repo: Path, rt: Runtime, out: TextIO) -> int:
@@ -924,7 +1007,7 @@ def _start_locked(
             file=out,
             flush=True,
         )
-        outcome = _wait_for_answer(proc, url, timeout_s, rt)
+        outcome = _wait_for_answer(proc, url, port, timeout_s, rt)
         if outcome is WaitOutcome.ANSWERED:
             print(url, file=out, flush=True)
             return EXIT_OK
@@ -970,11 +1053,29 @@ def _set_install_state(where: Paths, state: InstallState) -> None:
     _write_atomic(where.install_marker, state.value + "\n")
 
 
+#: What `install --status` prints when install never ran in this worktree.
+INSTALL_NOT_RUN = "not run"
+
+
+def install_status_command(repo: Path, out: TextIO) -> int:
+    """Print the install marker's state: complete, incomplete, or not run."""
+    state = install_state(paths(repo))
+    print(state.value if state else INSTALL_NOT_RUN, file=out)
+    return EXIT_OK
+
+
 def install_dependencies(repo: Path, rt: Runtime, out: TextIO, err: TextIO) -> int:
     """Install with the lockfile's package manager. The marker reads `incomplete`
     while an install runs and `complete` after one that exited 0, or at once when
     no lockfile exists (there is nothing to install)."""
     where = paths(repo)
+    with worktree_lock(where):
+        return _install_locked(where, repo, rt, out, err)
+
+
+def _install_locked(
+    where: Paths, repo: Path, rt: Runtime, out: TextIO, err: TextIO
+) -> int:
     command = detect(DiskFiles(repo)).install_command
     if command is None:
         _set_install_state(where, InstallState.COMPLETE)
@@ -1029,6 +1130,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "install", help="install dependencies and record the result in a marker"
     )
     install_cmd.add_argument("--repo", type=Path, default=None)
+    install_cmd.add_argument(
+        "--status",
+        action="store_true",
+        help="print the install marker (complete, incomplete, or not run) instead",
+    )
     return parser
 
 
@@ -1044,6 +1150,8 @@ def _run(args: argparse.Namespace, runtime: Runtime) -> int:
         return find_command(repo, runtime, sys.stdout)
     if args.command == "stop":
         return stop_command(repo, runtime, sys.stdout)
+    if args.command == "install" and args.status:
+        return install_status_command(repo, sys.stdout)
     if args.command == "install":
         return install_dependencies(repo, runtime, sys.stdout, sys.stderr)
     set_config(paths(repo), command=args.cmd, timeout_s=args.timeout)
