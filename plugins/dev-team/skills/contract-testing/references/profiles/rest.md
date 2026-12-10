@@ -1,0 +1,42 @@
+# REST profile
+
+The profile for an OpenAPI artifact that follows Postel's law: a provider keeps its responses closed and its requests open, and a consumer tolerates additive change in responses. It is not selected yet. The Profile table in [SKILL.md](../../SKILL.md#profile) maps REST to `microcks-only` until the REST path ships.
+
+This profile names no tool. The tool for each test type comes from `tool-stacks.md`, which is planned.
+
+## Test types
+
+Each row is one test type. The checklist items are the items in the REST section of the [contract test checklist](../../../../knowledge/contract-test-checklist.md) that the test type covers.
+
+| Test type | Requirements | Checklist items | Gating |
+| --- | --- | --- | --- |
+| Spec lint | P-2, P-3, P-4, P-6, X-3 | [Response schemas are closed](../../../../knowledge/contract-test-checklist.md); [Required and nullable fields are explicit](../../../../knowledge/contract-test-checklist.md); [Operations list error statuses](../../../../knowledge/contract-test-checklist.md); [Request schemas stay open](../../../../knowledge/contract-test-checklist.md); [Every operation has examples](../../../../knowledge/contract-test-checklist.md) | pre-merge |
+| Breaking-change diff | P-5, C-2 | [Provider change is diffed against the last release](../../../../knowledge/contract-test-checklist.md); [Pinned spec is diffed against the latest](../../../../knowledge/contract-test-checklist.md) | pre-merge |
+| Provider conformance | P-1, P-3, P-6 | [Provider responses match the spec](../../../../knowledge/contract-test-checklist.md); [Provider accepts an extra request field](../../../../knowledge/contract-test-checklist.md) | pre-merge |
+| Provider fuzzing | P-7, P-8, P-9 | [Malformed requests never cause a server error](../../../../knowledge/contract-test-checklist.md); [Valid boundary requests are accepted](../../../../knowledge/contract-test-checklist.md); [Missing or invalid credentials return a documented status](../../../../knowledge/contract-test-checklist.md) | pre-merge |
+| Consumer request validation | C-1 | [Client requests conform to the spec](../../../../knowledge/contract-test-checklist.md) | pre-merge |
+| Consumer tolerance | C-3, C-4, C-5, C-6 | [Client tolerates an extra response field](../../../../knowledge/contract-test-checklist.md); [Client tolerates an unknown enumerated value](../../../../knowledge/contract-test-checklist.md); [Client tolerates an omitted optional field and a null](../../../../knowledge/contract-test-checklist.md); [Client handles each documented error response](../../../../knowledge/contract-test-checklist.md) | pre-merge |
+| Live provider check | None | None | scheduled only |
+
+## Recommended checks
+
+These checks are not test types. The run prints them as recommended pipeline checks and never generates a test for them.
+
+| Check | Requirements | Checklist items | Gating |
+| --- | --- | --- | --- |
+| Spec governance | X-1, X-2, X-3 | [Spec changes only through pull requests](../../../../knowledge/contract-test-checklist.md); [Consumer double and provider test use the same spec version](../../../../knowledge/contract-test-checklist.md); [Both sides read examples from the spec](../../../../knowledge/contract-test-checklist.md) | recommended |
+
+## Gating
+
+- A `pre-merge` test type blocks the merge when it fails.
+- Provider fuzzing runs with a fixed seed and derandomized. Two runs with the same seed give the same result.
+- The live provider check runs on a schedule against the external provider's non-production endpoint. It never blocks a merge.
+- A `recommended` check blocks nothing. The run prints it for the user's CI platform.
+
+## Failure shape
+
+Every test type reports a failure in this shape. The reference for each test type points to this section and does not restate it.
+
+1. What failed: the test type and the rule, operation, or request that failed.
+2. Where in the spec: the operation, path, and schema location in the OpenAPI file.
+3. Next step: one action that fixes the failure.

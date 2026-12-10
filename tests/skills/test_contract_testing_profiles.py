@@ -15,11 +15,16 @@ show the move changed nothing a run reads:
 The Profile section of SKILL.md selects a profile for each protocol, and the
 steps name test types and no tool that only a REST artifact needs.
 
+The REST profile skeleton maps each test type to its requirement IDs, its
+checklist items, and its gating. REST tool names stay in the files that own
+them, and the profile cites only checklist items that exist.
+
 No test starts a container."""
 
 from __future__ import annotations
 
 import re
+import sys
 
 import pytest
 from contract_testing_profile_view import (
@@ -33,7 +38,16 @@ from contract_testing_profile_view import (
     profile_sections,
     resolve_pointers,
 )
-from skill_doc_helpers import h2_section, table_rows
+from skill_doc_helpers import (
+    CONTRACT_TESTING_SCRIPTS_DIR,
+    PLUGIN_ROOT,
+    h2_section,
+    table_rows,
+)
+
+sys.path.insert(0, str(CONTRACT_TESTING_SCRIPTS_DIR))
+
+from checklist_parser import load_checklist
 
 MICROCKS_PROFILE = PROFILES / "microcks-only.md"
 BEFORE_FILE = GOLDEN_DIR / "skill-before-profiles.txt"
@@ -248,3 +262,210 @@ def test_a_missing_pointer_anchor_names_the_anchor_and_the_profile():
 def test_a_missing_line_prefix_names_the_prefix_and_the_file():
     with pytest.raises(AssertionError, match=r"'\| Missing \|'.*provider-tests\.md"):
         _line_starting("| Other |", "| Missing |", "provider-tests.md")
+
+
+REST_PROFILE = PROFILES / "rest.md"
+CHECKLIST_FILE = PLUGIN_ROOT / "knowledge" / "contract-test-checklist.md"
+CHECKLIST_LINK = re.compile(r"\[([^\]]+)\]\(([^)]*contract-test-checklist\.md)\)")
+REQUIREMENT_ID = re.compile(r"[PCX]-\d+")
+REST_REQUIREMENT_IDS = {
+    *(f"P-{n}" for n in range(1, 10)),
+    *(f"C-{n}" for n in range(1, 7)),
+    *(f"X-{n}" for n in range(1, 4)),
+}
+GATING_VALUES = {"pre-merge", "scheduled only", "recommended"}
+# The files that may name a REST tool: the REST profile, the tool stacks, and
+# the REST references. Paths are relative to the skill directory.
+REST_TOOL_HOMES = (
+    "references/profiles/rest.md",
+    "references/tool-stacks.md",
+)
+REST_TOOL_HOME_DIR = "references/rest/"
+# A tool that a file names for a reason that is not a REST test: the file lists
+# the other contract tools that a project can already use.
+OTHER_TOOL_DETECTION = {"references/contract-artifacts.md": {"specmatic"}}
+
+
+def stray_rest_tools(files: dict[str, str]) -> list[tuple[str, str]]:
+    """`(file, tool)` for each REST-only tool that a file names outside the
+    files that own those names. `files` maps a path relative to the skill
+    directory to its text."""
+    stray = []
+    for name, text in files.items():
+        if name in REST_TOOL_HOMES or name.startswith(REST_TOOL_HOME_DIR):
+            continue
+        exempt = OTHER_TOOL_DETECTION.get(name, set())
+        stray += [
+            (name, tool)
+            for tool in rest_only_tools_named(text)
+            if tool.lower() not in exempt
+        ]
+    return stray
+
+
+def skill_directory_files() -> dict[str, str]:
+    skill_dir = SKILL_FILE.parent
+    return {
+        path.relative_to(skill_dir).as_posix(): path.read_text(encoding="utf-8")
+        for path in skill_dir.rglob("*")
+        if path.suffix in {".md", ".py"} and "__pycache__" not in path.parts
+    }
+
+
+def test_no_file_outside_the_tool_homes_names_a_rest_only_tool():
+    assert stray_rest_tools(skill_directory_files()) == []
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "expected"),
+    [
+        ("SKILL.md", "Run spectral.", [("SKILL.md", "spectral")]),
+        (
+            "references/consumer-tests.md",
+            "Use Schemathesis.",
+            [("references/consumer-tests.md", "schemathesis")],
+        ),
+        ("references/profiles/rest.md", "Run spectral.", []),
+        ("references/tool-stacks.md", "Run spectral.", []),
+        ("references/rest/lint.md", "Run spectral.", []),
+        ("references/contract-artifacts.md", "| Specmatic |", []),
+        (
+            "references/contract-artifacts.md",
+            "| Specmatic | and spectral |",
+            [("references/contract-artifacts.md", "spectral")],
+        ),
+    ],
+)
+def test_the_tool_scan_fails_on_a_tool_name_outside_its_home(name, text, expected):
+    assert stray_rest_tools({name: text}) == expected
+
+
+def rest_profile_rows(text: str) -> list[dict[str, str]]:
+    return table_rows(h2_section(text, "Test types")) + table_rows(
+        h2_section(text, "Recommended checks")
+    )
+
+
+def row_name(row: dict[str, str]) -> str:
+    return next(iter(row.values()))
+
+
+def rest_profile_problems(text: str) -> list[str]:
+    """Why the REST profile does not map every REST requirement and checklist
+    item to a row. Empty when each row cites checklist items that exist through
+    a link that resolves, lists exactly the requirement IDs of those items, and
+    has an allowed gating value, and when every REST requirement ID and every
+    REST checklist item is in a row."""
+    items = {i.name: i for i in load_checklist(CHECKLIST_FILE) if i.section == "REST"}
+    problems = []
+    ids_seen: set[str] = set()
+    cited: set[str] = set()
+    for row in rest_profile_rows(text):
+        name = row_name(row)
+        links = CHECKLIST_LINK.findall(row["Checklist items"])
+        item_ids: set[str] = set()
+        for item_name, target in links:
+            if (PROFILES / target).resolve() != CHECKLIST_FILE.resolve():
+                problems.append(f"{name}: link does not resolve: {target}")
+            if item_name not in items:
+                problems.append(f"{name}: unknown checklist item {item_name!r}")
+            else:
+                cited.add(item_name)
+                item_ids.update(items[item_name].ids)
+        row_ids = set(REQUIREMENT_ID.findall(row["Requirements"]))
+        if row_ids != item_ids:
+            problems.append(
+                f"{name}: requirements {sorted(row_ids)} differ from the "
+                f"items' {sorted(item_ids)}"
+            )
+        ids_seen |= row_ids
+        if row["Gating"] not in GATING_VALUES:
+            problems.append(f"{name}: gating {row['Gating']!r} is not allowed")
+    problems += [f"{i}: no row" for i in sorted(REST_REQUIREMENT_IDS - ids_seen)]
+    problems += [f"item {n!r}: not in a row" for n in sorted(set(items) - cited)]
+    return problems
+
+
+@pytest.fixture(scope="module")
+def rest_profile_text() -> str:
+    return REST_PROFILE.read_text(encoding="utf-8")
+
+
+def test_the_rest_profile_maps_every_requirement_and_checklist_item(rest_profile_text):
+    assert rest_profile_problems(rest_profile_text) == []
+
+
+LINK = "../../../../knowledge/contract-test-checklist.md"
+CONSUMER_REQUEST_ROW = (
+    f"| Consumer request validation | C-1 | "
+    f"[Client requests conform to the spec]({LINK}) | pre-merge |\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        (
+            "[Client requests conform to the spec]",
+            "[Client requests conform]",
+            "unknown checklist item 'Client requests conform'",
+        ),
+        ("| scheduled only |", "| sometimes |", "gating 'sometimes' is not allowed"),
+        ("| P-7, P-8, P-9 |", "| P-7, P-8 |", "differ from the items'"),
+        (
+            CONSUMER_REQUEST_ROW,
+            "",
+            "C-1: no row",
+        ),
+        (
+            f"[Response schemas are closed]({LINK})",
+            "[Response schemas are closed](../knowledge/contract-test-checklist.md)",
+            "does not resolve",
+        ),
+    ],
+)
+def test_the_profile_comparison_fails_on_a_broken_row(
+    rest_profile_text, old, new, expected
+):
+    assert old in rest_profile_text
+    problems = rest_profile_problems(rest_profile_text.replace(old, new, 1))
+    assert any(expected in problem for problem in problems), problems
+
+
+def test_a_checklist_item_left_out_of_every_row_is_reported(rest_profile_text):
+    seeded = rest_profile_text.replace(
+        f"; [Client handles each documented error response]({LINK})", "", 1
+    )
+    problems = rest_profile_problems(seeded)
+    assert (
+        "item 'Client handles each documented error response': not in a row" in problems
+    )
+
+
+def test_only_the_live_provider_check_is_scheduled_and_every_other_type_gates(
+    rest_profile_text,
+):
+    rows = table_rows(h2_section(rest_profile_text, "Test types"))
+    assert {row_name(row).lower(): row["Gating"] for row in rows} == {
+        "spec lint": "pre-merge",
+        "breaking-change diff": "pre-merge",
+        "provider conformance": "pre-merge",
+        "provider fuzzing": "pre-merge",
+        "consumer request validation": "pre-merge",
+        "consumer tolerance": "pre-merge",
+        "live provider check": "scheduled only",
+    }
+
+
+def test_the_profile_lists_the_test_types_that_the_skill_names(rest_profile_text):
+    skill = h2_section(SKILL_FILE.read_text(encoding="utf-8"), "Profile")
+    named = re.search(r"A test type is one of: (.+?)\.", skill)
+    assert named is not None
+    rows = table_rows(h2_section(rest_profile_text, "Test types"))
+    assert [row_name(row).lower() for row in rows] == named.group(1).split(", ")
+
+
+def test_the_failure_shape_has_what_where_and_next_step(rest_profile_text):
+    shape = h2_section(rest_profile_text, "Failure shape")
+    parts = re.findall(r"^\d\. ([^:]+):", shape, re.MULTILINE)
+    assert parts == ["What failed", "Where in the spec", "Next step"]
