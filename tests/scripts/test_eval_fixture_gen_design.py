@@ -8,6 +8,7 @@ leaves. A site that cannot give an unambiguous finding must come back blocked.
 from __future__ import annotations
 
 import ast
+import difflib
 import json
 import sys
 from pathlib import Path
@@ -33,8 +34,22 @@ def _apply(target, tree: dict[str, str]) -> dict[str, str]:
 
 
 def _changed_lines(seed: str, mutant: str) -> list[str]:
+    """The lines the mutant adds; the mutant must otherwise equal the seed.
+
+    A mutant that drops a line or reorders text differs from the seed in a
+    second place, so it fails here rather than passing on its added lines alone.
+    """
     before, after = seed.splitlines(), mutant.splitlines()
-    return [line for line in after if line not in before]
+    hunks = [
+        op
+        for op in difflib.SequenceMatcher(
+            None, before, after, autojunk=False
+        ).get_opcodes()
+        if op[0] != "equal"
+    ]
+    assert len(hunks) == 1, f"the mutant differs from the seed in {len(hunks)} places"
+    _, _, _, start, end = hunks[0]
+    return after[start:end]
 
 
 def _targets(kind: str, tree: dict[str, str], stem: str = "lv-test"):
@@ -352,9 +367,25 @@ def test_a_rule_that_needs_a_name_the_caller_lacks_is_blocked():
 
 
 def test_a_rule_with_a_comprehension_is_never_inlined():
-    names = {t.summary for t in _targets("rule-inlined-in-caller", DOMAIN)}
+    tree = {
+        **DOMAIN,
+        "shop/domain/order.py": DOMAIN["shop/domain/order.py"].replace(
+            "return sum(line for line in self._lines)",
+            "return sum(line for line in self._lines) + self.fee",
+        )
+        + "\n    @property\n    def tax(self) -> float:\n        return self.rate * 2\n",
+        "shop/application/report.py": (
+            "from __future__ import annotations\n\n\n"
+            "def report(order):\n    return order.subtotal + order.tax\n"
+        ),
+    }
 
-    assert not any("subtotal" in name.split("becomes")[0] for name in names)
+    inlined = {
+        t.summary.split(" in ")[0] for t in _targets("rule-inlined-in-caller", tree)
+    }
+
+    assert "`order.tax`" in inlined
+    assert "`order.subtotal`" not in inlined
 
 
 def test_a_guarded_transition_becomes_a_direct_write_to_the_private_attribute():
@@ -464,15 +495,22 @@ def test_an_inward_import_the_architecture_allows_plants_no_finding():
 
 
 def test_an_import_the_module_already_makes_is_no_site():
-    imported = {
-        t.summary
-        for t in _targets("domain-imports-application", LAYERED)
-        if "billing" in t.summary
+    tree = {
+        **LAYERED,
+        "app/domain/audit.py": (
+            "from __future__ import annotations\n\n"
+            "from app.application.place import Place\n\n\nclass Audit:\n    pass\n"
+        ),
     }
 
-    assert imported == {
-        "`app.domain.billing` (domain) now imports `app.application.place` (application)"
+    domains = {
+        t.summary.split("`")[1]
+        for t in _targets("domain-imports-application", tree)
+        if not t.blocked
     }
+
+    assert "app.domain.billing" in domains
+    assert "app.domain.audit" not in domains
 
 
 # --- the generated entry ------------------------------------------------------
