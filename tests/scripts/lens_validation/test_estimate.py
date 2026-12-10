@@ -1,16 +1,15 @@
-"""The lens-validation spend estimate: the metering reader, the per-trial cost and the sweep totals."""
+"""The lens-validation spend estimate: the per-trial cost of each arm and the sweep totals."""
 
 from __future__ import annotations
 
 import hashlib
 import json
 from contextlib import contextmanager
-from pathlib import Path
 
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
-import pytest
-from lens_metering import meter_row, write_metering, write_trial_costs
-from lens_validation import estimate, metering, planning
+from lens_costs import BASELINE_LABELS, costs_of
+from lens_validation import estimate, planning
+from lens_validation.trial_costs import MeasuredArm, TrialCosts
 from lens_world import (
     CLEAN_CASE,
     FINDING_CASES,
@@ -24,193 +23,12 @@ from lens_world import (
 from model_effort import estimate as size_model
 from model_effort.trial_count import TrialCount
 
-CORRECTNESS_TYPE = "dev-team:correctness-review"
-
-
-class TestMeteringReader:
-    def test_a_record_with_a_dispatch_count_costs_its_total_over_the_count(
-        self, tmp_path
-    ):
-        path = write_metering(
-            tmp_path / "m.jsonl",
-            [
-                meter_row(
-                    "s1", {CORRECTNESS_TYPE: 6.0}, dispatches={CORRECTNESS_TYPE: 3}
-                )
-            ],
-        )
-
-        meter = metering.read_metering(path).for_agent("correctness-review")
-
-        assert (meter.per_trial_usd, meter.trials, meter.sessions) == (2.0, 3, 1)
-
-    def test_a_whole_session_cost_with_no_dispatch_count_is_not_a_per_trial_cost(
-        self, tmp_path
-    ):
-        path = write_metering(
-            tmp_path / "m.jsonl", [meter_row("s1", {CORRECTNESS_TYPE: 6.0})]
-        )
-
-        assert metering.read_metering(path).for_agent("correctness-review") is None
-
-    @pytest.mark.parametrize("count", [0, -2, 1.5, True, "3", None])
-    def test_a_dispatch_count_that_is_not_a_positive_integer_gives_no_meter(
-        self, tmp_path, count
-    ):
-        row = meter_row("s1", {CORRECTNESS_TYPE: 6.0})
-        row["by_agent_type"][CORRECTNESS_TYPE]["dispatches"] = count
-        path = write_metering(tmp_path / "m.jsonl", [row])
-
-        assert metering.read_metering(path).for_agent("correctness-review") is None
-
-    def test_sessions_are_pooled_by_dispatch_not_averaged_by_session(self, tmp_path):
-        path = write_metering(
-            tmp_path / "m.jsonl",
-            [
-                meter_row(
-                    "s1", {CORRECTNESS_TYPE: 1.0}, dispatches={CORRECTNESS_TYPE: 1}
-                ),
-                meter_row(
-                    "s2",
-                    {CORRECTNESS_TYPE: 5.0, "dev-team:other": 9.0},
-                    dispatches={CORRECTNESS_TYPE: 3, "dev-team:other": 3},
-                ),
-                meter_row("s3", {"dev-team:other": 5.0}),
-            ],
-        )
-
-        meter = metering.read_metering(path).for_agent("correctness-review")
-
-        # (1.0 + 5.0) over (1 + 3) dispatches; averaging the sessions would say 1.33.
-        assert (meter.per_trial_usd, meter.trials, meter.sessions) == (1.5, 4, 2)
-
-    def test_a_session_counts_by_its_final_row_not_every_snapshot(self, tmp_path):
-        counted = {CORRECTNESS_TYPE: 2}
-        path = write_metering(
-            tmp_path / "m.jsonl",
-            [
-                meter_row("s1", {CORRECTNESS_TYPE: 1.0}, dispatches=counted),
-                meter_row("s1", {CORRECTNESS_TYPE: 2.0}, dispatches=counted),
-                meter_row("s2", {CORRECTNESS_TYPE: 4.0}, dispatches=counted),
-            ],
-        )
-
-        meter = metering.read_metering(path).for_agent("correctness-review")
-
-        # (2.0 + 4.0) over (2 + 2) dispatches.
-        assert (meter.per_trial_usd, meter.sessions) == (1.5, 2)
-
-    def test_a_row_without_a_transcript_is_skipped(self, tmp_path):
-        anonymous = meter_row(
-            "x", {CORRECTNESS_TYPE: 100.0}, dispatches={CORRECTNESS_TYPE: 1}
-        )
-        del anonymous["transcript"]
-        path = write_metering(
-            tmp_path / "m.jsonl",
-            [
-                anonymous,
-                meter_row(
-                    "s1", {CORRECTNESS_TYPE: 2.0}, dispatches={CORRECTNESS_TYPE: 2}
-                ),
-            ],
-        )
-
-        meter = metering.read_metering(path).for_agent("correctness-review")
-
-        assert (meter.per_trial_usd, meter.sessions) == (1.0, 1)
-
-    def test_wall_clock_is_per_trial_over_the_sessions_that_measured_it(self, tmp_path):
-        two = {CORRECTNESS_TYPE: 2}
-        path = write_metering(
-            tmp_path / "m.jsonl",
-            [
-                meter_row("s1", {CORRECTNESS_TYPE: 1.0}, dispatches=two),
-                meter_row("s2", {CORRECTNESS_TYPE: 1.0}, {CORRECTNESS_TYPE: 30.0}, two),
-                meter_row("s3", {CORRECTNESS_TYPE: 1.0}, {CORRECTNESS_TYPE: 50.0}, two),
-            ],
-        )
-
-        meter = metering.read_metering(path).for_agent("correctness-review")
-
-        # (30 + 50) s over the 4 dispatches of the two timed sessions.
-        assert meter.per_trial_wall_s == 20.0
-
-    def test_wall_clock_is_none_when_no_session_measured_it(self, tmp_path):
-        path = write_metering(
-            tmp_path / "m.jsonl",
-            [
-                meter_row(
-                    "s1", {CORRECTNESS_TYPE: 1.0}, dispatches={CORRECTNESS_TYPE: 1}
-                )
-            ],
-        )
-
-        meter = metering.read_metering(path).for_agent("correctness-review")
-
-        assert meter.per_trial_wall_s is None
-
-    @pytest.mark.parametrize(
-        "timing",
-        [
-            "slow",
-            [1, 2],
-            {CORRECTNESS_TYPE: "fast"},
-            {CORRECTNESS_TYPE: {"wall_s": True}},
-        ],
-        ids=["not-an-object", "a-list", "entry-not-an-object", "wall-is-a-boolean"],
-    )
-    def test_a_bad_timing_block_costs_the_wall_clock_but_not_the_cost(
-        self, tmp_path, timing
-    ):
-        row = meter_row("s1", {CORRECTNESS_TYPE: 2.0}, dispatches={CORRECTNESS_TYPE: 2})
-        row["timing_by_agent_type"] = timing
-        path = write_metering(tmp_path / "m.jsonl", [row])
-
-        meter = metering.read_metering(path).for_agent("correctness-review")
-
-        assert (meter.per_trial_usd, meter.per_trial_wall_s) == (1.0, None)
-
-    def test_an_agent_no_session_ran_has_no_meter(self, tmp_path):
-        path = write_metering(tmp_path / "m.jsonl", [meter_row("s1", {"main": 1.0})])
-
-        assert metering.read_metering(path).for_agent("correctness-review") is None
-
-    def test_a_missing_file_gives_no_meters(self, tmp_path):
-        assert metering.read_metering(tmp_path / "absent.jsonl").by_agent_type == {}
-
-    def test_torn_and_foreign_lines_are_skipped_and_the_rest_read(self, tmp_path):
-        counted = {CORRECTNESS_TYPE: 1, "dev-team:bad": 1, "dev-team:flag": 1}
-        path = write_metering(
-            tmp_path / "m.jsonl",
-            [
-                '{"transcript": "torn", "by_agent',
-                "[1, 2]",
-                json.dumps({"transcript": "no-agents"}),
-                meter_row(
-                    "s1",
-                    {
-                        CORRECTNESS_TYPE: 2.0,
-                        "dev-team:bad": "free",
-                        "dev-team:flag": True,
-                    },
-                    dispatches=counted,
-                ),
-            ],
-        )
-
-        read = metering.read_metering(path)
-
-        assert read.for_agent("correctness-review").per_trial_usd == 2.0
-        assert read.for_agent("bad") is None
-        assert read.for_agent("flag") is None
-
-
 TRIALS = 3
 OWN_CASES = len((*FINDING_CASES, CLEAN_CASE))
-# Per-trial costs a metering fixture records; chosen so no two products coincide.
+# Measured per-trial costs; chosen so no two products coincide.
 CORRECTNESS_USD = 0.5
 LENS_USD = 0.25
-# test-review in the world owns one case, and its metered cost differs from the others.
+# test-review in the world owns one case, and its measured cost differs from the others.
 OTHER_LENS_CASES = 1
 OTHER_LENS_USD = 2.0
 
@@ -234,27 +52,22 @@ def planned(world: LensWorld, lens: str = LENS, extra_case_ids: tuple[str, ...] 
 
 def estimate_of(
     world: LensWorld,
-    meters: metering.Metering,
+    costs: TrialCosts,
     lens: str = LENS,
     extra_case_ids: tuple[str, ...] = (),
 ) -> estimate.LensEstimate:
     with planned(world, lens, extra_case_ids) as lens_plan:
-        return estimate.estimate_lens(lens_plan, world.deps.pricing_table, meters)
+        return estimate.estimate_lens(lens_plan, world.deps.pricing_table, costs)
 
 
 def arms_of(lens_estimate: estimate.LensEstimate) -> dict[str, estimate.ArmEstimate]:
     return {arm.label: arm for arm in lens_estimate.arms}
 
 
-def metered(path: Path, per_trial_usd: dict[str, float]) -> metering.Metering:
-    """Metering in which each agent's dispatches cost what `per_trial_usd` says."""
-    return metering.read_metering(write_trial_costs(path, per_trial_usd))
-
-
 class TestSweepEstimate:
     def test_baselines_run_every_case_and_the_lens_arm_only_its_own(self, lens_world):
         lens_estimate = estimate_of(
-            lens_world, metering.Metering({}), extra_case_ids=(OUTSIDE_CASE,)
+            lens_world, TrialCosts(), extra_case_ids=(OUTSIDE_CASE,)
         )
 
         trials = {arm.label: arm.trials for arm in lens_estimate.arms}
@@ -270,41 +83,48 @@ class TestSweepEstimate:
             lens_world.root, "off-by-one", "correctness-review", finding_block("range")
         )
 
-        lens_estimate = estimate_of(
-            lens_world, metering.Metering({}), lens="correctness-review"
-        )
+        lens_estimate = estimate_of(lens_world, TrialCosts(), lens="correctness-review")
 
         assert [arm.label for arm in lens_estimate.arms] == [
             "B-generalist",
             "B-correctness",
         ]
 
-    def test_an_agent_whose_metering_counts_its_dispatches_costs_its_per_trial_mean(
-        self, lens_world, tmp_path
+    def test_each_arm_costs_what_its_own_trials_cost(self, lens_world):
+        costs = {"B-generalist": 0.1, "B-correctness": 0.3, LENS: LENS_USD}
+
+        arms = arms_of(estimate_of(lens_world, costs_of(costs)))
+
+        assert {label: arm.per_trial_usd for label, arm in arms.items()} == costs
+        assert {arm.source for arm in arms.values()} == {estimate.MEASURED}
+
+    def test_an_arm_never_run_costs_the_dearest_arm_measured_on_its_model(
+        self, lens_world
     ):
-        meters = metered(tmp_path / "m.jsonl", {LENS: LENS_USD})
-
-        lens_arm = arms_of(estimate_of(lens_world, meters))[LENS]
-
-        assert (lens_arm.source, lens_arm.per_trial_usd) == (
-            estimate.METERED,
-            LENS_USD,
+        costs = costs_of(
+            {"naming-review": 0.4, "domain-review": 0.9, "B-correctness": 5}
         )
 
-    def test_both_baselines_are_metered_as_correctness_review(
-        self, lens_world, tmp_path
+        arm = arms_of(estimate_of(lens_world, costs, lens=OTHER_LENS))[OTHER_LENS]
+
+        # test-review, naming-review and domain-review run on sonnet, the baseline on opus.
+        assert (arm.source, arm.per_trial_usd) == (estimate.SAME_MODEL, 0.9)
+
+    def test_a_cost_measured_on_another_model_is_not_the_arms_own(self, lens_world):
+        costs = TrialCosts(
+            {
+                OTHER_LENS: MeasuredArm("haiku", 4, 0.01),
+                "naming-review": MeasuredArm("sonnet", 4, 0.4),
+            }
+        )
+
+        arm = arms_of(estimate_of(lens_world, costs, lens=OTHER_LENS))[OTHER_LENS]
+
+        assert (arm.source, arm.per_trial_usd) == (estimate.SAME_MODEL, 0.4)
+
+    def test_an_arm_on_a_model_nothing_ran_on_costs_the_size_model_estimate(
+        self, lens_world
     ):
-        meters = metered(tmp_path / "m.jsonl", {"correctness-review": CORRECTNESS_USD})
-
-        arms = arms_of(estimate_of(lens_world, meters))
-
-        for label in ("B-generalist", "B-correctness"):
-            assert (arms[label].source, arms[label].per_trial_usd) == (
-                estimate.METERED,
-                CORRECTNESS_USD,
-            )
-
-    def test_an_agent_without_metering_costs_the_size_model_estimate(self, lens_world):
         with planned(lens_world) as lens_plan:
             plan = lens_plan.plan
             size = size_model.estimate_run(
@@ -316,7 +136,7 @@ class TestSweepEstimate:
             )
             lens_arm = arms_of(
                 estimate.estimate_lens(
-                    lens_plan, lens_world.deps.pricing_table, metering.Metering({})
+                    lens_plan, lens_world.deps.pricing_table, TrialCosts()
                 )
             )[LENS]
 
@@ -326,40 +146,16 @@ class TestSweepEstimate:
         )
         assert lens_arm.per_trial_usd > 0
 
-    def test_a_whole_session_cost_without_a_dispatch_count_is_not_used(
-        self, lens_world, tmp_path
-    ):
-        path = write_metering(
-            tmp_path / "m.jsonl", [meter_row("s1", {f"dev-team:{LENS}": 500.0})]
-        )
-
-        lens_arm = arms_of(estimate_of(lens_world, metering.read_metering(path)))[LENS]
-
-        assert lens_arm.source == estimate.MODELLED
-        assert lens_arm.per_trial_usd < 500.0
-
-    def test_a_metered_cost_of_zero_falls_back_to_the_size_model(
-        self, lens_world, tmp_path
-    ):
-        meters = metered(tmp_path / "m.jsonl", {LENS: 0.0})
-
-        assert (
-            arms_of(estimate_of(lens_world, meters))[LENS].source == estimate.MODELLED
-        )
-
-    def test_lens_and_grand_totals_match_a_hand_computed_fixture(
-        self, lens_world, tmp_path
-    ):
-        meters = metered(
-            tmp_path / "m.jsonl",
+    def test_lens_and_grand_totals_match_a_hand_computed_fixture(self, lens_world):
+        costs = costs_of(
             {
-                "correctness-review": CORRECTNESS_USD,
+                **dict.fromkeys(BASELINE_LABELS, CORRECTNESS_USD),
                 LENS: LENS_USD,
                 OTHER_LENS: OTHER_LENS_USD,
-            },
+            }
         )
-        concurrency = estimate_of(lens_world, meters)
-        weak_tests = estimate_of(lens_world, meters, lens=OTHER_LENS)
+        concurrency = estimate_of(lens_world, costs)
+        weak_tests = estimate_of(lens_world, costs, lens=OTHER_LENS)
 
         sweep = estimate.SweepEstimate((concurrency, weak_tests))
 
@@ -372,13 +168,13 @@ class TestSweepEstimate:
         assert sweep.grand_total_usd == 20.25
 
     def test_the_hash_is_the_same_for_the_same_inputs_and_moves_with_a_cost(
-        self, lens_world, tmp_path
+        self, lens_world
     ):
-        cheap = metered(tmp_path / "a.jsonl", {LENS: LENS_USD})
-        dear = metered(tmp_path / "b.jsonl", {LENS: LENS_USD * 2})
+        cheap = costs_of({LENS: LENS_USD})
+        dear = costs_of({LENS: LENS_USD * 2})
 
-        def hash_with(meters):
-            return estimate.SweepEstimate((estimate_of(lens_world, meters),)).hash
+        def hash_with(costs):
+            return estimate.SweepEstimate((estimate_of(lens_world, costs),)).hash
 
         assert hash_with(cheap) == hash_with(cheap)
         assert hash_with(cheap) != hash_with(dear)
@@ -386,9 +182,7 @@ class TestSweepEstimate:
     def test_the_estimate_file_holds_totals_and_a_hash_of_its_content(
         self, lens_world, tmp_path
     ):
-        sweep = estimate.SweepEstimate(
-            (estimate_of(lens_world, metering.Metering({})),)
-        )
+        sweep = estimate.SweepEstimate((estimate_of(lens_world, TrialCosts()),))
 
         written = estimate.write_estimate(sweep, tmp_path / "estimates")
         document = json.loads(written.read_text(encoding="utf-8"))
@@ -405,8 +199,8 @@ class TestSweepEstimate:
     def test_the_estimate_file_freezes_each_arms_per_trial_cost_under_the_hash(
         self, lens_world, tmp_path
     ):
-        meters = metered(tmp_path / "m.jsonl", {LENS: LENS_USD})
-        sweep = estimate.SweepEstimate((estimate_of(lens_world, meters),))
+        costs = costs_of({LENS: LENS_USD})
+        sweep = estimate.SweepEstimate((estimate_of(lens_world, costs),))
 
         document = json.loads(
             estimate.write_estimate(sweep, tmp_path / "estimates").read_text(
@@ -418,6 +212,6 @@ class TestSweepEstimate:
             arm["label"]: (arm["per_trial_usd"], arm["cost_source"])
             for arm in document["lenses"][0]["arms"]
         }
-        assert frozen[LENS] == (LENS_USD, estimate.METERED)
+        assert frozen[LENS] == (LENS_USD, estimate.MEASURED)
         assert frozen["B-generalist"][1] == estimate.MODELLED
         assert frozen["B-generalist"][0] > 0

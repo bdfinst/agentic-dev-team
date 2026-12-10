@@ -23,7 +23,7 @@ not parse is a harness error and says nothing about the lens.
 
 A live run needs a human's approval of its estimate. `--estimate-only` prices the
 run (every arm's trials at its per-trial cost: the size model's estimate, or
-a metered cost for an agent whose --metering entries count their dispatches),
+the cost measured in earlier runs, from --trial-costs),
 writes the estimate file, prints the path of the approval record that approves it
 and dispatches nothing. The estimate hash covers each arm's per-trial cost. A
 live run recomputes the estimate and refuses, exit 2, unless
@@ -79,11 +79,11 @@ from lens_validation import (
     approval,
     estimate,
     lens_artifact,
-    metering,
     planning,
     report,
     resume,
     stats,
+    trial_costs,
 )
 from lens_validation.artifact_lock import artifact_lock
 from model_effort import session
@@ -169,12 +169,12 @@ def _build_parser() -> argparse.ArgumentParser:
         f"(default: {relative_to_repo(estimate.ESTIMATES_DIR)})",
     )
     parser.add_argument(
-        "--metering",
+        "--trial-costs",
         type=Path,
-        default=metering.DEFAULT_METERING_PATH,
-        help="cost-metering.jsonl; an agent whose entries count their dispatches is "
-        "priced per trial from it, any other from the size model "
-        f"(default: {relative_to_repo(metering.DEFAULT_METERING_PATH)})",
+        default=trial_costs.TRIAL_COSTS_PATH,
+        help="measured cost per trial of each arm, written by lens_trial_costs.py; "
+        "an arm it lacks takes the highest cost measured on its model, else the "
+        f"size model's (default: {relative_to_repo(trial_costs.TRIAL_COSTS_PATH)})",
     )
     add_run_args(parser, planning.RUNS_DIR)
     return parser
@@ -251,9 +251,9 @@ def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
 def _estimate_of(
     args: argparse.Namespace, deps: Deps, lens_plan: planning.LensPlan
 ) -> estimate.SweepEstimate:
-    meters = metering.read_metering(args.metering)
+    costs = trial_costs.read_trial_costs(args.trial_costs)
     return estimate.SweepEstimate(
-        (estimate.estimate_lens(lens_plan, deps.pricing_table, meters),)
+        (estimate.estimate_lens(lens_plan, deps.pricing_table, costs),)
     )
 
 

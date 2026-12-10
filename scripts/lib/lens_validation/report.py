@@ -8,7 +8,7 @@ from model_effort.formatting import format_usd
 from model_effort.paths import relative_to_repo
 from model_effort.run_types import TrialProgress
 
-from .estimate import MODELLED, SweepEstimate
+from .estimate import MODELLED, SAME_MODEL, SweepEstimate
 
 
 def render_progress(progress: TrialProgress) -> str:
@@ -36,10 +36,14 @@ def render_estimate(
                 f"{format_usd(arm.total_usd)}"
             )
         lines.append(f"{lens.lens} total: {format_usd(lens.total_usd)}")
-    if any(arm.source == MODELLED for lens in sweep.lenses for arm in lens.arms):
+    sources = {arm.source for lens in sweep.lenses for arm in lens.arms}
+    if SAME_MODEL in sources:
         lines.append(
-            "modelled: the size model's estimate; metering has no dispatch "
-            "count for the agent"
+            f"{SAME_MODEL}: the arm has not run yet; the highest cost measured on its model"
+        )
+    if MODELLED in sources:
+        lines.append(
+            f"{MODELLED}: the size model's estimate; nothing has been measured on the model"
         )
     lines.append(f"estimated total: {format_usd(sweep.grand_total_usd)}")
     lines.append(f"estimate hash: {sweep.hash}")
