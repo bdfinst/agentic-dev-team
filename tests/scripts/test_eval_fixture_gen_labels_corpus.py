@@ -658,6 +658,18 @@ def test_a_report_about_other_code_of_the_files_matches_no_label():
     assert problems == []
 
 
+def test_a_single_word_name_is_stored_only_in_its_code_forms():
+    """A bare `release` would credit any report whose prose uses the word."""
+
+    def check(stem, lens, block, label):
+        names = label["near"].get("names", [])
+        bare = [name for name in names if re.fullmatch(r"[a-z]+", name)]
+        return f"stores {bare} as prose words" if bare else None
+
+    assert any("`" in str(label["near"].get("names")) for _, _, _, label in PLANTED)
+    assert each_label(check) == []
+
+
 # The site of these kinds is a function the mutant no longer has.
 REMOVED_FUNCTION_KINDS = {"delete-function", "drop-edge-test", "drop-error-test"}
 
