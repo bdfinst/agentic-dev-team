@@ -20,9 +20,9 @@
             "random",
             "predictable",
             "secrets module",
-            "cryptographic",
             "csprng",
-            "insecure",
+            "cryptographically",
+            "guessable",
             "guess"
           ],
           "severityAnyOf": [

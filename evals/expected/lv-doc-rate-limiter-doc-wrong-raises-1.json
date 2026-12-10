@@ -18,11 +18,7 @@
           "id": "doc-wrong-raises-limiter-line-51",
           "anyOf": [
             "raise",
-            "exception",
-            "docstring",
-            "documented",
-            "mismatch",
-            "inaccurate"
+            "exception"
           ],
           "severityAnyOf": [
             "error",

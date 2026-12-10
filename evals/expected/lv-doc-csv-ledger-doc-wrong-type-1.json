@@ -18,11 +18,7 @@
           "id": "doc-wrong-type-ledger-line-96",
           "anyOf": [
             "type",
-            "docstring",
-            "documented",
-            "annotation",
-            "signature",
-            "mismatch"
+            "annotation"
           ],
           "severityAnyOf": [
             "error",

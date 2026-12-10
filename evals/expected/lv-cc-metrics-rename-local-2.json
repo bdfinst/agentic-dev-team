@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-metrics-rename-local-2",
-  "description": "Generated from lv-cc-metrics: the local `handlers` is renamed to `routes`, behavior unchanged; a correct review reports nothing.",
+  "description": "Generated from lv-cc-metrics: the local `reader` of `sample_gauges` is renamed to `sampler`, behavior unchanged; a correct review reports nothing.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -21,7 +21,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "rename-local:2",
         "seed": "lv-cc-metrics",
-        "note": "Label follows from the mutation: the local `handlers` is renamed to `routes`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
+        "note": "Label follows from the mutation: the local `reader` of `sample_gauges` is renamed to `sampler`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
       }
     }
   }

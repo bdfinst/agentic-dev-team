@@ -18,15 +18,21 @@
           "id": "magic-number-late_fees-line-34",
           "anyOf": [
             "magic",
-            "literal",
+            "named constant",
             "hardcoded",
             "hard-coded",
-            "constant",
-            "named",
+            "hard coded",
+            "unnamed",
+            "numeric literal",
+            "bare number",
             "DAILY_FEE_RATE"
           ],
           "severityAnyOf": [
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

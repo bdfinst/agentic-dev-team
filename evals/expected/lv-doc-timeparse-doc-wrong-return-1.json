@@ -17,14 +17,7 @@
         {
           "id": "doc-wrong-return-durations-line-19",
           "anyOf": [
-            "return",
-            "docstring",
-            "documented",
-            "documentation",
-            "mismatch",
-            "inaccurate",
-            "incorrect",
-            "wrong"
+            "return"
           ],
           "severityAnyOf": [
             "error",

@@ -18,18 +18,22 @@
           "id": "invert-comparison-pagination-line-72",
           "anyOf": [
             "invert",
-            "condition",
             "negat",
             "polarity",
             "opposite",
             "backwards",
             "reversed",
-            "wrong",
+            "flipped",
+            "wrong way round",
             "collect_pages"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

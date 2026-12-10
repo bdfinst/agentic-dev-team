@@ -21,23 +21,31 @@
         {
           "id": "wrong-status-rate_limiter-line-25",
           "anyOf": [
-            "criterion",
+            "criteri",
             "unmet",
             "not met",
-            "no longer",
+            "no longer met",
+            "no longer satisfied",
+            "no longer enforced",
             "acceptance",
-            "spec",
+            "specification",
             "requirement",
-            "violat",
-            "status",
-            "code",
-            "http"
+            "does not meet",
+            "status code",
+            "http status",
+            "wrong status",
+            "200",
+            "201"
           ],
           "fields": [
             "issues"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

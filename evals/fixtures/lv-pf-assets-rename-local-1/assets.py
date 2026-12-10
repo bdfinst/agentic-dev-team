@@ -37,11 +37,11 @@ def fetch(url, max_bytes=5_000_000):
         return response.read(max_bytes)
 
 
-def save(target, payload):
+def save(target, data):
     """Write bytes to the path `target` and return how many were written."""
-    with target.open("wb") as handle:
-        handle.write(payload)
-    return len(payload)
+    with target.open("wb") as stream:
+        stream.write(data)
+    return len(data)
 
 
 def unpack(archive_path, directory):
@@ -66,9 +66,9 @@ class AssetCache:
         self.recent = deque(maxlen=RECENT_DOWNLOADS)
         self.waiting = queue.Queue(maxsize=MAX_CACHED)
 
-    def store(self, url, payload):
+    def store(self, url, data):
         """Cache an asset, evicting the oldest one when the cache is over its limit."""
-        self._assets[url] = payload
+        self._assets[url] = data
         self.recent.append(url)
         if len(self._assets) > MAX_CACHED:
             self._assets.popitem(last=False)

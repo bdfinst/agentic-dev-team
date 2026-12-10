@@ -26,6 +26,10 @@
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

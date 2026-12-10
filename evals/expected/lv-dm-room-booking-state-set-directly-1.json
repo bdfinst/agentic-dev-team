@@ -17,18 +17,25 @@
         {
           "id": "state-set-directly-service-line-29",
           "anyOf": [
-            "directly",
             "bypass",
             "encapsulat",
             "invariant",
-            "intention",
-            "private",
+            "intention-revealing",
+            "set directly",
+            "sets the state directly",
+            "directly assign",
+            "anemic",
+            "state transition",
             "cancel",
             "_status"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

@@ -18,12 +18,18 @@
           "id": "noun-function-name-course_credits-line-59",
           "anyOf": [
             "noun",
-            "verb",
-            "missing_credits",
+            "a verb",
+            "verb-",
+            "verb phrase",
+            "action verb",
             "find_missing_credits"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

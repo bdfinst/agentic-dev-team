@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-transfers-rename-local-2",
-  "description": "Generated from lv-cc-transfers: the local `workers` is renamed to `runners`, behavior unchanged; a correct review reports nothing.",
+  "description": "Generated from lv-cc-transfers: the local `workers` of `run_transfers` is renamed to `runners`, behavior unchanged; a correct review reports nothing.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -21,7 +21,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "rename-local:2",
         "seed": "lv-cc-transfers",
-        "note": "Label follows from the mutation: the local `workers` is renamed to `runners`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
+        "note": "Label follows from the mutation: the local `workers` of `run_transfers` is renamed to `runners`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
       }
     }
   }

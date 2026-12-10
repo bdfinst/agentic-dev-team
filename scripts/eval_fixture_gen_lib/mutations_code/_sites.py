@@ -9,6 +9,7 @@ sites, in source order. This module only finds sites; `_edit` changes them.
 from __future__ import annotations
 
 import ast
+import builtins
 import re
 import tokenize
 from bisect import bisect_left, bisect_right
@@ -67,6 +68,48 @@ class SourceIndex:
     def _from_bytes(self, line: int, byte_column: int) -> int:
         prefix = self.lines[line - 1].encode("utf-8")[:byte_column]
         return self.offset(line, len(prefix.decode("utf-8")))
+
+
+_ALWAYS_DEFINED = frozenset(
+    {"__file__", "__name__", "__doc__", "__spec__", "__package__", "__class__"}
+)
+
+
+def undefined_names(text: str) -> set[str]:
+    """Names `text` reads that nothing in it binds and Python does not define.
+
+    A name counts as bound when any statement of the file binds it, in any scope,
+    so this finds a name that is missing from the whole file, such as a helper
+    that was inlined without its import. It does not find a name read outside
+    the scope that binds it. A text that does not parse, or that has a star
+    import, has none.
+    """
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError, RecursionError):
+        return set()
+    bound = set(dir(builtins)) | _ALWAYS_DEFINED
+    read: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            (read if isinstance(node.ctx, ast.Load) else bound).add(node.id)
+        elif isinstance(node, ast.arg):
+            bound.add(node.arg)
+        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            bound.add(node.name)
+        elif isinstance(node, ast.Import | ast.ImportFrom):
+            if any(alias.name == "*" for alias in node.names):
+                return set()
+            bound.update(
+                (alias.asname or alias.name).split(".")[0] for alias in node.names
+            )
+        elif isinstance(node, ast.ExceptHandler | ast.MatchAs | ast.MatchStar):
+            bound.add(getattr(node, "name", None) or "")
+        elif isinstance(node, ast.MatchMapping):
+            bound.add(node.rest or "")
+        elif isinstance(node, ast.Global | ast.Nonlocal):
+            bound.update(node.names)
+    return read - bound
 
 
 def comparison_operator_sites(text: str, ast_type: type) -> list[Site]:

@@ -26,10 +26,10 @@ def line_total(unit_price, quantity):
 
 def invoice_total(lines):
     """Sum of line_total over (unit_price, quantity) pairs; 0.0 for no lines."""
-    total = 0.0
+    subtotal = 0.0
     for unit_price, quantity in lines:
-        total += line_total(unit_price, quantity)
-    return round(total, 2)
+        subtotal += line_total(unit_price, quantity)
+    return round(subtotal, 2)
 
 
 def late_fee(balance, days_overdue):
@@ -47,9 +47,9 @@ def late_fee(balance, days_overdue):
     return round(fee, 2)
 
 
-def receipt_line(product, quantity, total):
+def receipt_line(name, quantity, total):
     """One receipt row such as 'Widget x3: 29.97'."""
-    return f"{product} x{quantity}: {total:.2f}"
+    return f"{name} x{quantity}: {total:.2f}"
 
 
 def overdue_notice(customer, days_overdue):

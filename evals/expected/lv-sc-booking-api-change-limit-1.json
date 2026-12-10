@@ -21,23 +21,29 @@
         {
           "id": "change-limit-booking_api-line-1",
           "anyOf": [
-            "criterion",
+            "criteri",
             "unmet",
             "not met",
-            "no longer",
+            "no longer met",
+            "no longer satisfied",
+            "no longer enforced",
             "acceptance",
-            "spec",
+            "specification",
             "requirement",
-            "violat",
-            "limit",
+            "does not meet",
             "threshold",
-            "constant"
+            "limit constant",
+            "MAX_PARTY_SIZE"
           ],
           "fields": [
             "issues"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

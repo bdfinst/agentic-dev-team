@@ -43,13 +43,13 @@ def latest_timestamp(db_path):
         return conn.execute(LATEST_SQL).fetchone()[0]
 
 
-def write_csv(csv_path, sums):
+def write_csv(csv_path, totals):
     """Write one `window,total` row per window; return the row count."""
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
-        for index, total in enumerate(sums):
+        for index, total in enumerate(totals):
             writer.writerow([index, total])
-    return len(sums)
+    return len(totals)
 
 
 def push(url, body):

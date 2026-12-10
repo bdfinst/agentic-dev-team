@@ -18,19 +18,25 @@
           "id": "drop-join-sessions-line-94",
           "anyOf": [
             "join",
-            "wait",
-            "thread",
-            "race",
-            "finish",
-            "complete",
-            "before",
-            "result",
+            "does not wait",
+            "doesn't wait",
+            "never waits",
+            "without waiting",
+            "not waited",
+            "still running",
+            "not finished",
+            "unfinished",
+            "orphan",
             "stop",
             "self._thread"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

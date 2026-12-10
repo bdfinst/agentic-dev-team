@@ -1,0 +1,25 @@
+{
+  "fixture": "lv-cc-spooler",
+  "description": "Clean seed for concurrency-review: a threaded print spooler whose two locks are always taken queue first; every shared mutation is guarded and every spawned thread is joined, so a correct review reports nothing. Mutated by scripts/eval_fixture_gen.py into labelled derivatives.",
+  "applicableAgents": [
+    "concurrency-review"
+  ],
+  "agents": {
+    "concurrency-review": {
+      "grader": "finding_ids",
+      "requiredFields": [
+        "issues"
+      ],
+      "findingFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Hand-written clean seed, not generated: no live run behind it. Any finding on it is a false positive; the derivatives mutated from it inherit this cap of 0."
+      }
+    }
+  }
+}

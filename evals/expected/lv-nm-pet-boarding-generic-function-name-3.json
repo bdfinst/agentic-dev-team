@@ -19,13 +19,22 @@
           "anyOf": [
             "generic",
             "vague",
-            "intent",
-            "do_work",
-            "find_full_days"
+            "uninformative",
+            "non-descriptive",
+            "not descriptive",
+            "intent-revealing",
+            "reveal its intent",
+            "says nothing",
+            "find_full_days",
+            "do_work"
           ],
           "severityAnyOf": [
             "warning",
             "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

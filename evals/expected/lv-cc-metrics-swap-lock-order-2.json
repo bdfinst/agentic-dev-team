@@ -19,11 +19,15 @@
           "anyOf": [
             "deadlock",
             "lock order",
-            "ordering",
-            "inconsistent",
-            "nested",
-            "acquire",
-            "order",
+            "lock ordering",
+            "acquisition order",
+            "opposite order",
+            "reverse order",
+            "reversed order",
+            "inconsistent order",
+            "inconsistent lock",
+            "different order",
+            "circular wait",
             "export",
             "self._lock",
             "self._history_lock"
@@ -31,6 +35,10 @@
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

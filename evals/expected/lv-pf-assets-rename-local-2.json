@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-assets-rename-local-2",
-  "description": "Generated from lv-pf-assets: the local `handle` is renamed to `stream`, behavior unchanged; a correct review reports nothing.",
+  "description": "Generated from lv-pf-assets: the local `response` of `fetch` is renamed to `reply`, behavior unchanged; a correct review reports nothing.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -21,7 +21,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "rename-local:2",
         "seed": "lv-pf-assets",
-        "note": "Label follows from the mutation: the local `handle` is renamed to `stream`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
+        "note": "Label follows from the mutation: the local `response` of `fetch` is renamed to `reply`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
       }
     }
   }

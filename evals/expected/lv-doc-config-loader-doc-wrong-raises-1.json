@@ -18,11 +18,7 @@
           "id": "doc-wrong-raises-settings-line-103",
           "anyOf": [
             "raise",
-            "exception",
-            "docstring",
-            "documented",
-            "mismatch",
-            "inaccurate"
+            "exception"
           ],
           "severityAnyOf": [
             "error",

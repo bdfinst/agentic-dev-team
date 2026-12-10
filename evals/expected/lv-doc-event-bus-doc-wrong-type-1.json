@@ -18,11 +18,7 @@
           "id": "doc-wrong-type-bus-line-65",
           "anyOf": [
             "type",
-            "docstring",
-            "documented",
-            "annotation",
-            "signature",
-            "mismatch"
+            "annotation"
           ],
           "severityAnyOf": [
             "error",

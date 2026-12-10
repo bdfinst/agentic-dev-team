@@ -69,8 +69,8 @@ def deliver_all(outbox, host, sender, per_run=50):
     signature = SIGNATURE_PATH.read_text(encoding="utf-8")
     with smtplib.SMTP(host, timeout=SMTP_TIMEOUT) as server:
         for message in batch:
-            encoded = message["text"] + signature
-            server.sendmail(sender, [message["to"]], encoded)
+            body = message["text"] + signature
+            server.sendmail(sender, [message["to"]], body)
             outbox.sent.append(message["to"])
     return len(batch), signature
 

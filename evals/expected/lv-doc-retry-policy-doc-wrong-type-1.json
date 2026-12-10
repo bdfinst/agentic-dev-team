@@ -18,11 +18,7 @@
           "id": "doc-wrong-type-retry-line-87",
           "anyOf": [
             "type",
-            "docstring",
-            "documented",
-            "annotation",
-            "signature",
-            "mismatch"
+            "annotation"
           ],
           "severityAnyOf": [
             "error",

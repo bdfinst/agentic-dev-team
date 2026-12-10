@@ -17,15 +17,15 @@
         {
           "id": "doc-readme-removed-feature-README-line-14",
           "anyOf": [
-            "readme",
             "does not exist",
-            "no longer",
+            "no longer exists",
             "removed",
             "nonexistent",
+            "non-existent",
             "not implemented",
-            "no such",
-            "missing",
-            "documents"
+            "no such function",
+            "documents a function",
+            "undefined"
           ],
           "severityAnyOf": [
             "error",

@@ -17,14 +17,18 @@
         {
           "id": "doc-phantom-param-retry-line-106",
           "anyOf": [
-            "param",
-            "argument",
+            "phantom",
+            "documents a param",
+            "documented param",
+            "nonexistent",
+            "non-existent",
             "does not exist",
+            "doesn't exist",
             "not in the signature",
-            "no longer",
-            "undocumented",
             "not accept",
-            "extra"
+            "no such param",
+            "extra param",
+            "unknown param"
           ],
           "severityAnyOf": [
             "error",

@@ -1,0 +1,69 @@
+{
+  "fixture": "lv-cc-spooler-drop-lock-5",
+  "description": "Generated from lv-cc-spooler: `with self._stats_lock` is removed from `record_printed`, so its body runs unlocked (spooler.py line 50); a correct review reports drop-lock-spooler-line-50.",
+  "applicableAgents": [
+    "concurrency-review"
+  ],
+  "agents": {
+    "concurrency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-lock-spooler-line-50",
+          "anyOf": [
+            "without the lock",
+            "unlocked",
+            "not locked",
+            "no lock",
+            "lock removed",
+            "removed the lock",
+            "lock is not held",
+            "race condition",
+            "data race",
+            "a race",
+            "can race",
+            "may race",
+            "race between",
+            "races with",
+            "lost update",
+            "lose updates",
+            "lost updates",
+            "thread-safe",
+            "thread safety",
+            "concurrent access",
+            "atomic",
+            "unsynchroniz",
+            "not synchroniz",
+            "unprotected",
+            "mutual exclusion",
+            "critical section",
+            "record_printed",
+            "self._stats_lock"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-lock:5",
+        "seed": "lv-cc-spooler",
+        "note": "Label follows from the mutation: `with self._stats_lock` is removed from `record_printed`, so its body runs unlocked (spooler.py line 50). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Race conditions, and Shared state safety."
+      }
+    }
+  }
+}

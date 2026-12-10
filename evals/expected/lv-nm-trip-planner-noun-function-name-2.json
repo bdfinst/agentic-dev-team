@@ -18,12 +18,18 @@
           "id": "noun-function-name-trip_planner-line-37",
           "anyOf": [
             "noun",
-            "verb",
-            "fuel_stops",
+            "a verb",
+            "verb-",
+            "verb phrase",
+            "action verb",
             "find_fuel_stops"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

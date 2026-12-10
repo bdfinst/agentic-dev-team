@@ -19,12 +19,12 @@
           "anyOf": [
             "swap",
             "reversed",
-            "order",
-            "description",
-            "parameter",
-            "param",
-            "mismatch",
-            "wrong"
+            "transposed",
+            "switched",
+            "interchang",
+            "mixed up",
+            "crossed",
+            "descriptions of"
           ],
           "severityAnyOf": [
             "error",

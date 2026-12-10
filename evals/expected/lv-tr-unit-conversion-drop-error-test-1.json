@@ -20,18 +20,21 @@
         {
           "id": "drop-error-test-test_unit_convert-line-44",
           "anyOf": [
-            "missing",
+            "missing test",
             "untested",
             "not tested",
             "no test",
             "not covered",
             "uncovered",
-            "coverage",
+            "no coverage",
+            "coverage gap",
             "never tested",
-            "error",
+            "error path",
+            "error case",
+            "error handling",
             "exception",
-            "raise",
-            "invalid"
+            "invalid input",
+            "failure path"
           ],
           "fields": [
             "issues"
@@ -39,6 +42,10 @@
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

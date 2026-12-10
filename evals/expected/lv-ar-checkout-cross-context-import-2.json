@@ -17,18 +17,24 @@
         {
           "id": "cross-context-import-shipping-line-8",
           "anyOf": [
-            "context",
-            "bounded",
-            "cross",
-            "import",
-            "coupling",
-            "events",
+            "bounded context",
+            "cross-context",
+            "cross context",
+            "across contexts",
+            "between contexts",
+            "other context",
+            "context boundary",
+            "shared kernel",
             "shop.domain.shipping",
             "shop.domain.ordering",
             "context"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

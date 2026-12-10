@@ -33,7 +33,7 @@ from ..core import (
     register_mutation,
     register_seed,
 )
-from ._edit import require_one_hunk
+from ._edit import FINDING_TEXT_FIELDS, mutant_hazard, require_one_hunk
 from ._sites import SourceIndex
 
 FIXTURES_DIR = Path(__file__).resolve().parents[3] / "evals" / "fixtures"
@@ -151,7 +151,7 @@ def _kind(kind: _Kind) -> _Kind:
 def targets_for(name: str, stem: str, tree: dict[str, str]) -> tuple[Target, ...]:
     """One target per site of kind `name` in seed `stem`'s file tree."""
     kind = KINDS[name]
-    sites = kind.find(stem, tree)
+    sites = [_checked(site, tree) for site in kind.find(stem, tree)]
     if not sites:
         return (
             Target(
@@ -166,6 +166,15 @@ def targets_for(name: str, stem: str, tree: dict[str, str]) -> tuple[Target, ...
     )
 
 
+def _checked(site: _Site, tree: dict[str, str]) -> _Site:
+    """The site, or a blocked one when its mutant would crash instead of showing the defect."""
+    text = tree.get(site.path, "")
+    if site.blocked or not site.path.endswith(".py") or text.count(site.old) != 1:
+        return site
+    hazard = mutant_hazard(text, text.replace(site.old, site.new, 1))
+    return _blocked(site, hazard) if hazard else site
+
+
 def _target(kind: _Kind, site: _Site, finding_id: str | None) -> Target:
     if site.blocked:
         return Target(site.summary, blocked=site.blocked)
@@ -175,7 +184,12 @@ def _target(kind: _Kind, site: _Site, finding_id: str | None) -> Target:
         edits=(_Rewrite(site.path, site.old, site.new),),
         finding_id=finding_id,
         keywords=(*kind.keywords, *site.keywords) if planted else (),
-        match={"severityAnyOf": list(kind.severities)} if planted else {},
+        match={
+            "severityAnyOf": list(kind.severities),
+            "textFields": list(FINDING_TEXT_FIELDS),
+        }
+        if planted
+        else {},
         provenance=(
             f"Contract: plugins/dev-team/agents/{kind.lens}.md § {kind.contract}."
             if planted
@@ -337,10 +351,10 @@ def _local_of(path, text, function, first, second, names, taken) -> _Local | Non
     )
 
 
-def _rename_local(local: _Local, new: str, summary: str, keywords) -> _Site:
+def _rename_local(local: _Local, new: str, summary: str, anchors) -> _Site:
     index = SourceIndex(local.text)
     edits = [(*index.span(node), new) for node in (local.store, local.use)]
-    site = _span_site(local.path, local.text, edits, summary, (new, *keywords))
+    site = _span_site(local.path, local.text, edits, summary, anchors)
     if new in local.taken:
         return _blocked(site, f"{new!r} is already a name in {local.function}")
     return site
@@ -435,6 +449,8 @@ VERBS = frozenset(
         "refund",
         "settle",
         "allocate",
+        "run",
+        "bill",
     ]
 )
 GENERIC_NAMES = ("process_data", "handle", "do_work", "manage_records")
@@ -494,11 +510,11 @@ def _unreferenced_functions(tree: dict[str, str]):
                 yield path, text, module, node
 
 
-def _rename_function(path, text, module, function, new, summary, keywords) -> _Site:
+def _rename_function(path, text, module, function, new, summary, anchors) -> _Site:
     lines = text.splitlines(keepends=True)
     old = lines[function.lineno - 1]
     renamed = re.sub(rf"\b{function.name}\b", new, old, count=1)
-    site = _Site(path, function.lineno, old, renamed, summary, (new, *keywords))
+    site = _Site(path, function.lineno, old, renamed, summary, anchors)
     taken = {n.id for n in ast.walk(module) if isinstance(n, ast.Name)} | {
         n.name
         for n in ast.walk(module)
@@ -514,17 +530,21 @@ def _find_noun_function_names(stem: str, tree: dict[str, str]) -> list[_Site]:
     for path, text, module, function in _unreferenced_functions(tree):
         verb, _, noun = function.name.partition("_")
         if verb in VERBS and noun:
-            sites.append(
-                _rename_function(
-                    path,
-                    text,
-                    module,
-                    function,
-                    noun,
-                    f"`{function.name}` is renamed `{noun}`, a noun",
-                    (function.name,),
-                )
+            site = _rename_function(
+                path,
+                text,
+                module,
+                function,
+                noun,
+                f"`{function.name}` is renamed `{noun}`, a noun",
+                (function.name,),
             )
+            leftover = noun.partition("_")[0]
+            if leftover in VERBS and not site.blocked:
+                site = _blocked(
+                    site, f"`{noun}` starts with the verb `{leftover}`, not a noun"
+                )
+            sites.append(site)
     return sites
 
 
@@ -542,7 +562,7 @@ def _find_generic_function_names(stem: str, tree: dict[str, str]) -> list[_Site]
                 function,
                 new,
                 f"`{function.name}` is renamed `{new}`, a generic verb",
-                (function.name,),
+                (function.name, *([new] if "_" in new else [])),
             )
         )
     return sites
@@ -588,7 +608,7 @@ def _find_opposite_names(stem: str, tree: dict[str, str]) -> list[_Site]:
                     new,
                     f"`{local.name}` in {local.function} is renamed `{new}`, "
                     "the opposite of what it holds",
-                    (local.name,),
+                    (new, local.name),
                 )
             )
     return sites
@@ -604,7 +624,7 @@ def _find_abbreviated_names(stem: str, tree: dict[str, str]) -> list[_Site]:
                     local,
                     new,
                     f"`{local.name}` in {local.function} is renamed `{new}`",
-                    (local.name,),
+                    (new, local.name),
                 )
             )
     return sites
@@ -616,7 +636,16 @@ _kind(
         "named constant used once",
         NAMING,
         _find_magic_numbers,
-        ("magic", "literal", "hardcoded", "hard-coded", "constant", "named"),
+        (
+            "magic",
+            "named constant",
+            "hardcoded",
+            "hard-coded",
+            "hard coded",
+            "unnamed",
+            "numeric literal",
+            "bare number",
+        ),
         ("warning",),
         "Detect (Magic values)",
     )
@@ -627,7 +656,7 @@ _kind(
         "public function with a verb-first name",
         NAMING,
         _find_noun_function_names,
-        ("noun", "verb"),
+        ("noun", "a verb", "verb-", "verb phrase", "action verb"),
         ("error",),
         "Severity Anchors (noun used as function name)",
     )
@@ -638,7 +667,16 @@ _kind(
         "public function with a verb-first name",
         NAMING,
         _find_generic_function_names,
-        ("generic", "vague", "intent"),
+        (
+            "generic",
+            "vague",
+            "uninformative",
+            "non-descriptive",
+            "not descriptive",
+            "intent-revealing",
+            "reveal its intent",
+            "says nothing",
+        ),
         ("warning", "suggestion"),
         "Detect (Intent: functions not describing action)",
     )
@@ -649,7 +687,7 @@ _kind(
         "boolean local with an is/has/can/should name",
         NAMING,
         _find_non_predicate_booleans,
-        ("boolean", "predicate", "prefix"),
+        ("boolean", "predicate", "is/has", "is_/has_", "is_ or has_", "can/should"),
         ("warning", "suggestion"),
         "Detect (Conventions: booleans missing is/has/can/should)",
     )
@@ -671,7 +709,7 @@ _kind(
         "local named for a spelled-out concept",
         NAMING,
         _find_abbreviated_names,
-        ("abbreviat", "spell", "unclear"),
+        ("abbreviat", "spell", "cryptic", "truncat", "shortened", "full word"),
         ("warning", "suggestion"),
         "Detect (Consistency: non-standard abbreviations)",
     )
@@ -1254,7 +1292,15 @@ _kind(
         "function with flat guard clauses",
         STRUCTURE,
         _row_finder("nesting-depth"),
-        ("nest", "depth", "level", "indent", "guard clause", "early return", "flatten"),
+        (
+            "nest",
+            "depth",
+            "indent",
+            "guard clause",
+            "early return",
+            "flatten",
+            "levels deep",
+        ),
         _STRUCTURE_SEVERITIES,
         "Detect (Nesting: >3 levels)",
     )
@@ -1265,7 +1311,18 @@ _kind(
         "call of a helper that can be inlined",
         STRUCTURE,
         _row_finder("duplicated-block"),
-        ("duplicat", "copy", "repeat", "DRY", "extract", "inline"),
+        (
+            "duplicat",
+            "copy-paste",
+            "copied",
+            "copy of",
+            "reimplement",
+            "re-implement",
+            "inlined",
+            "instead of calling",
+            "instead of using",
+            "DRY",
+        ),
         _STRUCTURE_SEVERITIES,
         "Detect (DRY violations: duplicated code blocks)",
     )
@@ -1276,7 +1333,17 @@ _kind(
         "injected collaborator",
         STRUCTURE,
         _row_finder("inline-construction"),
-        ("hardcoded", "hard-coded", "inject", "construct", "instantiat", "dependency"),
+        (
+            "hardcoded",
+            "hard-coded",
+            "hard coded",
+            "inject",
+            "instantiat",
+            "builds its own",
+            "creates its own",
+            "constructs its own",
+            "own instance",
+        ),
         _STRUCTURE_SEVERITIES,
         "Detect (Coupling issues: hardcoded dependencies)",
     )
@@ -1287,7 +1354,14 @@ _kind(
         "import that no module imports back",
         STRUCTURE,
         _find_circular_imports,
-        ("circular", "cycle", "cyclic", "import"),
+        (
+            "circular",
+            "cycle",
+            "cyclic",
+            "mutual import",
+            "imports each other",
+            "import loop",
+        ),
         _STRUCTURE_SEVERITIES,
         "Detect (Coupling issues: circular dependencies)",
     )
@@ -1579,7 +1653,16 @@ _kind(
         "adapter that returns a mapped entity",
         DOMAIN,
         _find_returned_entities,
-        ("dto", "entity", "domain object", "transfer", "expos", "leak", "boundary"),
+        (
+            "dto",
+            "data transfer",
+            "domain object",
+            "domain entity",
+            "returns the entity",
+            "exposes the entity",
+            "leaks the entity",
+            "leaking the entity",
+        ),
         _DOMAIN_SEVERITIES,
         "Detect (Entity/DTO confusion: domain objects used for data transfer)",
     )
@@ -1590,7 +1673,18 @@ _kind(
         "call of a domain rule from an application or adapter file",
         DOMAIN,
         _find_inlined_rules,
-        ("business rule", "domain", "logic", "inline", "duplicat", "belongs", "entity"),
+        (
+            "business rule",
+            "domain rule",
+            "domain logic",
+            "inlined",
+            "belongs in the",
+            "belongs on the",
+            "belongs to the",
+            "reimplement",
+            "re-implement",
+            "duplicates the rule",
+        ),
         _DOMAIN_SEVERITIES,
         "Detect (Business logic placement)",
     )
@@ -1601,7 +1695,17 @@ _kind(
         "call of a domain transition from an application or adapter file",
         DOMAIN,
         _find_direct_state_sets,
-        ("directly", "bypass", "encapsulat", "invariant", "intention", "private"),
+        (
+            "bypass",
+            "encapsulat",
+            "invariant",
+            "intention-revealing",
+            "set directly",
+            "sets the state directly",
+            "directly assign",
+            "anemic",
+            "state transition",
+        ),
         _DOMAIN_SEVERITIES,
         "Detect (Anemic domain model: external callers set internal state directly)",
     )
@@ -1756,6 +1860,17 @@ def _find_allowed_imports(stem: str, tree: dict[str, str]) -> list[_Site]:
     return sites
 
 
+_LAYERING = (
+    "dependency rule",
+    "layer violation",
+    "layering",
+    "layer boundary",
+    "boundary violation",
+    "dependency direction",
+    "inward",
+    "hexagonal",
+    "ports and adapters",
+)
 _LAYER_CONTRACT = "Detect (Layer boundary violations)"
 _kind(
     _Kind(
@@ -1763,7 +1878,7 @@ _kind(
         "domain module and adapter module the domain does not import",
         ARCH,
         _find_layer_imports("domain", "adapters"),
-        ("import", "layer", "boundary", "dependency", "violat", "direction"),
+        (*_LAYERING, "adapter", "domain layer"),
         ("error",),
         _LAYER_CONTRACT,
     )
@@ -1774,7 +1889,7 @@ _kind(
         "domain module and application module the domain does not import",
         ARCH,
         _find_layer_imports("domain", "application"),
-        ("import", "layer", "boundary", "dependency", "violat", "direction"),
+        (*_LAYERING, "application layer", "domain layer"),
         ("error",),
         _LAYER_CONTRACT,
     )
@@ -1785,7 +1900,7 @@ _kind(
         "application module and adapter module the application does not import",
         ARCH,
         _find_layer_imports("application", "adapters"),
-        ("import", "layer", "boundary", "dependency", "violat", "port", "adapter"),
+        (*_LAYERING, "concrete adapter", "adapter", "bypass"),
         ("error", "warning"),
         "Detect (ADR compliance: hexagonal ports bypassed)",
     )
@@ -1796,7 +1911,7 @@ _kind(
         "infrastructure library a domain module does not import",
         ARCH,
         _find_infrastructure_imports,
-        ("import", "infrastructure", "layer", "domain", "database", "client"),
+        (*_LAYERING, "infrastructure", "database", "http client", "framework-free"),
         ("error",),
         "Detect (Layer boundary violations: infrastructure imported by the domain)",
     )
@@ -1807,7 +1922,16 @@ _kind(
         "bounded context and the other context it does not import",
         ARCH,
         _find_cross_context_imports,
-        ("context", "bounded", "cross", "import", "coupling", "events"),
+        (
+            "bounded context",
+            "cross-context",
+            "cross context",
+            "across contexts",
+            "between contexts",
+            "other context",
+            "context boundary",
+            "shared kernel",
+        ),
         ("error",),
         "Detect (Layer boundary violations: cross-bounded-context direct imports)",
     )

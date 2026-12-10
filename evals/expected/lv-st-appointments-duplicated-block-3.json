@@ -18,16 +18,24 @@
           "id": "duplicated-block-service-line-63",
           "anyOf": [
             "duplicat",
-            "copy",
-            "repeat",
+            "copy-paste",
+            "copied",
+            "copy of",
+            "reimplement",
+            "re-implement",
+            "inlined",
+            "instead of calling",
+            "instead of using",
             "DRY",
-            "extract",
-            "inline",
             "slots_needed"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

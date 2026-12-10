@@ -34,15 +34,15 @@ def move(source, target, amount):
 
 def combined_balance(first, second):
     """Sum of two balances read at one instant."""
-    lower_id, high = _ordered(first, second)
-    with lower_id.lock, high.lock:
+    low, high = _ordered(first, second)
+    with low.lock, high.lock:
         return first.balance + second.balance
 
 
 def rebalance(first, second):
     """Split the combined balance evenly, the extra unit going to `first`."""
-    lower_id, high = _ordered(first, second)
-    with lower_id.lock, high.lock:
+    low, high = _ordered(first, second)
+    with low.lock, high.lock:
         combined = first.balance + second.balance
         second.balance = combined // 2
         first.balance = combined - second.balance

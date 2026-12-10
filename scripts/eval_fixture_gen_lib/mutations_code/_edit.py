@@ -7,12 +7,25 @@ the rule. A family declares its swap as data through `operator_swap_targets`.
 
 from __future__ import annotations
 
+import ast
 import difflib
+import re
 from collections import Counter
 from dataclasses import dataclass
 
 from ..core import MutationError, Target, read_file
-from ._sites import COMPARISON_TOKENS, Site, comparison_operator_sites
+from ._sites import (
+    COMPARISON_TOKENS,
+    Site,
+    SourceIndex,
+    comparison_operator_sites,
+    undefined_names,
+)
+
+# A finding's `file` field echoes the staged fixture name, which holds the
+# mutation name, and its `category` and `criterion` echo the lens's rule ids and
+# the spec; a keyword is looked for in these two fields only.
+FINDING_TEXT_FIELDS = ["message", "suggestedFix"]
 
 
 def replace_site(text: str, site: Site, replacement: str) -> str:
@@ -32,6 +45,90 @@ def require_one_hunk(path: str, seed_text: str, mutant_text: str) -> None:
         raise MutationError(
             f"{path}: the mutant differs from the seed in {hunks} hunks, not one"
         )
+
+
+@dataclass(frozen=True)
+class RenameLocal:
+    """Rename a local variable of the function `function`, and nothing else.
+
+    Only `ast.Name` nodes inside that function change, so a string, an attribute
+    or a keyword argument spelled the same way is left alone. The rename is
+    refused when `old` is not assigned in the function, is a parameter, is
+    declared global or nonlocal, is used in an f-string, or when `new` already
+    occurs in the file.
+    """
+
+    path: str
+    function: str
+    old: str
+    new: str
+
+    def apply(self, tree: dict[str, str]) -> None:
+        text = read_file(tree, self.path)
+        where = f"{self.path}: cannot rename {self.old!r} in {self.function}"
+        try:
+            parsed = ast.parse(text)
+        except SyntaxError as error:
+            raise MutationError(
+                f"{where}: the file does not parse ({error})"
+            ) from error
+        functions = [
+            node
+            for node in ast.walk(parsed)
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+            and node.name == self.function
+        ]
+        if len(functions) != 1:
+            raise MutationError(
+                f"{where}: found {len(functions)} functions of that name"
+            )
+        names = [
+            node
+            for node in ast.walk(functions[0])
+            if isinstance(node, ast.Name) and node.id == self.old
+        ]
+        self._require_plain_local(where, text, functions[0], names)
+        index = SourceIndex(text)
+        for start, end in sorted((index.span(node) for node in names), reverse=True):
+            text = text[:start] + self.new + text[end:]
+        tree[self.path] = text
+
+    def _require_plain_local(
+        self, where: str, text: str, function: ast.FunctionDef, names: list[ast.Name]
+    ) -> None:
+        parameters = {a.arg for a in ast.walk(function.args) if isinstance(a, ast.arg)}
+        declared = any(
+            isinstance(node, ast.Global | ast.Nonlocal) and self.old in node.names
+            for node in ast.walk(function)
+        )
+        in_fstring = {
+            id(inner)
+            for joined in ast.walk(function)
+            if isinstance(joined, ast.JoinedStr)
+            for inner in ast.walk(joined)
+        }
+        stored = any(isinstance(node.ctx, ast.Store) for node in names)
+        if not stored or self.old in parameters or declared:
+            raise MutationError(f"{where}: it is not a plain local variable")
+        if any(id(node) in in_fstring for node in names):
+            raise MutationError(f"{where}: it is used inside an f-string")
+        if re.search(rf"\b{re.escape(self.new)}\b", text):
+            raise MutationError(f"{where}: {self.new!r} already occurs in the file")
+
+
+def mutant_hazard(seed_text: str, mutant_text: str) -> str | None:
+    """Why a mutant of a Python file would crash where its seed runs, or None.
+
+    A mutant that reads a name nothing defines fails with a `NameError`, so a
+    reviewer reports the crash and not the planted defect.
+    """
+    fresh = undefined_names(mutant_text) - undefined_names(seed_text)
+    if fresh:
+        return (
+            f"the mutant reads {', '.join(sorted(fresh))}, "
+            "which nothing in the file defines"
+        )
+    return None
 
 
 @dataclass(frozen=True)

@@ -18,18 +18,23 @@
           "id": "drop-assignment-ledger-line-66",
           "anyOf": [
             "assign",
-            "never",
             "stale",
-            "missing",
             "not updated",
-            "update",
-            "initial",
+            "never updated",
+            "never set",
+            "no longer set",
+            "uninitializ",
+            "not initializ",
             "position",
             "statement"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

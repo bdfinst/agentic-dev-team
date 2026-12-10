@@ -21,10 +21,11 @@
             "stack trace",
             "information disclosure",
             "information leak",
-            "internal",
+            "internal detail",
+            "internal error",
             "exposure",
             "leak",
-            "verbose"
+            "verbose error"
           ],
           "severityAnyOf": [
             "error",

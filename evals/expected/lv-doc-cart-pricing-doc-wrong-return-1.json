@@ -17,14 +17,7 @@
         {
           "id": "doc-wrong-return-cart-line-104",
           "anyOf": [
-            "return",
-            "docstring",
-            "documented",
-            "documentation",
-            "mismatch",
-            "inaccurate",
-            "incorrect",
-            "wrong"
+            "return"
           ],
           "severityAnyOf": [
             "error",

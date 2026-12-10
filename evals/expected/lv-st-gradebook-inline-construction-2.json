@@ -19,15 +19,22 @@
           "anyOf": [
             "hardcoded",
             "hard-coded",
+            "hard coded",
             "inject",
-            "construct",
             "instantiat",
-            "dependency",
+            "builds its own",
+            "creates its own",
+            "constructs its own",
+            "own instance",
             "EmailNotifier"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

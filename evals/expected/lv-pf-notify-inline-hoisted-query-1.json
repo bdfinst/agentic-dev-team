@@ -17,21 +17,30 @@
         {
           "id": "inline-hoisted-query-notify-line-72",
           "anyOf": [
-            "loop",
             "n+1",
             "each iteration",
             "every iteration",
-            "repeated",
+            "each pass",
+            "every pass",
+            "per iteration",
             "per item",
             "hoist",
-            "query",
-            "batch",
+            "inside the loop",
+            "in the loop",
+            "within the loop",
+            "repeated query",
+            "repeated read",
+            "repeatedly",
             "deliver_all",
             "signature"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

@@ -20,14 +20,16 @@
         {
           "id": "broaden-raises-test_roman-line-31",
           "anyOf": [
-            "Exception",
-            "broad",
-            "generic",
+            "raises(Exception)",
+            "any exception",
+            "bare exception",
+            "broad exception",
+            "generic exception",
+            "base exception",
+            "too broad",
             "too general",
-            "specific",
-            "match",
-            "any error",
-            "pytest.raises"
+            "overly broad",
+            "any error"
           ],
           "fields": [
             "issues"
@@ -35,6 +37,10 @@
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

@@ -19,17 +19,23 @@
           "anyOf": [
             "idempot",
             "duplicate",
-            "retry",
-            "twice",
-            "replay",
             "dedup",
+            "replay",
             "more than once",
-            "again",
+            "processed twice",
+            "handled twice",
+            "run twice",
+            "reprocess",
+            "re-process",
             "record_event"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

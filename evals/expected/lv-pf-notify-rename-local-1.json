@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-notify-rename-local-1",
-  "description": "Generated from lv-pf-notify: the local `batch` is renamed to `drained`, behavior unchanged; a correct review reports nothing.",
+  "description": "Generated from lv-pf-notify: the local `batch` of `deliver_all` is renamed to `drained`, behavior unchanged; a correct review reports nothing.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -21,7 +21,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "rename-local:1",
         "seed": "lv-pf-notify",
-        "note": "Label follows from the mutation: the local `batch` is renamed to `drained`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
+        "note": "Label follows from the mutation: the local `batch` of `deliver_all` is renamed to `drained`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
       }
     }
   }

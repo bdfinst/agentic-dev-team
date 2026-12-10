@@ -27,13 +27,13 @@ class Outbox:
 
     def drain(self, limit):
         """Up to `limit` waiting messages, without blocking."""
-        drained = []
-        while len(drained) < limit:
+        batch = []
+        while len(batch) < limit:
             try:
-                drained.append(self._messages.get_nowait())
+                batch.append(self._messages.get_nowait())
             except queue.Empty:
                 break
-        return drained
+        return batch
 
 
 def send_email(host, sender, recipient, text):

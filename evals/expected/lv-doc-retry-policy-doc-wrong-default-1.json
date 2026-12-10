@@ -17,11 +17,7 @@
         {
           "id": "doc-wrong-default-retry-line-55",
           "anyOf": [
-            "default",
-            "docstring",
-            "documented",
-            "mismatch",
-            "signature"
+            "default"
           ],
           "severityAnyOf": [
             "error",

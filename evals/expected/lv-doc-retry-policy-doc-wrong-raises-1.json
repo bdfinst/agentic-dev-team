@@ -18,11 +18,7 @@
           "id": "doc-wrong-raises-retry-line-62",
           "anyOf": [
             "raise",
-            "exception",
-            "docstring",
-            "documented",
-            "mismatch",
-            "inaccurate"
+            "exception"
           ],
           "severityAnyOf": [
             "error",

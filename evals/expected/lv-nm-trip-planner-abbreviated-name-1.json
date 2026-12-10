@@ -19,13 +19,20 @@
           "anyOf": [
             "abbreviat",
             "spell",
-            "unclear",
+            "cryptic",
+            "truncat",
+            "shortened",
+            "full word",
             "ttl_distance",
             "total_distance"
           ],
           "severityAnyOf": [
             "warning",
             "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

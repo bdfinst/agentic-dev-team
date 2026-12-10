@@ -17,20 +17,42 @@
         {
           "id": "drop-lock-booking-line-77",
           "anyOf": [
-            "lock",
-            "race",
+            "without the lock",
+            "unlocked",
+            "not locked",
+            "no lock",
+            "lock removed",
+            "removed the lock",
+            "lock is not held",
+            "race condition",
+            "data race",
+            "a race",
+            "can race",
+            "may race",
+            "race between",
+            "races with",
+            "lost update",
+            "lose updates",
+            "lost updates",
+            "thread-safe",
+            "thread safety",
+            "concurrent access",
             "atomic",
-            "synchroniz",
-            "thread",
-            "concurren",
+            "unsynchroniz",
+            "not synchroniz",
             "unprotected",
-            "shared",
+            "mutual exclusion",
+            "critical section",
             "sweep",
             "self._lock"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

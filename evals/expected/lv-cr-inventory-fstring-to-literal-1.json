@@ -18,17 +18,22 @@
           "id": "fstring-to-literal-inventory-line-19",
           "anyOf": [
             "f-string",
+            "fstring",
             "interpolat",
-            "literal",
             "placeholder",
-            "format",
-            "{",
             "braces",
+            "f prefix",
+            "not substituted",
+            "unsubstituted",
             "reserve"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

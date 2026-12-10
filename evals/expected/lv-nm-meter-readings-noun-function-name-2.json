@@ -18,12 +18,18 @@
           "id": "noun-function-name-meter_readings-line-41",
           "anyOf": [
             "noun",
-            "verb",
-            "outliers",
+            "a verb",
+            "verb-",
+            "verb phrase",
+            "action verb",
             "find_outliers"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

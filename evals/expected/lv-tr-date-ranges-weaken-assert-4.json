@@ -23,10 +23,13 @@
             "is not None",
             "not none",
             "non-specific",
+            "nonspecific",
             "weak",
             "truthiness",
             "specific value",
-            "assert"
+            "any value",
+            "does not check the value",
+            "doesn't check the value"
           ],
           "fields": [
             "issues"
@@ -34,6 +37,10 @@
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

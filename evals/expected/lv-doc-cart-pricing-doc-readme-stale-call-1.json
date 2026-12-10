@@ -17,16 +17,16 @@
         {
           "id": "doc-readme-stale-call-README-line-20",
           "anyOf": [
-            "readme",
-            "example",
-            "no longer",
             "does not exist",
             "not defined",
             "nonexistent",
+            "non-existent",
             "renamed",
+            "no such function",
+            "unknown function",
+            "undefined",
             "stale",
-            "mismatch",
-            "unknown function"
+            "no longer exists"
           ],
           "severityAnyOf": [
             "error",

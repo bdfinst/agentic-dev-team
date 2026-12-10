@@ -18,15 +18,21 @@
           "id": "magic-number-seat_booking-line-49",
           "anyOf": [
             "magic",
-            "literal",
+            "named constant",
             "hardcoded",
             "hard-coded",
-            "constant",
-            "named",
+            "hard coded",
+            "unnamed",
+            "numeric literal",
+            "bare number",
             "SECONDS_PER_HOUR"
           ],
           "severityAnyOf": [
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

@@ -19,16 +19,21 @@
           "anyOf": [
             "guard",
             "validat",
-            "check",
-            "raise",
-            "reject",
-            "missing",
             "precondition",
+            "reject",
+            "missing check",
+            "missing guard",
+            "unchecked",
+            "no longer raises",
             "book"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

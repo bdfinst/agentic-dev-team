@@ -17,7 +17,8 @@
         {
           "id": "le-to-lt-scheduling-line-67",
           "anyOf": [
-            "<",
+            "`<`",
+            "'<'",
             "off-by-one",
             "boundary",
             "exclusive",
@@ -27,6 +28,10 @@
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

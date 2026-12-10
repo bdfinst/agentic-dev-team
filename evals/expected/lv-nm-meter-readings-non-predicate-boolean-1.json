@@ -19,13 +19,19 @@
           "anyOf": [
             "boolean",
             "predicate",
-            "prefix",
-            "flag",
+            "is/has",
+            "is_/has_",
+            "is_ or has_",
+            "can/should",
             "has_second_tier"
           ],
           "severityAnyOf": [
             "warning",
             "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

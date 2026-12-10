@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-webhooks-rename-local-2",
-  "description": "Generated from lv-cc-webhooks: the local `delivery_id` is renamed to `event_id`, behavior unchanged; a correct review reports nothing.",
+  "description": "Generated from lv-cc-webhooks: the local `delivery_id` of `receive_many` is renamed to `event_id`, behavior unchanged; a correct review reports nothing.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -21,7 +21,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "rename-local:2",
         "seed": "lv-cc-webhooks",
-        "note": "Label follows from the mutation: the local `delivery_id` is renamed to `event_id`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
+        "note": "Label follows from the mutation: the local `delivery_id` of `receive_many` is renamed to `event_id`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
       }
     }
   }

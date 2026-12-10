@@ -18,18 +18,23 @@
           "id": "drop-assignment-pagination-line-74",
           "anyOf": [
             "assign",
-            "never",
             "stale",
-            "missing",
             "not updated",
-            "update",
-            "initial",
+            "never updated",
+            "never set",
+            "no longer set",
+            "uninitializ",
+            "not initializ",
             "current",
             "collect_pages"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

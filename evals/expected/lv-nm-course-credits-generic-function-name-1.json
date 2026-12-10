@@ -19,13 +19,22 @@
           "anyOf": [
             "generic",
             "vague",
-            "intent",
-            "process_data",
-            "check_standing"
+            "uninformative",
+            "non-descriptive",
+            "not descriptive",
+            "intent-revealing",
+            "reveal its intent",
+            "says nothing",
+            "check_standing",
+            "process_data"
           ],
           "severityAnyOf": [
             "warning",
             "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

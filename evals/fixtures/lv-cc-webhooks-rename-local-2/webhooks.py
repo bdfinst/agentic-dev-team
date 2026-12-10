@@ -18,18 +18,18 @@ class Intake:
         self._in_flight = {}
         self.accepted = 0
 
-    async def receive(self, event_id, payload):
+    async def receive(self, delivery_id, payload):
         """Process a delivery once; a repeated delivery id returns the stored result."""
         async with self._lock:
-            if event_id in self._processed:
-                return await self._store.load(event_id)
-            self._processed.add(event_id)
+            if delivery_id in self._processed:
+                return await self._store.load(delivery_id)
+            self._processed.add(delivery_id)
             self.accepted += 1
             task = asyncio.ensure_future(self._handler(payload))
-            self._in_flight[event_id] = task
+            self._in_flight[delivery_id] = task
         result = await task
-        await self._store.save(event_id, result)
-        self._in_flight.pop(event_id, None)
+        await self._store.save(delivery_id, result)
+        self._in_flight.pop(delivery_id, None)
         return result
 
     async def receive_many(self, deliveries):
@@ -39,18 +39,18 @@ class Intake:
         )
         return list(results)
 
-    async def forget(self, event_id):
+    async def forget(self, delivery_id):
         """Allow a delivery id to be processed again; return True when it was known."""
         async with self._lock:
-            known = event_id in self._processed
-            self._processed.discard(event_id)
+            known = delivery_id in self._processed
+            self._processed.discard(delivery_id)
             return known
 
     async def replay(self, delivery_ids):
         """Run the handler again on each stored payload; return the new results."""
         results = []
-        for event_id in delivery_ids:
-            payload = await self._store.payload(event_id)
+        for delivery_id in delivery_ids:
+            payload = await self._store.payload(delivery_id)
             results.append(await self._handler(payload))
         return results
 

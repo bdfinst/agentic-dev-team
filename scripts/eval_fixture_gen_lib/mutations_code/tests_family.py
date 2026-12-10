@@ -37,7 +37,7 @@ from ..core import (
     register_mutation,
     register_seed,
 )
-from ._edit import require_one_hunk
+from ._edit import FINDING_TEXT_FIELDS, mutant_hazard, require_one_hunk
 from ._sites import SourceIndex
 
 TEST_REVIEW = "test-review"
@@ -57,6 +57,8 @@ class Change:
     new: str
     summary: str
     blocked: str | None = None
+    # Names a report of this site quotes, such as the constant or the function.
+    anchors: tuple[str, ...] = ()
 
 
 Finder = Callable[[str, dict[str, str]], list[Change]]
@@ -125,10 +127,14 @@ def targets_for(kind: Kind, path: str, files: dict[str, str]) -> tuple[Target, .
     per_line = Counter(change.line for change in changes)
     seen: Counter[int] = Counter()
     targets = []
+    seed_text = files[path]
     for index, change in enumerate(changes, start=1):
         seen[change.line] += 1
         suffix = f"-{seen[change.line]}" if per_line[change.line] > 1 else ""
-        planted = kind.plants_finding and change.blocked is None
+        blocked = change.blocked or mutant_hazard(
+            seed_text, seed_text[: change.start] + change.new + seed_text[change.end :]
+        )
+        planted = kind.plants_finding and blocked is None
         targets.append(
             Target(
                 summary=change.summary,
@@ -136,15 +142,16 @@ def targets_for(kind: Kind, path: str, files: dict[str, str]) -> tuple[Target, .
                 finding_id=f"{kind.name}-{stem}-line-{change.line}{suffix}"
                 if planted
                 else None,
-                keywords=kind.keywords,
+                keywords=(*kind.keywords, *(a for a in change.anchors if len(a) >= 3)),
                 match={
                     "fields": [FINDINGS_FIELD],
                     "severityAnyOf": list(kind.severities),
+                    "textFields": list(FINDING_TEXT_FIELDS),
                 }
                 if planted
                 else {},
                 provenance=kind.provenance,
-                blocked=change.blocked,
+                blocked=blocked,
             )
         )
     return tuple(targets)
@@ -546,7 +553,19 @@ def find_add_docstring(path: str, files: dict[str, str]) -> list[Change]:
 
 _TEST_REVIEW_CONTRACT = "plugins/dev-team/agents/test-review.md"
 
-ASSERT_KEYWORDS = ("assert", "no assertion", "asserts nothing", "without an assertion")
+ASSERT_KEYWORDS = (
+    "no assertion",
+    "no assert",
+    "asserts nothing",
+    "without an assertion",
+    "does not assert",
+    "doesn't assert",
+    "never asserts",
+    "missing assertion",
+    "nothing is asserted",
+    "verifies nothing",
+    "checks nothing",
+)
 DROP_ASSERT = declare(
     Kind(
         "drop-assert",
@@ -567,10 +586,13 @@ WEAKEN_ASSERT = declare(
             "is not None",
             "not none",
             "non-specific",
+            "nonspecific",
             "weak",
             "truthiness",
             "specific value",
-            "assert",
+            "any value",
+            "does not check the value",
+            "doesn't check the value",
         ),
         ("error", "warning"),
         f"Contract: {_TEST_REVIEW_CONTRACT} § Detect (Assertion quality: non-specific "
@@ -585,12 +607,13 @@ TAUTOLOGY = declare(
         (
             "tautolog",
             "circular",
-            "itself",
+            "to itself",
+            "against itself",
             "same expression",
             "always pass",
             "always true",
-            "oracle",
-            "expected value",
+            "derived from the code under test",
+            "computed value as the expected",
         ),
         ("error", "warning"),
         f"Contract: {_TEST_REVIEW_CONTRACT} § Detect (Oracle provenance: a circular "
@@ -598,13 +621,14 @@ TAUTOLOGY = declare(
     )
 )
 _COVERAGE_GAP = (
-    "missing",
+    "missing test",
     "untested",
     "not tested",
     "no test",
     "not covered",
     "uncovered",
-    "coverage",
+    "no coverage",
+    "coverage gap",
     "never tested",
 )
 DROP_ERROR_TEST = declare(
@@ -612,7 +636,15 @@ DROP_ERROR_TEST = declare(
         "drop-error-test",
         "error-path test",
         find_drop_error_test,
-        (*_COVERAGE_GAP, "error", "exception", "raise", "invalid"),
+        (
+            *_COVERAGE_GAP,
+            "error path",
+            "error case",
+            "error handling",
+            "exception",
+            "invalid input",
+            "failure path",
+        ),
         ("error", "warning"),
         f"Contract: {_TEST_REVIEW_CONTRACT} § Detect (Coverage gaps: missing error paths).",
     )
@@ -622,7 +654,14 @@ DROP_EDGE_TEST = declare(
         "drop-edge-test",
         "edge-case test",
         find_drop_edge_test,
-        (*_COVERAGE_GAP, "edge", "boundary", "empty", "zero", "limit"),
+        (
+            *_COVERAGE_GAP,
+            "edge case",
+            "edge-case",
+            "boundary",
+            "empty input",
+            "empty case",
+        ),
         ("error", "warning"),
         f"Contract: {_TEST_REVIEW_CONTRACT} § Detect (Coverage gaps: missing edge cases).",
     )
@@ -633,14 +672,16 @@ BROADEN_RAISES = declare(
         "pytest.raises",
         find_broaden_raises,
         (
-            "Exception",
-            "broad",
-            "generic",
+            "raises(Exception)",
+            "any exception",
+            "bare exception",
+            "broad exception",
+            "generic exception",
+            "base exception",
+            "too broad",
             "too general",
-            "specific",
-            "match",
+            "overly broad",
             "any error",
-            "pytest.raises",
         ),
         ("error", "warning"),
         f"Contract: {_TEST_REVIEW_CONTRACT} § Detect (Assertion quality: non-specific assertions).",
@@ -652,14 +693,18 @@ VAGUE_TEST_NAME = declare(
         "test",
         find_vague_test_name,
         (
-            "name",
+            "test_case_",
             "descriptive",
-            "description",
             "rename",
             "vague",
-            "misleading",
-            "unclear",
-            "test_case_",
+            "meaningless",
+            "says nothing",
+            "uninformative",
+            "does not describe",
+            "doesn't describe",
+            "misleading name",
+            "unclear name",
+            "test name",
         ),
         ("suggestion", "warning"),
         f"Contract: {_TEST_REVIEW_CONTRACT} § Detect (Test hygiene: misleading test "
@@ -743,7 +788,9 @@ def find_change_limit(path: str, files: dict[str, str]) -> list[Change]:
         summary = f"the limit {name} changed from {old} to {old + 1}" + (
             f", so criterion {criterion} is no longer met" if criterion else ""
         )
-        changes.append(Change(node.lineno, start, end, str(old + 1), summary, blocked))
+        changes.append(
+            Change(node.lineno, start, end, str(old + 1), summary, blocked, (name,))
+        )
     return changes
 
 
@@ -893,7 +940,9 @@ def find_drop_validation(path: str, files: dict[str, str]) -> list[Change]:
             if criterion
             else f"the guard at line {stmt.lineno} of {fn.name} removed"
         )
-        changes.append(Change(stmt.lineno, start, end, "", summary, blocked))
+        changes.append(
+            Change(stmt.lineno, start, end, "", summary, blocked, (fn.name,))
+        )
     return changes
 
 
@@ -962,6 +1011,7 @@ def find_wrong_status(path: str, files: dict[str, str]) -> list[Change]:
                     str(_other_status(old)),
                     summary,
                     blocked,
+                    (str(old), str(_other_status(old))),
                 )
             )
     return changes
@@ -1010,20 +1060,22 @@ def find_delete_function(path: str, files: dict[str, str]) -> list[Change]:
             if criterion
             else f"the function {fn.name} removed"
         )
-        changes.append(Change(first, start, end, "", summary, blocked))
+        changes.append(Change(first, start, end, "", summary, blocked, (fn.name,)))
     return changes
 
 
 _SPEC_CONTRACT = "plugins/dev-team/agents/spec-compliance-review.md"
 _UNMET = (
-    "criterion",
+    "criteri",
     "unmet",
     "not met",
-    "no longer",
+    "no longer met",
+    "no longer satisfied",
+    "no longer enforced",
     "acceptance",
-    "spec",
+    "specification",
     "requirement",
-    "violat",
+    "does not meet",
 )
 _UNMET_PROVENANCE = (
     f"Contract: {_SPEC_CONTRACT} § Detection Patterns (Unmet acceptance criteria) "
@@ -1034,7 +1086,7 @@ CHANGE_LIMIT = declare(
         "change-limit",
         "limit",
         find_change_limit,
-        (*_UNMET, "limit", "threshold", "constant"),
+        (*_UNMET, "threshold", "limit constant"),
         ("error",),
         _UNMET_PROVENANCE,
     )
@@ -1044,7 +1096,7 @@ FLIP_BOUNDARY = declare(
         "flip-boundary",
         "boundary",
         find_flip_boundary,
-        (*_UNMET, "boundary", "off-by-one", "inclusive", "exclusive", "comparison"),
+        (*_UNMET, "boundary", "off-by-one", "inclusive", "exclusive"),
         ("error",),
         _UNMET_PROVENANCE,
     )
@@ -1054,7 +1106,15 @@ DROP_VALIDATION = declare(
         "drop-validation",
         "validation",
         find_drop_validation,
-        (*_UNMET, "validation", "guard", "check", "reject", "missing"),
+        (
+            *_UNMET,
+            "validation",
+            "guard",
+            "no longer rejects",
+            "no longer raises",
+            "not validated",
+            "unvalidated",
+        ),
         ("error",),
         _UNMET_PROVENANCE,
     )
@@ -1064,7 +1124,7 @@ WRONG_STATUS = declare(
         "wrong-status",
         "status code",
         find_wrong_status,
-        (*_UNMET, "status", "code", "http"),
+        (*_UNMET, "status code", "http status", "wrong status"),
         ("error",),
         _UNMET_PROVENANCE,
     )
@@ -1074,7 +1134,14 @@ DELETE_FUNCTION = declare(
         "delete-function",
         "function",
         find_delete_function,
-        (*_UNMET, "missing", "not implemented", "removed", "no implementation"),
+        (
+            *_UNMET,
+            "not implemented",
+            "no implementation",
+            "is missing",
+            "removed",
+            "no longer exists",
+        ),
         ("error",),
         _UNMET_PROVENANCE,
     )

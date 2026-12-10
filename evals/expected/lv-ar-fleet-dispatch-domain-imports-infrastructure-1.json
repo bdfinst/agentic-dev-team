@@ -17,18 +17,29 @@
         {
           "id": "domain-imports-infrastructure-events-line-6-1",
           "anyOf": [
-            "import",
+            "dependency rule",
+            "layer violation",
+            "layering",
+            "layer boundary",
+            "boundary violation",
+            "dependency direction",
+            "inward",
+            "hexagonal",
+            "ports and adapters",
             "infrastructure",
-            "layer",
-            "domain",
             "database",
-            "client",
+            "http client",
+            "framework-free",
             "sqlite3",
             "fleet.domain.events",
             "infrastructure"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

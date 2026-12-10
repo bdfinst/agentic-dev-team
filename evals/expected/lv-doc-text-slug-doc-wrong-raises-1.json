@@ -18,11 +18,7 @@
           "id": "doc-wrong-raises-textkit-line-23",
           "anyOf": [
             "raise",
-            "exception",
-            "docstring",
-            "documented",
-            "mismatch",
-            "inaccurate"
+            "exception"
           ],
           "severityAnyOf": [
             "error",

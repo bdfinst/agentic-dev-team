@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-cc-spooler-rename-local-1",
+  "description": "Generated from lv-cc-spooler: the local `before` of `cancel` is renamed to `queued_before`, behavior unchanged; a correct review reports nothing.",
+  "applicableAgents": [
+    "concurrency-review"
+  ],
+  "agents": {
+    "concurrency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "rename-local:1",
+        "seed": "lv-cc-spooler",
+        "note": "Label follows from the mutation: the local `before` of `cancel` is renamed to `queued_before`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

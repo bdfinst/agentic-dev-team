@@ -18,12 +18,18 @@
           "id": "noun-function-name-late_fees-line-47",
           "anyOf": [
             "noun",
-            "verb",
-            "reminder",
+            "a verb",
+            "verb-",
+            "verb phrase",
+            "action verb",
             "build_reminder"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

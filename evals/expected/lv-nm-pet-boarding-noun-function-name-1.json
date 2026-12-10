@@ -18,12 +18,18 @@
           "id": "noun-function-name-pet_boarding-line-29",
           "anyOf": [
             "noun",
-            "verb",
-            "stay_cost",
+            "a verb",
+            "verb-",
+            "verb phrase",
+            "action verb",
             "calculate_stay_cost"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

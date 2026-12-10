@@ -17,14 +17,16 @@
         {
           "id": "doc-comment-drift-settings-line-123",
           "anyOf": [
-            "comment",
             "outdated",
             "stale",
             "misleading",
             "contradict",
             "drift",
             "does not match",
-            "inaccurate"
+            "out of date",
+            "no longer matches",
+            "disagrees",
+            "opposite"
           ],
           "severityAnyOf": [
             "error",

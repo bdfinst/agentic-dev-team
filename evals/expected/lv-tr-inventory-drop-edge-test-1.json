@@ -20,19 +20,20 @@
         {
           "id": "drop-edge-test-test_inventory-line-31",
           "anyOf": [
-            "missing",
+            "missing test",
             "untested",
             "not tested",
             "no test",
             "not covered",
             "uncovered",
-            "coverage",
+            "no coverage",
+            "coverage gap",
             "never tested",
-            "edge",
+            "edge case",
+            "edge-case",
             "boundary",
-            "empty",
-            "zero",
-            "limit"
+            "empty input",
+            "empty case"
           ],
           "fields": [
             "issues"
@@ -40,6 +41,10 @@
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

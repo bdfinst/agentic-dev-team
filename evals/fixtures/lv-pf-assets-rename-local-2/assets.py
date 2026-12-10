@@ -33,14 +33,14 @@ def reachable(host, port=443):
 
 def fetch(url, max_bytes=5_000_000):
     """Body of `url`, at most `max_bytes` long; gives up after READ_TIMEOUT seconds."""
-    with urlopen(url, timeout=READ_TIMEOUT) as response:
-        return response.read(max_bytes)
+    with urlopen(url, timeout=READ_TIMEOUT) as reply:
+        return reply.read(max_bytes)
 
 
 def save(target, data):
     """Write bytes to the path `target` and return how many were written."""
-    with target.open("wb") as stream:
-        stream.write(data)
+    with target.open("wb") as handle:
+        handle.write(data)
     return len(data)
 
 

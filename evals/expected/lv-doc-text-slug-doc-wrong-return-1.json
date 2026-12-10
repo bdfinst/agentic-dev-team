@@ -17,14 +17,7 @@
         {
           "id": "doc-wrong-return-textkit-line-42",
           "anyOf": [
-            "return",
-            "docstring",
-            "documented",
-            "documentation",
-            "mismatch",
-            "inaccurate",
-            "incorrect",
-            "wrong"
+            "return"
           ],
           "severityAnyOf": [
             "error",

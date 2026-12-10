@@ -14,10 +14,10 @@ def reserve(stock, sku, quantity):
     """
     if quantity <= 0:
         raise ValueError("quantity must be positive")
-    available = stock.get(sku, 0)
-    if available < quantity:
-        raise ValueError(f"only {available} of {sku} on hand")
-    stock[sku] = available - quantity
+    on_hand = stock.get(sku, 0)
+    if on_hand < quantity:
+        raise ValueError(f"only {on_hand} of {sku} on hand")
+    stock[sku] = on_hand - quantity
     return stock[sku]
 
 
@@ -44,11 +44,11 @@ def needs_reorder(stock, sku):
 
 def reorder_list(stock):
     """SKUs that need a reorder, in the order they appear in `stock`."""
-    skus = []
+    sku_list = []
     for sku in stock:
         if needs_reorder(stock, sku):
-            skus.append(sku)
-    return skus
+            sku_list.append(sku)
+    return sku_list
 
 
 def restock_plan(stock):

@@ -17,14 +17,14 @@
         {
           "id": "doc-wrong-summary-ledger-line-134",
           "anyOf": [
-            "describes",
-            "different",
             "summary",
-            "docstring",
+            "different function",
+            "another function",
             "wrong function",
             "detached",
-            "mismatch",
-            "another function"
+            "describes a different",
+            "does not describe",
+            "unrelated"
           ],
           "severityAnyOf": [
             "error",

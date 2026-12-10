@@ -31,7 +31,7 @@ def export_report(db_path, report_id, out_path):
         lines = conn.execute(ROWS_SQL, (report_id,)).fetchall()
     count = 0
     with out_path.open("w", newline="", encoding="utf-8") as handle:
-        csv_writer = csv.csv_writer(handle)
+        csv_writer = csv.writer(handle)
         for name, amount in lines:
             row = [title, name, amount]
             csv_writer.writerow(row)

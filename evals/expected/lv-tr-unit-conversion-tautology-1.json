@@ -22,12 +22,13 @@
           "anyOf": [
             "tautolog",
             "circular",
-            "itself",
+            "to itself",
+            "against itself",
             "same expression",
             "always pass",
             "always true",
-            "oracle",
-            "expected value"
+            "derived from the code under test",
+            "computed value as the expected"
           ],
           "fields": [
             "issues"
@@ -35,6 +36,10 @@
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

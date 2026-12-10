@@ -18,14 +18,19 @@
           "id": "unbound-collection-ingest-line-24",
           "anyOf": [
             "unbounded",
-            "bound",
-            "grow",
-            "evict",
-            "limit",
-            "memory",
+            "grows without",
+            "grow without",
+            "grow indefinitely",
+            "growing without",
+            "no bound",
+            "no size limit",
             "maxsize",
             "maxlen",
-            "leak",
+            "evict",
+            "memory growth",
+            "memory leak",
+            "without a limit",
+            "no limit",
             "__init__",
             "deque",
             "maxlen"
@@ -33,6 +38,10 @@
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

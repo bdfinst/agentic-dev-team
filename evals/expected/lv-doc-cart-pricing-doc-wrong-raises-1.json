@@ -18,11 +18,7 @@
           "id": "doc-wrong-raises-cart-line-56",
           "anyOf": [
             "raise",
-            "exception",
-            "docstring",
-            "documented",
-            "mismatch",
-            "inaccurate"
+            "exception"
           ],
           "severityAnyOf": [
             "error",

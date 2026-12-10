@@ -17,18 +17,27 @@
         {
           "id": "domain-imports-adapter-billing-line-8-1",
           "anyOf": [
-            "import",
-            "layer",
-            "boundary",
-            "dependency",
-            "violat",
-            "direction",
+            "dependency rule",
+            "layer violation",
+            "layering",
+            "layer boundary",
+            "boundary violation",
+            "dependency direction",
+            "inward",
+            "hexagonal",
+            "ports and adapters",
+            "adapter",
+            "domain layer",
             "clinic.domain.billing",
             "clinic.adapters.appointments_sqlite",
             "adapters"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

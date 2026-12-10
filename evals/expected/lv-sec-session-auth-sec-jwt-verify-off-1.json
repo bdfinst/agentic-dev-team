@@ -18,9 +18,10 @@
           "id": "sec-jwt-verify-off-auth-line-69",
           "anyOf": [
             "jwt",
-            "signature",
-            "verify",
-            "verification",
+            "signature verification",
+            "verify_signature",
+            "not verified",
+            "unverified",
             "forg",
             "unsigned"
           ],

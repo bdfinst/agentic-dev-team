@@ -76,11 +76,11 @@ def _worker(registry, name, requests):
         registry.increment(name)
 
 
-def count_requests(registry, routes, requests):
+def count_requests(registry, handlers, requests):
     """Run `requests` increments per handler name, each on its own thread."""
     threads = [
         threading.Thread(target=_worker, args=(registry, name, requests))
-        for name in routes
+        for name in handlers
     ]
     for thread in threads:
         thread.start()
@@ -97,11 +97,11 @@ def sample_gauges(registry, probes):
     """Read every probe on its own thread and store each reading as a gauge."""
     readers = []
     for name, probe in probes.items():
-        reader = threading.Thread(target=_probe, args=(registry, name, probe))
-        reader.start()
-        readers.append(reader)
-    for reader in readers:
-        reader.join()
+        sampler = threading.Thread(target=_probe, args=(registry, name, probe))
+        sampler.start()
+        readers.append(sampler)
+    for sampler in readers:
+        sampler.join()
     return registry.export()
 
 

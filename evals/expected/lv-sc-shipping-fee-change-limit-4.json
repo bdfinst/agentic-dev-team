@@ -21,23 +21,29 @@
         {
           "id": "change-limit-shipping_fee-line-4",
           "anyOf": [
-            "criterion",
+            "criteri",
             "unmet",
             "not met",
-            "no longer",
+            "no longer met",
+            "no longer satisfied",
+            "no longer enforced",
             "acceptance",
-            "spec",
+            "specification",
             "requirement",
-            "violat",
-            "limit",
+            "does not meet",
             "threshold",
-            "constant"
+            "limit constant",
+            "DOMESTIC_DAYS"
           ],
           "fields": [
             "issues"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

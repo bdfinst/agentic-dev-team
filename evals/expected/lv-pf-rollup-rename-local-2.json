@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-rollup-rename-local-2",
-  "description": "Generated from lv-pf-rollup: the local `writer` is renamed to `csv_writer`, behavior unchanged; a correct review reports nothing.",
+  "description": "Generated from lv-pf-rollup: the local `writer` of `write_csv` is renamed to `csv_writer`, behavior unchanged; a correct review reports nothing.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -21,7 +21,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "rename-local:2",
         "seed": "lv-pf-rollup",
-        "note": "Label follows from the mutation: the local `writer` is renamed to `csv_writer`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
+        "note": "Label follows from the mutation: the local `writer` of `write_csv` is renamed to `csv_writer`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
       }
     }
   }

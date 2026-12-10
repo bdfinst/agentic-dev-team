@@ -72,7 +72,10 @@ def test_a_constant_used_once_becomes_its_literal_at_that_use():
     grace = targets[0]
     assert grace.finding_id == "magic-number-fees-line-12"
     assert "GRACE_DAYS" in grace.keywords
-    assert grace.match == {"severityAnyOf": ["warning"]}
+    assert grace.match == {
+        "severityAnyOf": ["warning"],
+        "textFields": ["message", "suggestedFix"],
+    }
     assert _changed_lines(NAMING, _apply(grace, tree)["fees.py"]) == [
         "    is_late = days_late > 3"
     ]
@@ -94,7 +97,10 @@ def test_a_public_verb_phrase_function_is_renamed_to_its_noun():
     target = _targets("noun-function-name", tree)[0]
 
     assert target.finding_id == "noun-function-name-fees-line-9"
-    assert target.match == {"severityAnyOf": ["error"]}
+    assert target.match == {
+        "severityAnyOf": ["error"],
+        "textFields": ["message", "suggestedFix"],
+    }
     assert _changed_lines(NAMING, _apply(target, tree)["fees.py"]) == [
         "def fee(invoice, today):"
     ]
@@ -115,7 +121,10 @@ def test_a_public_function_gets_a_generic_verb_for_a_name():
     target = _targets("generic-function-name", tree)[0]
 
     assert target.finding_id == "generic-function-name-fees-line-9"
-    assert target.match == {"severityAnyOf": ["warning", "suggestion"]}
+    assert target.match == {
+        "severityAnyOf": ["warning", "suggestion"],
+        "textFields": ["message", "suggestedFix"],
+    }
     assert _changed_lines(NAMING, _apply(target, tree)["fees.py"]) == [
         "def process_data(invoice, today):"
     ]
@@ -428,7 +437,10 @@ def test_the_domain_cannot_import_a_client_library():
         if "billing" in t.summary
     )
 
-    assert target.match == {"severityAnyOf": ["error"]}
+    assert target.match == {
+        "severityAnyOf": ["error"],
+        "textFields": ["message", "suggestedFix"],
+    }
     assert (
         "import sqlite3"
         in _apply(target, LAYERED)["app/domain/billing.py"].splitlines()

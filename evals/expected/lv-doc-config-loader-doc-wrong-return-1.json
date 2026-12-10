@@ -17,14 +17,7 @@
         {
           "id": "doc-wrong-return-settings-line-21",
           "anyOf": [
-            "return",
-            "docstring",
-            "documented",
-            "documentation",
-            "mismatch",
-            "inaccurate",
-            "incorrect",
-            "wrong"
+            "return"
           ],
           "severityAnyOf": [
             "error",

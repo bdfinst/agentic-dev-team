@@ -18,12 +18,18 @@
           "id": "noun-function-name-meter_readings-line-54",
           "anyOf": [
             "noun",
-            "verb",
-            "rollover",
+            "a verb",
+            "verb-",
+            "verb phrase",
+            "action verb",
             "check_rollover"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

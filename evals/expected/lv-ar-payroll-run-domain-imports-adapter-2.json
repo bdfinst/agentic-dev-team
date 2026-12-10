@@ -17,18 +17,27 @@
         {
           "id": "domain-imports-adapter-events-line-6-2",
           "anyOf": [
-            "import",
-            "layer",
-            "boundary",
-            "dependency",
-            "violat",
-            "direction",
+            "dependency rule",
+            "layer violation",
+            "layering",
+            "layer boundary",
+            "boundary violation",
+            "dependency direction",
+            "inward",
+            "hexagonal",
+            "ports and adapters",
+            "adapter",
+            "domain layer",
             "payroll.domain.events",
             "payroll.adapters.timesheets_sqlite",
             "adapters"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

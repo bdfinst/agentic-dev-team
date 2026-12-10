@@ -21,25 +21,30 @@
         {
           "id": "flip-boundary-streak_tracker-line-41",
           "anyOf": [
-            "criterion",
+            "criteri",
             "unmet",
             "not met",
-            "no longer",
+            "no longer met",
+            "no longer satisfied",
+            "no longer enforced",
             "acceptance",
-            "spec",
+            "specification",
             "requirement",
-            "violat",
+            "does not meet",
             "boundary",
             "off-by-one",
             "inclusive",
-            "exclusive",
-            "comparison"
+            "exclusive"
           ],
           "fields": [
             "issues"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

@@ -37,11 +37,11 @@ def book(calendar, room, start, end):
     """
     if not is_valid_slot(start, end):
         raise ValueError(f"invalid slot {start}-{end}")
-    slots = calendar.setdefault(room, [])
-    for taken in slots:
-        if overlaps(taken, (start, end)):
-            raise ValueError(f"{room} is busy {taken[0]}-{taken[1]}")
-    slots.append((start, end))
+    room_slots = calendar.setdefault(room, [])
+    for existing in room_slots:
+        if overlaps(existing, (start, end)):
+            raise ValueError(f"{room} is busy {existing[0]}-{existing[1]}")
+    room_slots.append((start, end))
     return (start, end)
 
 

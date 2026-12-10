@@ -18,18 +18,22 @@
           "id": "invert-comparison-shipping-line-71",
           "anyOf": [
             "invert",
-            "condition",
             "negat",
             "polarity",
             "opposite",
             "backwards",
             "reversed",
-            "wrong",
+            "flipped",
+            "wrong way round",
             "carrier_for"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

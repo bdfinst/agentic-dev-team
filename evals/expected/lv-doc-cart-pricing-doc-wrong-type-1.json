@@ -18,11 +18,7 @@
           "id": "doc-wrong-type-cart-line-100",
           "anyOf": [
             "type",
-            "docstring",
-            "documented",
-            "annotation",
-            "signature",
-            "mismatch"
+            "annotation"
           ],
           "severityAnyOf": [
             "error",

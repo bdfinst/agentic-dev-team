@@ -42,10 +42,10 @@ class SessionStore:
     def user_for(self, session_id):
         """User id of a live session, else None."""
         with self._lock:
-            record = self._sessions.get(session_id)
-            if record is None or record[1] <= self._clock():
+            entry = self._sessions.get(session_id)
+            if entry is None or entry[1] <= self._clock():
                 return None
-            return record[0]
+            return entry[0]
 
     def reap(self):
         """Remove expired sessions and return how many were removed."""

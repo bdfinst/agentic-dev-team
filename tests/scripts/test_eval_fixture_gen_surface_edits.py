@@ -170,7 +170,7 @@ def test_a_site_whose_text_left_the_seed_is_blocked_with_the_count_it_found():
 def test_a_finding_id_names_the_first_changed_line_not_the_kept_lines_before_it():
     text = "head\nkept\nold\ntail\n"
 
-    (target,) = defect_targets(DEFECT, PATH, text, [Site("kept\nold", "kept\nnew")])
+    (target,) = defect_targets(DEFECT, PATH, text, [Site("kept\nold", "kept\ntail")])
 
     assert target.finding_id == "doc-test-mod-line-3"
 

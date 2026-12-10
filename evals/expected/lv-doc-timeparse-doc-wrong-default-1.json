@@ -17,11 +17,7 @@
         {
           "id": "doc-wrong-default-durations-line-99",
           "anyOf": [
-            "default",
-            "docstring",
-            "documented",
-            "mismatch",
-            "signature"
+            "default"
           ],
           "severityAnyOf": [
             "error",

@@ -17,18 +17,24 @@
         {
           "id": "cross-context-import-servicing-line-8",
           "anyOf": [
-            "context",
-            "bounded",
-            "cross",
-            "import",
-            "coupling",
-            "events",
+            "bounded context",
+            "cross-context",
+            "cross context",
+            "across contexts",
+            "between contexts",
+            "other context",
+            "context boundary",
+            "shared kernel",
             "lending.domain.servicing",
             "lending.domain.underwriting",
             "context"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

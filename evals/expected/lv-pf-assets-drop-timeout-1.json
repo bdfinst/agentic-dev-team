@@ -19,16 +19,20 @@
           "anyOf": [
             "timeout",
             "hang",
-            "block",
             "indefinite",
             "deadline",
             "unbounded wait",
+            "no time limit",
             "reachable",
             "create_connection"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

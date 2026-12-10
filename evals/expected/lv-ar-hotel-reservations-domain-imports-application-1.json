@@ -17,18 +17,27 @@
         {
           "id": "domain-imports-application-events-line-6",
           "anyOf": [
-            "import",
-            "layer",
-            "boundary",
-            "dependency",
-            "violat",
-            "direction",
+            "dependency rule",
+            "layer violation",
+            "layering",
+            "layer boundary",
+            "boundary violation",
+            "dependency direction",
+            "inward",
+            "hexagonal",
+            "ports and adapters",
+            "application layer",
+            "domain layer",
             "hotel.domain.events",
             "hotel.application.guarantee_reservation",
             "application"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

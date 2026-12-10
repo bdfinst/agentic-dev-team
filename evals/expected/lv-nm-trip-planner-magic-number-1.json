@@ -18,15 +18,21 @@
           "id": "magic-number-trip_planner-line-30",
           "anyOf": [
             "magic",
-            "literal",
+            "named constant",
             "hardcoded",
             "hard-coded",
-            "constant",
-            "named",
+            "hard coded",
+            "unnamed",
+            "numeric literal",
+            "bare number",
             "MAX_CONTINUOUS_HOURS"
           ],
           "severityAnyOf": [
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

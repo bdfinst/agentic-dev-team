@@ -19,16 +19,20 @@
           "anyOf": [
             "timeout",
             "hang",
-            "block",
             "indefinite",
             "deadline",
             "unbounded wait",
+            "no time limit",
             "deliver_all",
             "SMTP"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

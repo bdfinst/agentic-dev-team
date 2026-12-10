@@ -47,6 +47,7 @@ BLOCKED = {
     ("lv-sec-notes-api", "sec-authz-drop", 4): "already enforces ownership",
     ("lv-sec-report-export", "sec-shell-injection", 3): "no caller-controlled string",
     ("lv-doc-config-loader", "doc-phantom-param", 2): "takes **overrides",
+    ("lv-sec-password-reset", "sec-timing-compare", 2): "equals presented whatever",
 }
 
 

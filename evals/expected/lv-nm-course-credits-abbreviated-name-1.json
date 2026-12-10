@@ -19,13 +19,20 @@
           "anyOf": [
             "abbreviat",
             "spell",
-            "unclear",
+            "cryptic",
+            "truncat",
+            "shortened",
+            "full word",
             "ttl_credits",
             "total_credits"
           ],
           "severityAnyOf": [
             "warning",
             "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

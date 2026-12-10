@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-sessions-rename-local-1",
-  "description": "Generated from lv-cc-sessions: the local `dead` is renamed to `stale`, behavior unchanged; a correct review reports nothing.",
+  "description": "Generated from lv-cc-sessions: the local `dead` of `reap` is renamed to `stale`, behavior unchanged; a correct review reports nothing.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -21,7 +21,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "rename-local:1",
         "seed": "lv-cc-sessions",
-        "note": "Label follows from the mutation: the local `dead` is renamed to `stale`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
+        "note": "Label follows from the mutation: the local `dead` of `reap` is renamed to `stale`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
       }
     }
   }

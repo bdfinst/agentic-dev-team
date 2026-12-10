@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cr-inventory-rename-local-2",
-  "description": "Generated from lv-cr-inventory: the local `on_hand` is renamed to `available`, behavior unchanged; a correct review reports nothing.",
+  "description": "Generated from lv-cr-inventory: the local `skus` of `reorder_list` is renamed to `sku_list`, behavior unchanged; a correct review reports nothing.",
   "applicableAgents": [
     "correctness-review"
   ],
@@ -21,7 +21,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "rename-local:2",
         "seed": "lv-cr-inventory",
-        "note": "Label follows from the mutation: the local `on_hand` is renamed to `available`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
+        "note": "Label follows from the mutation: the local `skus` of `reorder_list` is renamed to `sku_list`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
       }
     }
   }

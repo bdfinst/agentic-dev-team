@@ -21,25 +21,33 @@
         {
           "id": "drop-validation-shipping_fee-line-17",
           "anyOf": [
-            "criterion",
+            "criteri",
             "unmet",
             "not met",
-            "no longer",
+            "no longer met",
+            "no longer satisfied",
+            "no longer enforced",
             "acceptance",
-            "spec",
+            "specification",
             "requirement",
-            "violat",
+            "does not meet",
             "validation",
             "guard",
-            "check",
-            "reject",
-            "missing"
+            "no longer rejects",
+            "no longer raises",
+            "not validated",
+            "unvalidated",
+            "shipping_fee"
           ],
           "fields": [
             "issues"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

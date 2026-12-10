@@ -47,8 +47,8 @@ def report_count(db_path):
 
 def read_rows(csv_path):
     """All rows of a CSV file as lists of strings."""
-    with csv_path.open(newline="", encoding="utf-8") as stream:
-        return list(csv.reader(stream))
+    with csv_path.open(newline="", encoding="utf-8") as handle:
+        return list(csv.reader(handle))
 
 
 def bundle(archive_path, csv_paths):

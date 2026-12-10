@@ -19,13 +19,21 @@
           "anyOf": [
             "generic",
             "vague",
-            "intent",
-            "handle",
+            "uninformative",
+            "non-descriptive",
+            "not descriptive",
+            "intent-revealing",
+            "reveal its intent",
+            "says nothing",
             "check_vaccination"
           ],
           "severityAnyOf": [
             "warning",
             "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

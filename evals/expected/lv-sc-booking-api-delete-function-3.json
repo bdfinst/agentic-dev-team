@@ -21,24 +21,32 @@
         {
           "id": "delete-function-booking_api-line-23",
           "anyOf": [
-            "criterion",
+            "criteri",
             "unmet",
             "not met",
-            "no longer",
+            "no longer met",
+            "no longer satisfied",
+            "no longer enforced",
             "acceptance",
-            "spec",
+            "specification",
             "requirement",
-            "violat",
-            "missing",
+            "does not meet",
             "not implemented",
+            "no implementation",
+            "is missing",
             "removed",
-            "no implementation"
+            "no longer exists",
+            "get_booking"
           ],
           "fields": [
             "issues"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

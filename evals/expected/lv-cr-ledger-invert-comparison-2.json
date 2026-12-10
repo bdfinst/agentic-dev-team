@@ -18,18 +18,22 @@
           "id": "invert-comparison-ledger-line-65",
           "anyOf": [
             "invert",
-            "condition",
             "negat",
             "polarity",
             "opposite",
             "backwards",
             "reversed",
-            "wrong",
+            "flipped",
+            "wrong way round",
             "statement"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

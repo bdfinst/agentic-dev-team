@@ -18,17 +18,22 @@
           "id": "fstring-to-literal-scheduling-line-43",
           "anyOf": [
             "f-string",
+            "fstring",
             "interpolat",
-            "literal",
             "placeholder",
-            "format",
-            "{",
             "braces",
+            "f prefix",
+            "not substituted",
+            "unsubstituted",
             "book"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

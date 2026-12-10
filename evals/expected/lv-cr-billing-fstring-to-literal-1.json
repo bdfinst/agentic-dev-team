@@ -18,17 +18,22 @@
           "id": "fstring-to-literal-billing-line-52",
           "anyOf": [
             "f-string",
+            "fstring",
             "interpolat",
-            "literal",
             "placeholder",
-            "format",
-            "{",
             "braces",
+            "f prefix",
+            "not substituted",
+            "unsubstituted",
             "receipt_line"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

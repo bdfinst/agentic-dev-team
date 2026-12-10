@@ -21,25 +21,33 @@
         {
           "id": "drop-validation-streak_tracker-line-35",
           "anyOf": [
-            "criterion",
+            "criteri",
             "unmet",
             "not met",
-            "no longer",
+            "no longer met",
+            "no longer satisfied",
+            "no longer enforced",
             "acceptance",
-            "spec",
+            "specification",
             "requirement",
-            "violat",
+            "does not meet",
             "validation",
             "guard",
-            "check",
-            "reject",
-            "missing"
+            "no longer rejects",
+            "no longer raises",
+            "not validated",
+            "unvalidated",
+            "use_freeze"
           ],
           "fields": [
             "issues"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

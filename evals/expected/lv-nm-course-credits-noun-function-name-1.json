@@ -18,12 +18,18 @@
           "id": "noun-function-name-course_credits-line-50",
           "anyOf": [
             "noun",
-            "verb",
-            "standing",
+            "a verb",
+            "verb-",
+            "verb phrase",
+            "action verb",
             "check_standing"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

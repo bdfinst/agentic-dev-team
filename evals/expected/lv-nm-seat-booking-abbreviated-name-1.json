@@ -19,13 +19,20 @@
           "anyOf": [
             "abbreviat",
             "spell",
-            "unclear",
+            "cryptic",
+            "truncat",
+            "shortened",
+            "full word",
             "dscnt_amount",
             "discount_amount"
           ],
           "severityAnyOf": [
             "warning",
             "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

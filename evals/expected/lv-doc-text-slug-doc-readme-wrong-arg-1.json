@@ -17,15 +17,15 @@
         {
           "id": "doc-readme-wrong-arg-README-line-20",
           "anyOf": [
-            "readme",
-            "example",
-            "argument",
-            "keyword",
-            "parameter",
-            "signature",
             "does not accept",
-            "unexpected",
-            "mismatch"
+            "unexpected keyword",
+            "unexpected argument",
+            "no such argument",
+            "not a valid argument",
+            "not in the signature",
+            "invalid argument",
+            "wrong argument",
+            "keyword argument"
           ],
           "severityAnyOf": [
             "error",

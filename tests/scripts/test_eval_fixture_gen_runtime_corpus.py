@@ -84,7 +84,7 @@ def test_a_seed_gives_enough_sites_for_a_spread_of_labelled_cases(stem: str):
     clean = [
         t for ts in targets.values() for t in ts if not t.finding_id and not t.blocked
     ]
-    assert len({t.finding_id for t in planted}) == len(planted) >= 9
+    assert len({t.finding_id for t in planted}) == len(planted) >= 8
     assert len(clean) >= 2
 
 
@@ -100,13 +100,20 @@ def test_every_unblocked_site_of_a_seed_applies_as_one_parsing_hunk(stem: str):
             assert generated.tree[filename] != seed_source(stem)[1], (stem, kind)
 
 
-def prose_words(source: str) -> list[str]:
-    """Every comment and string-literal text of `source`: the words a rename must leave alone."""
-    comments = [line.partition("#")[2] for line in source.splitlines() if "#" in line]
-    strings = [
-        node.value
+def prose_words(source: str, function: str) -> list[str]:
+    """Every comment and string-literal text of the function `function`: the words its rename must leave alone."""
+    (node,) = [
+        node
         for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        and node.name == function
+    ]
+    lines = source.splitlines()[node.lineno - 1 : node.end_lineno]
+    comments = [line.partition("#")[2] for line in lines if "#" in line]
+    strings = [
+        inner.value
+        for inner in ast.walk(node)
+        if isinstance(inner, ast.Constant) and isinstance(inner.value, str)
     ]
     return [*comments, *strings]
 
@@ -115,20 +122,20 @@ def prose_words(source: str) -> list[str]:
 def test_a_rename_changes_a_name_that_is_code_only_and_takes_a_free_name(stem: str):
     _, source = seed_source(stem)
     renames = [
-        (old, new)
+        (edit.function, edit.old, edit.new)
         for target in SEEDS[stem].targets[runtime.RENAME_LOCAL]
         if not target.blocked
-        for old, new in [(target.edits[0].old, target.edits[0].new)]
+        for edit in target.edits
     ]
 
     assert len(renames) >= 2
-    for old, new in renames:
+    for function, old, new in renames:
         assert re.search(rf"\b{old}\b", source), (stem, old)
         assert not re.search(rf"\b{new}\b", source), (stem, new)
         assert not any(
-            re.search(rf"\b{old}\b", text) for text in prose_words(source)
+            re.search(rf"\b{old}\b", text) for text in prose_words(source, function)
         ), (
-            f"{stem}: `{old}` appears in a comment or string, so a rename would reword it"
+            f"{stem}: `{old}` appears in a comment or string of {function}, so a rename would reword it"
         )
 
 

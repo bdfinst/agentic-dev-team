@@ -18,15 +18,21 @@
           "id": "magic-number-course_credits-line-64",
           "anyOf": [
             "magic",
-            "literal",
+            "named constant",
             "hardcoded",
             "hard-coded",
-            "constant",
-            "named",
+            "hard coded",
+            "unnamed",
+            "numeric literal",
+            "bare number",
             "CREDITS_TO_GRADUATE"
           ],
           "severityAnyOf": [
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

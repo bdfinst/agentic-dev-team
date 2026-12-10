@@ -18,12 +18,18 @@
           "id": "noun-function-name-seat_booking-line-40",
           "anyOf": [
             "noun",
-            "verb",
-            "expired_holds",
+            "a verb",
+            "verb-",
+            "verb phrase",
+            "action verb",
             "find_expired_holds"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

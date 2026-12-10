@@ -84,13 +84,13 @@ class Quota:
         self._trail = []
         self._seen_refunds = set()
 
-    def spend(self, caller, amount):
+    def spend(self, who, amount):
         """Spend from the budget if enough remains; return whether it was spent."""
         with self._budget_lock, self._audit_lock:
             if amount > self._remaining:
                 return False
             self._remaining -= amount
-            self._trail.append((caller, amount))
+            self._trail.append((who, amount))
             return True
 
     def report(self):
@@ -120,13 +120,13 @@ def _worker(registry, key, requests, results):
 
 def hammer(registry, keys, requests):
     """Send `requests` per key from one thread per key; return the granted counts."""
-    results = queue.Queue()
+    outcomes = queue.Queue()
     threads = [
-        threading.Thread(target=_worker, args=(registry, key, requests, results))
+        threading.Thread(target=_worker, args=(registry, key, requests, outcomes))
         for key in keys
     ]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join()
-    return dict(results.get() for _ in keys)
+    return dict(outcomes.get() for _ in keys)

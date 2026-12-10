@@ -17,21 +17,30 @@
         {
           "id": "inline-hoisted-query-directory-line-67",
           "anyOf": [
-            "loop",
             "n+1",
             "each iteration",
             "every iteration",
-            "repeated",
+            "each pass",
+            "every pass",
+            "per iteration",
             "per item",
             "hoist",
-            "query",
-            "batch",
+            "inside the loop",
+            "in the loop",
+            "within the loop",
+            "repeated query",
+            "repeated read",
+            "repeatedly",
             "access_levels",
             "admin_level"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

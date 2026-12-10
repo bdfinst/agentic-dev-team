@@ -18,18 +18,23 @@
           "id": "entity-returned-from-adapter-handlers-line-19",
           "anyOf": [
             "dto",
-            "entity",
+            "data transfer",
             "domain object",
-            "transfer",
-            "expos",
-            "leak",
-            "boundary",
+            "domain entity",
+            "returns the entity",
+            "exposes the entity",
+            "leaks the entity",
+            "leaking the entity",
             "to_ticket_dto",
             "ticket"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

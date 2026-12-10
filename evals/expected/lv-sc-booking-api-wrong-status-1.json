@@ -21,23 +21,31 @@
         {
           "id": "wrong-status-booking_api-line-11",
           "anyOf": [
-            "criterion",
+            "criteri",
             "unmet",
             "not met",
-            "no longer",
+            "no longer met",
+            "no longer satisfied",
+            "no longer enforced",
             "acceptance",
-            "spec",
+            "specification",
             "requirement",
-            "violat",
-            "status",
-            "code",
-            "http"
+            "does not meet",
+            "status code",
+            "http status",
+            "wrong status",
+            "400",
+            "422"
           ],
           "fields": [
             "issues"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

@@ -18,17 +18,24 @@
           "id": "rule-inlined-in-caller-handlers-line-32-2",
           "anyOf": [
             "business rule",
-            "domain",
-            "logic",
-            "inline",
-            "duplicat",
-            "belongs",
-            "entity",
+            "domain rule",
+            "domain logic",
+            "inlined",
+            "belongs in the",
+            "belongs on the",
+            "belongs to the",
+            "reimplement",
+            "re-implement",
+            "duplicates the rule",
             "leftover_value"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

@@ -19,17 +19,24 @@
           "anyOf": [
             "evict",
             "unbounded",
-            "grow",
-            "bound",
-            "limit",
-            "memory",
-            "size",
-            "leak",
-            "add"
+            "grows without",
+            "grow without",
+            "grow indefinitely",
+            "no size limit",
+            "memory growth",
+            "memory leak",
+            "never trimmed",
+            "never pruned",
+            "never removed",
+            "without eviction"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

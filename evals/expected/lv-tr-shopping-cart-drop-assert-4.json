@@ -20,10 +20,17 @@
         {
           "id": "drop-assert-test_cart-line-28",
           "anyOf": [
-            "assert",
             "no assertion",
+            "no assert",
             "asserts nothing",
-            "without an assertion"
+            "without an assertion",
+            "does not assert",
+            "doesn't assert",
+            "never asserts",
+            "missing assertion",
+            "nothing is asserted",
+            "verifies nothing",
+            "checks nothing"
           ],
           "fields": [
             "issues"
@@ -31,6 +38,10 @@
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

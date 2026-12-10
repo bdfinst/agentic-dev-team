@@ -20,14 +20,18 @@
         {
           "id": "vague-test-name-test_ranges-line-11",
           "anyOf": [
-            "name",
+            "test_case_",
             "descriptive",
-            "description",
             "rename",
             "vague",
-            "misleading",
-            "unclear",
-            "test_case_"
+            "meaningless",
+            "says nothing",
+            "uninformative",
+            "does not describe",
+            "doesn't describe",
+            "misleading name",
+            "unclear name",
+            "test name"
           ],
           "fields": [
             "issues"
@@ -35,6 +39,10 @@
           "severityAnyOf": [
             "suggestion",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

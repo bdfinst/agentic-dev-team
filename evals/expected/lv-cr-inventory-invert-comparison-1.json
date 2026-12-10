@@ -18,18 +18,22 @@
           "id": "invert-comparison-inventory-line-63",
           "anyOf": [
             "invert",
-            "condition",
             "negat",
             "polarity",
             "opposite",
             "backwards",
             "reversed",
-            "wrong",
+            "flipped",
+            "wrong way round",
             "restock_plan"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

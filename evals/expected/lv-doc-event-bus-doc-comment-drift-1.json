@@ -17,14 +17,16 @@
         {
           "id": "doc-comment-drift-bus-line-71",
           "anyOf": [
-            "comment",
             "outdated",
             "stale",
             "misleading",
             "contradict",
             "drift",
             "does not match",
-            "inaccurate"
+            "out of date",
+            "no longer matches",
+            "disagrees",
+            "opposite"
           ],
           "severityAnyOf": [
             "error",

@@ -17,13 +17,18 @@
         {
           "id": "application-imports-adapter-issue_loan-line-8-1",
           "anyOf": [
-            "import",
-            "layer",
-            "boundary",
-            "dependency",
-            "violat",
-            "port",
+            "dependency rule",
+            "layer violation",
+            "layering",
+            "layer boundary",
+            "boundary violation",
+            "dependency direction",
+            "inward",
+            "hexagonal",
+            "ports and adapters",
+            "concrete adapter",
             "adapter",
+            "bypass",
             "library.application.issue_loan",
             "library.adapters.catalog_http",
             "adapters"
@@ -31,6 +36,10 @@
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

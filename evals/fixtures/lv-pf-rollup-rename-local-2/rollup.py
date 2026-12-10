@@ -46,7 +46,7 @@ def latest_timestamp(db_path):
 def write_csv(csv_path, totals):
     """Write one `window,total` row per window; return the row count."""
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
-        csv_writer = csv.csv_writer(handle)
+        csv_writer = csv.writer(handle)
         for index, total in enumerate(totals):
             csv_writer.writerow([index, total])
     return len(totals)

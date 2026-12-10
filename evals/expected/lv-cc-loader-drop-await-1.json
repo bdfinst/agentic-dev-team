@@ -23,12 +23,15 @@
             "coroutine",
             "dangling",
             "fire-and-forget",
-            "get",
             "self._loader"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

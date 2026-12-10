@@ -18,12 +18,18 @@
           "id": "noun-function-name-payroll_run-line-42",
           "anyOf": [
             "noun",
-            "verb",
-            "net_pay",
+            "a verb",
+            "verb-",
+            "verb phrase",
+            "action verb",
             "calculate_net_pay"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

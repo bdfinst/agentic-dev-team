@@ -18,17 +18,22 @@
           "id": "fstring-to-literal-grading-line-62",
           "anyOf": [
             "f-string",
+            "fstring",
             "interpolat",
-            "literal",
             "placeholder",
-            "format",
-            "{",
             "braces",
+            "f prefix",
+            "not substituted",
+            "unsubstituted",
             "report_line"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

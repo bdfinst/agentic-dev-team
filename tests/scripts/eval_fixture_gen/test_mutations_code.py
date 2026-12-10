@@ -78,6 +78,7 @@ def test_the_written_entry_labels_the_planted_defect(corpus: Path):
                 "less than or equal",
             ],
             "severityAnyOf": ["error", "warning"],
+            "textFields": ["message", "suggestedFix"],
         }
     ]
     assert block["maxFindings"] == 2

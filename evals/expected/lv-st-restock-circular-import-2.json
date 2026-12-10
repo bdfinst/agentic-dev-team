@@ -20,13 +20,19 @@
             "circular",
             "cycle",
             "cyclic",
-            "import",
+            "mutual import",
+            "imports each other",
+            "import loop",
             "restock.service",
             "restock.model"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

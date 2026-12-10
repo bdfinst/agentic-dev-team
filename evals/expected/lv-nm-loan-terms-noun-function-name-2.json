@@ -18,12 +18,18 @@
           "id": "noun-function-name-loan_terms-line-49",
           "anyOf": [
             "noun",
-            "verb",
-            "payoff_penalty",
+            "a verb",
+            "verb-",
+            "verb phrase",
+            "action verb",
             "estimate_payoff_penalty"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

@@ -82,9 +82,9 @@ def test_each_lens_has_eight_clean_seeds_that_grade_as_clean(lens: str):
 
 
 @pytest.mark.parametrize("stem", ALL_SEEDS)
-def test_a_seed_has_enough_free_sites_to_supply_ten_finding_cases(stem: str):
+def test_a_seed_has_enough_free_sites_to_supply_eight_finding_cases(stem: str):
     planted = [t for _, _, t in _free_targets(stem) if t.finding_id]
 
-    assert len(planted) >= 10
+    assert len(planted) >= 8
     ids = Counter(t.finding_id for t in planted)
     assert [name for name, count in ids.items() if count > 1] == []

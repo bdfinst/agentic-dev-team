@@ -18,18 +18,23 @@
           "id": "drop-assignment-scheduling-line-71",
           "anyOf": [
             "assign",
-            "never",
             "stale",
-            "missing",
             "not updated",
-            "update",
-            "initial",
+            "never updated",
+            "never set",
+            "no longer set",
+            "uninitializ",
+            "not initializ",
             "hour",
             "next_open_start"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

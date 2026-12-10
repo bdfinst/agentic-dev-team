@@ -25,14 +25,20 @@ from pathlib import Path
 from ..core import (
     MutationError,
     MutationKind,
-    RenameIdentifier,
     SeedProfile,
     Target,
     read_file,
     register_mutation,
     register_seed,
 )
-from ._edit import operator_swap_targets, replace_site, require_one_hunk
+from ._edit import (
+    FINDING_TEXT_FIELDS,
+    RenameLocal,
+    mutant_hazard,
+    operator_swap_targets,
+    replace_site,
+    require_one_hunk,
+)
 from ._sites import Site, SourceIndex
 from .comparison import LT_TO_LE, lt_to_le_targets
 
@@ -64,6 +70,13 @@ SWAP_INDEPENDENT = "swap-independent-assignments"
 
 # A reviewer may call a planted defect an error or only a warning; both count.
 _SEVERITIES = ("error", "warning")
+
+
+def _match() -> dict:
+    return {
+        "severityAnyOf": list(_SEVERITIES),
+        "textFields": list(FINDING_TEXT_FIELDS),
+    }
 
 
 @dataclass(frozen=True)
@@ -151,6 +164,11 @@ class SiteRewrite:
         tree[self.path] = mutant
 
 
+def _anchors(site: Rewrite) -> tuple[str, ...]:
+    """The names a report of this site quotes; a name under four characters matches too much text."""
+    return tuple(anchor for anchor in site.anchors if len(anchor) >= 4)
+
+
 def rewrite_targets(path: str, source: str, kind: Kind) -> tuple[Target, ...]:
     """One target per site `kind` finds in the seed's Python file `path`.
 
@@ -174,16 +192,19 @@ def rewrite_targets(path: str, source: str, kind: Kind) -> tuple[Target, ...]:
         seen[site.line] += 1
         suffix = f"-{seen[site.line]}" if on_line[site.line] > 1 else ""
         summary = f"{site.summary} ({path} line {site.line})"
-        if site.blocked:
-            targets.append(Target(summary=summary, blocked=site.blocked))
+        reason = site.blocked or mutant_hazard(
+            source, replace_site(source, site, site.replacement)
+        )
+        if reason:
+            targets.append(Target(summary=summary, blocked=reason))
         elif kind.plants_finding:
             targets.append(
                 Target(
                     summary=summary,
                     edits=(SiteRewrite(path, kind.name, index),),
                     finding_id=f"{kind.name}-{stem}-line-{site.line}{suffix}",
-                    keywords=(*kind.keywords, *site.anchors),
-                    match={"severityAnyOf": list(_SEVERITIES)},
+                    keywords=(*kind.keywords, *_anchors(site)),
+                    match=_match(),
                     provenance=kind.contract,
                 )
             )
@@ -287,7 +308,7 @@ def _boundary_targets(ast_type: type, new: str, keywords: tuple[str, ...]):
             new,
             finding_id_prefix=_BOUNDARY_NAMES[ast_type],
             keywords=keywords,
-            match={"severityAnyOf": list(_SEVERITIES)},
+            match=_match(),
         )
 
     return targets
@@ -300,10 +321,14 @@ _BOUNDARY_TARGETS = {
         ast.Gt, ">=", (">=", *_BOUNDARY_COMMON, "inclusive", "greater than or equal")
     ),
     GE_TO_GT: _boundary_targets(
-        ast.GtE, ">", (">", *_BOUNDARY_COMMON, "exclusive", "strict", "greater than")
+        ast.GtE,
+        ">",
+        ("`>`", "'>'", *_BOUNDARY_COMMON, "exclusive", "strict", "greater than"),
     ),
     LE_TO_LT: _boundary_targets(
-        ast.LtE, "<", ("<", *_BOUNDARY_COMMON, "exclusive", "strict", "less than")
+        ast.LtE,
+        "<",
+        ("`<`", "'<'", *_BOUNDARY_COMMON, "exclusive", "strict", "less than"),
     ),
 }
 for _name, _noun in (
@@ -636,8 +661,210 @@ def _lock_blocks(source: _Source) -> list[Rewrite]:
             )
         if _under_lock(source, node):
             reason = "an enclosing lock still guards the body"
+        reason = reason or _no_race(source, node, held[0])
         sites.append(_blocked(site, reason) if reason else site)
     return sites
+
+
+_MUTATORS = {
+    "append",
+    "appendleft",
+    "add",
+    "clear",
+    "discard",
+    "extend",
+    "insert",
+    "pop",
+    "popitem",
+    "popleft",
+    "remove",
+    "setdefault",
+    "sort",
+    "update",
+}
+_REMOVERS = {"clear", "discard", "pop", "popitem", "popleft", "remove"}
+
+
+def _root(expr: ast.expr) -> ast.expr:
+    while isinstance(expr, (ast.Attribute, ast.Subscript)):
+        expr = expr.value
+    return expr
+
+
+def _shared_root(function: ast.AST | None, expr: ast.expr) -> bool:
+    """True when `expr` reaches state through `self` or a name the function did not bind."""
+    root = _root(expr)
+    if not isinstance(root, ast.Name):
+        return False
+    if root.id == "self":
+        return True
+    if function is None:
+        return True
+    bound = {a.arg for a in ast.walk(function.args) if isinstance(a, ast.arg)} | {
+        n.id
+        for n in ast.walk(function)
+        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
+    }
+    return root.id not in bound
+
+
+def _own_methods(source: _Source, function: ast.AST | None) -> dict[str, ast.AST]:
+    """The methods of the class `function` belongs to, by name."""
+    owner = source.parents.get(function)
+    if not isinstance(owner, ast.ClassDef):
+        return {}
+    return {
+        member.name: member
+        for member in owner.body
+        if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+
+
+def _state_changes(
+    source: _Source,
+    statements: list[ast.stmt],
+    *,
+    removals_only: bool = False,
+    visited: frozenset[str] = frozenset(),
+) -> bool:
+    """True when the statements store to or delete shared state, or call a mutator on it.
+
+    `removals_only` counts only a `del` and the calls that take an entry out. A
+    call of a method of the same class counts when that method's body does.
+    """
+    for statement in statements:
+        function = source.function_of(statement)
+        methods = _own_methods(source, function)
+        for node in ast.walk(statement):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "self"
+                and node.func.attr in methods
+                and node.func.attr not in visited
+                and _state_changes(
+                    source,
+                    methods[node.func.attr].body,
+                    removals_only=removals_only,
+                    visited=visited | {node.func.attr},
+                )
+            ):
+                return True
+            if isinstance(node, ast.Delete) and any(
+                _shared_root(function, target) for target in node.targets
+            ):
+                return True
+            if (
+                not removals_only
+                and isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign))
+                and any(
+                    isinstance(target, (ast.Attribute, ast.Subscript))
+                    and _shared_root(function, target)
+                    for target in (
+                        node.targets if isinstance(node, ast.Assign) else [node.target]
+                    )
+                )
+            ):
+                return True
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr in (_REMOVERS if removals_only else _MUTATORS)
+                and _shared_root(function, node.func.value)
+            ):
+                return True
+    return False
+
+
+def _yield_points(body: list[ast.stmt]) -> list[ast.AST]:
+    return [
+        node
+        for statement in body
+        for node in ast.walk(statement)
+        if isinstance(node, (ast.Await, ast.AsyncFor, ast.AsyncWith))
+    ]
+
+
+def _later_statements(source: _Source, node: ast.AST, root: ast.stmt) -> list[ast.stmt]:
+    """The statements that can still run inside `root` after `node` finishes.
+
+    The statement that holds `node` counts, because `x = await f()` stores after
+    the await. A block that ends in `return`, `raise`, `break` or `continue`
+    leaves `root` there, so nothing after that block counts; a loop body can run
+    again.
+    """
+    stmt = node
+    while not isinstance(stmt, ast.stmt):
+        stmt = source.parents[stmt]
+    later: list[ast.stmt] = [stmt]
+    while stmt is not root and stmt in source.parents:
+        parent = source.parents[stmt]
+        block = next(
+            (
+                found
+                for field in ("body", "orelse", "finalbody")
+                if isinstance(found := getattr(parent, field, None), list)
+                and stmt in found
+            ),
+            None,
+        )
+        if block is not None:
+            later += block[block.index(stmt) + 1 :]
+            if isinstance(block[-1], (ast.Return, ast.Raise, ast.Break, ast.Continue)):
+                break
+        if isinstance(parent, (ast.For, ast.AsyncFor, ast.While)):
+            later += parent.body
+        stmt = parent
+    return later
+
+
+def _awaits_mid_update(source: _Source, lock: ast.AsyncWith) -> bool:
+    """True when the body reads `self` state, yields, and then changes state it can still reach."""
+    for point in _yield_points(lock.body):
+        read_before = any(
+            isinstance(node, ast.Attribute)
+            and isinstance(_root(node), ast.Name)
+            and _root(node).id == "self"
+            and (node.lineno, node.col_offset) < (point.lineno, point.col_offset)
+            for statement in lock.body
+            for node in ast.walk(statement)
+        )
+        if read_before and _state_changes(
+            source, _later_statements(source, point, lock)
+        ):
+            return True
+    return False
+
+
+def _no_race(source: _Source, lock: ast.With | ast.AsyncWith, held: str) -> str | None:
+    """Why removing `lock` leaves no race to find, or None when the body can race.
+
+    An asyncio lock body switches tasks only at an `await`: with none between a
+    read and its write the body is atomic already, unless another holder of the
+    same lock awaits mid-update and this body takes an entry out under it. A
+    threaded body races only when it changes shared state.
+    """
+    if isinstance(lock, ast.AsyncWith):
+        if _awaits_mid_update(source, lock):
+            return None
+        others = [
+            other
+            for other in source.statements(ast.AsyncWith)
+            if other is not lock
+            and [ast.unparse(item.context_expr) for item in other.items] == [held]
+        ]
+        if any(
+            _awaits_mid_update(source, other) for other in others
+        ) and _state_changes(source, lock.body, removals_only=True):
+            return None
+        return (
+            "no `await` sits between the body's read and its write and no other holder "
+            "awaits mid-update under it, so the body cannot interleave and the lock removes no race"
+        )
+    if not _state_changes(source, lock.body):
+        return "the guarded body changes no shared state, so removing the lock plants no race"
+    return None
 
 
 def _under_lock(source: _Source, node: ast.stmt) -> bool:
@@ -711,8 +938,28 @@ def _joins(source: _Source) -> list[Rewrite]:
         )
         if len(source.block_of(node)) == 1:
             site = _blocked(site, "the wait is the only statement of its block")
+        elif _blocking_get_after(source, node):
+            site = _blocked(
+                site,
+                "the function later blocks on a queue `.get()` per worker, so the wait "
+                "is redundant and its removal changes nothing visible",
+            )
         sites.append(site)
     return sites
+
+
+def _blocking_get_after(source: _Source, node: ast.stmt) -> bool:
+    """True when the function calls a bare `.get()` after `node`, which blocks until a worker puts."""
+    function = source.function_of(node)
+    return function is not None and any(
+        isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Attribute)
+        and call.func.attr == "get"
+        and not call.args
+        and not call.keywords
+        and call.lineno > node.end_lineno
+        for call in ast.walk(function)
+    )
 
 
 def _lock_pair(node: ast.stmt) -> tuple[ast.expr, ast.expr] | None:
@@ -869,13 +1116,14 @@ def _timed_calls(source: _Source) -> list[Rewrite]:
         name = _function_name(source, node)
         end = source.index.span(timeout)[1]
         start = source.index.span(operands[position - 1])[1] if position else end
+        quoted = f"{receiver}.{callee}" if callee in _HTTP_VERBS else callee
         site = Rewrite(
             timeout.lineno,
             start,
             end,
             "",
-            f"the timeout is removed from the call to `{callee}` in `{name}`",
-            anchors=(name, callee),
+            f"the timeout is removed from the call to `{quoted}` in `{name}`",
+            anchors=(name, quoted),
         )
         if not position:
             site = _blocked(site, "the timeout is the call's only argument")
@@ -997,12 +1245,34 @@ def _inlined_reads(
                 f"the value of `{name}`, queried once before the loop, is queried on every pass",
                 anchors=(function.name, name),
             )
+            closed = _closed_before(function, _names(assign.value, ast.Load), loop)
             if assign.lineno != assign.end_lineno:
                 site = _blocked(site, "the query spans several lines")
             elif _names(assign.value, ast.Load) & rebound:
                 site = _blocked(site, "the query depends on a name the loop rebinds")
+            elif closed:
+                site = _blocked(
+                    site,
+                    f"`{closed}` is bound by a `with` that ends before the loop, so the "
+                    "moved query reads a closed resource and crashes",
+                )
             sites.append(site)
     return sites
+
+
+def _closed_before(function: ast.AST, names: set[str], loop: ast.stmt) -> str | None:
+    """A name in `names` that a `with` binds and that ends before `loop` runs."""
+    for node in ast.walk(function):
+        if isinstance(node, (ast.With, ast.AsyncWith)) and not (
+            node.lineno <= loop.lineno and loop.end_lineno <= node.end_lineno
+        ):
+            for item in node.items:
+                if (
+                    isinstance(item.optional_vars, ast.Name)
+                    and item.optional_vars.id in names
+                ):
+                    return item.optional_vars.id
+    return None
 
 
 _CORRECTNESS = _contract(CORRECTNESS, "Detect")
@@ -1010,28 +1280,36 @@ _kind(
     DROP_GUARD,
     "guard",
     _sites(_raise_guards),
-    _words("guard, validat, check, raise, reject, missing, precondition"),
+    _words(
+        "guard, validat, precondition, reject, missing check, missing guard, unchecked, no longer raises"
+    ),
     _CORRECTNESS + " Category 3, missing guard/validation branch.",
 )
 _kind(
     DROP_ASSIGNMENT,
     "assignment",
     _sites(_dropped_assignments),
-    _words("assign, never, stale, missing, not updated, update, initial"),
+    _words(
+        "assign, stale, not updated, never updated, never set, no longer set, uninitializ, not initializ"
+    ),
     _CORRECTNESS + " Category 1, missing/incomplete assignment.",
 )
 _kind(
     FSTRING_TO_LITERAL,
     "f-string",
     _sites(_interpolations),
-    _words("f-string, interpolat, literal, placeholder, format, {, braces"),
+    _words(
+        "f-string, fstring, interpolat, placeholder, braces, f prefix, not substituted, unsubstituted"
+    ),
     _CORRECTNESS + " Category 2, literal-vs-interpolation errors.",
 )
 _kind(
     INVERT_COMPARISON,
     "condition",
     _sites(_inverted_tests),
-    _words("invert, condition, negat, polarity, opposite, backwards, reversed, wrong"),
+    _words(
+        "invert, negat, polarity, opposite, backwards, reversed, flipped, wrong way round"
+    ),
     _CORRECTNESS + " Category 5, inverted or incomplete conditionals.",
 )
 _CONCURRENCY = _contract(CONCURRENCY, "Detect")
@@ -1039,7 +1317,9 @@ _kind(
     DROP_LOCK,
     "lock",
     _sites(_lock_blocks),
-    _words("lock, race, atomic, synchroniz, thread, concurren, unprotected, shared"),
+    _words(
+        "without the lock, unlocked, not locked, no lock, lock removed, removed the lock, lock is not held, race condition, data race, a race, can race, may race, race between, races with, lost update, lose updates, lost updates, thread-safe, thread safety, concurrent access, atomic, unsynchroniz, not synchroniz, unprotected, mutual exclusion, critical section"
+    ),
     _CONCURRENCY + " Race conditions, and Shared state safety.",
 )
 _kind(
@@ -1053,21 +1333,27 @@ _kind(
     DROP_JOIN,
     "wait",
     _sites(_joins),
-    _words("join, wait, thread, race, finish, complete, before, result"),
+    _words(
+        "join, does not wait, doesn't wait, never waits, without waiting, not waited, still running, not finished, unfinished, orphan"
+    ),
     _CONCURRENCY + " Async/concurrent task pitfalls, dangling async operations.",
 )
 _kind(
     SWAP_LOCK_ORDER,
     "lock pair",
     _sites(_lock_orders),
-    _words("deadlock, lock order, ordering, inconsistent, nested, acquire, order"),
+    _words(
+        "deadlock, lock order, lock ordering, acquisition order, opposite order, reverse order, reversed order, inconsistent order, inconsistent lock, different order, circular wait"
+    ),
     _CONCURRENCY + " Resource ordering, nested locks in inconsistent order.",
 )
 _kind(
     DROP_IDEMPOTENCY_GUARD,
     "duplicate check",
     _sites(_idempotency_guards),
-    _words("idempot, duplicate, retry, twice, replay, dedup, more than once, again"),
+    _words(
+        "idempot, duplicate, dedup, replay, more than once, processed twice, handled twice, run twice, reprocess, re-process"
+    ),
     _CONCURRENCY + " Idempotency, side effects in retry-able operations.",
 )
 _PERFORMANCE = _contract(PERFORMANCE, "Detect")
@@ -1075,28 +1361,34 @@ _kind(
     DROP_WITH_RESOURCE,
     "opened resource",
     _sites(_opened_resources),
-    _words("close, leak, context manager, with, unclosed, handle, resource, finally"),
+    _words(
+        "leak, context manager, never closed, not closed, unclosed, never close, left open, without closing, not released, no close, file descriptor, `with`, with statement, with block, try/finally"
+    ),
     _PERFORMANCE + " Resource leaks, missing `with` for resource cleanup.",
 )
 _kind(
     DROP_TIMEOUT,
     "timed call",
     _sites(_timed_calls),
-    _words("timeout, hang, block, indefinite, deadline, unbounded wait"),
+    _words("timeout, hang, indefinite, deadline, unbounded wait, no time limit"),
     _PERFORMANCE + " Timeouts and degradation, network calls without timeout.",
 )
 _kind(
     UNBOUND_COLLECTION,
     "bounded collection",
     _sites(_bounded_collections),
-    _words("unbounded, bound, grow, evict, limit, memory, maxsize, maxlen, leak"),
+    _words(
+        "unbounded, grows without, grow without, grow indefinitely, growing without, no bound, no size limit, maxsize, maxlen, evict, memory growth, memory leak, without a limit, no limit"
+    ),
     _PERFORMANCE + " Unbounded growth, caches and queues without size limits.",
 )
 _kind(
     DROP_EVICT_GUARD,
     "eviction",
     _sites(_eviction_guards),
-    _words("evict, unbounded, grow, bound, limit, memory, size, leak"),
+    _words(
+        "evict, unbounded, grows without, grow without, grow indefinitely, no size limit, memory growth, memory leak, never trimmed, never pruned, never removed, without eviction"
+    ),
     _PERFORMANCE + " Unbounded growth, caches without size limits or eviction.",
 )
 _kind(
@@ -1104,7 +1396,7 @@ _kind(
     "loop read",
     _sites(_hoisted_queries),
     _words(
-        "loop, n+1, each iteration, every iteration, repeated, per item, hoist, query, batch"
+        "n+1, each iteration, every iteration, each pass, every pass, per iteration, per item, hoist, inside the loop, in the loop, within the loop, repeated query, repeated read, repeatedly"
     ),
     _PERFORMANCE + " N+1 patterns, database queries inside loops.",
 )
@@ -1124,7 +1416,7 @@ def code_profile(
     lens: str,
     path: str,
     source: str,
-    renames: tuple[tuple[str, str], ...] = (),
+    renames: tuple[tuple[str, str, str], ...] = (),
 ) -> SeedProfile:
     """The profile of one clean seed: every kind its lens owns, plus the clean kinds."""
     targets: dict[str, tuple[Target, ...]] = {}
@@ -1138,7 +1430,7 @@ def code_profile(
             )
     for name in (*_LENS_KINDS.get(lens, ()), *CLEAN_KINDS):
         targets[name] = rewrite_targets(path, source, KINDS[name])
-    targets[RENAME_LOCAL] = _rename_targets(renames)
+    targets[RENAME_LOCAL] = _rename_targets(path, source, renames)
     return SeedProfile(stem=stem, agent=lens, targets=targets, verdicts=(None, None))
 
 
@@ -1148,18 +1440,25 @@ def _with_contract(targets: tuple[Target, ...], contract: str) -> tuple[Target, 
     )
 
 
-def _rename_targets(renames: tuple[tuple[str, str], ...]) -> tuple[Target, ...]:
+def _rename_targets(
+    path: str, source: str, renames: tuple[tuple[str, str, str], ...]
+) -> tuple[Target, ...]:
+    """One clean target per (function, old, new); a rename `RenameLocal` refuses is blocked."""
     if not renames:
         return (
             Target("no rename chosen", blocked="the seed names no local to rename"),
         )
-    return tuple(
-        Target(
-            f"the local `{old}` is renamed to `{new}`, behavior unchanged",
-            edits=(RenameIdentifier(old, new),),
-        )
-        for old, new in renames
-    )
+    targets = []
+    for function, old, new in renames:
+        edit = RenameLocal(path, function, old, new)
+        summary = f"the local `{old}` of `{function}` is renamed to `{new}`, behavior unchanged"
+        try:
+            edit.apply({path: source})
+        except MutationError as error:
+            targets.append(Target(summary, blocked=str(error)))
+        else:
+            targets.append(Target(summary, edits=(edit,)))
+    return tuple(targets)
 
 
 _LENS_KINDS: dict[str, tuple[str, ...]] = {
@@ -1183,34 +1482,35 @@ _LENS_KINDS: dict[str, tuple[str, ...]] = {
 
 # --- the seeds ------------------------------------------------------------------------
 # Each seed is a clean directory fixture with one Python file. `renames` are the
-# locals a behavior-preserving derivative renames; the test of this module checks
-# that each old name is used and each new one is free.
+# locals a behavior-preserving derivative renames, as (function, old, new); a
+# parameter, an f-string name or a taken new name is refused, which blocks the target.
 
-_CORPUS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
-    ("lv-cr-billing", CORRECTNESS, "billing.py", (("total", "amount"), ("name", "product"))),
-    ("lv-cr-inventory", CORRECTNESS, "inventory.py", (("plan", "orders"), ("on_hand", "available"))),
-    ("lv-cr-scheduling", CORRECTNESS, "scheduling.py", (("candidate", "window"), ("existing", "taken"))),
-    ("lv-cr-pagination", CORRECTNESS, "pagination.py", (("current", "chunk"), ("links", "nav"))),
-    ("lv-cr-ratelimit", CORRECTNESS, "ratelimit.py", (("recent", "fresh"), ("used", "consumed"))),
-    ("lv-cr-shipping", CORRECTNESS, "shipping.py", (("extra_kg", "further_kg"), ("parcels", "packages"))),
-    ("lv-cr-grading", CORRECTNESS, "grading.py", (("curved", "adjusted"), ("passed", "passing"))),
-    ("lv-cr-ledger", CORRECTNESS, "ledger.py", (("rows", "lines"), ("text", "message"))),
-    ("lv-cc-metrics", CONCURRENCY, "metrics.py", (("readers", "samplers"), ("handlers", "routes"))),
-    ("lv-cc-sessions", CONCURRENCY, "sessions.py", (("dead", "stale"), ("entry", "record"))),
-    ("lv-cc-jobqueue", CONCURRENCY, "jobqueue.py", (("skipped", "was_cancelled"), ("outcome", "produced"))),
-    ("lv-cc-transfers", CONCURRENCY, "transfers.py", (("low", "lower_id"), ("workers", "runners"))),
-    ("lv-cc-loader", CONCURRENCY, "loader.py", (("before", "earlier"), ("had", "existed"))),
-    ("lv-cc-booking", CONCURRENCY, "booking.py", (("stale", "orphaned"), ("owner", "holder"))),
-    ("lv-cc-webhooks", CONCURRENCY, "webhooks.py", (("pending", "waiting"), ("delivery_id", "event_id"))),
-    ("lv-cc-throttle", CONCURRENCY, "throttle.py", (("gained", "refilled"), ("who", "caller"))),
-    ("lv-pf-catalog", PERFORMANCE, "catalog.py", (("chunk", "piece"), ("changed", "updated"))),
-    ("lv-pf-export", PERFORMANCE, "export.py", (("handle", "stream"), ("writer", "csv_writer"))),
-    ("lv-pf-pricing", PERFORMANCE, "pricing.py", (("converted", "exchanged"), ("reduced", "lowered"))),
-    ("lv-pf-ingest", PERFORMANCE, "ingest.py", (("labelled", "tagged"), ("body", "payload"))),
-    ("lv-pf-assets", PERFORMANCE, "assets.py", (("data", "payload"), ("handle", "stream"))),
-    ("lv-pf-directory", PERFORMANCE, "directory.py", (("teams", "groups"), ("admin_level", "top_level"))),
-    ("lv-pf-notify", PERFORMANCE, "notify.py", (("batch", "drained"), ("body", "encoded"))),
-    ("lv-pf-rollup", PERFORMANCE, "rollup.py", (("totals", "sums"), ("writer", "csv_writer"))),
+_CORPUS: tuple[tuple[str, str, str, tuple[tuple[str, str, str], ...]], ...] = (
+    ("lv-cr-billing", CORRECTNESS, "billing.py", (('line_total', 'total', 'amount'), ('invoice_total', 'total', 'subtotal'))),
+    ("lv-cr-inventory", CORRECTNESS, "inventory.py", (('restock_plan', 'plan', 'orders'), ('reorder_list', 'skus', 'sku_list'))),
+    ("lv-cr-scheduling", CORRECTNESS, "scheduling.py", (('next_open_start', 'candidate', 'window'), ('book', 'slots', 'room_slots'))),
+    ("lv-cr-pagination", CORRECTNESS, "pagination.py", (('collect_pages', 'current', 'chunk'), ('page_links', 'links', 'nav'))),
+    ("lv-cr-ratelimit", CORRECTNESS, "ratelimit.py", (('is_burst', 'recent', 'fresh'), ('remaining', 'used', 'consumed'))),
+    ("lv-cr-shipping", CORRECTNESS, "shipping.py", (('weight_charge', 'extra_kg', 'further_kg'), ('total_shipping', 'total', 'subtotal'))),
+    ("lv-cr-grading", CORRECTNESS, "grading.py", (('curve', 'curved', 'adjusted'), ('pass_rate', 'passed', 'passing'))),
+    ("lv-cr-ledger", CORRECTNESS, "ledger.py", (('statement', 'rows', 'lines'), ('summary', 'text', 'message'))),
+    ("lv-cc-metrics", CONCURRENCY, "metrics.py", (('sample_gauges', 'readers', 'samplers'), ('sample_gauges', 'reader', 'sampler'))),
+    ("lv-cc-sessions", CONCURRENCY, "sessions.py", (('reap', 'dead', 'stale'), ('touch', 'entry', 'record'))),
+    ("lv-cc-jobqueue", CONCURRENCY, "jobqueue.py", (('_work', 'skipped', 'was_cancelled'), ('_work', 'outcome', 'produced'))),
+    ("lv-cc-transfers", CONCURRENCY, "transfers.py", (('move', 'low', 'lower_id'), ('run_transfers', 'workers', 'runners'))),
+    ("lv-cc-loader", CONCURRENCY, "loader.py", (('warm', 'before', 'earlier'), ('invalidate', 'had', 'existed'))),
+    ("lv-cc-booking", CONCURRENCY, "booking.py", (('sweep', 'stale', 'orphaned'), ('sweep', 'owner', 'holder'))),
+    ("lv-cc-webhooks", CONCURRENCY, "webhooks.py", (('shutdown', 'pending', 'waiting'), ('receive_many', 'delivery_id', 'event_id'))),
+    ("lv-cc-throttle", CONCURRENCY, "throttle.py", (('_refill', 'gained', 'refilled'), ('hammer', 'results', 'outcomes'))),
+    ("lv-cc-spooler", CONCURRENCY, "spooler.py", (("cancel", "before", "queued_before"), ("print_all", "threads", "pool"))),
+    ("lv-pf-catalog", PERFORMANCE, "catalog.py", (('upsert_products', 'chunk', 'piece'), ('price_changes', 'changed', 'updated'))),
+    ("lv-pf-export", PERFORMANCE, "export.py", (('export_report', 'handle', 'stream'), ('export_report', 'writer', 'csv_writer'))),
+    ("lv-pf-pricing", PERFORMANCE, "pricing.py", (('convert', 'converted', 'exchanged'), ('apply_discount', 'reduced', 'lowered'))),
+    ("lv-pf-ingest", PERFORMANCE, "ingest.py", (('label_events', 'labelled', 'tagged'), ('ship', 'body', 'payload'))),
+    ("lv-pf-assets", PERFORMANCE, "assets.py", (('save', 'handle', 'stream'), ('fetch', 'response', 'reply'))),
+    ("lv-pf-directory", PERFORMANCE, "directory.py", (('load_users', 'teams', 'groups'), ('access_levels', 'admin_level', 'top_level'))),
+    ("lv-pf-notify", PERFORMANCE, "notify.py", (('deliver_all', 'batch', 'drained'), ('post_webhook', 'body', 'encoded'))),
+    ("lv-pf-rollup", PERFORMANCE, "rollup.py", (('rollup', 'totals', 'sums'), ('write_csv', 'writer', 'csv_writer'))),
 )  # fmt: skip
 
 

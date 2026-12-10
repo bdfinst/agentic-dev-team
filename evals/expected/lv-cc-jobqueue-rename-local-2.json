@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-jobqueue-rename-local-2",
-  "description": "Generated from lv-cc-jobqueue: the local `outcome` is renamed to `produced`, behavior unchanged; a correct review reports nothing.",
+  "description": "Generated from lv-cc-jobqueue: the local `outcome` of `_work` is renamed to `produced`, behavior unchanged; a correct review reports nothing.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -21,7 +21,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "rename-local:2",
         "seed": "lv-cc-jobqueue",
-        "note": "Label follows from the mutation: the local `outcome` is renamed to `produced`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
+        "note": "Label follows from the mutation: the local `outcome` of `_work` is renamed to `produced`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
       }
     }
   }

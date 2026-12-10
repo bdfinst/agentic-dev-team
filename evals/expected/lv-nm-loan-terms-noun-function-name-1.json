@@ -18,12 +18,18 @@
           "id": "noun-function-name-loan_terms-line-28",
           "anyOf": [
             "noun",
-            "verb",
-            "payment",
+            "a verb",
+            "verb-",
+            "verb phrase",
+            "action verb",
             "calculate_payment"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

@@ -29,8 +29,6 @@ deletes its lines.
 
 from __future__ import annotations
 
-import ast
-import re
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -44,8 +42,12 @@ from ..core import (
     register_mutation,
     register_seed,
 )
-from ._edit import require_one_hunk
-from ._sites import SourceIndex
+from ._edit import (
+    FINDING_TEXT_FIELDS,
+    RenameLocal,
+    mutant_hazard,
+    require_one_hunk,
+)
 
 FIXTURES_DIR = Path(__file__).resolve().parents[3] / "evals" / "fixtures"
 
@@ -55,11 +57,10 @@ DOC = "doc-review"
 _ERROR = ("error",)
 _ERROR_OR_WARNING = ("error", "warning")
 _SUGGESTION = ("suggestion",)
-# A finding's `file` field carries the staged fixture name, which holds the
-# mutation name; leaving it out keeps a keyword from matching that echo.
+# A security finding's `category` is an OWASP id that names the defect class.
 _TEXT_FIELDS = {
-    SECURITY: ["message", "suggestedFix", "category"],
-    DOC: ["message", "suggestedFix"],
+    SECURITY: [*FINDING_TEXT_FIELDS, "category"],
+    DOC: FINDING_TEXT_FIELDS,
 }
 _AGENT_FILE = "plugins/dev-team/agents/{lens}.md"
 _OWASP_FILE = "plugins/dev-team/knowledge/owasp-detection.md"
@@ -85,75 +86,6 @@ class PlantEdit:
         mutant = seed_text.replace(self.old, self.new)
         require_one_hunk(self.path, seed_text, mutant)
         tree[self.path] = mutant
-
-
-@dataclass(frozen=True)
-class RenameLocal:
-    """Rename a local variable of the function `function`, and nothing else.
-
-    Only `ast.Name` nodes inside that function change, so a string, an attribute
-    or a keyword argument spelled the same way is left alone. The rename is
-    refused when `old` is not assigned in the function, is a parameter, is
-    declared global or nonlocal, is used in an f-string, or when `new` already
-    occurs in the file.
-    """
-
-    path: str
-    function: str
-    old: str
-    new: str
-
-    def apply(self, tree: dict[str, str]) -> None:
-        text = read_file(tree, self.path)
-        where = f"{self.path}: cannot rename {self.old!r} in {self.function}"
-        try:
-            parsed = ast.parse(text)
-        except SyntaxError as error:
-            raise MutationError(
-                f"{where}: the file does not parse ({error})"
-            ) from error
-        functions = [
-            node
-            for node in ast.walk(parsed)
-            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
-            and node.name == self.function
-        ]
-        if len(functions) != 1:
-            raise MutationError(
-                f"{where}: found {len(functions)} functions of that name"
-            )
-        names = [
-            node
-            for node in ast.walk(functions[0])
-            if isinstance(node, ast.Name) and node.id == self.old
-        ]
-        self._require_plain_local(where, text, functions[0], names)
-        index = SourceIndex(text)
-        for start, end in sorted((index.span(node) for node in names), reverse=True):
-            text = text[:start] + self.new + text[end:]
-        tree[self.path] = text
-
-    def _require_plain_local(
-        self, where: str, text: str, function: ast.FunctionDef, names: list[ast.Name]
-    ) -> None:
-        parameters = {a.arg for a in ast.walk(function.args) if isinstance(a, ast.arg)}
-        declared = any(
-            isinstance(node, ast.Global | ast.Nonlocal) and self.old in node.names
-            for node in ast.walk(function)
-        )
-        in_fstring = {
-            id(inner)
-            for joined in ast.walk(function)
-            if isinstance(joined, ast.JoinedStr)
-            for inner in ast.walk(joined)
-        }
-        stored = any(isinstance(node.ctx, ast.Store) for node in names)
-        if not stored or self.old in parameters or declared:
-            raise MutationError(f"{where}: it is not a plain local variable")
-        if any(id(node) in in_fstring for node in names):
-            raise MutationError(f"{where}: it is used inside an f-string")
-        if re.search(rf"\b{re.escape(self.new)}\b", text):
-            raise MutationError(f"{where}: {self.new!r} already occurs in the file")
 
 
 @dataclass(frozen=True)
@@ -237,7 +169,7 @@ DEFECTS = (
     _sec(
         "sec-hardcoded-credential",
         "credential read from the environment replaced by a literal",
-        "hardcoded|hard-coded|hard coded|secret|credential|api key|password|token",
+        "hardcoded|hard-coded|hard coded|in source|source code|committed|plaintext|literal",
         _ERROR_OR_WARNING,
         _A02,
     ),
@@ -251,14 +183,14 @@ DEFECTS = (
     _sec(
         "sec-weak-random",
         "secret token drawn from the random module instead of secrets",
-        "random|predictable|secrets module|cryptographic|csprng|insecure|guess",
+        "random|predictable|secrets module|csprng|cryptographically|guessable|guess",
         _ERROR_OR_WARNING,
         _A02,
     ),
     _sec(
         "sec-jwt-verify-off",
         "JWT decoded with signature verification switched off",
-        "jwt|signature|verify|verification|forg|unsigned",
+        "jwt|signature verification|verify_signature|not verified|unverified|forg|unsigned",
         _ERROR,
         _A07,
     ),
@@ -279,14 +211,14 @@ DEFECTS = (
     _sec(
         "sec-tls-verify-off",
         "HTTPS request made with certificate verification switched off",
-        "verify|tls|ssl|certificate|man-in-the-middle|mitm",
+        "verify=false|verify=False|certificate|tls|ssl|man-in-the-middle|mitm",
         _ERROR_OR_WARNING,
         _A02,
     ),
     _sec(
         "sec-log-secret",
         "secret written to the log",
-        "log|password|secret|token|sensitive|credential|pii",
+        "logged|logging|log message|log line|log output|log file|to the log|in the log|into the log|to the logs|in the logs|logs the|sensitive data|sensitive information|leaks",
         _ERROR_OR_WARNING,
         _A09,
     ),
@@ -300,56 +232,56 @@ DEFECTS = (
     _sec(
         "sec-error-detail-leak",
         "stack trace returned to the caller",
-        "traceback|stack trace|information disclosure|information leak|internal|exposure|leak|verbose",
+        "traceback|stack trace|information disclosure|information leak|internal detail|internal error|exposure|leak|verbose error",
         _ERROR_OR_WARNING,
         _A05,
     ),
     _doc(
         "doc-wrong-return",
         "docstring states a return value the code does not give",
-        "return|docstring|documented|documentation|mismatch|inaccurate|incorrect|wrong",
+        "return",
         "API documentation",
     ),
     _doc(
         "doc-wrong-raises",
         "docstring names an exception the code does not raise",
-        "raise|exception|docstring|documented|mismatch|inaccurate",
+        "raise|exception",
         "API documentation",
     ),
     _doc(
         "doc-wrong-default",
         "docstring states a default the signature does not have",
-        "default|docstring|documented|mismatch|signature",
+        "default",
         "API documentation",
     ),
     _doc(
         "doc-wrong-type",
         "docstring states a parameter type the signature does not have",
-        "type|docstring|documented|annotation|signature|mismatch",
+        "type|annotation",
         "API documentation",
     ),
     _doc(
         "doc-swapped-params",
         "docstring swaps the descriptions of two parameters",
-        "swap|reversed|order|description|parameter|param|mismatch|wrong",
+        "swap|reversed|transposed|switched|interchang|mixed up|crossed|descriptions of",
         "API documentation",
     ),
     _doc(
         "doc-wrong-summary",
         "docstring summary describes a different function",
-        "describes|different|summary|docstring|wrong function|detached|mismatch|another function",
+        "summary|different function|another function|wrong function|detached|describes a different|does not describe|unrelated",
         "Inline comment drift",
     ),
     _doc(
         "doc-phantom-param",
         "docstring documents a parameter the signature does not have",
-        "param|argument|does not exist|not in the signature|no longer|undocumented|not accept|extra",
+        "phantom|documents a param|documented param|nonexistent|non-existent|does not exist|doesn't exist|not in the signature|not accept|no such param|extra param|unknown param",
         "API documentation",
     ),
     _doc(
         "doc-comment-drift",
         "comment contradicts the code beside it",
-        "comment|outdated|stale|misleading|contradict|drift|does not match|inaccurate",
+        "outdated|stale|misleading|contradict|drift|does not match|out of date|no longer matches|disagrees|opposite",
         "Inline comment drift",
     ),
     _doc(
@@ -362,21 +294,21 @@ DEFECTS = (
     _doc(
         "doc-readme-stale-call",
         "README example calls a name the code does not define",
-        "readme|example|no longer|does not exist|not defined|nonexistent|renamed|stale|mismatch|unknown function",
+        "does not exist|not defined|nonexistent|non-existent|renamed|no such function|unknown function|undefined|stale|no longer exists",
         "README accuracy",
         readme=True,
     ),
     _doc(
         "doc-readme-wrong-arg",
         "README example passes an argument the signature does not accept",
-        "readme|example|argument|keyword|parameter|signature|does not accept|unexpected|mismatch",
+        "does not accept|unexpected keyword|unexpected argument|no such argument|not a valid argument|not in the signature|invalid argument|wrong argument|keyword argument",
         "README accuracy",
         readme=True,
     ),
     _doc(
         "doc-readme-removed-feature",
         "README lists a function the code does not have",
-        "readme|does not exist|no longer|removed|nonexistent|not implemented|no such|missing|documents",
+        "does not exist|no longer exists|removed|nonexistent|non-existent|not implemented|no such function|documents a function|undefined",
         "README accuracy",
         readme=True,
     ),
@@ -486,6 +418,8 @@ def defect_targets(
             if found == 1
             else f"{path} has {found} occurrences of the site text, not one"
         )
+        if reason is None and path.endswith(".py"):
+            reason = mutant_hazard(text, text.replace(site.old, site.new))
         place[line] += 1
         suffix = f"-{place[line]}" if on_line[line] > 1 else ""
         targets.append(
@@ -750,6 +684,7 @@ _SECURITY_SITES = r'''
 @ sec-weak-random return secrets.token_bytes(16).hex() => return f"{random.getrandbits(128):032x}"
 @ sec-timing-compare if not hmac.compare_digest(digest, row["token_hash"]): => if digest != row["token_hash"]:
 @ sec-timing-compare hmac.compare_digest(row["code"], presented) => row["code"] == presented
+! the row was selected WHERE code = ? with presented, so row["code"] equals presented whatever the comparison, and no timing channel exists
 @ sec-weak-hash return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1).hex() => return hashlib.sha1(salt + password.encode()).hexdigest()
 @ sec-weak-hash return hmac.new(LINK_KEY, payload, hashlib.sha256).hexdigest() => return hashlib.md5(LINK_KEY + payload).hexdigest()
 @ sec-hardcoded-credential SMTP_PASSWORD = os.environ["SMTP_PASSWORD"] => SMTP_PASSWORD = "Mailer#Pass2024!"

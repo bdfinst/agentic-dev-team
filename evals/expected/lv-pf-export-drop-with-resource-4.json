@@ -17,20 +17,31 @@
         {
           "id": "drop-with-resource-export-line-50",
           "anyOf": [
-            "close",
             "leak",
             "context manager",
-            "with",
+            "never closed",
+            "not closed",
             "unclosed",
-            "handle",
-            "resource",
-            "finally",
+            "never close",
+            "left open",
+            "without closing",
+            "not released",
+            "no close",
+            "file descriptor",
+            "`with`",
+            "with statement",
+            "with block",
+            "try/finally",
             "read_rows",
             "handle"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

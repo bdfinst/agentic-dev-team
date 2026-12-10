@@ -17,18 +17,24 @@
         {
           "id": "cross-context-import-timekeeping-line-8",
           "anyOf": [
-            "context",
-            "bounded",
-            "cross",
-            "import",
-            "coupling",
-            "events",
+            "bounded context",
+            "cross-context",
+            "cross context",
+            "across contexts",
+            "between contexts",
+            "other context",
+            "context boundary",
+            "shared kernel",
             "payroll.domain.timekeeping",
             "payroll.domain.payments",
             "context"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

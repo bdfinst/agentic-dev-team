@@ -17,11 +17,7 @@
         {
           "id": "doc-wrong-default-ledger-line-75",
           "anyOf": [
-            "default",
-            "docstring",
-            "documented",
-            "mismatch",
-            "signature"
+            "default"
           ],
           "severityAnyOf": [
             "error",

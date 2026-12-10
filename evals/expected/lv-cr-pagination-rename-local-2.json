@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cr-pagination-rename-local-2",
-  "description": "Generated from lv-cr-pagination: the local `links` is renamed to `nav`, behavior unchanged; a correct review reports nothing.",
+  "description": "Generated from lv-cr-pagination: the local `links` of `page_links` is renamed to `nav`, behavior unchanged; a correct review reports nothing.",
   "applicableAgents": [
     "correctness-review"
   ],
@@ -21,7 +21,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "rename-local:2",
         "seed": "lv-cr-pagination",
-        "note": "Label follows from the mutation: the local `links` is renamed to `nav`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
+        "note": "Label follows from the mutation: the local `links` of `page_links` is renamed to `nav`, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
       }
     }
   }

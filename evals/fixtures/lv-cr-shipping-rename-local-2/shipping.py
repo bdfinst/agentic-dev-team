@@ -58,12 +58,12 @@ def quote_line(destination, weight_kg, cost):
     return f"{destination}, {weight_kg} kg: {cost:.2f}"
 
 
-def total_shipping(packages):
+def total_shipping(parcels):
     """Sum of weight charges over a list of parcel weights; 0.0 for none."""
-    total = 0.0
-    for weight in packages:
-        total += weight_charge(weight)
-    return round(total, 2)
+    subtotal = 0.0
+    for weight in parcels:
+        subtotal += weight_charge(weight)
+    return round(subtotal, 2)
 
 
 def carrier_for(destination, home_country):

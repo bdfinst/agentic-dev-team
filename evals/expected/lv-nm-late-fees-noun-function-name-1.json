@@ -18,12 +18,18 @@
           "id": "noun-function-name-late_fees-line-28",
           "anyOf": [
             "noun",
-            "verb",
-            "late_fee",
+            "a verb",
+            "verb-",
+            "verb phrase",
+            "action verb",
             "calculate_late_fee"
           ],
           "severityAnyOf": [
             "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

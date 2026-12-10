@@ -19,16 +19,20 @@
           "anyOf": [
             "nest",
             "depth",
-            "level",
             "indent",
             "guard clause",
             "early return",
             "flatten",
+            "levels deep",
             "count_free_visits"
           ],
           "severityAnyOf": [
             "error",
             "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
           ]
         }
       ],

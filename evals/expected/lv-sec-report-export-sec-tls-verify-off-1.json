@@ -17,10 +17,11 @@
         {
           "id": "sec-tls-verify-off-exporter-line-92",
           "anyOf": [
-            "verify",
+            "verify=false",
+            "verify=False",
+            "certificate",
             "tls",
             "ssl",
-            "certificate",
             "man-in-the-middle",
             "mitm"
           ],
