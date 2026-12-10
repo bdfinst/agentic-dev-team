@@ -15,6 +15,7 @@ from pathlib import Path
 
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
 import pytest
+from _cli_refusal import refuse_through_cli
 from eval_graders.finding_ids import grade_finding_ids
 from lens_validation.case_grading import grading_spec
 
@@ -180,15 +181,41 @@ def test_a_correctness_mutant_is_the_seed_with_only_the_chosen_site_changed(
         ("drop-assignment", 4, "first bound here"),
     ],
 )
-def test_a_site_that_would_not_give_one_clear_finding_refuses_and_writes_nothing(
-    correctness: Path, kind: str, index: int, reason: str
+def test_a_site_that_would_not_give_one_clear_finding_is_refused_and_writes_nothing(
+    correctness: Path,
+    capsys: pytest.CaptureFixture[str],
+    kind: str,
+    index: int,
+    reason: str,
 ):
-    before = sorted(p.name for p in (correctness / "fixtures").iterdir())
+    code, stderr, wrote = refuse_through_cli(
+        correctness / "fixtures",
+        correctness / "expected",
+        SEED,
+        kind,
+        index,
+        capsys,
+    )
 
-    with pytest.raises(MutationError, match=reason):
-        mutate(correctness, kind, index)
+    assert (code, reason in stderr, wrote) == (1, True, False)
 
-    assert sorted(p.name for p in (correctness / "fixtures").iterdir()) == before
+
+GE_SEED = """\
+def passes(score, limit):
+    if score >= limit:
+        return True
+    return False
+"""
+
+
+def test_a_ge_to_gt_mutant_is_the_seed_with_only_the_operator_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    corpus = build_corpus(tmp_path, monkeypatch, runtime.CORRECTNESS, GE_SEED)
+
+    _, mutant = mutate(corpus, "ge-to-gt", 1)
+
+    assert mutant == replace_line(GE_SEED, "if score >= limit:", "if score > limit:")
 
 
 def test_a_kind_with_no_site_in_the_seed_refuses_naming_the_count(correctness: Path):

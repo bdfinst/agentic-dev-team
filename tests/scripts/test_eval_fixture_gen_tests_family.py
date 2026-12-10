@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _cli_refusal import refuse_through_cli
 
 from _repo_root import REPO_ROOT
 
@@ -126,6 +127,18 @@ def derive(corpus: Path, seed: str, kind: str, index: int | None = None):
     return generate(seed, kind, index, corpus / "fixtures", corpus / "expected")
 
 
+def refused_through_cli(
+    corpus: Path,
+    seed: str,
+    kind: str,
+    index: int,
+    capsys: pytest.CaptureFixture[str],
+) -> tuple[int, str, bool]:
+    return refuse_through_cli(
+        corpus / "fixtures", corpus / "expected", seed, kind, index, capsys
+    )
+
+
 @pytest.fixture
 def tr_corpus(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return build_corpus(tmp_path, monkeypatch, TR_SPEC, TR_FILES)
@@ -219,6 +232,7 @@ def test_a_missing_match_is_untied():
 def test_a_site_whose_mutant_would_be_ambiguous_is_refused_and_writes_nothing(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
     kind: str,
     index: int,
     reason: str,
@@ -226,9 +240,9 @@ def test_a_site_whose_mutant_would_be_ambiguous_is_refused_and_writes_nothing(
     files = {**TR_FILES, "test_calc.py": AMBIGUOUS_TESTS}
     corpus = build_corpus(tmp_path, monkeypatch, TR_SPEC, files)
 
-    with pytest.raises(MutationError, match=reason):
-        derive(corpus, TR_SEED, kind, index)
-    assert list((corpus / "fixtures").iterdir()) == [corpus / "fixtures" / TR_SEED]
+    code, stderr, wrote = refused_through_cli(corpus, TR_SEED, kind, index, capsys)
+
+    assert (code, reason in stderr, wrote) == (1, True, False)
 
 
 def test_removing_the_only_test_that_uses_an_import_is_refused(
@@ -327,6 +341,76 @@ def test_the_cli_writes_a_labelled_test_review_fixture(
     assert (code, capsys.readouterr().out.strip()) == (0, stem)
     assert entry["agents"][TEST_REVIEW]["_calibration"]["mutation"] == "weaken-assert:1"
     assert "is not None" in (tr_corpus / "fixtures" / stem / "test_calc.py").read_text()
+
+
+HALVE_TEST = (
+    "def test_halve_rejects_a_negative_number():\n"
+    '    with pytest.raises(ValueError, match="negative input"):\n'
+    "        halve(-1)\n"
+)
+INSPECTED_HALVE_TEST = (
+    HALVE_TEST.replace('match="negative input"):', 'match="negative input") as caught:')
+    + '    assert "negative" in str(caught.value)\n'
+)
+TWIN_HALVE_TEST = (
+    "\n\ndef test_halve_rejects_minus_two():\n"
+    '    with pytest.raises(ValueError, match="negative input"):\n'
+    "        halve(-2)\n"
+)
+RAISES_NEGATIVE_TWICE = TR_MODULE.replace(
+    "    return min(n, LIMIT)",
+    '    if n < -9:\n        raise ValueError("negative input")\n    return min(n, LIMIT)',
+)
+ALIASED_TEST = "\n\nALIASED = test_add_sums_two_numbers\n"
+
+
+@pytest.mark.parametrize(
+    ("kind", "index", "files", "reason"),
+    [
+        pytest.param(
+            "broaden-raises",
+            1,
+            {"test_calc.py": TR_TESTS.replace(HALVE_TEST, INSPECTED_HALVE_TEST)},
+            "inspects the caught error",
+            id="broaden-raises-of-a-test-that-reads-the-error",
+        ),
+        pytest.param(
+            "vague-test-name",
+            1,
+            {"test_calc.py": TR_TESTS + ALIASED_TEST},
+            "used somewhere else",
+            id="vague-name-the-file-uses-again",
+        ),
+        pytest.param(
+            "drop-error-test",
+            1,
+            {"calc.py": RAISES_NEGATIVE_TWICE},
+            "does not identify one raise site",
+            id="drop-error-test-whose-pattern-matches-two-raises",
+        ),
+        pytest.param(
+            "drop-error-test",
+            1,
+            {"test_calc.py": TR_TESTS + TWIN_HALVE_TEST},
+            "checks the same error",
+            id="drop-error-test-another-test-checks-too",
+        ),
+    ],
+)
+def test_a_test_review_site_that_would_change_more_than_one_thing_is_refused(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    kind: str,
+    index: int,
+    files: dict[str, str],
+    reason: str,
+) -> None:
+    corpus = build_corpus(tmp_path, monkeypatch, TR_SPEC, {**TR_FILES, **files})
+
+    code, stderr, wrote = refused_through_cli(corpus, TR_SEED, kind, index, capsys)
+
+    assert (code, reason in stderr, wrote) == (1, True, False)
 
 
 SC_SEED = "lv-sc-synthetic"
@@ -445,13 +529,15 @@ def test_a_spec_compliance_mutant_is_the_seed_with_only_the_chosen_site_changed(
     ],
 )
 def test_a_site_no_criterion_names_is_refused_and_writes_nothing(
-    sc_corpus: Path, kind: str, index: int, reason: str
+    sc_corpus: Path,
+    capsys: pytest.CaptureFixture[str],
+    kind: str,
+    index: int,
+    reason: str,
 ) -> None:
-    with pytest.raises(MutationError, match=reason):
-        derive(sc_corpus, SC_SEED, kind, index)
-    assert list((sc_corpus / "fixtures").iterdir()) == [
-        sc_corpus / "fixtures" / SC_SEED
-    ]
+    code, stderr, wrote = refused_through_cli(sc_corpus, SC_SEED, kind, index, capsys)
+
+    assert (code, reason in stderr, wrote) == (1, True, False)
 
 
 def test_a_number_two_criteria_share_is_refused(
@@ -478,6 +564,23 @@ def test_a_function_that_other_code_calls_is_refused(
 
     with pytest.raises(MutationError, match="other code calls it"):
         derive(corpus, SC_SEED, "delete-function", 2)
+
+
+def test_the_only_method_of_a_class_cannot_be_deleted_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = (
+        SC_SOURCE + "\n\nclass Host:\n    def greet(self, name):\n        return name\n"
+    )
+    doc = SC_SPEC_DOC + "6. `greet(name)` returns the name.\n"
+    files = {**SC_FILES, "src/gate.py": source, "docs/specs/gate.md": doc}
+    corpus = build_corpus(tmp_path, monkeypatch, SC_SPEC, files)
+
+    code, stderr, wrote = refused_through_cli(
+        corpus, SC_SEED, "delete-function", 4, capsys
+    )
+
+    assert (code, "only member of its class" in stderr, wrote) == (1, True, False)
 
 
 def test_a_guard_whose_message_the_spec_does_not_name_is_refused(
