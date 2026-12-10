@@ -39,9 +39,7 @@
           ],
           "near": {
             "names": [
-              "rotate_stats",
-              "self._queue_lock",
-              "self._stats_lock"
+              "rotate_stats"
             ],
             "places": [
               {

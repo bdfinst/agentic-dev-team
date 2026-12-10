@@ -37,8 +37,6 @@
           ],
           "near": {
             "names": [
-              "expire",
-              "_status",
               "expire_coupon"
             ],
             "places": [

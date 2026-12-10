@@ -39,9 +39,9 @@
           ],
           "near": {
             "names": [
-              "stats",
-              "self._lock",
-              "self._stats_lock"
+              "`stats`",
+              "stats(",
+              ".stats"
             ],
             "places": [
               {

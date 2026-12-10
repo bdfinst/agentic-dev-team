@@ -47,9 +47,9 @@
           ],
           "near": {
             "names": [
-              "check",
-              "429",
-              "400",
+              "`check`",
+              "check(",
+              ".check",
               "criterion 1",
               "criterion #1",
               "AC1",
@@ -66,7 +66,7 @@
                 "within": 0
               }
             ],
-            "within": 5
+            "within": 0
           }
         }
       ],

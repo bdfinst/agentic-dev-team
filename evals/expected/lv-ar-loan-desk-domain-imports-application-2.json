@@ -38,8 +38,7 @@
           ],
           "near": {
             "names": [
-              "lending.domain.servicing",
-              "lending.application.decide_loan"
+              "lending.domain.servicing"
             ],
             "places": [
               {

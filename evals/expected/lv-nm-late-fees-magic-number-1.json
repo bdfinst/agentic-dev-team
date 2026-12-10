@@ -35,7 +35,6 @@
           ],
           "near": {
             "names": [
-              "GRACE_PERIOD_DAYS",
               "calculate_late_fee"
             ],
             "places": [

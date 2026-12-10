@@ -41,8 +41,9 @@
           ],
           "near": {
             "names": [
+              "non-canonical numeral",
               "from_roman",
-              "non-canonical numeral"
+              "test_a_non_canonical_spelling_is_rejected"
             ],
             "places": [
               {

@@ -43,8 +43,7 @@
           ],
           "near": {
             "names": [
-              "upsert_products",
-              "conn"
+              "upsert_products"
             ],
             "places": [
               {

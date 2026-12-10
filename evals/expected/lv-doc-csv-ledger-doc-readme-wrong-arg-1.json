@@ -36,10 +36,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "balance",
-              "by_category"
-            ],
             "places": [
               {
                 "file": "README.md",

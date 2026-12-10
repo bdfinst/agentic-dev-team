@@ -41,10 +41,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "urllib.request",
-              "lending.domain.events"
-            ],
             "places": [
               {
                 "file": "lending/domain/events.py",

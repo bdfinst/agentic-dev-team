@@ -36,7 +36,9 @@
           ],
           "near": {
             "names": [
-              "book"
+              "`book`",
+              "book(",
+              ".book"
             ],
             "places": [
               {

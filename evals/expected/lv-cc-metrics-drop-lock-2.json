@@ -54,8 +54,7 @@
           ],
           "near": {
             "names": [
-              "add_many",
-              "self._lock"
+              "add_many"
             ],
             "places": [
               {

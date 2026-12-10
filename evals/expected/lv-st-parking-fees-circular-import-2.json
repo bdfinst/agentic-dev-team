@@ -34,8 +34,7 @@
           ],
           "near": {
             "names": [
-              "parking.service",
-              "parking.model"
+              "parking.service"
             ],
             "places": [
               {

@@ -44,7 +44,9 @@
           "near": {
             "names": [
               "write_csv",
-              "handle"
+              "`handle`",
+              "handle(",
+              ".handle"
             ],
             "places": [
               {

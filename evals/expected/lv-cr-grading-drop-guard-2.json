@@ -36,7 +36,9 @@
           ],
           "near": {
             "names": [
-              "average"
+              "`average`",
+              "average(",
+              ".average"
             ],
             "places": [
               {

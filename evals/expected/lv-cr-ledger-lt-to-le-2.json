@@ -33,10 +33,7 @@
           ],
           "near": {
             "names": [
-              "is_overdrawn",
-              "balance",
-              "account",
-              "self"
+              "is_overdrawn"
             ],
             "places": [
               {

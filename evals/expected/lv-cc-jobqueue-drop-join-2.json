@@ -38,7 +38,9 @@
           ],
           "near": {
             "names": [
-              "shutdown"
+              "`shutdown`",
+              "shutdown(",
+              ".shutdown"
             ],
             "places": [
               {

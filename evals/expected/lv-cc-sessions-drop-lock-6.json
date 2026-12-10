@@ -54,8 +54,9 @@
           ],
           "near": {
             "names": [
-              "reap",
-              "self._stats_lock"
+              "`reap`",
+              "reap(",
+              ".reap"
             ],
             "places": [
               {

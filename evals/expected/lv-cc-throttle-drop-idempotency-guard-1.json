@@ -38,7 +38,9 @@
           ],
           "near": {
             "names": [
-              "refund"
+              "`refund`",
+              "refund(",
+              ".refund"
             ],
             "places": [
               {

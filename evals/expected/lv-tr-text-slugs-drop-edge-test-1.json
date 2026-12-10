@@ -40,7 +40,10 @@
           ],
           "near": {
             "names": [
-              "slugify"
+              "test_slugify_of_an_empty_title_is_empty",
+              "`slugify`",
+              "slugify(",
+              ".slugify"
             ],
             "places": [
               {

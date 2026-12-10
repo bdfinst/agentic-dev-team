@@ -35,8 +35,7 @@
           ],
           "near": {
             "names": [
-              "shop.domain.shipping",
-              "shop.domain.ordering"
+              "shop.domain.shipping"
             ],
             "places": [
               {

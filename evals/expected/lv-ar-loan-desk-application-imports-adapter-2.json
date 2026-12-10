@@ -39,7 +39,6 @@
           ],
           "near": {
             "names": [
-              "lending.application.decide_loan",
               "lending.adapters.credit_http"
             ],
             "places": [

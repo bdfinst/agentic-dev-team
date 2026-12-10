@@ -42,8 +42,12 @@
           ],
           "near": {
             "names": [
-              "tail",
-              "last"
+              "`tail`",
+              "tail(",
+              ".tail",
+              "`last`",
+              "last(",
+              ".last"
             ],
             "places": [
               {

@@ -37,7 +37,6 @@
           ],
           "near": {
             "names": [
-              "lending.domain.events",
               "lending.adapters.credit_http"
             ],
             "places": [

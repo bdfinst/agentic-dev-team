@@ -33,9 +33,15 @@
           ],
           "near": {
             "names": [
-              "improved",
-              "after",
-              "before"
+              "`improved`",
+              "improved(",
+              ".improved",
+              "`after`",
+              "after(",
+              ".after",
+              "`before`",
+              "before(",
+              ".before"
             ],
             "places": [
               {

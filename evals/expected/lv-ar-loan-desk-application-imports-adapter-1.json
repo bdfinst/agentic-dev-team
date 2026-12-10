@@ -39,7 +39,6 @@
           ],
           "near": {
             "names": [
-              "lending.application.decide_loan",
               "lending.adapters.applications_sqlite"
             ],
             "places": [

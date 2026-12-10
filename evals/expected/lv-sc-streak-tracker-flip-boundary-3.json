@@ -48,8 +48,9 @@
           ],
           "near": {
             "names": [
-              "badge",
-              "streak_length",
+              "`badge`",
+              "badge(",
+              ".badge",
               "SILVER_DAYS",
               "criterion 5",
               "criterion #5",
@@ -67,7 +68,7 @@
                 "within": 0
               }
             ],
-            "within": 5
+            "within": 0
           }
         }
       ],

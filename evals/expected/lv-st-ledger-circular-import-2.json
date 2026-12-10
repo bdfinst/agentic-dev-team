@@ -34,8 +34,7 @@
           ],
           "near": {
             "names": [
-              "ledger.service",
-              "ledger.model"
+              "ledger.service"
             ],
             "places": [
               {

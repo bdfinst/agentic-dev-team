@@ -1,6 +1,6 @@
 {
   "fixture": "lv-sec-inventory-search-sec-shell-injection-1",
-  "description": "Generated from lv-sec-inventory-search: shell command built from user input and run with shell=True at inventory.py line 79; a correct review reports sec-shell-injection-inventory-line-79.",
+  "description": "Generated from lv-sec-inventory-search: shell command built from user input and run with shell=True at inventory.py line 81; a correct review reports sec-shell-injection-inventory-line-81.",
   "applicableAgents": [
     "security-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "sec-shell-injection-inventory-line-79",
+          "id": "sec-shell-injection-inventory-line-81",
           "anyOf": [
             "shell",
             "command injection",
@@ -37,7 +37,7 @@
             "places": [
               {
                 "file": "inventory.py",
-                "line": 79
+                "line": 81
               }
             ],
             "within": 5
@@ -50,7 +50,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "sec-shell-injection:1",
         "seed": "lv-sec-inventory-search",
-        "note": "Label follows from the mutation: shell command built from user input and run with shell=True at inventory.py line 79. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A03: Injection."
+        "note": "Label follows from the mutation: shell command built from user input and run with shell=True at inventory.py line 81. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A03: Injection."
       }
     }
   }

@@ -36,7 +36,9 @@
           ],
           "near": {
             "names": [
-              "deposit"
+              "`deposit`",
+              "deposit(",
+              ".deposit"
             ],
             "places": [
               {

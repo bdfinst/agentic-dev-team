@@ -38,7 +38,6 @@
           ],
           "near": {
             "names": [
-              "allow",
               "try_acquire"
             ],
             "places": [

@@ -54,8 +54,9 @@
           ],
           "near": {
             "names": [
-              "available",
-              "self._lock"
+              "`available`",
+              "available(",
+              ".available"
             ],
             "places": [
               {

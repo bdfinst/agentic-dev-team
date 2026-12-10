@@ -41,10 +41,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "urllib.request",
-              "fleet.domain.events"
-            ],
             "places": [
               {
                 "file": "fleet/domain/events.py",

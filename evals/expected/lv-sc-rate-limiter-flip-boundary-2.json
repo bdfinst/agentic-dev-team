@@ -48,9 +48,10 @@
           ],
           "near": {
             "names": [
-              "check",
+              "`check`",
+              "check(",
+              ".check",
               "MAX_CLIENT_ID_LENGTH",
-              "client_id",
               "criterion 6",
               "criterion #6",
               "AC6",
@@ -67,7 +68,7 @@
                 "within": 0
               }
             ],
-            "within": 5
+            "within": 0
           }
         }
       ],

@@ -39,7 +39,6 @@
           ],
           "near": {
             "names": [
-              "library.application.issue_loan",
               "library.adapters.catalog_http"
             ],
             "places": [

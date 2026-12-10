@@ -43,8 +43,7 @@
           ],
           "near": {
             "names": [
-              "read_events",
-              "handle"
+              "read_events"
             ],
             "places": [
               {

@@ -37,8 +37,6 @@
           ],
           "near": {
             "names": [
-              "reject",
-              "_status",
               "reject_loan"
             ],
             "places": [

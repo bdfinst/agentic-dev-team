@@ -44,7 +44,9 @@
           "near": {
             "names": [
               "fetch_rate",
-              "reply"
+              "`reply`",
+              "reply(",
+              ".reply"
             ],
             "places": [
               {

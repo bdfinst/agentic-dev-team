@@ -34,8 +34,9 @@
           ],
           "near": {
             "names": [
-              "shutdown",
-              "asyncio.gather"
+              "`shutdown`",
+              "shutdown(",
+              ".shutdown"
             ],
             "places": [
               {

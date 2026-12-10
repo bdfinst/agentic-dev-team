@@ -33,9 +33,10 @@
           ],
           "near": {
             "names": [
-              "reserve",
-              "on_hand",
-              "quantity"
+              "`reserve`",
+              "reserve(",
+              ".reserve",
+              "on_hand"
             ],
             "places": [
               {

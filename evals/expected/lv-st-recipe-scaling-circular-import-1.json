@@ -33,10 +33,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "recipes.rules",
-              "recipes.model"
-            ],
             "places": [
               {
                 "file": "recipes/model.py",

@@ -43,8 +43,7 @@
           ],
           "near": {
             "names": [
-              "price_changes",
-              "conn"
+              "price_changes"
             ],
             "places": [
               {

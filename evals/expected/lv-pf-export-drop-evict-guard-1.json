@@ -40,10 +40,9 @@
           ],
           "near": {
             "names": [
-              "remember",
-              "_limit",
-              "_titles",
-              "self"
+              "`remember`",
+              "remember(",
+              ".remember"
             ],
             "places": [
               {

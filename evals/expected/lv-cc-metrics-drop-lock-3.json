@@ -54,8 +54,7 @@
           ],
           "near": {
             "names": [
-              "record_event",
-              "self._lock"
+              "record_event"
             ],
             "places": [
               {

@@ -35,10 +35,7 @@
           ],
           "near": {
             "names": [
-              "next_open_start",
-              "CLOSE_HOUR",
-              "hour",
-              "length"
+              "next_open_start"
             ],
             "places": [
               {

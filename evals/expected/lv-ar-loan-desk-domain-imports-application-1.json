@@ -37,10 +37,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "lending.domain.events",
-              "lending.application.decide_loan"
-            ],
             "places": [
               {
                 "file": "lending/domain/events.py",

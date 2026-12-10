@@ -34,8 +34,7 @@
           ],
           "near": {
             "names": [
-              "post_webhook",
-              "urlopen"
+              "post_webhook"
             ],
             "places": [
               {

@@ -39,9 +39,9 @@
           ],
           "near": {
             "names": [
-              "move",
-              "low.lock",
-              "high.lock"
+              "`move`",
+              "move(",
+              ".move"
             ],
             "places": [
               {

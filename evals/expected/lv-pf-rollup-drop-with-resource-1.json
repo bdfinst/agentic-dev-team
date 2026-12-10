@@ -43,8 +43,9 @@
           ],
           "near": {
             "names": [
-              "rollup",
-              "conn"
+              "`rollup`",
+              "rollup(",
+              ".rollup"
             ],
             "places": [
               {

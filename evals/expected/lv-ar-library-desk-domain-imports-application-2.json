@@ -37,10 +37,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "library.domain.lending",
-              "library.application.issue_loan"
-            ],
             "places": [
               {
                 "file": "library/domain/lending.py",

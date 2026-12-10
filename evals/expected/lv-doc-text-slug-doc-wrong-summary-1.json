@@ -36,7 +36,9 @@
           ],
           "near": {
             "names": [
-              "initials"
+              "`initials`",
+              "initials(",
+              ".initials"
             ],
             "places": [
               {

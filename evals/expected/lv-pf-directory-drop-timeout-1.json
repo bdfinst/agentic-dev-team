@@ -34,8 +34,7 @@
           ],
           "near": {
             "names": [
-              "avatar_exists",
-              "urlopen"
+              "avatar_exists"
             ],
             "places": [
               {

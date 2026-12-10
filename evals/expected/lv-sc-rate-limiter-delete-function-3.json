@@ -49,7 +49,9 @@
           ],
           "near": {
             "names": [
-              "reset",
+              "`reset`",
+              "reset(",
+              ".reset",
               "criterion 8",
               "criterion #8",
               "AC8",
@@ -66,7 +68,7 @@
                 "within": 0
               }
             ],
-            "within": 5
+            "within": 0
           }
         }
       ],

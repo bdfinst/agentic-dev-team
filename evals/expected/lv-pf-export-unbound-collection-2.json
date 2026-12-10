@@ -42,8 +42,7 @@
           ],
           "near": {
             "names": [
-              "__init__",
-              "entries"
+              "ExportHistory.__init__"
             ],
             "places": [
               {

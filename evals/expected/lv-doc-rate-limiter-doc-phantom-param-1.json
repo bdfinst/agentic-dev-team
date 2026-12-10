@@ -39,9 +39,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "SlidingWindowLimiter"
-            ],
             "places": [
               {
                 "file": "limiter.py",

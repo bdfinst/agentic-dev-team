@@ -39,7 +39,6 @@
           ],
           "near": {
             "names": [
-              "helpdesk.application.triage_ticket",
               "helpdesk.adapters.pager_http"
             ],
             "places": [

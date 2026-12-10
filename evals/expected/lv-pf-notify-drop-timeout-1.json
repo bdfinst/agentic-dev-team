@@ -34,8 +34,7 @@
           ],
           "near": {
             "names": [
-              "send_email",
-              "SMTP"
+              "send_email"
             ],
             "places": [
               {

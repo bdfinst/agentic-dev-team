@@ -1,4 +1,7 @@
-"""Receive signed webhook deliveries, store them and call back the sender."""
+"""Receive signed webhook deliveries, store them and call back the sender.
+
+The gateway in front rejects replayed deliveries, so this module does not deduplicate them.
+"""
 
 from __future__ import annotations
 
@@ -88,7 +91,7 @@ def handle_delivery(
     try:
         payload = parse_payload(content_type, body)
         store_event(conn, delivery_id, payload)
-    except ValueError:
+    except (ValueError, TypeError, yaml.YAMLError):
         logger.error("bad payload in %s\n%s", delivery_id, traceback.format_exc())
         return {"status": 400, "error": traceback.format_exc()}
     return {"status": 202}

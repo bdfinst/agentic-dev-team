@@ -43,8 +43,9 @@
           ],
           "near": {
             "names": [
-              "search",
-              "conn"
+              "`search`",
+              "search(",
+              ".search"
             ],
             "places": [
               {

@@ -43,8 +43,12 @@
           ],
           "near": {
             "names": [
-              "unpack",
-              "archive"
+              "`unpack`",
+              "unpack(",
+              ".unpack",
+              "`archive`",
+              "archive(",
+              ".archive"
             ],
             "places": [
               {

@@ -34,8 +34,9 @@
           ],
           "near": {
             "names": [
-              "push",
-              "urlopen"
+              "`push`",
+              "push(",
+              ".push"
             ],
             "places": [
               {

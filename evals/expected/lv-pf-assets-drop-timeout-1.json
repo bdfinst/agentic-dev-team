@@ -34,8 +34,9 @@
           ],
           "near": {
             "names": [
-              "reachable",
-              "create_connection"
+              "`reachable`",
+              "reachable(",
+              ".reachable"
             ],
             "places": [
               {

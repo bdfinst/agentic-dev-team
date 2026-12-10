@@ -38,7 +38,6 @@
           ],
           "near": {
             "names": [
-              "cases_needed",
               "total_cases_to_order"
             ],
             "places": [

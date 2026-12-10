@@ -41,9 +41,11 @@
           ],
           "near": {
             "names": [
-              "receive",
-              "Inventory",
-              "received quantity must be positive"
+              "received quantity must be positive",
+              "`receive`",
+              "receive(",
+              ".receive",
+              "test_receiving_a_non_positive_quantity_is_rejected"
             ],
             "places": [
               {

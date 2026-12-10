@@ -45,7 +45,8 @@
           ],
           "near": {
             "names": [
-              "test_case_1"
+              "test_case_1",
+              "test_slugify_lowercases_and_joins_words_with_hyphens"
             ],
             "places": [
               {

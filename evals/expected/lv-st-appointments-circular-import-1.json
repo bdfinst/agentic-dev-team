@@ -33,10 +33,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "clinic.rules",
-              "clinic.model"
-            ],
             "places": [
               {
                 "file": "clinic/model.py",

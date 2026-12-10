@@ -37,10 +37,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "clinic.domain.events",
-              "clinic.application.book_appointment"
-            ],
             "places": [
               {
                 "file": "clinic/domain/events.py",

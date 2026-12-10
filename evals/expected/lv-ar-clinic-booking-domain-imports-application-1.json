@@ -38,8 +38,7 @@
           ],
           "near": {
             "names": [
-              "clinic.domain.billing",
-              "clinic.application.book_appointment"
+              "clinic.domain.billing"
             ],
             "places": [
               {

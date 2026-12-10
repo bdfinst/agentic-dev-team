@@ -34,7 +34,9 @@
           ],
           "near": {
             "names": [
-              "shutdown",
+              "`shutdown`",
+              "shutdown(",
+              ".shutdown",
               "self._store.close"
             ],
             "places": [

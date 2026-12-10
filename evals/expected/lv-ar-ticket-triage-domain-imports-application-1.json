@@ -38,8 +38,7 @@
           ],
           "near": {
             "names": [
-              "helpdesk.domain.escalations",
-              "helpdesk.application.triage_ticket"
+              "helpdesk.domain.escalations"
             ],
             "places": [
               {

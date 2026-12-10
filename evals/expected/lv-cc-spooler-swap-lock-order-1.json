@@ -39,9 +39,9 @@
           ],
           "near": {
             "names": [
-              "snapshot",
-              "self._queue_lock",
-              "self._stats_lock"
+              "`snapshot`",
+              "snapshot(",
+              ".snapshot"
             ],
             "places": [
               {

@@ -35,7 +35,6 @@
           ],
           "near": {
             "names": [
-              "clinic.domain.scheduling",
               "clinic.domain.billing"
             ],
             "places": [

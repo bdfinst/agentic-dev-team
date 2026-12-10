@@ -42,8 +42,7 @@
           ],
           "near": {
             "names": [
-              "deliver_all",
-              "signature"
+              "deliver_all"
             ],
             "places": [
               {

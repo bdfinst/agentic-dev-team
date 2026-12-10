@@ -38,7 +38,6 @@
           ],
           "near": {
             "names": [
-              "priority_score",
               "to_ticket_dto"
             ],
             "places": [

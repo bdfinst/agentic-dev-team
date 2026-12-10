@@ -40,9 +40,9 @@
           ],
           "near": {
             "names": [
-              "CACHE_LIMIT",
-              "_rates",
-              "self"
+              "`put`",
+              "put(",
+              ".put"
             ],
             "places": [
               {

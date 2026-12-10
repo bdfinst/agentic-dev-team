@@ -39,9 +39,9 @@
           ],
           "near": {
             "names": [
-              "audit",
-              "self._lock",
-              "self._log_lock"
+              "`audit`",
+              "audit(",
+              ".audit"
             ],
             "places": [
               {

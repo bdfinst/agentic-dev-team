@@ -35,8 +35,7 @@
           ],
           "near": {
             "names": [
-              "line_total",
-              "quantity"
+              "line_total"
             ],
             "places": [
               {

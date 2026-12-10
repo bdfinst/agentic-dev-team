@@ -38,7 +38,6 @@
           ],
           "near": {
             "names": [
-              "can_renew",
               "to_checkout_dto"
             ],
             "places": [

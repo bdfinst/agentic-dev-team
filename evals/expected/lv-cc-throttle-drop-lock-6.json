@@ -54,8 +54,7 @@
           ],
           "near": {
             "names": [
-              "top_up",
-              "self._budget_lock"
+              "top_up"
             ],
             "places": [
               {

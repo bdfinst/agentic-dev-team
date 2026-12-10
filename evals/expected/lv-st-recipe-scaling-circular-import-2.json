@@ -34,8 +34,7 @@
           ],
           "near": {
             "names": [
-              "recipes.service",
-              "recipes.model"
+              "recipes.service"
             ],
             "places": [
               {

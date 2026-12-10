@@ -34,8 +34,7 @@
           ],
           "near": {
             "names": [
-              "get_with_retry",
-              "self.get"
+              "get_with_retry"
             ],
             "places": [
               {

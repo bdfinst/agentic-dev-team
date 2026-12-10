@@ -32,7 +32,10 @@
           ],
           "near": {
             "names": [
-              "calculate_payment"
+              "calculate_payment",
+              "`payment`",
+              "payment(",
+              ".payment"
             ],
             "places": [
               {

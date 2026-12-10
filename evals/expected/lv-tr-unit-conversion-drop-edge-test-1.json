@@ -40,6 +40,7 @@
           ],
           "near": {
             "names": [
+              "test_length_of_zero_is_zero_in_any_unit",
               "convert_length"
             ],
             "places": [

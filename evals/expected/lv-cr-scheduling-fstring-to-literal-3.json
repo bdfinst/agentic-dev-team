@@ -36,7 +36,9 @@
           ],
           "near": {
             "names": [
-              "describe"
+              "`describe`",
+              "describe(",
+              ".describe"
             ],
             "places": [
               {

@@ -35,8 +35,7 @@
           ],
           "near": {
             "names": [
-              "page_count",
-              "page_size"
+              "page_count"
             ],
             "places": [
               {

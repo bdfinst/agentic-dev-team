@@ -35,7 +35,6 @@
           ],
           "near": {
             "names": [
-              "PAYOFF_PENALTY_RATE",
               "estimate_payoff_penalty"
             ],
             "places": [

@@ -33,9 +33,15 @@
           ],
           "near": {
             "names": [
-              "overlaps",
-              "first",
-              "second"
+              "`overlaps`",
+              "overlaps(",
+              ".overlaps",
+              "`first`",
+              "first(",
+              ".first",
+              "`second`",
+              "second(",
+              ".second"
             ],
             "places": [
               {

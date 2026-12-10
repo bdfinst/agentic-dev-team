@@ -42,7 +42,6 @@
           ],
           "near": {
             "names": [
-              "urllib.request",
               "clinic.domain.billing"
             ],
             "places": [

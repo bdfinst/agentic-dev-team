@@ -37,10 +37,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "fleet.domain.events",
-              "fleet.application.assign_job"
-            ],
             "places": [
               {
                 "file": "fleet/domain/events.py",

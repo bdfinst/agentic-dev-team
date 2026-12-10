@@ -36,7 +36,9 @@
           ],
           "near": {
             "names": [
-              "current",
+              "`current`",
+              "current(",
+              ".current",
               "collect_pages"
             ],
             "places": [

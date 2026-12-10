@@ -1,6 +1,6 @@
 {
   "fixture": "lv-sec-inventory-search-sec-authz-drop-2",
-  "description": "Generated from lv-sec-inventory-search: authorization check removed at inventory.py line 69; a correct review reports sec-authz-drop-inventory-line-69.",
+  "description": "Generated from lv-sec-inventory-search: authorization check removed at inventory.py line 71; a correct review reports sec-authz-drop-inventory-line-71.",
   "applicableAgents": [
     "security-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "sec-authz-drop-inventory-line-69",
+          "id": "sec-authz-drop-inventory-line-71",
           "anyOf": [
             "authoriz",
             "ownership",
@@ -41,11 +41,11 @@
             "places": [
               {
                 "file": "inventory.py",
-                "line": 68
+                "line": 70
               },
               {
                 "file": "inventory.py",
-                "line": 69
+                "line": 71
               }
             ],
             "within": 5
@@ -58,7 +58,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "sec-authz-drop:2",
         "seed": "lv-sec-inventory-search",
-        "note": "Label follows from the mutation: authorization check removed at inventory.py line 69. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A01: Broken Access Control."
+        "note": "Label follows from the mutation: authorization check removed at inventory.py line 71. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A01: Broken Access Control."
       }
     }
   }

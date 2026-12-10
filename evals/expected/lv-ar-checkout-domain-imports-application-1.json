@@ -37,10 +37,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "shop.domain.events",
-              "shop.application.place_order"
-            ],
             "places": [
               {
                 "file": "shop/domain/events.py",

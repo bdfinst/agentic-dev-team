@@ -37,7 +37,7 @@
           ],
           "near": {
             "names": [
-              "MetricConverter",
+              "ScalingService.__init__",
               "__init__"
             ],
             "places": [

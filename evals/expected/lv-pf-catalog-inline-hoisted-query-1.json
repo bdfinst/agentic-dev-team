@@ -42,8 +42,7 @@
           ],
           "near": {
             "names": [
-              "price_changes",
-              "margin"
+              "price_changes"
             ],
             "places": [
               {

@@ -38,8 +38,6 @@
           ],
           "near": {
             "names": [
-              "load_ledger",
-              "Path",
               "read_ledger"
             ],
             "places": [

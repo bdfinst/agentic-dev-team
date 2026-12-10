@@ -43,8 +43,12 @@
           ],
           "near": {
             "names": [
-              "notify",
-              "response"
+              "`notify`",
+              "notify(",
+              ".notify",
+              "`response`",
+              "response(",
+              ".response"
             ],
             "places": [
               {

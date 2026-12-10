@@ -40,9 +40,9 @@
           ],
           "near": {
             "names": [
-              "MAX_PENDING",
-              "_samples",
-              "self"
+              "`add`",
+              "add(",
+              ".add"
             ],
             "places": [
               {

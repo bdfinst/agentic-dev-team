@@ -34,7 +34,9 @@
           "near": {
             "names": [
               "page_count",
-              "rest"
+              "`rest`",
+              "rest(",
+              ".rest"
             ],
             "places": [
               {

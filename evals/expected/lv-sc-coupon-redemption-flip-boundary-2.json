@@ -48,12 +48,13 @@
           ],
           "near": {
             "names": [
-              "redeem",
-              "days",
+              "`redeem`",
+              "redeem(",
+              ".redeem",
+              "`today`",
+              "today(",
+              ".today",
               "VALID_DAYS",
-              "today",
-              "issued_on",
-              "coupon",
               "criterion 1",
               "criterion #1",
               "AC1",
@@ -70,7 +71,7 @@
                 "within": 0
               }
             ],
-            "within": 5
+            "within": 0
           }
         }
       ],

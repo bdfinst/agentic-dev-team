@@ -41,8 +41,9 @@
           ],
           "near": {
             "names": [
+              "too many pairs",
               "parse_pairs",
-              "too many pairs"
+              "test_parse_pairs_rejects_one_pair_over_the_maximum"
             ],
             "places": [
               {

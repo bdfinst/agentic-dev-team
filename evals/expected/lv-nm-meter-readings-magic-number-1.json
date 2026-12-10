@@ -35,7 +35,6 @@
           ],
           "near": {
             "names": [
-              "TIER_TWO_RATE",
               "calculate_bill"
             ],
             "places": [

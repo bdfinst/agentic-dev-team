@@ -36,7 +36,9 @@
           ],
           "near": {
             "names": [
-              "reserve"
+              "`reserve`",
+              "reserve(",
+              ".reserve"
             ],
             "places": [
               {

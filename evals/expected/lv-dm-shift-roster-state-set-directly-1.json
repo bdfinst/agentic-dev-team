@@ -37,8 +37,6 @@
           ],
           "near": {
             "names": [
-              "assign",
-              "_status",
               "assign_shift"
             ],
             "places": [

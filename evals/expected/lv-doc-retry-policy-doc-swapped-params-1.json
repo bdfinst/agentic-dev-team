@@ -36,7 +36,9 @@
           ],
           "near": {
             "names": [
-              "jittered"
+              "`jittered`",
+              "jittered(",
+              ".jittered"
             ],
             "places": [
               {

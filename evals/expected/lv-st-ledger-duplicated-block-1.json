@@ -38,7 +38,6 @@
           ],
           "near": {
             "names": [
-              "to_cents",
               "total_for_period"
             ],
             "places": [

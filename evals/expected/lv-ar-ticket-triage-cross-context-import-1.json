@@ -35,8 +35,7 @@
           ],
           "near": {
             "names": [
-              "helpdesk.domain.escalations",
-              "helpdesk.domain.tickets"
+              "helpdesk.domain.escalations"
             ],
             "places": [
               {

@@ -40,7 +40,10 @@
           ],
           "near": {
             "names": [
-              "weeks"
+              "test_a_range_of_exactly_one_week_has_one_week",
+              "`weeks`",
+              "weeks(",
+              ".weeks"
             ],
             "places": [
               {

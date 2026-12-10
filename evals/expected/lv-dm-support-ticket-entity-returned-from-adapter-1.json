@@ -36,7 +36,6 @@
           ],
           "near": {
             "names": [
-              "ticket",
               "get_ticket"
             ],
             "places": [

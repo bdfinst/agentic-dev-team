@@ -32,7 +32,8 @@
           ],
           "near": {
             "names": [
-              "find_missing_credits"
+              "find_missing_credits",
+              "missing_credits"
             ],
             "places": [
               {

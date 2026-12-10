@@ -43,8 +43,7 @@
           ],
           "near": {
             "names": [
-              "load_users",
-              "conn"
+              "load_users"
             ],
             "places": [
               {

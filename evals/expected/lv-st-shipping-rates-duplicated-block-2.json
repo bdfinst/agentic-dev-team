@@ -38,8 +38,9 @@
           ],
           "near": {
             "names": [
-              "round_up_half",
-              "quote"
+              "`quote`",
+              "quote(",
+              ".quote"
             ],
             "places": [
               {

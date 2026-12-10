@@ -37,7 +37,6 @@
           ],
           "near": {
             "names": [
-              "hotel.domain.events",
               "hotel.adapters.reservations_sqlite"
             ],
             "places": [

@@ -35,7 +35,6 @@
           ],
           "near": {
             "names": [
-              "SECONDS_PER_HOUR",
               "calculate_refund"
             ],
             "places": [

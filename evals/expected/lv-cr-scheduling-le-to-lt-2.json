@@ -35,9 +35,7 @@
           ],
           "near": {
             "names": [
-              "is_valid_slot",
-              "MAX_BOOKING_HOURS",
-              "start"
+              "is_valid_slot"
             ],
             "places": [
               {

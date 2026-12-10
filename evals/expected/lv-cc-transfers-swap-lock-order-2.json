@@ -39,9 +39,7 @@
           ],
           "near": {
             "names": [
-              "combined_balance",
-              "low.lock",
-              "high.lock"
+              "combined_balance"
             ],
             "places": [
               {

@@ -35,7 +35,6 @@
           ],
           "near": {
             "names": [
-              "REST_BREAK_MINUTES",
               "estimate_leg_duration"
             ],
             "places": [

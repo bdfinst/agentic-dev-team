@@ -35,7 +35,6 @@
           ],
           "near": {
             "names": [
-              "REGULAR_HOURS_LIMIT",
               "_overtime_hours"
             ],
             "places": [

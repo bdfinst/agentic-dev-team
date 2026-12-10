@@ -37,7 +37,6 @@
           ],
           "near": {
             "names": [
-              "payroll.domain.events",
               "payroll.adapters.bank_http"
             ],
             "places": [

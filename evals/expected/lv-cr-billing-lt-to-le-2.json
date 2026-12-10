@@ -33,8 +33,7 @@
           ],
           "near": {
             "names": [
-              "late_fee",
-              "days_overdue"
+              "late_fee"
             ],
             "places": [
               {

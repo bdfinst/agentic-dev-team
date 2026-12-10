@@ -37,7 +37,6 @@
           ],
           "near": {
             "names": [
-              "order_total",
               "export_csv"
             ],
             "places": [

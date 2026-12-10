@@ -37,8 +37,6 @@
           ],
           "near": {
             "names": [
-              "cancel",
-              "_status",
               "cancel_order"
             ],
             "places": [

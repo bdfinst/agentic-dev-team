@@ -37,8 +37,9 @@
           ],
           "near": {
             "names": [
-              "clear",
-              "replay"
+              "`replay`",
+              "replay(",
+              ".replay"
             ],
             "places": [
               {

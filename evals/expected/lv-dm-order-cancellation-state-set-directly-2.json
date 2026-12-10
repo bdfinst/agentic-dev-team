@@ -37,8 +37,6 @@
           ],
           "near": {
             "names": [
-              "mark_shipped",
-              "_status",
               "ship_order"
             ],
             "places": [

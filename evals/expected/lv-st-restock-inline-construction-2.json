@@ -37,8 +37,7 @@
           ],
           "near": {
             "names": [
-              "SystemClock",
-              "__init__"
+              "RestockService.__init__"
             ],
             "places": [
               {

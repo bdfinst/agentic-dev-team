@@ -33,9 +33,7 @@
           ],
           "near": {
             "names": [
-              "format_status",
-              "count",
-              "LIMIT"
+              "format_status"
             ],
             "places": [
               {

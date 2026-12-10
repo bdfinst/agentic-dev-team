@@ -37,8 +37,6 @@
           ],
           "near": {
             "names": [
-              "redeem",
-              "_status",
               "redeem_coupon"
             ],
             "places": [

@@ -37,8 +37,6 @@
           ],
           "near": {
             "names": [
-              "confirm",
-              "_status",
               "confirm_booking"
             ],
             "places": [

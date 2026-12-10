@@ -32,7 +32,8 @@
           ],
           "near": {
             "names": [
-              "calculate_late_fee"
+              "calculate_late_fee",
+              "late_fee"
             ],
             "places": [
               {

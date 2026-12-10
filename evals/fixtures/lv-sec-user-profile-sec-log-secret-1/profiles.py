@@ -109,5 +109,7 @@ def confirm_email_change(
             "email change rejected for user %s with token %s", user_id, presented_token
         )
         return False
+    conn.execute("DELETE FROM email_changes WHERE user_id = ?", (user_id,))
+    conn.commit()
     logger.info("email change confirmed for user %s", user_id)
     return True

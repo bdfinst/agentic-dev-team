@@ -32,7 +32,8 @@
           ],
           "near": {
             "names": [
-              "find_fuel_stops"
+              "find_fuel_stops",
+              "fuel_stops"
             ],
             "places": [
               {

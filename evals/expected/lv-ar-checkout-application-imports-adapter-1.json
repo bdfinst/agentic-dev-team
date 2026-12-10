@@ -39,7 +39,6 @@
           ],
           "near": {
             "names": [
-              "shop.application.place_order",
               "shop.adapters.orders_sqlite"
             ],
             "places": [

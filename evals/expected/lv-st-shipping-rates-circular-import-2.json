@@ -34,8 +34,7 @@
           ],
           "near": {
             "names": [
-              "shipping.service",
-              "shipping.model"
+              "shipping.service"
             ],
             "places": [
               {

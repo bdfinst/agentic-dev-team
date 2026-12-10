@@ -34,8 +34,7 @@
           ],
           "near": {
             "names": [
-              "deliver_all",
-              "SMTP"
+              "deliver_all"
             ],
             "places": [
               {

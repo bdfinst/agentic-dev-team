@@ -38,7 +38,6 @@
           ],
           "near": {
             "names": [
-              "hours_left",
               "to_ticket_dto"
             ],
             "places": [

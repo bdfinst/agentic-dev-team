@@ -33,9 +33,7 @@
           ],
           "near": {
             "names": [
-              "line_total",
-              "quantity",
-              "BULK_THRESHOLD"
+              "line_total"
             ],
             "places": [
               {

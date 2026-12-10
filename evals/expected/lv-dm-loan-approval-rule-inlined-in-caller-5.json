@@ -38,7 +38,6 @@
           ],
           "near": {
             "names": [
-              "monthly_headroom",
               "quote_loan"
             ],
             "places": [

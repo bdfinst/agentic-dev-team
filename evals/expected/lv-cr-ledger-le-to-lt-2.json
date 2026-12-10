@@ -35,8 +35,9 @@
           ],
           "near": {
             "names": [
-              "withdraw",
-              "amount"
+              "`withdraw`",
+              "withdraw(",
+              ".withdraw"
             ],
             "places": [
               {

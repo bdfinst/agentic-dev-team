@@ -38,7 +38,9 @@
           ],
           "near": {
             "names": [
-              "transfer"
+              "`transfer`",
+              "transfer(",
+              ".transfer"
             ],
             "places": [
               {

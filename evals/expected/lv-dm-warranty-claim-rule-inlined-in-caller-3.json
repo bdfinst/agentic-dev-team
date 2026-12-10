@@ -38,7 +38,6 @@
           ],
           "near": {
             "names": [
-              "is_covered",
               "to_claim_dto"
             ],
             "places": [

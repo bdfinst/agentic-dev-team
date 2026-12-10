@@ -34,7 +34,9 @@
           ],
           "near": {
             "names": [
-              "warm",
+              "`warm`",
+              "warm(",
+              ".warm",
               "asyncio.gather"
             ],
             "places": [

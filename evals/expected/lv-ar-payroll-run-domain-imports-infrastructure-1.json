@@ -41,10 +41,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "sqlite3",
-              "payroll.domain.events"
-            ],
             "places": [
               {
                 "file": "payroll/domain/events.py",

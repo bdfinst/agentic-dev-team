@@ -49,7 +49,9 @@
           ],
           "near": {
             "names": [
-              "remaining",
+              "`remaining`",
+              "remaining(",
+              ".remaining",
               "criterion 7",
               "criterion #7",
               "AC7",
@@ -70,7 +72,7 @@
                 "within": 0
               }
             ],
-            "within": 5
+            "within": 0
           }
         }
       ],

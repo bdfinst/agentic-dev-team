@@ -32,7 +32,8 @@
           ],
           "near": {
             "names": [
-              "calculate_stay_cost"
+              "calculate_stay_cost",
+              "stay_cost"
             ],
             "places": [
               {

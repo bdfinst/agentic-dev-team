@@ -38,7 +38,6 @@
           ],
           "near": {
             "names": [
-              "remaining_value",
               "to_coupon_dto"
             ],
             "places": [

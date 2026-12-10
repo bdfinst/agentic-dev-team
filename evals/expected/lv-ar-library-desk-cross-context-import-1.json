@@ -35,7 +35,6 @@
           ],
           "near": {
             "names": [
-              "library.domain.lending",
               "library.domain.notices"
             ],
             "places": [

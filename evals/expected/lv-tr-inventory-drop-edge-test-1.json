@@ -40,8 +40,13 @@
           ],
           "near": {
             "names": [
-              "reserve",
-              "available"
+              "test_reserving_exactly_the_available_stock_is_allowed",
+              "`reserve`",
+              "reserve(",
+              ".reserve",
+              "`available`",
+              "available(",
+              ".available"
             ],
             "places": [
               {

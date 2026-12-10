@@ -45,7 +45,8 @@
           ],
           "near": {
             "names": [
-              "test_case_1"
+              "test_case_1",
+              "test_to_roman_uses_subtractive_pairs"
             ],
             "places": [
               {

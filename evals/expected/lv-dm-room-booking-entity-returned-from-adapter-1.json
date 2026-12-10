@@ -36,7 +36,6 @@
           ],
           "near": {
             "names": [
-              "booking",
               "get_booking"
             ],
             "places": [

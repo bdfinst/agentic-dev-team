@@ -33,8 +33,7 @@
           ],
           "near": {
             "names": [
-              "tier_label",
-              "weight_kg"
+              "tier_label"
             ],
             "places": [
               {

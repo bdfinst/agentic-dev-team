@@ -36,7 +36,10 @@
           ],
           "near": {
             "names": [
-              "estimate_payoff_penalty"
+              "estimate_payoff_penalty",
+              "`handle`",
+              "handle(",
+              ".handle"
             ],
             "places": [
               {

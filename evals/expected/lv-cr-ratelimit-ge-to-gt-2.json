@@ -36,8 +36,9 @@
           "near": {
             "names": [
               "is_burst",
-              "BURST_LIMIT",
-              "recent"
+              "`recent`",
+              "recent(",
+              ".recent"
             ],
             "places": [
               {

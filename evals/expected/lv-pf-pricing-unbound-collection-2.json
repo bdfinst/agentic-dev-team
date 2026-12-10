@@ -42,8 +42,8 @@
           ],
           "near": {
             "names": [
-              "__init__",
-              "history"
+              "RateCache.__init__",
+              "__init__"
             ],
             "places": [
               {

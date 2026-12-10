@@ -42,8 +42,7 @@
           ],
           "near": {
             "names": [
-              "within_quota",
-              "quota"
+              "within_quota"
             ],
             "places": [
               {

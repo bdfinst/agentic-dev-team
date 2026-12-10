@@ -34,8 +34,7 @@
           ],
           "near": {
             "names": [
-              "hold_many",
-              "self.hold"
+              "hold_many"
             ],
             "places": [
               {

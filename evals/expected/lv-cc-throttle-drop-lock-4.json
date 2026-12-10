@@ -54,8 +54,9 @@
           ],
           "near": {
             "names": [
-              "bucket",
-              "self._lock"
+              "`bucket`",
+              "bucket(",
+              ".bucket"
             ],
             "places": [
               {

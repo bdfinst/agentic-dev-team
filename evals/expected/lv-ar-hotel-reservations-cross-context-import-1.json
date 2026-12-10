@@ -35,8 +35,7 @@
           ],
           "near": {
             "names": [
-              "hotel.domain.housekeeping",
-              "hotel.domain.reservations"
+              "hotel.domain.housekeeping"
             ],
             "places": [
               {

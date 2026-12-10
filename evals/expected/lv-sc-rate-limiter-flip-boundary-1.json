@@ -50,7 +50,6 @@
             "names": [
               "_current",
               "WINDOW_SECONDS",
-              "start",
               "criterion 3",
               "criterion #3",
               "AC3",
@@ -67,7 +66,7 @@
                 "within": 0
               }
             ],
-            "within": 5
+            "within": 0
           }
         }
       ],

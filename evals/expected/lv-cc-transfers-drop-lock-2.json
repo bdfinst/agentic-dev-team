@@ -54,8 +54,9 @@
           ],
           "near": {
             "names": [
-              "close",
-              "self._lock"
+              "`close`",
+              "close(",
+              ".close"
             ],
             "places": [
               {

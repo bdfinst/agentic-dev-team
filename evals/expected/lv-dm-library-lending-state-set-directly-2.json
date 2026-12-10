@@ -37,8 +37,6 @@
           ],
           "near": {
             "names": [
-              "declare_lost",
-              "_status",
               "report_lost"
             ],
             "places": [

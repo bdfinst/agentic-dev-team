@@ -37,7 +37,6 @@
           ],
           "near": {
             "names": [
-              "payroll.domain.events",
               "payroll.adapters.timesheets_sqlite"
             ],
             "places": [

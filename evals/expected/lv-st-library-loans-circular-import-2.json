@@ -34,8 +34,7 @@
           ],
           "near": {
             "names": [
-              "loans.service",
-              "loans.model"
+              "loans.service"
             ],
             "places": [
               {

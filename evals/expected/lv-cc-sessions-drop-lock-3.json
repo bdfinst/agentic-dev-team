@@ -54,8 +54,9 @@
           ],
           "near": {
             "names": [
-              "touch",
-              "self._lock"
+              "`touch`",
+              "touch(",
+              ".touch"
             ],
             "places": [
               {

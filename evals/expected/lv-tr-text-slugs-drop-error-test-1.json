@@ -41,8 +41,11 @@
           ],
           "near": {
             "names": [
-              "slugify",
-              "title must be a string"
+              "title must be a string",
+              "`slugify`",
+              "slugify(",
+              ".slugify",
+              "test_slugify_rejects_a_non_string_title"
             ],
             "places": [
               {

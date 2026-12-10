@@ -37,8 +37,7 @@
           ],
           "near": {
             "names": [
-              "BarrierGate",
-              "__init__"
+              "FeeService.__init__"
             ],
             "places": [
               {

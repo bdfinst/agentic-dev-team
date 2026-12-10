@@ -43,8 +43,7 @@
           ],
           "near": {
             "names": [
-              "host_count",
-              "conn"
+              "host_count"
             ],
             "places": [
               {

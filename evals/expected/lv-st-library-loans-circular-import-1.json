@@ -33,10 +33,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "loans.rules",
-              "loans.model"
-            ],
             "places": [
               {
                 "file": "loans/model.py",

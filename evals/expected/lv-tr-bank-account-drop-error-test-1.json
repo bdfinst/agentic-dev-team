@@ -41,9 +41,11 @@
           ],
           "near": {
             "names": [
-              "deposit",
-              "Account",
-              "deposit must be positive"
+              "deposit must be positive",
+              "`deposit`",
+              "deposit(",
+              ".deposit",
+              "test_deposit_must_be_positive"
             ],
             "places": [
               {

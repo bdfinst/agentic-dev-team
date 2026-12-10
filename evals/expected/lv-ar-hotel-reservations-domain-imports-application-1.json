@@ -37,10 +37,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "hotel.domain.events",
-              "hotel.application.guarantee_reservation"
-            ],
             "places": [
               {
                 "file": "hotel/domain/events.py",

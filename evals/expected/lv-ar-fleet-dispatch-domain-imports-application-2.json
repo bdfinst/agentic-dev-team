@@ -38,8 +38,7 @@
           ],
           "near": {
             "names": [
-              "fleet.domain.maintenance",
-              "fleet.application.assign_job"
+              "fleet.domain.maintenance"
             ],
             "places": [
               {

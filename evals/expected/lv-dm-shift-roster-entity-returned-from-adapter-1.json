@@ -36,7 +36,6 @@
           ],
           "near": {
             "names": [
-              "shift",
               "get_shift"
             ],
             "places": [

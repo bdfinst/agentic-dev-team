@@ -37,10 +37,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "library.domain.events",
-              "library.application.issue_loan"
-            ],
             "places": [
               {
                 "file": "library/domain/events.py",

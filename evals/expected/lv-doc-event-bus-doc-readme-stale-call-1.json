@@ -37,9 +37,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "subscribe"
-            ],
             "places": [
               {
                 "file": "README.md",

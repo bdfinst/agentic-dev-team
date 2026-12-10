@@ -36,7 +36,6 @@
           ],
           "near": {
             "names": [
-              "order",
               "get_order"
             ],
             "places": [

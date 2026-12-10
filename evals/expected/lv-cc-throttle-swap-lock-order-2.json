@@ -39,9 +39,9 @@
           ],
           "near": {
             "names": [
-              "report",
-              "self._budget_lock",
-              "self._audit_lock"
+              "`report`",
+              "report(",
+              ".report"
             ],
             "places": [
               {

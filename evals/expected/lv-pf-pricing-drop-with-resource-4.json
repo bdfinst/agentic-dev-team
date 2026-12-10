@@ -43,8 +43,9 @@
           ],
           "near": {
             "names": [
-              "convert",
-              "conn"
+              "`convert`",
+              "convert(",
+              ".convert"
             ],
             "places": [
               {

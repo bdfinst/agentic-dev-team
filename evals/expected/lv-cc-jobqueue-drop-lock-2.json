@@ -54,8 +54,9 @@
           ],
           "near": {
             "names": [
-              "submit",
-              "self._lock"
+              "`submit`",
+              "submit(",
+              ".submit"
             ],
             "places": [
               {

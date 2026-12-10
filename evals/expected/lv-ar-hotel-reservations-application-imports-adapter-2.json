@@ -39,7 +39,6 @@
           ],
           "near": {
             "names": [
-              "hotel.application.guarantee_reservation",
               "hotel.adapters.reservations_sqlite"
             ],
             "places": [

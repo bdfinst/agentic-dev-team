@@ -41,7 +41,10 @@
           ],
           "near": {
             "names": [
-              "ends before it starts"
+              "ends before it starts",
+              "test_a_range_ending_before_it_starts_is_rejected",
+              "DateRange.__post_init__",
+              "__post_init__"
             ],
             "places": [
               {

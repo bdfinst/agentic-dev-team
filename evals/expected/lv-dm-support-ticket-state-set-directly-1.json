@@ -37,8 +37,6 @@
           ],
           "near": {
             "names": [
-              "resolve",
-              "_status",
               "resolve_ticket"
             ],
             "places": [

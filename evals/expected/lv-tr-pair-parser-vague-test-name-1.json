@@ -45,7 +45,8 @@
           ],
           "near": {
             "names": [
-              "test_case_1"
+              "test_case_1",
+              "test_parse_pairs_reads_each_key_and_value"
             ],
             "places": [
               {

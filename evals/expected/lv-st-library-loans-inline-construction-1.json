@@ -37,7 +37,7 @@
           ],
           "near": {
             "names": [
-              "SystemClock",
+              "LendingService.__init__",
               "__init__"
             ],
             "places": [

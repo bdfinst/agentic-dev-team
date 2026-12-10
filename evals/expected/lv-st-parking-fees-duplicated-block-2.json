@@ -38,7 +38,6 @@
           ],
           "near": {
             "names": [
-              "billable_hours",
               "longest_stay_hours"
             ],
             "places": [

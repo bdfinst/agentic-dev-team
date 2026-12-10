@@ -34,8 +34,7 @@
           "near": {
             "names": [
               "shipping_cost",
-              "order_total",
-              "FREE_SHIPPING_OVER"
+              "order_total"
             ],
             "places": [
               {

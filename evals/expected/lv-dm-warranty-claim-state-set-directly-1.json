@@ -37,8 +37,6 @@
           ],
           "near": {
             "names": [
-              "approve",
-              "_status",
               "approve_claim"
             ],
             "places": [

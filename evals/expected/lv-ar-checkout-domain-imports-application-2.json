@@ -37,10 +37,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "shop.domain.ordering",
-              "shop.application.place_order"
-            ],
             "places": [
               {
                 "file": "shop/domain/ordering.py",

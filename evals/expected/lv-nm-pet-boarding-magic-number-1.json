@@ -35,7 +35,6 @@
           ],
           "near": {
             "names": [
-              "LONG_STAY_NIGHTS",
               "calculate_stay_cost"
             ],
             "places": [

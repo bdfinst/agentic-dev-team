@@ -36,7 +36,10 @@
           ],
           "near": {
             "names": [
-              "summarize_overdue"
+              "summarize_overdue",
+              "`handle`",
+              "handle(",
+              ".handle"
             ],
             "places": [
               {

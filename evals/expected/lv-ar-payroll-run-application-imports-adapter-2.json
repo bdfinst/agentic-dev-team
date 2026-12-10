@@ -39,7 +39,6 @@
           ],
           "near": {
             "names": [
-              "payroll.application.approve_timesheet",
               "payroll.adapters.timesheets_sqlite"
             ],
             "places": [

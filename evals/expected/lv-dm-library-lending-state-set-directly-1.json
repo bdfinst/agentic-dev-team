@@ -37,8 +37,6 @@
           ],
           "near": {
             "names": [
-              "return_book",
-              "_status",
               "return_checkout"
             ],
             "places": [

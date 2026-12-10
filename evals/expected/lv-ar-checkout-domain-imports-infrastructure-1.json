@@ -41,10 +41,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "sqlite3",
-              "shop.domain.events"
-            ],
             "places": [
               {
                 "file": "shop/domain/events.py",

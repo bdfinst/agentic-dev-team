@@ -45,7 +45,8 @@
           ],
           "near": {
             "names": [
-              "test_case_1"
+              "test_case_1",
+              "test_received_stock_is_available"
             ],
             "places": [
               {

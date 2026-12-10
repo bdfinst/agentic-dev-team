@@ -54,8 +54,7 @@
           ],
           "near": {
             "names": [
-              "next_job",
-              "self._queue_lock"
+              "next_job"
             ],
             "places": [
               {

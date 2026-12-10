@@ -29,6 +29,7 @@
           ],
           "near": {
             "names": [
+              "EventBus.__init__",
               "__init__"
             ],
             "places": [

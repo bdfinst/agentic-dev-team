@@ -32,7 +32,8 @@
           ],
           "near": {
             "names": [
-              "calculate_net_pay"
+              "calculate_net_pay",
+              "net_pay"
             ],
             "places": [
               {

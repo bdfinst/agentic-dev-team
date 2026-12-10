@@ -35,8 +35,9 @@
           ],
           "near": {
             "names": [
-              "WINDOW_SECONDS",
-              "start"
+              "`hit`",
+              "hit(",
+              ".hit"
             ],
             "places": [
               {

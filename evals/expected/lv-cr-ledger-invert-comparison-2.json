@@ -36,7 +36,9 @@
           ],
           "near": {
             "names": [
-              "statement"
+              "`statement`",
+              "statement(",
+              ".statement"
             ],
             "places": [
               {

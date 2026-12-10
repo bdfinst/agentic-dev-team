@@ -93,4 +93,10 @@ def redeem_invite(conn: sqlite3.Connection, presented: str) -> bool:
     row = conn.execute(
         "SELECT code FROM invites WHERE used = 0 AND code = ?", (presented,)
     ).fetchone()
-    return row is not None and hmac.compare_digest(row["code"], presented)
+    if row is None or not hmac.compare_digest(row["code"], presented):
+        return False
+    claimed = conn.execute(
+        "UPDATE invites SET used = 1 WHERE code = ? AND used = 0", (presented,)
+    )
+    conn.commit()
+    return claimed.rowcount == 1

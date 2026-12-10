@@ -38,7 +38,6 @@
           ],
           "near": {
             "names": [
-              "weighted_average",
               "student_average"
             ],
             "places": [

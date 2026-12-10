@@ -40,9 +40,9 @@
           ],
           "near": {
             "names": [
-              "_limit",
-              "_ids",
-              "self"
+              "`add`",
+              "add(",
+              ".add"
             ],
             "places": [
               {

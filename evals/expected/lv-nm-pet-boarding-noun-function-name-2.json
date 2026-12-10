@@ -32,7 +32,10 @@
           ],
           "near": {
             "names": [
-              "check_vaccination"
+              "check_vaccination",
+              "`vaccination`",
+              "vaccination(",
+              ".vaccination"
             ],
             "places": [
               {

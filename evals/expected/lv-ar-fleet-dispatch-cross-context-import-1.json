@@ -35,8 +35,7 @@
           ],
           "near": {
             "names": [
-              "fleet.domain.maintenance",
-              "fleet.domain.routing"
+              "fleet.domain.maintenance"
             ],
             "places": [
               {

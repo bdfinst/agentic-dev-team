@@ -36,9 +36,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "get_int"
-            ],
             "places": [
               {
                 "file": "README.md",

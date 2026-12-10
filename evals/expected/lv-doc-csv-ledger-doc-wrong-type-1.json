@@ -30,7 +30,9 @@
           ],
           "near": {
             "names": [
-              "balance"
+              "`balance`",
+              "balance(",
+              ".balance"
             ],
             "places": [
               {

@@ -42,7 +42,6 @@
           ],
           "near": {
             "names": [
-              "sqlite3",
               "helpdesk.domain.escalations"
             ],
             "places": [

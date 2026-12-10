@@ -36,7 +36,10 @@
           ],
           "near": {
             "names": [
-              "find_expired_holds"
+              "find_expired_holds",
+              "`handle`",
+              "handle(",
+              ".handle"
             ],
             "places": [
               {

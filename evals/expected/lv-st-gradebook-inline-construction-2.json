@@ -37,8 +37,7 @@
           ],
           "near": {
             "names": [
-              "EmailNotifier",
-              "__init__"
+              "ReportService.__init__"
             ],
             "places": [
               {

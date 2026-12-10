@@ -37,8 +37,6 @@
           ],
           "near": {
             "names": [
-              "close",
-              "_status",
               "close_ticket"
             ],
             "places": [

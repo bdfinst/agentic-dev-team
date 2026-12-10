@@ -38,7 +38,6 @@
           ],
           "near": {
             "names": [
-              "round_up_half",
               "cheapest_weight"
             ],
             "places": [

@@ -33,10 +33,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "grades.rules",
-              "grades.model"
-            ],
             "places": [
               {
                 "file": "grades/model.py",

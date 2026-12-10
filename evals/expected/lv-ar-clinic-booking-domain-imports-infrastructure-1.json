@@ -42,7 +42,6 @@
           ],
           "near": {
             "names": [
-              "sqlite3",
               "clinic.domain.billing"
             ],
             "places": [

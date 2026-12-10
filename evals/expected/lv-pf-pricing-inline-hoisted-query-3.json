@@ -42,8 +42,7 @@
           ],
           "near": {
             "names": [
-              "apply_discount",
-              "percent"
+              "apply_discount"
             ],
             "places": [
               {

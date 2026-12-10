@@ -40,7 +40,8 @@
           ],
           "near": {
             "names": [
-              "Account"
+              "test_a_new_account_starts_with_zero_balance",
+              "balance_cents"
             ],
             "places": [
               {

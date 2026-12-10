@@ -50,7 +50,9 @@
           ],
           "near": {
             "names": [
-              "check",
+              "`check`",
+              "check(",
+              ".check",
               "criterion 5",
               "criterion #5",
               "AC5",
@@ -71,7 +73,7 @@
                 "within": 0
               }
             ],
-            "within": 5
+            "within": 0
           }
         }
       ],

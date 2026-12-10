@@ -35,8 +35,7 @@
           ],
           "near": {
             "names": [
-              "validate_limits",
-              "limit"
+              "validate_limits"
             ],
             "places": [
               {

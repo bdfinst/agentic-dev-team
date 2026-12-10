@@ -41,10 +41,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "urllib.request",
-              "library.domain.events"
-            ],
             "places": [
               {
                 "file": "library/domain/events.py",

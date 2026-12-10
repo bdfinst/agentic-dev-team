@@ -54,8 +54,7 @@
           ],
           "near": {
             "names": [
-              "open",
-              "self._lock"
+              "Bank.open"
             ],
             "places": [
               {

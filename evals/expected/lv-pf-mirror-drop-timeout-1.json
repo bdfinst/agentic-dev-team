@@ -34,8 +34,7 @@
           ],
           "near": {
             "names": [
-              "fetch_listing",
-              "urlopen"
+              "fetch_listing"
             ],
             "places": [
               {

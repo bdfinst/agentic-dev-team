@@ -34,8 +34,9 @@
           ],
           "near": {
             "names": [
-              "ping",
-              "HTTPSConnection"
+              "`ping`",
+              "ping(",
+              ".ping"
             ],
             "places": [
               {

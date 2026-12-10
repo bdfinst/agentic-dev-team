@@ -37,8 +37,7 @@
           ],
           "near": {
             "names": [
-              "MemoryAudit",
-              "__init__"
+              "QuoteService.__init__"
             ],
             "places": [
               {

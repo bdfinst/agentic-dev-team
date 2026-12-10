@@ -37,7 +37,6 @@
           ],
           "near": {
             "names": [
-              "shop.domain.events",
               "shop.adapters.payments_http"
             ],
             "places": [

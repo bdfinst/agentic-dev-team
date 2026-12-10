@@ -43,8 +43,12 @@
           ],
           "near": {
             "names": [
-              "bundle",
-              "archive"
+              "`bundle`",
+              "bundle(",
+              ".bundle",
+              "`archive`",
+              "archive(",
+              ".archive"
             ],
             "places": [
               {

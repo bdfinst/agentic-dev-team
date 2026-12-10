@@ -34,8 +34,7 @@
           ],
           "near": {
             "names": [
-              "clinic.service",
-              "clinic.model"
+              "clinic.service"
             ],
             "places": [
               {

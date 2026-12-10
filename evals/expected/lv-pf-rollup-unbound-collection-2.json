@@ -42,8 +42,8 @@
           ],
           "near": {
             "names": [
-              "__init__",
-              "windows"
+              "Collector.__init__",
+              "__init__"
             ],
             "places": [
               {

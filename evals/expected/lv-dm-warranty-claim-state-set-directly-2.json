@@ -37,8 +37,6 @@
           ],
           "near": {
             "names": [
-              "deny",
-              "_status",
               "deny_claim"
             ],
             "places": [

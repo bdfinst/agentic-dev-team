@@ -1,6 +1,6 @@
 {
   "fixture": "lv-sec-webhook-receiver-sec-unsafe-yaml-1",
-  "description": "Generated from lv-sec-webhook-receiver: yaml.safe_load replaced by yaml.load on untrusted text at webhooks.py line 39; a correct review reports sec-unsafe-yaml-webhooks-line-39.",
+  "description": "Generated from lv-sec-webhook-receiver: yaml.safe_load replaced by yaml.load on untrusted text at webhooks.py line 42; a correct review reports sec-unsafe-yaml-webhooks-line-42.",
   "applicableAgents": [
     "security-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "sec-unsafe-yaml-webhooks-line-39",
+          "id": "sec-unsafe-yaml-webhooks-line-42",
           "anyOf": [
             "yaml",
             "deserializ",
@@ -38,7 +38,7 @@
             "places": [
               {
                 "file": "webhooks.py",
-                "line": 39
+                "line": 42
               }
             ],
             "within": 5
@@ -51,7 +51,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "sec-unsafe-yaml:1",
         "seed": "lv-sec-webhook-receiver",
-        "note": "Label follows from the mutation: yaml.safe_load replaced by yaml.load on untrusted text at webhooks.py line 39. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A08: Data Integrity Failures."
+        "note": "Label follows from the mutation: yaml.safe_load replaced by yaml.load on untrusted text at webhooks.py line 42. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A08: Data Integrity Failures."
       }
     }
   }

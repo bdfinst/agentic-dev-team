@@ -36,9 +36,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "TokenBucket"
-            ],
             "places": [
               {
                 "file": "README.md",

@@ -44,7 +44,9 @@
           "near": {
             "names": [
               "avatar_exists",
-              "reply"
+              "`reply`",
+              "reply(",
+              ".reply"
             ],
             "places": [
               {

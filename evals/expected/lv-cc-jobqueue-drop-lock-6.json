@@ -54,8 +54,7 @@
           ],
           "near": {
             "names": [
-              "_work",
-              "self._lock"
+              "_work"
             ],
             "places": [
               {

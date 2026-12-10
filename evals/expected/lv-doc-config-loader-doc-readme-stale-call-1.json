@@ -38,8 +38,6 @@
           ],
           "near": {
             "names": [
-              "load",
-              "Path",
               "load_settings"
             ],
             "places": [

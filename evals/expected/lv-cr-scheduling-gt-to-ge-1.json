@@ -33,8 +33,7 @@
           ],
           "near": {
             "names": [
-              "is_valid_slot",
-              "CLOSE_HOUR"
+              "is_valid_slot"
             ],
             "places": [
               {

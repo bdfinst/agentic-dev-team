@@ -37,7 +37,6 @@
           ],
           "near": {
             "names": [
-              "largest_expense",
               "to_json"
             ],
             "places": [

@@ -41,7 +41,11 @@
           ],
           "near": {
             "names": [
-              "quantity must be positive"
+              "quantity must be positive",
+              "`add`",
+              "add(",
+              ".add",
+              "test_non_positive_quantity_is_rejected"
             ],
             "places": [
               {

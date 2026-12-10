@@ -44,7 +44,9 @@
           "near": {
             "names": [
               "post_webhook",
-              "response"
+              "`response`",
+              "response(",
+              ".response"
             ],
             "places": [
               {

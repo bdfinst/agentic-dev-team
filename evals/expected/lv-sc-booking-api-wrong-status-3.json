@@ -48,8 +48,6 @@
           "near": {
             "names": [
               "create_booking",
-              "409",
-              "400",
               "criterion 4",
               "criterion #4",
               "AC4",
@@ -66,7 +64,7 @@
                 "within": 0
               }
             ],
-            "within": 5
+            "within": 0
           }
         }
       ],

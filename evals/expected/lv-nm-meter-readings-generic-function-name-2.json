@@ -36,7 +36,10 @@
           ],
           "near": {
             "names": [
-              "find_outliers"
+              "find_outliers",
+              "`handle`",
+              "handle(",
+              ".handle"
             ],
             "places": [
               {

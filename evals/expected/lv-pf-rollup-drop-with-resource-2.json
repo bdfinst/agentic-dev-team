@@ -43,8 +43,7 @@
           ],
           "near": {
             "names": [
-              "latest_timestamp",
-              "conn"
+              "latest_timestamp"
             ],
             "places": [
               {

@@ -54,8 +54,9 @@
           ],
           "near": {
             "names": [
-              "create",
-              "self._stats_lock"
+              "`create`",
+              "create(",
+              ".create"
             ],
             "places": [
               {

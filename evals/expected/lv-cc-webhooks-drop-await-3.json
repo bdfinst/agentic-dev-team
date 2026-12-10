@@ -34,8 +34,7 @@
           ],
           "near": {
             "names": [
-              "receive_many",
-              "asyncio.gather"
+              "receive_many"
             ],
             "places": [
               {

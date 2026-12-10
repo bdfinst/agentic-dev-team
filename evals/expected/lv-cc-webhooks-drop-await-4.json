@@ -34,7 +34,9 @@
           ],
           "near": {
             "names": [
-              "replay",
+              "`replay`",
+              "replay(",
+              ".replay",
               "self._store.payload"
             ],
             "places": [

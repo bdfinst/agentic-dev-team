@@ -37,10 +37,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "payroll.domain.events",
-              "payroll.application.approve_timesheet"
-            ],
             "places": [
               {
                 "file": "payroll/domain/events.py",

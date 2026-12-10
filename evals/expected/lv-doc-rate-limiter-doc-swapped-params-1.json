@@ -35,9 +35,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "TokenBucket"
-            ],
             "places": [
               {
                 "file": "limiter.py",

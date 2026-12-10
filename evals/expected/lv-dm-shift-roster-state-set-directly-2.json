@@ -37,8 +37,6 @@
           ],
           "near": {
             "names": [
-              "complete",
-              "_status",
               "complete_shift"
             ],
             "places": [

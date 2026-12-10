@@ -37,8 +37,7 @@
           ],
           "near": {
             "names": [
-              "SystemClock",
-              "__init__"
+              "PostingService.__init__"
             ],
             "places": [
               {

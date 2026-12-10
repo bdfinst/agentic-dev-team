@@ -30,7 +30,9 @@
           ],
           "near": {
             "names": [
-              "slugify"
+              "`slugify`",
+              "slugify(",
+              ".slugify"
             ],
             "places": [
               {

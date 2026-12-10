@@ -43,7 +43,9 @@
           "near": {
             "names": [
               "load_users",
-              "teams"
+              "`teams`",
+              "teams(",
+              ".teams"
             ],
             "places": [
               {

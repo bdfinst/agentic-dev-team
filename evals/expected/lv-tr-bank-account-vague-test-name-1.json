@@ -45,7 +45,8 @@
           ],
           "near": {
             "names": [
-              "test_case_1"
+              "test_case_1",
+              "test_a_new_account_starts_with_zero_balance"
             ],
             "places": [
               {

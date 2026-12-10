@@ -39,7 +39,6 @@
           ],
           "near": {
             "names": [
-              "clinic.application.book_appointment",
               "clinic.adapters.appointments_sqlite"
             ],
             "places": [

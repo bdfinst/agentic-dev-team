@@ -54,8 +54,9 @@
           ],
           "near": {
             "names": [
-              "release",
-              "self._lock"
+              "`release`",
+              "release(",
+              ".release"
             ],
             "places": [
               {

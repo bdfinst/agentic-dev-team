@@ -34,8 +34,7 @@
           ],
           "near": {
             "names": [
-              "smtp_reachable",
-              "create_connection"
+              "smtp_reachable"
             ],
             "places": [
               {

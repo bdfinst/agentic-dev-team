@@ -37,7 +37,6 @@
           ],
           "near": {
             "names": [
-              "fleet.domain.events",
               "fleet.adapters.jobs_sqlite"
             ],
             "places": [

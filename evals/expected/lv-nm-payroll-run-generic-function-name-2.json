@@ -36,7 +36,10 @@
           ],
           "near": {
             "names": [
-              "summarize_run"
+              "summarize_run",
+              "`handle`",
+              "handle(",
+              ".handle"
             ],
             "places": [
               {

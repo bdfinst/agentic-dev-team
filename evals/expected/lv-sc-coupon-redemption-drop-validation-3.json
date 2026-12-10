@@ -50,7 +50,9 @@
           ],
           "near": {
             "names": [
-              "redeem",
+              "`redeem`",
+              "redeem(",
+              ".redeem",
               "criterion 2",
               "criterion #2",
               "AC2",
@@ -71,7 +73,7 @@
                 "within": 0
               }
             ],
-            "within": 5
+            "within": 0
           }
         }
       ],

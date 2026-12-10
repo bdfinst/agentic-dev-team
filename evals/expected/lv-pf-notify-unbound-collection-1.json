@@ -42,8 +42,7 @@
           ],
           "near": {
             "names": [
-              "__init__",
-              "_messages"
+              "Outbox.__init__"
             ],
             "places": [
               {

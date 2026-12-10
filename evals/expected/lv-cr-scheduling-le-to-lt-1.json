@@ -35,8 +35,7 @@
           ],
           "near": {
             "names": [
-              "is_valid_slot",
-              "start"
+              "is_valid_slot"
             ],
             "places": [
               {

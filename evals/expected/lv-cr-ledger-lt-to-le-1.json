@@ -33,9 +33,10 @@
           ],
           "near": {
             "names": [
-              "withdraw",
-              "new_balance",
-              "OVERDRAFT_LIMIT"
+              "`withdraw`",
+              "withdraw(",
+              ".withdraw",
+              "new_balance"
             ],
             "places": [
               {

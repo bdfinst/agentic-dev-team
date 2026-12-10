@@ -47,7 +47,9 @@ def adjust_stock(conn: sqlite3.Connection, sku: str, delta: int) -> None:
     conn.commit()
 
 
-def remove_item(conn: sqlite3.Connection, sku: str) -> None:
+def remove_item(conn: sqlite3.Connection, actor: Actor, sku: str) -> None:
+    if actor.role != "admin":
+        raise PermissionError("removing items needs the admin role")
     conn.execute("DELETE FROM items WHERE sku = ?", (sku,))
     conn.commit()
 

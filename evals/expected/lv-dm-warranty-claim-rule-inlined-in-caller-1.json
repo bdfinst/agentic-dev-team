@@ -38,7 +38,6 @@
           ],
           "near": {
             "names": [
-              "payable_cost",
               "to_claim_dto"
             ],
             "places": [

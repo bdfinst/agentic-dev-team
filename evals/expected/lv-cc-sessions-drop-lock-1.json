@@ -54,8 +54,9 @@
           ],
           "near": {
             "names": [
-              "create",
-              "self._lock"
+              "`create`",
+              "create(",
+              ".create"
             ],
             "places": [
               {

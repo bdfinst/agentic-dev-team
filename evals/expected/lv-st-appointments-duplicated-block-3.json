@@ -38,7 +38,6 @@
           ],
           "near": {
             "names": [
-              "slots_needed",
               "longest_booking"
             ],
             "places": [

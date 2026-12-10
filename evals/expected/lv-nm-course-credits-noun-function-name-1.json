@@ -32,7 +32,10 @@
           ],
           "near": {
             "names": [
-              "check_standing"
+              "check_standing",
+              "`standing`",
+              "standing(",
+              ".standing"
             ],
             "places": [
               {

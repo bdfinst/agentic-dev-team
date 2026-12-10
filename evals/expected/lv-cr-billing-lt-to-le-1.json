@@ -33,8 +33,7 @@
           ],
           "near": {
             "names": [
-              "line_total",
-              "unit_price"
+              "line_total"
             ],
             "places": [
               {

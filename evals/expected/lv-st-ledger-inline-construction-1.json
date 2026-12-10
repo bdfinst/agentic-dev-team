@@ -37,8 +37,7 @@
           ],
           "near": {
             "names": [
-              "MemoryStore",
-              "__init__"
+              "PostingService.__init__"
             ],
             "places": [
               {

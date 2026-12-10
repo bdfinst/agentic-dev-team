@@ -35,7 +35,6 @@
           ],
           "near": {
             "names": [
-              "lending.domain.underwriting",
               "lending.domain.servicing"
             ],
             "places": [

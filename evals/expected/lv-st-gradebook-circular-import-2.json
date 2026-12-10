@@ -34,8 +34,7 @@
           ],
           "near": {
             "names": [
-              "grades.service",
-              "grades.model"
+              "grades.service"
             ],
             "places": [
               {

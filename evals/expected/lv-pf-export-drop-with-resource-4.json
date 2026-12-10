@@ -43,8 +43,7 @@
           ],
           "near": {
             "names": [
-              "read_rows",
-              "handle"
+              "read_rows"
             ],
             "places": [
               {

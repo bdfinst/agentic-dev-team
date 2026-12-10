@@ -41,8 +41,10 @@
           ],
           "near": {
             "names": [
-              "convert_temperature",
-              "unknown temperature unit"
+              "unknown temperature unit",
+              "test_unknown_temperature_unit_is_rejected",
+              "to_celsius",
+              "convert_temperature"
             ],
             "places": [
               {

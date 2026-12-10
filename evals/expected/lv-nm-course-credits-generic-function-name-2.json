@@ -36,7 +36,10 @@
           ],
           "near": {
             "names": [
-              "find_missing_credits"
+              "find_missing_credits",
+              "`handle`",
+              "handle(",
+              ".handle"
             ],
             "places": [
               {

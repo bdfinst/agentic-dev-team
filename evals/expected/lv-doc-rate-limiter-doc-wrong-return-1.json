@@ -29,7 +29,9 @@
           ],
           "near": {
             "names": [
-              "allow"
+              "`allow`",
+              "allow(",
+              ".allow"
             ],
             "places": [
               {

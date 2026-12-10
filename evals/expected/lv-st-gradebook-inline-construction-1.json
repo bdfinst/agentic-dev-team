@@ -37,8 +37,7 @@
           ],
           "near": {
             "names": [
-              "MemoryStore",
-              "__init__"
+              "ReportService.__init__"
             ],
             "places": [
               {

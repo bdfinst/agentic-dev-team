@@ -54,8 +54,7 @@
           ],
           "near": {
             "names": [
-              "try_take",
-              "self._lock"
+              "try_take"
             ],
             "places": [
               {

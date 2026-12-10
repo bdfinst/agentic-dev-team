@@ -41,10 +41,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "urllib.request",
-              "hotel.domain.events"
-            ],
             "places": [
               {
                 "file": "hotel/domain/events.py",

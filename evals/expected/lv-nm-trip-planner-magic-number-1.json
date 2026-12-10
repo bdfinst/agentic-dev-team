@@ -35,7 +35,6 @@
           ],
           "near": {
             "names": [
-              "MAX_CONTINUOUS_HOURS",
               "estimate_leg_duration"
             ],
             "places": [

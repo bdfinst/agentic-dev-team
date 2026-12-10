@@ -38,7 +38,6 @@
           ],
           "near": {
             "names": [
-              "credit_amount",
               "quote_ticket"
             ],
             "places": [

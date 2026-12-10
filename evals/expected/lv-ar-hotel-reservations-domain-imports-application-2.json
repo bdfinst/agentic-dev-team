@@ -38,8 +38,7 @@
           ],
           "near": {
             "names": [
-              "hotel.domain.housekeeping",
-              "hotel.application.guarantee_reservation"
+              "hotel.domain.housekeeping"
             ],
             "places": [
               {

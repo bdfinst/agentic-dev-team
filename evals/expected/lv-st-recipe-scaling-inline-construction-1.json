@@ -37,7 +37,7 @@
           ],
           "near": {
             "names": [
-              "ConsolePrinter",
+              "ScalingService.__init__",
               "__init__"
             ],
             "places": [

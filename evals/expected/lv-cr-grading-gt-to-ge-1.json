@@ -33,9 +33,7 @@
           ],
           "near": {
             "names": [
-              "letter_grade",
-              "score",
-              "MAX_SCORE"
+              "letter_grade"
             ],
             "places": [
               {

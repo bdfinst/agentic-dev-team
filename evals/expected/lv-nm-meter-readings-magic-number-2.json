@@ -35,7 +35,6 @@
           ],
           "near": {
             "names": [
-              "OUTLIER_FACTOR",
               "find_outliers"
             ],
             "places": [

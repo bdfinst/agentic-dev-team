@@ -39,9 +39,9 @@
           ],
           "near": {
             "names": [
-              "rotate",
-              "self._lock",
-              "self._history_lock"
+              "`rotate`",
+              "rotate(",
+              ".rotate"
             ],
             "places": [
               {

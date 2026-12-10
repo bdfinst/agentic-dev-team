@@ -41,10 +41,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "sqlite3",
-              "fleet.domain.events"
-            ],
             "places": [
               {
                 "file": "fleet/domain/events.py",

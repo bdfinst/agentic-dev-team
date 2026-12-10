@@ -39,9 +39,7 @@
           ],
           "near": {
             "names": [
-              "clear_log",
-              "self._lock",
-              "self._log_lock"
+              "clear_log"
             ],
             "places": [
               {

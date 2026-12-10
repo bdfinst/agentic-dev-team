@@ -32,7 +32,10 @@
           ],
           "near": {
             "names": [
-              "build_reminder"
+              "build_reminder",
+              "`reminder`",
+              "reminder(",
+              ".reminder"
             ],
             "places": [
               {

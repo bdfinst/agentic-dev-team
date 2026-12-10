@@ -43,7 +43,9 @@
           "near": {
             "names": [
               "price_changes",
-              "stored"
+              "`stored`",
+              "stored(",
+              ".stored"
             ],
             "places": [
               {

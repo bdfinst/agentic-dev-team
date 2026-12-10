@@ -30,7 +30,9 @@
           ],
           "near": {
             "names": [
-              "subscribe"
+              "`subscribe`",
+              "subscribe(",
+              ".subscribe"
             ],
             "places": [
               {

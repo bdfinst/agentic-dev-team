@@ -39,7 +39,6 @@
           ],
           "near": {
             "names": [
-              "fleet.application.assign_job",
               "fleet.adapters.maps_http"
             ],
             "places": [

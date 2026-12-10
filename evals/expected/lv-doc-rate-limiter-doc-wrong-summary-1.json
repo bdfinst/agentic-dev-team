@@ -36,7 +36,9 @@
           ],
           "near": {
             "names": [
-              "available"
+              "`available`",
+              "available(",
+              ".available"
             ],
             "places": [
               {

@@ -33,9 +33,7 @@
           ],
           "near": {
             "names": [
-              "needs_reorder",
-              "REORDER_POINT",
-              "stock"
+              "needs_reorder"
             ],
             "places": [
               {

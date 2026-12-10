@@ -36,9 +36,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "truncate"
-            ],
             "places": [
               {
                 "file": "README.md",

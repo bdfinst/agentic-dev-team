@@ -49,9 +49,7 @@
           "near": {
             "names": [
               "use_freeze",
-              "freezes_used",
               "MAX_FREEZES",
-              "streak",
               "criterion 6",
               "criterion #6",
               "AC6",
@@ -68,7 +66,7 @@
                 "within": 0
               }
             ],
-            "within": 5
+            "within": 0
           }
         }
       ],

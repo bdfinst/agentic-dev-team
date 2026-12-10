@@ -35,9 +35,7 @@
           ],
           "near": {
             "names": [
-              "pass_rate",
-              "score",
-              "PASS_MARK"
+              "pass_rate"
             ],
             "places": [
               {

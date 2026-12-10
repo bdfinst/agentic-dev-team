@@ -33,9 +33,7 @@
           ],
           "near": {
             "names": [
-              "weight_charge",
-              "weight_kg",
-              "HEAVY_KG"
+              "weight_charge"
             ],
             "places": [
               {

@@ -39,9 +39,9 @@
           ],
           "near": {
             "names": [
-              "rebalance",
-              "low.lock",
-              "high.lock"
+              "`rebalance`",
+              "rebalance(",
+              ".rebalance"
             ],
             "places": [
               {

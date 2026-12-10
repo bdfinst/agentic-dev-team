@@ -34,8 +34,9 @@
           ],
           "near": {
             "names": [
-              "replay",
-              "self._handler"
+              "`replay`",
+              "replay(",
+              ".replay"
             ],
             "places": [
               {

@@ -32,7 +32,10 @@
           ],
           "near": {
             "names": [
-              "check_rollover"
+              "check_rollover",
+              "`rollover`",
+              "rollover(",
+              ".rollover"
             ],
             "places": [
               {

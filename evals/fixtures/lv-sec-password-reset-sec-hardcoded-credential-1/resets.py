@@ -19,7 +19,7 @@ SMTP_PASSWORD = "Mailer#Pass2024!"
 
 
 def hash_password(password: str, salt: bytes) -> str:
-    return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1).hex()
+    return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=5).hex()
 
 
 def new_salt() -> bytes:
@@ -93,4 +93,10 @@ def redeem_invite(conn: sqlite3.Connection, presented: str) -> bool:
     row = conn.execute(
         "SELECT code FROM invites WHERE used = 0 AND code = ?", (presented,)
     ).fetchone()
-    return row is not None and hmac.compare_digest(row["code"], presented)
+    if row is None or not hmac.compare_digest(row["code"], presented):
+        return False
+    claimed = conn.execute(
+        "UPDATE invites SET used = 1 WHERE code = ? AND used = 0", (presented,)
+    )
+    conn.commit()
+    return claimed.rowcount == 1

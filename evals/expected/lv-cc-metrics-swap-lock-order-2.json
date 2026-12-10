@@ -39,9 +39,9 @@
           ],
           "near": {
             "names": [
-              "export",
-              "self._lock",
-              "self._history_lock"
+              "`export`",
+              "export(",
+              ".export"
             ],
             "places": [
               {

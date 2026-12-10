@@ -40,9 +40,9 @@
           ],
           "near": {
             "names": [
-              "CACHE_SIZE",
-              "_records",
-              "self"
+              "`put`",
+              "put(",
+              ".put"
             ],
             "places": [
               {

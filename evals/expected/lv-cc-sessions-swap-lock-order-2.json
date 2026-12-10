@@ -39,9 +39,9 @@
           ],
           "near": {
             "names": [
-              "clear",
-              "self._lock",
-              "self._stats_lock"
+              "`clear`",
+              "clear(",
+              ".clear"
             ],
             "places": [
               {

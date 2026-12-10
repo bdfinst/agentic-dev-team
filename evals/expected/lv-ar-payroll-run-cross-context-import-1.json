@@ -35,8 +35,7 @@
           ],
           "near": {
             "names": [
-              "payroll.domain.payments",
-              "payroll.domain.timekeeping"
+              "payroll.domain.payments"
             ],
             "places": [
               {

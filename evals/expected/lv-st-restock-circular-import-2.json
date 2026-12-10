@@ -34,8 +34,7 @@
           ],
           "near": {
             "names": [
-              "restock.service",
-              "restock.model"
+              "restock.service"
             ],
             "places": [
               {

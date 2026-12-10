@@ -34,8 +34,9 @@
           ],
           "near": {
             "names": [
-              "refresh",
-              "self._loader"
+              "`refresh`",
+              "refresh(",
+              ".refresh"
             ],
             "places": [
               {

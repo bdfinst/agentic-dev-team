@@ -44,7 +44,9 @@
           "near": {
             "names": [
               "fetch_feed",
-              "response"
+              "`response`",
+              "response(",
+              ".response"
             ],
             "places": [
               {

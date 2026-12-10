@@ -35,8 +35,7 @@
           ],
           "near": {
             "names": [
-              "is_burst",
-              "BURST_SECONDS"
+              "is_burst"
             ],
             "places": [
               {

@@ -33,10 +33,6 @@
             "suggestedFix"
           ],
           "near": {
-            "names": [
-              "parking.rules",
-              "parking.model"
-            ],
             "places": [
               {
                 "file": "parking/model.py",

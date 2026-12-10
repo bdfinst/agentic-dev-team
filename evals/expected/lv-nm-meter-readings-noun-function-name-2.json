@@ -32,7 +32,10 @@
           ],
           "near": {
             "names": [
-              "find_outliers"
+              "find_outliers",
+              "`outliers`",
+              "outliers(",
+              ".outliers"
             ],
             "places": [
               {

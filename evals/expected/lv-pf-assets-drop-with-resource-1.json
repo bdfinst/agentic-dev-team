@@ -43,8 +43,12 @@
           ],
           "near": {
             "names": [
-              "fetch",
-              "response"
+              "`fetch`",
+              "fetch(",
+              ".fetch",
+              "`response`",
+              "response(",
+              ".response"
             ],
             "places": [
               {

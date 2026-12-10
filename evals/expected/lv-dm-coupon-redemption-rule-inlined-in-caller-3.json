@@ -38,7 +38,6 @@
           ],
           "near": {
             "names": [
-              "can_redeem",
               "to_coupon_dto"
             ],
             "places": [

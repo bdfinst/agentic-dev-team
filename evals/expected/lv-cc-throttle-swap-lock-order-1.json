@@ -39,9 +39,9 @@
           ],
           "near": {
             "names": [
-              "spend",
-              "self._budget_lock",
-              "self._audit_lock"
+              "`spend`",
+              "spend(",
+              ".spend"
             ],
             "places": [
               {

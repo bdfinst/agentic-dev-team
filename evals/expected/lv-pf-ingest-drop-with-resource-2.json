@@ -43,8 +43,12 @@
           ],
           "near": {
             "names": [
-              "ship",
-              "response"
+              "`ship`",
+              "ship(",
+              ".ship",
+              "`response`",
+              "response(",
+              ".response"
             ],
             "places": [
               {

@@ -1,6 +1,6 @@
 {
   "fixture": "lv-sec-webhook-receiver-sec-timing-compare-2",
-  "description": "Generated from lv-sec-webhook-receiver: secret compared with == instead of a constant-time comparison at webhooks.py line 32; a correct review reports sec-timing-compare-webhooks-line-32.",
+  "description": "Generated from lv-sec-webhook-receiver: secret compared with == instead of a constant-time comparison at webhooks.py line 35; a correct review reports sec-timing-compare-webhooks-line-35.",
   "applicableAgents": [
     "security-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "sec-timing-compare-webhooks-line-32",
+          "id": "sec-timing-compare-webhooks-line-35",
           "anyOf": [
             "timing",
             "constant-time",
@@ -40,7 +40,7 @@
             "places": [
               {
                 "file": "webhooks.py",
-                "line": 32
+                "line": 35
               }
             ],
             "within": 5
@@ -53,7 +53,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "sec-timing-compare:2",
         "seed": "lv-sec-webhook-receiver",
-        "note": "Label follows from the mutation: secret compared with == instead of a constant-time comparison at webhooks.py line 32. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A07: Authentication Failures."
+        "note": "Label follows from the mutation: secret compared with == instead of a constant-time comparison at webhooks.py line 35. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A07: Authentication Failures."
       }
     }
   }

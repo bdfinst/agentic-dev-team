@@ -37,7 +37,6 @@
           ],
           "near": {
             "names": [
-              "library.domain.events",
               "library.adapters.loans_sqlite"
             ],
             "places": [

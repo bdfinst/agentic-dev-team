@@ -32,7 +32,8 @@
           ],
           "near": {
             "names": [
-              "estimate_leg_duration"
+              "estimate_leg_duration",
+              "leg_duration"
             ],
             "places": [
               {
