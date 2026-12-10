@@ -80,6 +80,12 @@ POLL_INTERVAL_S = 0.25
 #: lost the race for its port dies while another process answers on that port.
 ANSWER_CONFIRM_S = 0.5
 
+#: Seconds the spawned process must outlive answers from a listener outside its
+#: process group. A framework that lost the port fails to bind and exits well
+#: within this; a command whose listener is another process by design (`docker
+#: run -p`, whose port the Docker daemon holds) stays alive and is accepted.
+FOREIGN_LISTENER_CONFIRM_S = 10
+
 #: How far apart two readings of one process's start time may be. `ps` derives
 #: the start time from the current clock and the uptime, so it can drift a second.
 START_TIME_TOLERANCE_S = 2
@@ -185,6 +191,8 @@ MORE_COMMANDS_AFTER = re.compile(r"[&|;\n]|(?:^|\s)#")
 #: A body whose end would swallow or break appended arguments: a control
 #: character (`\r`, `\n`, ...) or a trailing backslash that escapes the space.
 UNSAFE_BODY_END = re.compile(r"[\x00-\x1f]|\\\s*$")
+#: A single `&` or `|` runs a second command at the same time as the first.
+RUNS_BESIDE = re.compile(r"(?<![&|])[&|](?![&|])")
 #: A redirection such as `2>&1` holds an `&` but runs no other command.
 FD_REDIRECTION = re.compile(r"\d*[<>]&\d*-?")
 MULTI_COMMAND_RUNNER = re.compile(
@@ -263,16 +271,17 @@ class Files(Protocol):
 class DiskFiles:
     """`Files` over a directory on disk."""
 
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, max_bytes: int = MAX_PROJECT_FILE_BYTES):
         self.root = root
+        self.max_bytes = max_bytes
 
     def read_text(self, name: str) -> str | None:
         """The file's text; None when it is missing, not a regular file (a
-        device such as /dev/zero would never end), larger than
-        `MAX_PROJECT_FILE_BYTES`, or not UTF-8."""
+        device such as /dev/zero would never end), larger than `max_bytes`, or
+        not UTF-8."""
         path = self.root / name
         try:
-            if not path.is_file() or path.stat().st_size > MAX_PROJECT_FILE_BYTES:
+            if not path.is_file() or path.stat().st_size > self.max_bytes:
                 return None
             return path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
@@ -318,14 +327,18 @@ def _command_for_script(script: str, body: str) -> str | None:
 
 
 def _port_reaches_another_command(body: str) -> bool:
-    """True when npm would append the port arguments to a command other than the
-    framework: one runs after it, or a runner of several commands wraps it."""
+    """True when the port would reach a command other than the framework. Port
+    arguments go to whatever runs after the framework. A port in the environment
+    (react-scripts) reaches every command in the body, so any command that runs
+    beside the framework (`&`, `|`) would compete for the port too."""
     for pattern, _env_prefix, port_args in PORT_FORMS:
         match = pattern.search(body)
-        if match and port_args:
-            return bool(
-                MORE_COMMANDS_AFTER.search(FD_REDIRECTION.sub("", body[match.end() :]))
-            )
+        if not match:
+            continue
+        after = FD_REDIRECTION.sub("", body[match.end() :])
+        if MORE_COMMANDS_AFTER.search(after):
+            return True
+        return not port_args and bool(RUNS_BESIDE.search(FD_REDIRECTION.sub("", body)))
     return False
 
 
@@ -714,11 +727,20 @@ def _read_start_timeout_s(config: dict) -> int:
     )
 
 
+#: A command that binds the loopback address through a host flag or `HOST=`;
+#: the address elsewhere (`API=http://127.0.0.1:8000`) says nothing of the bind.
+BINDS_LOOPBACK = re.compile(
+    r"(?:(?<![\w-])HOST=|(?<!\S)--host(?:name)?[= ]|(?<!\S)-H[= ]?)"
+    + re.escape(LOOPBACK_HOST)
+    + r"(?![\d.])"
+)
+
+
 def _url_host(command: str) -> str:
     """The host for the reported URL: the loopback address when the command binds
     it, so the URL reaches the checked server even when another process holds the
     port on ::1; else `localhost`, since a configured command may bind either."""
-    return LOOPBACK_HOST if LOOPBACK_HOST in command else "localhost"
+    return LOOPBACK_HOST if BINDS_LOOPBACK.search(command) else "localhost"
 
 
 def resolve_command(repo: Path, config: dict) -> str:
@@ -778,13 +800,15 @@ def _wait_for_answer(
 ) -> WaitOutcome:
     """Poll until the URL answers, the process exits, or the timeout passes.
 
-    An answer counts when a listener on the port is in the spawned process group.
-    A visible listener outside the group is a stranger that holds the port: its
-    answer is ignored, and the spawned server, which lost the race, soon exits.
-    When `lsof` shows no listener (it is missing, or the stranger is another
-    user's), the answer counts only while the spawned process lives, and again
-    after `ANSWER_CONFIRM_S`; that heuristic is not proof."""
+    An answer counts at once when a listener on the port is in the spawned
+    process group. Answers from a visible listener outside the group count only
+    once the spawned process has outlived them for `FOREIGN_LISTENER_CONFIRM_S`:
+    a server that lost the port to a stranger exits sooner. When `lsof` shows no
+    listener (it is missing, or the listener is another user's), the answer
+    counts only while the spawned process lives, and again after
+    `ANSWER_CONFIRM_S`. Neither fallback is proof."""
     deadline = rt.clock() + timeout_s
+    foreign_since = None
     while True:
         if proc.poll() is not None:
             return WaitOutcome.EXITED
@@ -792,7 +816,12 @@ def _wait_for_answer(
             groups = rt.listener_groups(port)
             if groups and proc.pid in groups:
                 return WaitOutcome.ANSWERED
-            if not groups:
+            if groups:
+                if foreign_since is None:
+                    foreign_since = rt.clock()
+                if rt.clock() - foreign_since >= FOREIGN_LISTENER_CONFIRM_S:
+                    return WaitOutcome.ANSWERED
+            else:
                 rt.sleep(ANSWER_CONFIRM_S)
                 if proc.poll() is not None:
                     return WaitOutcome.EXITED
@@ -833,7 +862,6 @@ def read_state(where: Paths) -> dict | None:
     pid = state.get("pid") if isinstance(state, dict) else None
     if (
         not isinstance(pid, int)
-        or isinstance(pid, bool)
         or pid < LOWEST_SERVER_PID
         or not isinstance(state.get("url"), str)
         or not STATE_URL.fullmatch(state["url"])
@@ -895,7 +923,11 @@ def find_server(where: Paths, rt: Runtime) -> tuple[ServerStatus, dict | None]:
         return ServerStatus.NOT_RUNNING, None
     if not rt.http_get(state["url"]):
         return ServerStatus.UNRESPONSIVE, state
-    groups = rt.listener_groups(state["port"]) if "port" in state else None
+    groups = (
+        rt.listener_groups(state["port"])
+        if state.get("listener_in_group") is True and "port" in state
+        else None
+    )
     if groups and state["pid"] not in groups:
         return ServerStatus.PORT_TAKEN, state
     return ServerStatus.RUNNING, state
@@ -1000,6 +1032,16 @@ def _stop_and_forget(where: Paths, proc: Process, rt: Runtime) -> None:
     where.state.unlink(missing_ok=True)
 
 
+def _record_listener_ownership(where: Paths, pid: int, port: int, rt: Runtime) -> None:
+    """Note in the state whether the server's own group held the port when it was
+    accepted. Only then can `find` call a listener outside the group a stranger;
+    for a server whose listener is another process by design it is the server."""
+    state = read_state(where)
+    if state is not None:
+        state["listener_in_group"] = pid in (rt.listener_groups(port) or set())
+        _write_atomic(where.state, json.dumps(state, indent=2) + "\n")
+
+
 def _spawn_and_record(
     where: Paths, repo: Path, rt: Runtime, command: str, port: int, url: str
 ) -> Process:
@@ -1062,6 +1104,7 @@ def _start_locked(
         )
         outcome = _wait_for_answer(proc, url, port, timeout_s, rt)
         if outcome is WaitOutcome.ANSWERED:
+            _record_listener_ownership(where, proc.pid, port, rt)
             print(url, file=out, flush=True)
             return EXIT_OK
         _stop_and_forget(where, proc, rt)

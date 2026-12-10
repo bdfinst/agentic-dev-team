@@ -1345,7 +1345,7 @@ class TestStop:
         assert "no server running" in found.stdout
         assert not wps.paths(main_repo).state.exists()
 
-    @pytest.mark.parametrize("pid", [0, 1, -5, "12", None])
+    @pytest.mark.parametrize("pid", [0, 1, -5, "12", None, True])
     def test_a_state_file_with_an_unusable_pid_is_discarded_never_signalled(
         self, main_repo, pid
     ):
@@ -1732,6 +1732,8 @@ class TestIdentityRules:
     def test_this_scripts_own_process_and_group_are_never_signalled(
         self, main_repo, own
     ):
+        if own == "group" and os.getpgrp() == os.getpid():
+            pytest.skip("pytest leads its own group; see the subprocess test")
         pid = os.getpid() if own == "pid" else os.getpgrp()
         state = _write_state(main_repo, pid=pid)
         killed: list[int] = []
@@ -1748,6 +1750,8 @@ class TestIdentityRules:
     def test_the_signalling_function_itself_refuses_this_scripts_own_process_or_group(
         self, monkeypatch, own
     ):
+        if own == "group" and os.getpgrp() == os.getpid():
+            pytest.skip("pytest leads its own group; see the subprocess test")
         calls: list[tuple[int, int]] = []
         monkeypatch.setattr(os, "killpg", lambda pid, sig: calls.append((pid, sig)))
 
@@ -1755,6 +1759,25 @@ class TestIdentityRules:
             wps.kill_process_group(os.getpid() if own == "pid" else os.getpgrp())
 
         assert calls == []
+
+    def test_a_group_the_script_does_not_lead_is_still_its_own(self):
+        # A child that inherits this group has a group id unlike its pid,
+        # whoever launched pytest.
+        probe = (
+            "import os, sys; sys.path.insert(0, sys.argv[1]);"
+            "import web_prototype_server as w;"
+            "assert os.getpgrp() != os.getpid();"
+            "print(w.is_own_process_or_group(os.getpgrp()))"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", probe, str(SCRIPTS_DIR)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.strip() == "True"
 
     def test_start_records_the_start_time_beside_the_pid(self, main_repo):
         _configured(main_repo, "--cmd", "serve {port}")
@@ -1784,17 +1807,19 @@ class TestIdentityRules:
 
 @posix_only
 class TestProcessStartEpoch:
-    def test_it_reads_the_start_time_of_a_live_process(self):
-        before = int(time.time()) - 2
-
-        epoch = wps.process_start_epoch(os.getpid())
+    def test_it_reads_when_the_process_started_not_when_it_was_asked(self):
+        before = time.time()
+        proc = subprocess.Popen(["sleep", "30"])
+        after = time.time()
+        try:
+            time.sleep(3)  # a reading of "now" would land past the start window
+            epoch = wps.process_start_epoch(proc.pid)
+        finally:
+            proc.kill()
+            proc.wait()
 
         assert epoch is not None
-        assert 0 < epoch <= before + 4
-        again = wps.process_start_epoch(os.getpid())
-        assert again is not None
-        # `ps` can round the same start differently; the script allows the same
-        assert abs(epoch - again) <= wps.START_TIME_TOLERANCE_S
+        assert before - 1.5 <= epoch <= after + 1.5
 
     def test_it_is_a_fresh_process_start_for_a_fresh_process(self):
         proc = subprocess.Popen(["sleep", "30"])
@@ -2031,9 +2056,25 @@ class TestPortReachesTheFramework:
 
         assert "more than one command" in found.reason
 
-    def test_an_environment_port_form_reaches_every_command(self):
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "react-scripts start & node server.js",
+            "node server.js & react-scripts start",
+            "react-scripts start | cat",
+        ],
+    )
+    def test_an_environment_port_form_refuses_a_command_beside_the_framework(
+        self, body
+    ):
+        found = wps.detect(FakeFiles({"package.json": _pkg(start=body)}))
+
+        assert found.needs_command
+        assert "more than one command" in found.reason
+
+    def test_an_environment_port_form_allows_a_command_that_finishes_first(self):
         found = wps.detect(
-            FakeFiles({"package.json": _pkg(start="react-scripts start | cat")})
+            FakeFiles({"package.json": _pkg(start="tsc && react-scripts start")})
         )
 
         assert found.dev_command == "HOST=127.0.0.1 PORT={port} npm run start"
@@ -2246,12 +2287,9 @@ class TestAnswerOwnership:
 @posix_only
 class TestPortListenerGroups:
     @pytest.fixture(autouse=True)
-    def _needs_lsof(self):
-        if not any(
-            (Path(d) / "lsof").is_file()
-            for d in [*os.environ.get("PATH", "").split(os.pathsep), "/usr/sbin"]
-        ):
-            pytest.skip("lsof is not installed")
+    def _needs_a_working_lsof(self):
+        if wps.port_listener_groups(_free_port()) is None:
+            pytest.skip("lsof is missing or cannot list listeners on this host")
 
     def test_a_listener_in_this_process_is_in_this_process_group(self):
         with socket.socket() as listener:
@@ -2378,28 +2416,44 @@ class TestHandEditedInput:
         assert world.spawned == []
 
     @pytest.mark.parametrize(
-        "state",
+        "change",
         [
-            "[]",
-            '{"pid": "777", "url": "http://localhost:41500"}',
-            '{"pid": 0, "url": "http://localhost:41500"}',
-            '{"pid": 1, "url": "http://localhost:41500"}',
-            '{"pid": true, "url": "http://localhost:41500"}',
-            '{"pid": 777}',
+            {"pid": "777"},
+            {"pid": 0},
+            {"pid": 1},
+            {"pid": True},
+            {"url": None},
+            {"url": 41500},
         ],
     )
     def test_a_state_file_no_server_could_have_written_is_discarded_unsignalled(
-        self, main_repo, state
+        self, main_repo, change
     ):
-        where = wps.paths(main_repo)
-        where.state_dir.mkdir(parents=True)
-        where.state.write_text(state)
-        world = FakeWorld()
+        # Everything else is valid and the runtime calls the pid ours, so only
+        # the field under test can keep the pid from being signalled.
+        state = _write_state(main_repo, **change)
+        killed: list[int] = []
 
-        code = wps.main(["stop", "--repo", str(main_repo)], runtime=world.runtime())
+        code = wps.main(
+            ["stop", "--repo", str(main_repo)], runtime=_runtime(killed=killed)
+        )
 
         assert code == wps.EXIT_OK
-        assert world.killed == []
+        assert killed == []
+        assert not state.exists()
+
+    def test_a_state_file_that_is_not_an_object_is_discarded(self, main_repo):
+        where = wps.paths(main_repo)
+        where.state_dir.mkdir(parents=True)
+        where.state.write_text("[777]")
+        killed: list[int] = []
+
+        code = wps.main(
+            ["stop", "--repo", str(main_repo)], runtime=_runtime(killed=killed)
+        )
+
+        assert code == wps.EXIT_OK
+        assert killed == []
         assert not where.state.exists()
 
     @pytest.mark.parametrize(
@@ -2443,7 +2497,7 @@ class TestFindChecksWhoAnswers:
     def test_a_stranger_answering_on_the_recorded_port_is_not_our_server(
         self, main_repo, capsys
     ):
-        _write_state(main_repo, pid=777)
+        _write_state(main_repo, pid=777, listener_in_group=True)
 
         code = wps.main(
             ["find", "--repo", str(main_repo)], runtime=_runtime(groups={4242})
@@ -2457,7 +2511,7 @@ class TestFindChecksWhoAnswers:
         self, main_repo, capsys
     ):
         _configured(main_repo, "--cmd", "serve {port}")
-        _write_state(main_repo, pid=777)
+        _write_state(main_repo, pid=777, listener_in_group=True)
 
         code = wps.main(
             ["start", "--repo", str(main_repo)], runtime=_runtime(groups={4242})
@@ -2465,6 +2519,32 @@ class TestFindChecksWhoAnswers:
 
         assert code == wps.EXIT_FAILED
         assert "run stop first" in capsys.readouterr().err
+
+    def test_a_server_whose_listener_was_never_in_its_group_is_still_ours(
+        self, main_repo, capsys
+    ):
+        _write_state(main_repo, pid=777, listener_in_group=False)  # docker -p
+
+        code = wps.main(
+            ["find", "--repo", str(main_repo)], runtime=_runtime(groups={4242})
+        )
+
+        assert code == wps.EXIT_OK
+        assert capsys.readouterr().out.strip() == "http://localhost:41500"
+
+    @pytest.mark.parametrize(("groups", "owned"), [({900}, True), ({4242}, False)])
+    def test_start_records_whether_the_group_held_the_port(
+        self, main_repo, groups, owned
+    ):
+        _configured(main_repo, "--cmd", "serve {port}")
+        world = FakeWorld()
+        rt = dataclasses.replace(world.runtime(), listener_groups=lambda p: groups)
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=rt)
+
+        assert code == wps.EXIT_OK
+        state = json.loads(wps.paths(main_repo).state.read_text())
+        assert state["listener_in_group"] is owned
 
     def test_a_listener_in_the_recorded_group_is_our_server(self, main_repo, capsys):
         _write_state(main_repo, pid=777)
@@ -2579,11 +2659,11 @@ class TestHostileProjectFiles:
 
         assert wps.DiskFiles(tmp_path).read_text("package.json") is None
 
-    def test_an_oversized_package_json_is_not_read(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(wps, "MAX_PROJECT_FILE_BYTES", 10)
+    def test_an_oversized_package_json_is_not_read(self, tmp_path):
         (tmp_path / "package.json").write_text('{"scripts": {"dev": "vite"}}')
 
-        assert wps.DiskFiles(tmp_path).read_text("package.json") is None
+        assert wps.DiskFiles(tmp_path, max_bytes=10).read_text("package.json") is None
+        assert wps.DiskFiles(tmp_path, max_bytes=100).read_text("package.json")
 
 
 class TestStateUrl:
@@ -2600,3 +2680,35 @@ class TestStateUrl:
         assert code != 0
         assert url not in capsys.readouterr().out
         assert not wps.paths(main_repo).state.exists()
+
+
+class TestForeignListener:
+    def test_a_long_lived_server_behind_a_foreign_listener_is_accepted(self):
+        outcome, _ = _wait(_Proc(pid=900), groups={4242}, timeout_s=30)
+
+        assert outcome is wps.WaitOutcome.ANSWERED
+
+    def test_a_foreign_listener_is_not_accepted_before_the_confirm_window(self):
+        outcome, _ = _wait(
+            _Proc(pid=900),
+            groups={4242},
+            timeout_s=wps.FOREIGN_LISTENER_CONFIRM_S - 1,
+        )
+
+        assert outcome is wps.WaitOutcome.TIMED_OUT
+
+
+class TestLoopbackBindDetection:
+    @pytest.mark.parametrize(
+        ("command", "host"),
+        [
+            ("vite --port {port} --host 127.0.0.1", "127.0.0.1"),
+            ("next dev -p {port} -H 127.0.0.1", "127.0.0.1"),
+            ("HOST=127.0.0.1 PORT={port} npm start", "127.0.0.1"),
+            ("VITE_API=http://127.0.0.1:8000 vite --port {port}", "localhost"),
+            ("serve {port} --upstream 127.0.0.1", "localhost"),
+            ("serve {port} --host 127.0.0.10", "localhost"),
+        ],
+    )
+    def test_the_url_host_follows_the_bind_flag_not_any_mention(self, command, host):
+        assert wps._url_host(command) == host
