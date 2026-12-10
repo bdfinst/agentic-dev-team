@@ -15,6 +15,13 @@ import sys
 from pathlib import Path
 
 import pytest
+from _label_checks import (
+    changed_files,
+    contract_problems,
+    label_problems,
+    renamed_back,
+    without_docstrings,
+)
 
 from _repo_root import REPO_ROOT
 
@@ -53,6 +60,67 @@ def test_every_usable_site_of_a_real_seed_changes_only_its_file_and_still_parses
             changed = [path for path in tree if tree[path] != seed[path]]
             assert changed == [spec.path], f"{kind.name} {index}"
             ast.parse(tree[spec.path])
+
+
+def free_targets(spec: SeedSpec):
+    for kind, targets in SEEDS[spec.stem].targets.items():
+        for index, target in enumerate(targets, start=1):
+            if not target.blocked:
+                yield kind, index, target
+
+
+@pytest.mark.parametrize("spec", tests_family.SEED_SPECS, ids=lambda spec: spec.stem)
+def test_a_planted_label_names_a_line_the_edit_changes(spec: SeedSpec) -> None:
+    seed = seed_tree(spec)
+    problems = []
+    for kind, index, target in free_targets(spec):
+        if target.finding_id:
+            tree = generate(spec.stem, kind, index, REAL_FIXTURES, REAL_EXPECTED).tree
+            problems += label_problems(seed, tree, target.finding_id)
+
+    assert problems == []
+
+
+@pytest.mark.parametrize("spec", tests_family.SEED_SPECS, ids=lambda spec: spec.stem)
+def test_a_planted_label_cites_the_contract_headings_its_lens_has(
+    spec: SeedSpec,
+) -> None:
+    problems = [
+        problem
+        for _, _, target in free_targets(spec)
+        if target.finding_id
+        for problem in contract_problems(target.provenance, spec.lens)
+    ]
+
+    assert problems == []
+
+
+@pytest.mark.parametrize("spec", tests_family.SEED_SPECS, ids=lambda spec: spec.stem)
+def test_a_renamed_derivative_is_the_seed_renamed_and_a_docstring_adds_only_a_docstring(
+    spec: SeedSpec,
+) -> None:
+    seed = seed_tree(spec)
+    old, new = spec.rename
+    problems = []
+    compared = 0
+    for kind, index, target in free_targets(spec):
+        if target.finding_id or kind not in ("rename", "add-docstring"):
+            continue
+        number = None if kind == "rename" else index
+        tree = generate(spec.stem, kind, number, REAL_FIXTURES, REAL_EXPECTED).tree
+        for path in changed_files(seed, tree):
+            compared += 1
+            if kind == "rename":
+                kept = renamed_back(tree[path], new, old) == seed[path]
+            else:
+                kept = without_docstrings(ast.parse(tree[path])) == without_docstrings(
+                    ast.parse(seed[path])
+                )
+            if not kept:
+                problems.append(f"{kind}:{index} changed more than it says in {path}")
+
+    assert compared
+    assert problems == []
 
 
 @pytest.mark.parametrize("spec", tests_family.SEED_SPECS, ids=lambda spec: spec.stem)

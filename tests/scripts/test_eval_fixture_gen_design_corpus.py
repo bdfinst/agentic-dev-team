@@ -12,6 +12,12 @@ import sys
 from collections import Counter
 
 import pytest
+from _label_checks import (
+    changed_files,
+    contract_problems,
+    label_problems,
+    without_docstrings,
+)
 
 from _repo_root import REPO_ROOT
 
@@ -19,7 +25,7 @@ for _path in (REPO_ROOT / "scripts", REPO_ROOT / "scripts" / "lib"):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from eval_fixture_gen_lib.core import SEEDS, generate
+from eval_fixture_gen_lib.core import SEEDS, generate, load_tree
 from eval_fixture_gen_lib.mutations_code import design
 from lens_validation.case_grading import grading_spec
 
@@ -88,3 +94,68 @@ def test_a_seed_has_enough_free_sites_to_supply_eight_finding_cases(stem: str):
     assert len(planted) >= 8
     ids = Counter(t.finding_id for t in planted)
     assert [name for name, count in ids.items() if count > 1] == []
+
+
+@pytest.mark.parametrize("stem", ALL_SEEDS)
+def test_a_planted_label_names_a_line_the_edit_changes(stem: str):
+    seed = load_tree(FIXTURES / stem)
+    problems = []
+    for kind, index, target in _free_targets(stem):
+        if target.finding_id:
+            tree = generate(stem, kind, index, FIXTURES, EXPECTED).tree
+            problems += label_problems(seed, tree, target.finding_id)
+
+    assert problems == []
+
+
+@pytest.mark.parametrize("stem", ALL_SEEDS)
+def test_a_planted_label_cites_a_contract_heading_its_lens_has(stem: str):
+    problems = [
+        problem
+        for _, _, target in _free_targets(stem)
+        if target.finding_id
+        for problem in contract_problems(target.provenance, SEEDS[stem].agent)
+    ]
+
+    assert problems == []
+
+
+def strip_imports(module: ast.Module) -> str:
+    module.body = [
+        node
+        for node in module.body
+        if not isinstance(node, ast.Import | ast.ImportFrom)
+    ]
+    return ast.dump(module)
+
+
+def import_count(module: ast.Module) -> int:
+    return sum(isinstance(node, ast.Import | ast.ImportFrom) for node in module.body)
+
+
+@pytest.mark.parametrize("stem", ALL_SEEDS)
+def test_a_reworded_derivative_keeps_the_code_and_an_allowed_import_only_adds_the_import(
+    stem: str,
+):
+    seed = load_tree(FIXTURES / stem)
+    problems = []
+    checked = 0
+    for kind in ("design-comment-reword", "design-allowed-import"):
+        for index, target in enumerate(SEEDS[stem].targets.get(kind, ()), start=1):
+            if target.blocked:
+                continue
+            checked += 1
+            tree = generate(stem, kind, index, FIXTURES, EXPECTED).tree
+            for path in changed_files(seed, tree):
+                before, after = ast.parse(seed[path]), ast.parse(tree[path])
+                if kind == "design-comment-reword":
+                    kept = without_docstrings(before) == without_docstrings(after)
+                else:
+                    kept = import_count(after) == import_count(
+                        before
+                    ) + 1 and strip_imports(before) == strip_imports(after)
+                if not kept:
+                    problems.append(f"{kind}:{index} changed the code of {path}")
+
+    assert checked > 0
+    assert problems == []

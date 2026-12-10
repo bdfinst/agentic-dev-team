@@ -14,6 +14,7 @@ import sys
 
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
 import pytest
+from _label_checks import contract_problems, label_problems, renamed_back
 from lens_validation.case_grading import grading_spec
 
 from _repo_root import REPO_ROOT
@@ -22,8 +23,9 @@ if str(REPO_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import eval_fixture_coverage as efc
-from eval_fixture_gen_lib.core import SEEDS, generate
+from eval_fixture_gen_lib.core import SEEDS, generate, load_tree
 from eval_fixture_gen_lib.mutations_code import runtime
+from eval_fixture_gen_lib.mutations_code._sites import statement_blocks
 
 FIXTURES = REPO_ROOT / "evals" / "fixtures"
 EXPECTED = REPO_ROOT / "evals" / "expected"
@@ -137,6 +139,87 @@ def test_a_rename_changes_a_name_that_is_code_only_and_takes_a_free_name(stem: s
         ), (
             f"{stem}: `{old}` appears in a comment or string of {function}, so a rename would reword it"
         )
+
+
+def free_targets(stem: str):
+    for kind, targets in SEEDS[stem].targets.items():
+        for index, target in enumerate(targets, start=1):
+            if not target.blocked:
+                yield kind, index, target
+
+
+@pytest.mark.parametrize("stem", SEED_STEMS)
+def test_a_planted_label_names_a_line_the_edit_changes(stem: str):
+    seed = load_tree(FIXTURES / stem)
+    problems = []
+    for kind, index, target in free_targets(stem):
+        if target.finding_id:
+            tree = generate(stem, kind, index, FIXTURES, EXPECTED).tree
+            problems += label_problems(seed, tree, target.finding_id)
+
+    assert problems == []
+
+
+@pytest.mark.parametrize("stem", SEED_STEMS)
+def test_a_planted_label_cites_a_contract_heading_its_lens_has(stem: str):
+    problems = [
+        problem
+        for _, _, target in free_targets(stem)
+        if target.finding_id
+        for problem in contract_problems(target.provenance, SEEDS[stem].agent)
+    ]
+
+    assert problems == []
+
+
+def with_blocks_sorted(module: ast.Module) -> str:
+    """The dump of `module` with each statement list in a fixed order, so a swap of two statements leaves it unchanged."""
+    for block in reversed(list(statement_blocks(module))):
+        block.sort(key=ast.dump)
+    return ast.dump(module)
+
+
+CLEAN_DERIVATIVES = (*runtime.CLEAN_KINDS, runtime.RENAME_LOCAL)
+
+
+def clean_targets(stem: str):
+    for kind, index, target in free_targets(stem):
+        if kind in CLEAN_DERIVATIVES:
+            yield kind, index, target
+
+
+def test_the_corpus_has_swapped_derivatives_whose_statements_the_next_test_compares():
+    swaps = [
+        (stem, index)
+        for stem in SEED_STEMS
+        for kind, index, _ in clean_targets(stem)
+        if kind in runtime.CLEAN_KINDS
+    ]
+
+    assert len(swaps) >= 8
+
+
+@pytest.mark.parametrize("stem", SEED_STEMS)
+def test_a_swapped_derivative_keeps_every_statement_and_a_renamed_one_is_the_seed_renamed(
+    stem: str,
+):
+    filename, source = seed_source(stem)
+    problems = []
+    for kind, index, target in clean_targets(stem):
+        mutant = generate(stem, kind, index, FIXTURES, EXPECTED).tree[filename]
+        if kind == runtime.RENAME_LOCAL:
+            edit = target.edits[0]
+            same = ast.dump(ast.parse(renamed_back(mutant, edit.new, edit.old))) == (
+                ast.dump(ast.parse(source))
+            )
+        else:
+            same = with_blocks_sorted(ast.parse(mutant)) == with_blocks_sorted(
+                ast.parse(source)
+            )
+        if not same or mutant == source:
+            problems.append(f"{kind}:{index}")
+
+    assert problems == []
 
 
 def test_the_corpus_leaves_the_three_lenses_with_no_coverage_gap():
