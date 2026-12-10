@@ -16,6 +16,8 @@ commented-out code adds no route, link, import, type, or use. `--repo` may be
 any directory inside the repository; paths are always repository-relative. The
 diff ignores the user's external diff tool, textconv filters, and `-diff` or
 `binary` attributes. File names that are not valid UTF-8 are not supported.
+Route matching uses Next's catch-all semantics: `[...x]` takes one or more
+segments (SvelteKit's rest parameter, which may take none, is read the same way).
 
 Definitions:
 - A screen is the component a route renders; there is one screen per route.
@@ -29,7 +31,8 @@ Definitions:
   isolated entity is used by no screen. A file uses a type when it names the
   type and its imports (through re-exporting barrels) reach the declaring file;
   only files the prototype changed are followed, so an unchanged barrel hides
-  a use. Test, spec, story, and mock files declare no entities and use none. A
+  a use. Test, spec, story, and mock files (including top-level `test/`, `tests/`,
+  `cypress/`, `e2e/`, and `playwright/` folders) declare no entities and use none. A
   component is a changed `.tsx`, `.jsx`, `.vue`, `.svelte`, or `.component.ts`
   file that is not a screen, a route file, a test, an entry point (`main.tsx`),
   or a Next special file (`layout`, `loading`, `error`, `not-found`, ...).
@@ -84,7 +87,7 @@ _TYPE_SUFFIXES = (".ts", ".tsx", ".vue", ".svelte")
 _COMPONENT_SUFFIXES = (".tsx", ".jsx", ".vue", ".svelte", ".component.ts")
 # Tests, stories, and mocks exercise the prototype; they are not part of it.
 _TEST_FILE = re.compile(
-    r"(?:^|/)(?:__tests__|__mocks__|__snapshots__)/|\.(?:test|spec|stories|story)\.[^/]+$"
+    r"(?:^|/)(?:__tests__|__mocks__|__snapshots__)/|^(?:tests?|cypress|e2e|playwright)/|\.(?:test|spec|stories|story)\.[^/]+$"
 )
 # Entry points and Next's special files wrap screens; they are not components.
 _NOT_COMPONENT = re.compile(
@@ -177,12 +180,18 @@ def _is_dynamic(segment: str) -> bool:
     )
 
 
-def _catch_all(segment: str) -> int | None:
-    """The fewest segments a catch-all takes (1 for `[...x]`, 0 for `[[...x]]`), or None."""
+def _catch_all(segment: str) -> tuple[int, int | None] | None:
+    """(fewest, most) segments a variable-length segment takes, or None.
+
+    `[...x]` takes one or more (Next), `[[...x]]` zero or more, and an optional
+    SvelteKit parameter `[[x]]` zero or one; `most` is None when unbounded.
+    """
     if segment.startswith("[[...") and segment.endswith("]]"):
-        return 0
+        return (0, None)
+    if segment.startswith("[[") and segment.endswith("]]"):
+        return (0, 1)
     if segment.startswith("[...") and segment.endswith("]"):
-        return 1
+        return (1, None)
     return None
 
 
@@ -197,14 +206,22 @@ def _match_cost(parts: list[str], segments: list[str]) -> tuple[int, int] | None
     after: list[tuple[int, int] | None] = [None] * width + [(0, 0)]
     for head in reversed(parts):
         here: list[tuple[int, int] | None] = [None] * (width + 1)
-        least = _catch_all(head)
-        if least is not None:
+        span = _catch_all(head)
+        if span is not None and span[1] is None:
             best: tuple[int, int] | None = None  # cheapest after[k] for k >= j + least
             for j in range(width, -1, -1):
-                k = j + least
+                k = j + span[0]
                 if k <= width and after[k] is not None:
                     best = after[k] if best is None else min(best, after[k])
                 here[j] = None if best is None else (best[0] + 1, best[1])
+        elif span is not None:
+            for j in range(width + 1):
+                window = [
+                    c
+                    for k in range(j + span[0], min(j + span[1], width) + 1)
+                    if (c := after[k]) is not None
+                ]
+                here[j] = (min(window)[0] + 1, min(window)[1]) if window else None
         else:
             dynamic = _is_dynamic(head)
             for j in range(width):

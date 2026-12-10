@@ -15,10 +15,11 @@ names a component still counts as a screen. Next parallel slots (`@slot`) and
 intercepting routes (`(.)x`, `(..)x`, `(...)x`) yield no route. A React Router
 screen is the innermost component its `element` renders (`<RequireAuth><Orders
 /></RequireAuth>` gives `Orders`); a route that renders `Navigate` or `Redirect`
-is no screen. A screen imported through a barrel resolves to the file that
-declares it. `strip_comments` ends a `'` or `"` string at its line, so an
-apostrophe in markup text hides comments only on that line, and it reads `//`
-in markup text (a bare URL) as a comment start.
+is no screen; a `lazy` route's screen is the module it imports. A screen
+imported through a barrel resolves to the file that declares it. Quotes: a `'`
+or `"` right after a word character (`Don't`) is text, and a `'` or `"` string
+ends at its line, so markup text cannot pair with a later quote. `//` in markup
+text (a bare URL) still reads as a comment start.
 """
 
 from __future__ import annotations
@@ -108,6 +109,15 @@ def _imports_by_name(text: str) -> dict[str, str]:
     return names
 
 
+def _opens_string(text: str, i: int) -> bool:
+    """Whether the quote at `i` starts a string. A `'` or `"` right after a word
+    character is text (`Don't`, `We're`): no JS string starts there."""
+    ch = text[i]
+    if ch == "`":
+        return True
+    return ch in "'\"" and not (i and (text[i - 1].isalnum() or text[i - 1] == "_"))
+
+
 def _attrs_at(text: str, start: int) -> str:
     """The attribute text of the tag whose name ends at `start`, braces and quotes aware.
 
@@ -118,8 +128,9 @@ def _attrs_at(text: str, start: int) -> str:
     while i < len(text):
         ch = text[i]
         if quote:
-            quote = "" if ch == quote else quote
-        elif ch in "\"'`":
+            # As in _skip_literal: only a template literal spans lines.
+            quote = "" if ch == quote or (ch == "\n" and quote != "`") else quote
+        elif ch in "\"'`" and _opens_string(text, i):
             quote = ch
         elif ch == "{":
             depth += 1
@@ -291,6 +302,9 @@ def _object_element_component(own: str) -> str | None:
 
 
 _RR_CHILDREN = re.compile(r"\bchildren\s*:")
+_RR_LAZY = re.compile(
+    r"""\blazy\s*[:=]\s*\{?\s*\(\s*\)\s*=>\s*import\(\s*["']([^"']+)["']"""
+)
 
 
 @dataclass
@@ -302,6 +316,7 @@ class _RouteNode:
     component: str | None
     parent: int | None  # the enclosing route's position in the node list
     has_children: bool = False
+    lazy: str | None = None  # the module a `lazy` route imports
 
 
 def _join_path(parent: str, raw: str) -> str:
@@ -334,13 +349,20 @@ def _jsx_route_nodes(text: str) -> list[_RouteNode]:
                 parent,
             )
         )
+        lazy = _RR_LAZY.search(attrs)
+        nodes[-1].lazy = lazy.group(1) if lazy else None
         if not attrs.rstrip().endswith("/"):
             open_tags.append(len(nodes) - 1)
     return nodes
 
 
 def _skip_literal(text: str, start: int) -> int:
-    """The position after the string or comment that starts at `start`, or `start`."""
+    """The position after the string or comment that starts at `start`, or `start`.
+
+    `\\//` (an escaped slash in a regex literal) starts no comment.
+    """
+    if start and text[start - 1] == "\\":
+        return start
     if text.startswith("//", start):
         end = text.find("\n", start)
         return len(text) if end < 0 else end
@@ -348,7 +370,7 @@ def _skip_literal(text: str, start: int) -> int:
         end = text.find("*/", start + 2)
         return len(text) if end < 0 else end + 2
     quote = text[start]
-    if quote not in "\"'`":
+    if quote not in "\"'`" or not _opens_string(text, start):
         return start
     # Only a template literal spans lines; a lone apostrophe in markup text
     # (`Don't`) then ends at its line instead of pairing with a later quote.
@@ -443,6 +465,7 @@ def _object_route_nodes(text: str) -> list[_RouteNode]:
                 component,
                 parent_node,
                 bool(_RR_CHILDREN.search(own)),
+                lazy.group(1) if (lazy := _RR_LAZY.search(own)) else None,
             )
         )
     return nodes
@@ -455,9 +478,9 @@ def _screens_of(nodes: list[_RouteNode], file: str, reader: Reader) -> list[Rout
         base = paths[node.parent] if node.parent is not None else "/"
         paths.append(base if node.raw is None else _join_path(base, node.raw))
     return [
-        Route(path, _screen_file(file, node.component, None, reader), file)
+        Route(path, _screen_file(file, node.component, node.lazy, reader), file)
         for node, path in zip(nodes, paths, strict=True)
-        if node.component
+        if (node.component or node.lazy)
         and not node.has_children
         and (node.raw is not None or node.index)
     ]

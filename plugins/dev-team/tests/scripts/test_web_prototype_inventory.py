@@ -1348,7 +1348,7 @@ class TestFileNamesAreLiteralPaths:
 
         assert entities == {("Ghost", "app/i/types.ts"), ("Real", "app/[id]/types.ts")}
 
-    @pytest.mark.parametrize("name", [":!x.ts", ":(bad)x.ts", "lib/*.ts", "lib/ü.ts"])
+    @pytest.mark.parametrize("name", [":!x.ts", ":(bad)x.ts", "lib/*.ts"])
     def test_a_name_git_would_read_as_pathspec_magic_is_one_file(self, tmp_path, name):
         files = _home_app()
         # The file already declares Other, so a diff that leaked lib/other.ts's
@@ -1362,6 +1362,19 @@ class TestFileNamesAreLiteralPaths:
         entities = {(e["name"], e["file"]) for e in inventory(repo)["entities"]}
 
         assert entities == {("Mine", name), ("Other", "lib/other.ts")}
+
+    def test_a_non_ascii_file_name_is_reported_as_written(self, tmp_path):
+        files = _home_app()
+        files["lib/ü.ts"] = "export interface Mine {}\n"
+        files["docs/ä.txt"] = "x\n"
+        repo = make_repo(tmp_path, files)
+
+        report = inventory(repo)
+
+        assert {(e["name"], e["file"]) for e in report["entities"]} == {
+            ("Mine", "lib/ü.ts")
+        }
+        assert report["unclassified"] == ["docs/ä.txt"]
 
 
 class TestDiffRenderingSettings:
@@ -1435,7 +1448,8 @@ class TestPathologicalInput:
         out = _bounded(
             "import web_prototype_detectors as d\n"
             "text = '<Link to=\"/a\"\\n' * 40_000\n"
-            "print(d.extract_links([d.FRAMEWORKS[0]], text))\n"
+            "rr = [f for f in d.FRAMEWORKS if f.name == 'react-router']\n"
+            "print(d.extract_links(rr, text))\n"
         )
 
         assert out == "['/a']"
@@ -1444,7 +1458,8 @@ class TestPathologicalInput:
         out = _bounded(
             "import web_prototype_detectors as d\n"
             "text = '<Link to={\\n' * 40_000\n"
-            "print(d.extract_links([d.FRAMEWORKS[0]], text))\n"
+            "rr = [f for f in d.FRAMEWORKS if f.name == 'react-router']\n"
+            "print(d.extract_links(rr, text))\n"
         )
 
         assert out == "[]"
@@ -1453,10 +1468,12 @@ class TestPathologicalInput:
         out = _bounded(
             "import web_prototype_detectors as d\n"
             "text = 'react-router <Route path={\\n' * 40_000\n"
-            "print(d._jsx_route_nodes(text)[:1])\n"
+            "d.detect_react_router(['a.tsx'], type('R', (), {\n"
+            "    'read': lambda self, p: text, 'exists': lambda self, p: False})())\n"
+            "print('done')\n"
         )
 
-        assert out.startswith("[_RouteNode(")
+        assert out == "done"
 
 
 class TestCommentedOutCode:
@@ -1514,6 +1531,7 @@ class TestEmptyBase:
 
         assert result.returncode == 2
         assert result.stdout == ""
+        assert "invalid base ref" in result.stderr
 
 
 class TestCommentsInTypesAndStrings:
@@ -1565,19 +1583,29 @@ class TestGitDiffShape:
 class TestCountsMatchTheLists:
     def test_every_count_is_the_length_of_its_list(self):
         files = entity_app()
-        files["src/pages/Cart.tsx"] += _link("/checkout").split("\n", 1)[1]
+        files["src/components/ToCheckout.tsx"] = _link("/checkout")
+        files["src/pages/Cart.tsx"] = (
+            'import ToCheckout from "../components/ToCheckout";\n'
+            + files["src/pages/Cart.tsx"]
+        )
 
         report = report_for(files)
 
+        lists = {key: len(report[key]) for key in report["counts"] if key in report}
+        assert lists == {key: report["counts"][key] for key in lists}
         assert report["counts"] == {
             "routes": 2,
             "screens": 2,
             "flows": 1,
-            "components": 2,
+            "components": 3,
             "entities": 2,
             "isolated_entities": 1,
             "clusters": 1,
         }
+
+    def test_each_route_names_the_file_that_declares_it(self):
+        report = report_for(entity_app())
+
         assert {r["defined_in"] for r in report["routes"]} == {"src/App.tsx"}
 
 
@@ -1703,3 +1731,120 @@ class TestApostropheInMarkup:
         paths = [r["path"] for r in report_for(files)["routes"]]
 
         assert paths == ["/", "/*", "/orders"]
+
+
+class TestApostropheInsideARouteElement:
+    def test_jsx_text_in_an_element_does_not_hide_later_routes(self):
+        files = _routes_app(
+            '<Route path="/about" element={<p>We\'re hiring</p>} />'
+            '<Route path="/" element={<Home />} />'
+            '<Route path="/orders" element={<Orders />} />',
+            ("Home", "Orders"),
+        )
+
+        paths = [r["path"] for r in report_for(files)["routes"]]
+
+        assert paths == ["/", "/orders"]
+
+    def test_jsx_text_in_an_object_route_does_not_nest_the_next_route(self):
+        files = _routes_app("", ("Home", "Orders"))
+        files["src/routes.tsx"] = (
+            'import { Navigate } from "react-router-dom";\n'
+            'import Home from "./pages/Home";\n'
+            'import Orders from "./pages/Orders";\n'
+            "export const routes = [\n"
+            "  { path: '/', element: <Home title={<p>We're hiring</p>} /> },\n"
+            "  { path: 'orders', element: <Orders /> },\n"
+            "];\n"
+        )
+
+        paths = [r["path"] for r in report_for(files)["routes"]]
+
+        assert paths == ["/", "/orders"]
+
+
+class TestLazyRoutes:
+    @pytest.mark.parametrize(
+        "route",
+        [
+            "{ path: '/orders', lazy: () => import('./pages/Orders') }",
+            "<Route path=\"/orders\" lazy={() => import('./pages/Orders')} />",
+        ],
+        ids=["object", "jsx"],
+    )
+    def test_a_lazy_route_is_a_route_with_its_module_as_screen(self, route):
+        files = {
+            "src/App.tsx": (
+                'import { Route, createBrowserRouter } from "react-router-dom";\n'
+                f"export const r = [{route}];\n"
+            ),
+            "src/pages/Orders.tsx": "export default () => <p>x</p>;\n",
+        }
+
+        screens = report_for(files)["screens"]
+
+        assert screens == [{"route": "/orders", "file": "src/pages/Orders.tsx"}]
+
+
+class TestSvelteKitOptionalParameter:
+    @pytest.mark.parametrize(
+        ("target", "expected"),
+        [
+            ("/about", "/[[lang]]/about"),
+            ("/en/about", "/[[lang]]/about"),
+            ("/en/fr/about", None),
+        ],
+    )
+    def test_an_optional_parameter_takes_zero_or_one_segment(self, target, expected):
+        assert inventory_module.match_route(target, ["/[[lang]]/about"]) == expected
+
+
+class TestRegexLiterals:
+    def test_an_escaped_slash_in_a_regex_starts_no_comment(self):
+        files = _home_app()
+        files["src/pages/Login.tsx"] = (
+            'import { useNavigate } from "react-router-dom";\n'
+            "export default () => { if (/^\\/\\//.test(u)) navigate('/'); };\n"
+        )
+
+        assert report_for(files)["flows"] == [{"from": "/login", "to": "/"}]
+
+
+class TestTestFolders:
+    @pytest.mark.parametrize(
+        "path", ["tests/fixtures/orders.json", "cypress/fixtures/example.json"]
+    )
+    def test_json_under_a_top_level_test_folder_is_no_fixture(self, path):
+        files = _home_app()
+        files[path] = "[]\n"
+        files["src/data/menu.json"] = "[]\n"
+
+        names = [e["name"] for e in report_for(files)["entities"]]
+
+        assert names == ["menu"]
+
+
+class TestQuoteThatDoesNotCloseOnItsLine:
+    def test_a_quote_in_markup_text_does_not_turn_a_later_path_into_a_comment(self):
+        files = _routes_app(
+            "<p>'Hi</p>"
+            "\n<Route path='/' element={<Home />} />"
+            "\n<Route path='/*' element={<Orders />} />",
+            ("Home", "Orders"),
+        )
+
+        paths = [r["path"] for r in report_for(files)["routes"]]
+
+        assert paths == ["/", "/*"]
+
+    def test_a_quote_in_an_element_ends_at_its_line(self):
+        files = _routes_app(
+            '<Route path="/about" element={<p>\'Hi</p>'
+            "\n} />"
+            '\n<Route path="/" element={<Home />} />',
+            ("Home",),
+        )
+
+        paths = [r["path"] for r in report_for(files)["routes"]]
+
+        assert paths == ["/"]
