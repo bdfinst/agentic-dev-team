@@ -44,6 +44,9 @@ if str(_PLUGIN_SCRIPTS_DIR) not in sys.path:
 
 import coverage_config
 
+sys.path.insert(0, str(SCRIPTS / "lib"))
+from model_effort.pair_contract import pair_key
+
 # Hard ceiling per declared testCommand so a hung fixture test (deadlock,
 # server that never exits) can't block the harness indefinitely. Fixture
 # specs are trusted (evals/expected/*.json), but "trusted" isn't "always
@@ -394,7 +397,7 @@ def main(argv: list[str]) -> int:
             if only and target not in only:
                 continue
             print(
-                f"· integration {stem}::{target} "
+                f"· integration {pair_key(stem, target)} "
                 f"({'no-dispatch' if args.skip_dispatch else 'dispatch'})",
                 file=sys.stderr,
             )

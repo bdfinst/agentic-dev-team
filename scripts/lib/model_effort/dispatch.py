@@ -19,14 +19,13 @@ from . import invocation, runner, transcript
 from .agent_file import load_agent_file
 from .agent_spec import build_agent_spec
 from .outcome import Outcome, resolve_outcome
+from .pair_contract import CLASS_DISPATCH_ERROR, CLASS_PARSE_FAILURE, CLASS_TIMEOUT
 from .paths import EvalPaths, SnapshotPaths
 from .tools import resolve_tool_profile
 
 # The dispatch error-class view of the outcomes that `outcome.trial_kind` calls
-# harness errors. `PASS` has no entry: it carries the agent's native JSON.
-CLASS_TIMEOUT = "timeout"
-CLASS_DISPATCH_ERROR = "dispatch_error"
-CLASS_PARSE_FAILURE = "parse_failure"
+# harness errors, and the one place an outcome becomes a class. `PASS` has no
+# entry: it carries the agent's native JSON instead of an error.
 OUTCOME_CLASS = {
     Outcome.TIMEOUT: CLASS_TIMEOUT,
     Outcome.CLI_ERROR: CLASS_DISPATCH_ERROR,
