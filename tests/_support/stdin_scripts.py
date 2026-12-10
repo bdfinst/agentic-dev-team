@@ -422,6 +422,14 @@ STDIN_SCRIPTS: tuple[StdinScript, ...] = (
         devnull=Golden(0, "\n"),
     ),
     StdinScript(
+        "hooks/lib/review_run_id.py",
+        (),
+        None,
+        "b.py\na.py\na.py\n",
+        piped=Golden(0, "a4a661e222d681ec\n"),
+        devnull=Golden(1, "", "no file paths on stdin"),
+    ),
+    StdinScript(
         "scripts/orchestrator.py",
         ("--skip-llm",),
         None,

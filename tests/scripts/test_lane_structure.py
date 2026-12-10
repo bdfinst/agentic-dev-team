@@ -1,6 +1,6 @@
 """Source-text pins for the lane scripts.
 
-These tests read the source of `lane*.py` and the PR hook, not behavior: what
+These tests read the source of `lane*.py`, the PR hook and its evidence module, not behavior: what
 the scripts may import, which function may touch the hook's private names, and
 that the lane has wording for every rule the hook can log. They break on a
 structural change, so they live apart from the behavior suites.
@@ -12,7 +12,12 @@ import ast
 
 import pytest
 from lane_fixtures import LANE_SOURCES
-from lane_fixtures_integrate import GATE_RELATIVE_PATH, PR_HOOK_PATH, load_pr_hook
+from lane_fixtures_integrate import (
+    GATE_RELATIVE_PATH,
+    PR_EVIDENCE_PATH,
+    PR_HOOK_PATH,
+    load_pr_hook,
+)
 
 from _repo_root import REPO_ROOT
 
@@ -104,7 +109,10 @@ def test_the_rule_scan_rejects_a_verdict_whose_rule_is_not_a_constant(call):
 
 
 def test_every_rule_the_hook_can_log_has_lane_wording():
-    rules = gate_verdict_rules(PR_HOOK_PATH.read_text(encoding="utf-8"))
+    rules = gate_verdict_rules(
+        PR_HOOK_PATH.read_text(encoding="utf-8")
+        + PR_EVIDENCE_PATH.read_text(encoding="utf-8")
+    )
 
     assert rules == {
         "pre-pr-review",
@@ -112,7 +120,6 @@ def test_every_rule_the_hook_can_log_has_lane_wording():
         "registry-read-failure",
         "dispatch-failure-veto",
         "dispatch-ledger-read-failure",
-        "dispatch-evidence-insufficient",
         "dispatch-evidence-stale",
         "dispatch-evidence-different-content",
         "dispatch-evidence-missing",

@@ -16,10 +16,13 @@ cosmetic-delta carry-forward — none apply to `gh pr create`'s command shape.
 from __future__ import annotations
 
 import importlib.util as _importlib_util
+import inspect
 import json
 import os
+import shutil
 import subprocess
 import sys
+import textwrap
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -47,6 +50,13 @@ if str(_TESTS_LIB) not in sys.path:
 
 from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 
+_HOOKS_LIB = _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib"
+if str(_HOOKS_LIB) not in sys.path:
+    sys.path.insert(0, str(_HOOKS_LIB))
+
+import pr_review_evidence  # type: ignore[import-not-found]
+import unimportable_module  # type: ignore[import-not-found]
+
 _ppr_spec = _importlib_util.spec_from_file_location("pre_pr_review_direct", _HOOK)
 assert _ppr_spec is not None and _ppr_spec.loader is not None
 _ppr = _importlib_util.module_from_spec(_ppr_spec)
@@ -54,7 +64,7 @@ _ppr_spec.loader.exec_module(_ppr)
 
 
 def _run(
-    payload: dict, cwd: Path, extra_env: dict | None = None
+    payload: dict, cwd: Path, extra_env: dict | None = None, hook: Path = _HOOK
 ) -> subprocess.CompletedProcess[str]:
     proc_env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
@@ -67,7 +77,7 @@ def _run(
     if extra_env:
         proc_env.update(extra_env)
     return subprocess.run(
-        ["python3", str(_HOOK)],
+        ["python3", str(hook)],
         input=json.dumps(payload),
         env=proc_env,
         cwd=str(cwd),
@@ -340,7 +350,7 @@ def test_genuinely_empty_branch_diff_hard_blocks_as_setup_failure(
 ) -> None:
     """Issue #1904 Bug 1: even when `default_base_ref()` DOES resolve (here,
     `feature` has no commits of its own yet, so `main`...`feature` diffs to
-    nothing), `_prepare_gate()` must refuse to hand out the resulting
+    nothing), `prepare_gate()` must refuse to hand out the resulting
     `EMPTY_DIGEST` as an ordinary `current_hash` — it is a CONSTANT, not
     comparable evidence. Must fail with the setup-failure message, not the
     ordinary "gate file missing" message."""
@@ -362,7 +372,7 @@ def test_empty_digest_gate_file_with_matching_empty_digest_dispatches_never_pass
     (recorded during ANY unrelated review made while nothing was staged,
     before the #1904 ledger fix) must NEVER corroborate a `gh pr create` on
     THIS branch, even though every individual comparison would otherwise
-    "match". Before this fix, `_prepare_gate()` handed out `EMPTY_DIGEST` as
+    "match". Before this fix, `prepare_gate()` handed out `EMPTY_DIGEST` as
     an ordinary `current_hash`, `_hash_verdict()` matched it against the
     stored `EMPTY_DIGEST` gate file, and the ledger's `>= 1` distinct-dispatch
     check (#2147: lowered from 2) would have been satisfied by these
@@ -385,10 +395,10 @@ def test_empty_digest_gate_file_with_matching_empty_digest_dispatches_never_pass
 
 
 def test_hash_verdict_defense_in_depth_rejects_empty_digest_directly() -> None:
-    """Direct unit test of `_hash_verdict()`'s own empty-digest guard (issue
-    #1904 Bug 1) — defense in depth alongside `_prepare_gate()`'s guard,
+    """Direct unit test of `_hash_verdict()`'s own empty-digest guard —
+    defense in depth alongside `prepare_gate()`'s guard,
     covering a future caller that reaches this lens without going through
-    `_prepare_gate()` first."""
+    `prepare_gate()` first."""
     verdict = _ppr._hash_verdict(Path("/nonexistent/gate/file"), _ppr._EMPTY_DIGEST)
     assert verdict is not None
     assert verdict.passed is False
@@ -398,7 +408,7 @@ def test_hash_verdict_defense_in_depth_rejects_empty_digest_directly() -> None:
 def test_bypass_reason_reaches_the_gate_even_on_setup_failure(tmp_path: Path) -> None:
     """Issue #1904 Bug 2a: `_GATE_SETUP_FAILURE_MESSAGE` itself documents
     `PR_GATE_BYPASS_REASON` as the way out — before this fix,
-    `_prepare_gate()`'s failure returned BEFORE `_handle_bypass()` ever ran,
+    `prepare_gate()`'s failure returned BEFORE `_handle_bypass()` ever ran,
     so the documented bypass silently did nothing on this path. Same
     unresolvable-base-ref repo as the test above, but now with the bypass
     env var set — must allow the PR and audit the bypass with the `-1`
@@ -485,6 +495,7 @@ def test_partial_lens_panel_blocks_and_names_the_missing_lens(repo: Path) -> Non
     assert result.returncode == 2
     assert "were not dispatched" in result.stdout
     assert roster[-1] in result.stdout
+    assert "PR_GATE_BYPASS_REASON" in result.stdout
     assert (repo / ".claude" / "memory" / ".pr-review-passed").is_file()
 
 
@@ -497,30 +508,41 @@ def test_single_dispatch_against_a_multi_lens_roster_blocks(repo: Path) -> None:
     assert "correctness-review" in result.stdout
 
 
-def test_unresolvable_lens_roster_blocks(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def _disable_every_required_lens_at_the_merge_base(repo: Path) -> None:
+    """Commit a `review-config.json` on `main` that disables every lens the
+    branch diff requires, and rebase `feature` onto it: the roster the gate
+    recomputes is then empty for a non-empty diff."""
+    config = {"agents": {lens: {"enabled": False} for lens in _step_3_roster(repo)}}
+    env = hermetic_git_env(home=repo)
+
+    def git(*args: str) -> None:
+        subprocess.run(
+            ["git", "-c", "user.email=t@t", "-c", "user.name=t", *args],
+            cwd=repo,
+            env=env,
+            check=True,
+        )
+
+    git("checkout", "-q", "main")
+    (repo / "review-config.json").write_text(json.dumps(config))
+    git("add", "review-config.json")
+    git("commit", "-q", "-m", "disable every lens")
+    git("checkout", "-q", "feature")
+    git("rebase", "-q", "main")
+
+
+def test_unresolvable_lens_roster_blocks(repo: Path) -> None:
     """A roster the gate cannot compute is not an empty roster."""
+    roster = _step_3_roster(repo)
+    _disable_every_required_lens_at_the_merge_base(repo)
     h = _write_gate_file(repo)
-    _write_dispatch_events(repo, _roster(repo), h)
-    monkeypatch.setattr(_ppr, "roster_for", lambda diff, root: None)
+    _write_dispatch_events(repo, roster, h)
     gate_file = repo / ".claude" / "memory" / ".pr-review-passed"
     verdict = _ppr._evaluate_gate(
-        gate_file, h, str(repo), _ppr._branch_diff("main", str(repo))
+        gate_file, h, str(repo), pr_review_evidence._branch_diff("main", str(repo))
     )
     assert verdict.passed is False
     assert verdict.matched_rule == "lens-roster-unresolvable"
-
-
-def test_hash_match_with_zero_distinct_dispatches_is_insufficient(repo: Path) -> None:
-    """The floor is 1, not 0 — an empty ledger still blocks (covered by
-    `test_hash_match_with_no_dispatch_evidence_blocks_distinctly`), and this
-    pins the `_insufficient_message` wording specifically for `n == 0`
-    reached via `_dispatch_count_verdict` directly (the `same_subject_dispatch_ever`
-    / `any_dispatch_ever` lenses take priority over `_insufficient_message`
-    in the real `n == 0` path, so this exercises the function in isolation)."""
-    assert "Only 0 distinct" in _ppr._insufficient_message(0)
-    assert "need >= 1" in _ppr._insufficient_message(0)
 
 
 def test_repeated_dispatches_of_the_full_panel_pass(repo: Path) -> None:
@@ -613,29 +635,47 @@ def test_single_agent_exemption_without_any_dispatch_evidence_blocks(
 # --- registry-read-failure branch (previously uncovered, per #1904) --------
 
 
-def test_registry_read_failure_produces_registry_read_failure_message(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Pins the previously-uncovered `_REGISTRY_READ_FAILURE_MESSAGE`
-    fail-closed branch: `_dispatch_failure_verdict()` must veto with this
-    message — ahead of every other lens — whenever
-    `evidence.dispatch_failure_agents is None` (a registry read failure),
-    even with an otherwise-passing hash match and ample dispatch evidence."""
-    lib_dir = _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib"
-    if str(lib_dir) not in sys.path:
-        sys.path.insert(0, str(lib_dir))
-    import review_gate_corroboration as rgc  # type: ignore[import-not-found]
+def _scratch_hook(
+    tmp_path_factory: pytest.TempPathFactory, *, without_line: str | None = None
+) -> Path:
+    """A copy of the PR hook and its `lib/` in a scratch plugin tree with no
+    `agents/` directory, so the registry the hook finds beside itself cannot be
+    read. `without_line` is deleted from the copy's `artifact_paths.py`."""
+    root = tmp_path_factory.mktemp("scratch-plugin")
+    shutil.copytree(
+        _HOOKS_LIB, root / "hooks" / "lib", ignore=shutil.ignore_patterns("__pycache__")
+    )
+    hook = root / "hooks" / "pre_pr_review.py"
+    shutil.copy(_HOOK, hook)
+    if without_line is not None:
+        artifact_paths = root / "hooks" / "lib" / "artifact_paths.py"
+        text = artifact_paths.read_text()
+        assert without_line in text
+        artifact_paths.write_text(text.replace(without_line, ""))
+    return hook
 
+
+def test_registry_read_failure_produces_registry_read_failure_message(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """The registry read fails (the hook's plugin tree has no `agents/`
+    directory): `pr_review_evidence._dispatch_failure_verdict()` must veto with
+    the registry message, ahead of every other lens, even with an
+    otherwise-passing hash match and ample dispatch evidence."""
     h = _write_gate_file(repo)
     _write_dispatch_events(repo, ["security-review", "structure-review"], h)
-    monkeypatch.setattr(rgc, "_registered_agents", lambda: None)
 
-    gate_file = repo / ".claude" / "memory" / ".pr-review-passed"
-    verdict = _ppr._evaluate_gate(
-        gate_file, h, str(repo), _ppr._branch_diff("main", str(repo))
+    result = _run(
+        {"tool_input": {"command": "gh pr create"}, "cwd": str(repo)},
+        repo,
+        hook=_scratch_hook(tmp_path_factory),
     )
-    assert verdict.passed is False
-    assert verdict.matched_rule == "registry-read-failure"
+
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "Could not read the registered review-agent set" in result.stdout
+    assert [event["matched_rule"] for event in _block_events(repo)] == [
+        "registry-read-failure"
+    ]
 
 
 # --- dispatch-failure veto (#1763) -------------------------------------------
@@ -747,24 +787,135 @@ def test_single_real_dispatch_then_gh_pr_create_blocks_end_to_end(repo: Path) ->
     assert (repo / ".claude" / "memory" / ".pr-review-passed").is_file()
 
 
-# --- degraded-import fallback shape -----------------------------------------
+# --- evidence module that cannot load -----------------------------------------
+
+_HOOK_ENV = {
+    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+    "HOME": os.environ.get("HOME", "/tmp"),
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_SYSTEM": "/dev/null",
+}
 
 
-def test_degraded_ledger_evidence_field_shape_matches_real_ledger_evidence() -> None:
-    """The degraded-import stand-in's field names must track the real
-    `LedgerEvidence` NamedTuple — a future field added to one without the
-    other silently leaves the degraded path non-decisive with no signal."""
-    lib_dir = _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib"
-    if str(lib_dir) not in sys.path:
-        sys.path.insert(0, str(lib_dir))
-    import review_gate_corroboration as rgc  # type: ignore[import-not-found]
+def _block_events(repo: Path) -> list[dict]:
+    log = repo / ".claude" / "metrics" / "boundary-events.jsonl"
+    rows = [json.loads(line) for line in log.read_text().splitlines()]
+    return [
+        row
+        for row in rows
+        if row["hook"] == "pre_pr_review" and row["decision"] == "block"
+    ]
 
-    real_fields = set(rgc.LedgerEvidence._fields)
-    degraded_fields = {
-        "agents_in_window",
-        "any_dispatch_ever",
-        "same_subject_dispatch_ever",
-        "read_failure_reason",
-        "dispatch_failure_agents",
-    }
-    assert degraded_fields == real_fields
+
+@pytest.mark.parametrize("failure", unimportable_module.FAILURES)
+def test_an_unimportable_evidence_module_blocks_gh_pr_create(
+    repo: Path, failure: str
+) -> None:
+    """Gate file, hash and a full panel would all pass: only the evidence
+    module's failure to import is left to block, whether it raises
+    `ImportError` or any other exception."""
+    h = _write_gate_file(repo)
+    _write_dispatch_events(repo, _roster(repo), h)
+    payload = {"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}
+    runner = (
+        unimportable_module.prelude("pr_review_evidence", failure)
+        + "import runpy\n"
+        + f"runpy.run_path({str(_HOOK)!r}, run_name='__main__')\n"
+    )
+
+    result = subprocess.run(
+        ["python3", "-c", runner],
+        input=json.dumps(payload),
+        env=_HOOK_ENV,
+        cwd=str(repo),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "PR_GATE_BYPASS_REASON" in result.stdout
+    assert [event["matched_rule"] for event in _block_events(repo)] == [
+        "gate-setup-failure"
+    ]
+
+
+def _load_degraded_hook(monkeypatch: pytest.MonkeyPatch, *missing: str):
+    """The hook module, loaded with each module in `missing` unimportable."""
+    monkeypatch.delitem(sys.modules, "pr_review_evidence", raising=False)
+    for name in missing:
+        monkeypatch.setitem(sys.modules, name, None)
+    spec = _importlib_util.spec_from_file_location("pre_pr_review_degraded", _HOOK)
+    assert spec is not None and spec.loader is not None
+    module = _importlib_util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_fallback_verdict_class_matches_the_evidence_modules(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The stand-in `GateVerdict` is the one the hook's `main()` reads when the
+    evidence module cannot load; a field added to the real class must be added
+    to it."""
+    degraded = _load_degraded_hook(monkeypatch, "pr_review_evidence")
+
+    assert degraded.DEGRADED is True
+    assert degraded.GateVerdict is not pr_review_evidence.GateVerdict
+    assert degraded.GateVerdict.__slots__ == pr_review_evidence.GateVerdict.__slots__
+    assert list(inspect.signature(degraded.GateVerdict).parameters.values()) == list(
+        inspect.signature(pr_review_evidence.GateVerdict).parameters.values()
+    )
+
+
+def test_the_fallback_gate_file_name_and_digest_match_the_shared_modules(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With `artifact_paths` and `review_gate_hash` unimportable the hook uses
+    its own literals; they must name what the real modules name."""
+    import artifact_paths  # type: ignore[import-not-found]
+    import review_gate_hash  # type: ignore[import-not-found]
+
+    degraded = _load_degraded_hook(monkeypatch, "artifact_paths", "review_gate_hash")
+
+    assert degraded._GATE_FILE_NAME == artifact_paths.PR_REVIEW_GATE_FILE_NAME
+    assert degraded._EMPTY_DIGEST == review_gate_hash.EMPTY_DIGEST
+
+
+def test_the_hook_is_not_degraded_when_every_module_imports() -> None:
+    assert _ppr.DEGRADED is False
+
+
+_PROBE_HOOK = textwrap.dedent(
+    """
+    import importlib.util, json, sys
+    spec = importlib.util.spec_from_file_location("scratch_pre_pr_review", sys.argv[1])
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    print(json.dumps({"degraded": module.DEGRADED, "gate": module._GATE_FILE_NAME}))
+    """
+)
+
+
+def test_a_shared_module_that_lacks_only_the_gate_file_name_leaves_the_hook_healthy(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    """A partial upgrade: `artifact_paths` and `review_gate_hash` import, but
+    `artifact_paths` has no `PR_REVIEW_GATE_FILE_NAME`. The hook falls back to
+    its literal for that one name and stays on."""
+    import artifact_paths  # type: ignore[import-not-found]
+
+    name = artifact_paths.PR_REVIEW_GATE_FILE_NAME
+    hook = _scratch_hook(
+        tmp_path_factory, without_line=f'PR_REVIEW_GATE_FILE_NAME = "{name}"'
+    )
+
+    done = subprocess.run(
+        [sys.executable, "-c", _PROBE_HOOK, str(hook)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert json.loads(done.stdout) == {"degraded": False, "gate": name}
