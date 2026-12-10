@@ -91,6 +91,44 @@ def test_a_local_rename_refuses_a_name_used_inside_an_f_string():
         apply(RenameLocal(PATH, "f", "rows", "found"), source)
 
 
+@pytest.mark.parametrize(
+    ("source", "reason"),
+    [
+        pytest.param(
+            "def f():\n    global rows\n    rows = 1\n    return rows\n",
+            "not a plain local",
+            id="a-global-name",
+        ),
+        pytest.param(
+            "def f():\n    rows = 0\n\n    def g():\n        nonlocal rows\n"
+            "        rows = 1\n\n    return g, rows\n",
+            "not a plain local",
+            id="a-nonlocal-name",
+        ),
+        pytest.param(
+            "def f():\n    rows = 1\n    return rows\n\n\n"
+            "class A:\n    def f(self):\n        rows = 2\n        return rows\n",
+            "found 2 functions",
+            id="two-functions-of-the-same-name",
+        ),
+        pytest.param(
+            "def f(:\n    rows = 1\n",
+            "does not parse",
+            id="a-file-that-does-not-parse",
+        ),
+    ],
+)
+def test_a_local_rename_refuses_a_name_it_cannot_prove_local_and_leaves_the_file(
+    source: str, reason: str
+):
+    tree = {PATH: source}
+
+    with pytest.raises(MutationError, match=reason):
+        RenameLocal(PATH, "f", "rows", "found").apply(tree)
+
+    assert tree == {PATH: source}
+
+
 TABLE = r'''
 ## lv-doc-demo mod.py README.md
 @ doc-wrong-return Returns: int => Returns: str
