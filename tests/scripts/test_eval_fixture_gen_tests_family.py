@@ -274,6 +274,70 @@ def test_two_tests_that_name_the_same_edge_are_both_refused(
             derive(corpus, TR_SEED, "drop-edge-test", index)
 
 
+BOUND_MODULE = """\
+MAX = 40
+
+
+def cap(n):
+    if n > MAX:
+        raise ValueError("too big")
+    return n
+"""
+BOUND_TESTS = """\
+import pytest
+
+from bound import MAX, cap
+
+
+def test_cap_accepts_exactly_the_maximum():
+    assert cap(MAX) == MAX
+
+
+"""
+BOUND_SPEC = SeedSpec("lv-tr-bound", TEST_REVIEW, "test_bound.py", ("MAX", "CEILING"))
+ONE_MORE = (
+    "def test_cap_rejects_one_more():\n"
+    '    with pytest.raises(ValueError, match="too big"):\n'
+    "        cap(MAX + 1)\n"
+)
+
+
+def bound_corpus(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, other: str) -> Path:
+    files = {"bound.py": BOUND_MODULE, "test_bound.py": BOUND_TESTS + other}
+    return build_corpus(tmp_path, monkeypatch, BOUND_SPEC, files)
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        "def test_cap_keeps_the_bound():\n    assert cap(MAX) == MAX\n",
+        "def test_cap_keeps_forty():\n    assert cap(40) == 40\n",
+        (
+            "@pytest.mark.parametrize('n', [1, MAX])\n"
+            "def test_cap_keeps_a_value(n):\n    assert cap(n) == n\n"
+        ),
+    ],
+    ids=["names the constant", "uses its value as a literal", "parametrized"],
+)
+def test_an_edge_test_whose_boundary_another_test_still_checks_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, other: str
+) -> None:
+    corpus = bound_corpus(tmp_path, monkeypatch, other)
+
+    with pytest.raises(MutationError, match="also checks the boundary 40"):
+        derive(corpus, "lv-tr-bound", "drop-edge-test", 1)
+
+
+def test_an_edge_test_stays_when_other_tests_only_go_one_past_its_boundary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    corpus = bound_corpus(tmp_path, monkeypatch, ONE_MORE)
+
+    generated = derive(corpus, "lv-tr-bound", "drop-edge-test", 1)
+
+    assert "test_cap_accepts_exactly_the_maximum" not in generated.tree["test_bound.py"]
+
+
 def report(severity: str, message: str, status: str = "fail") -> dict:
     return {"status": status, "issues": [{"severity": severity, "message": message}]}
 

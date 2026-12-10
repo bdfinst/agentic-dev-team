@@ -437,9 +437,45 @@ EDGE_WORDS = frozenset(
 )
 
 
+def _boundaries(fn: ast.FunctionDef, constants: dict[str, int]) -> set[str]:
+    """The limits a test pins exactly: each constant it names and each literal equal to one, by value.
+
+    A constant counts by its value, so `clamp(3)` and `clamp(LIMIT)` pin the
+    same boundary when `LIMIT` is 3. A literal under 2 is too common to count,
+    and a value in arithmetic (`LIMIT + 1`) is next to the boundary, not on it.
+    """
+    values = set(constants.values())
+    beside = {
+        id(operand)
+        for node in ast.walk(fn)
+        if isinstance(node, ast.BinOp)
+        for operand in (node.left, node.right)
+    }
+    found = set()
+    for node in ast.walk(fn):
+        if id(node) in beside:
+            continue
+        if isinstance(node, ast.Name) and node.id in constants:
+            found.add(str(constants[node.id]))
+        elif _is_int(node) and node.value >= 2 and node.value in values:
+            found.add(str(node.value))
+    return found
+
+
+def _module_limits(files: dict[str, str]) -> dict[str, int]:
+    """The integer constants of the code under test, by name."""
+    limits: dict[str, int] = {}
+    for text in _module_files(files).values():
+        limits.update(
+            _module_constants(Source(text, parse_or_none(text), SourceIndex(text)))
+        )
+    return limits
+
+
 def find_drop_edge_test(path: str, files: dict[str, str]) -> list[Change]:
     source = Source.read(path, files)
     tests = source.tests()
+    limits = _module_limits(files)
     changes = []
     for fn in tests:
         edge = EDGE_WORDS & set(fn.name.split("_"))
@@ -450,9 +486,21 @@ def find_drop_edge_test(path: str, files: dict[str, str]) -> list[Change]:
             for other in tests
             if other is not fn and edge & set(other.name.split("_"))
         ]
+        pinned = _boundaries(fn, limits)
+        rechecking = [
+            (other.name, min(shared))
+            for other in tests
+            if other is not fn and (shared := pinned & _boundaries(other, limits))
+        ]
         blocked = (
-            f"{sharing[0]} names the same edge" if sharing else None
-        ) or _orphaned_import(source, fn)
+            (f"{sharing[0]} names the same edge" if sharing else None)
+            or (
+                f"{rechecking[0][0]} also checks the boundary {rechecking[0][1]}"
+                if rechecking
+                else None
+            )
+            or _orphaned_import(source, fn)
+        )
         first = _first_line(fn)
         start, end = _delete_block(source, first, fn.end_lineno)
         summary = f"the edge-case test {fn.name} removed, leaving that edge unchecked"
