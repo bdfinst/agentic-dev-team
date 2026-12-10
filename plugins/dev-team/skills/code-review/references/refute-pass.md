@@ -12,7 +12,7 @@ Step 5d runs on the aggregate after step 5a. An issue that `ACCEPTED-RISKS.md` s
 
 ## Round and files
 
-Each pass is round `<n>`: `1` for the initial panel, then one more for each step 6a fix-loop re-aggregation. A new run of `/code-review` starts at round 1. `<run-id>` is the step 6a `RUN_ID` (the digest of the sorted target files); compute it with that step's command before round 1. At the start of every round, before step 1 runs, delete `.claude/memory/refute-pass/<run-id>/round-<n>/` and create it again. In round 1 the gap sweep (`gap-sweep.md`) does this before it runs, so do not delete round 1 again: it holds the sweep's files. Do this even for a round whose pass is then skipped. `outputs/` then starts empty, no reply from an earlier invocation reaches `apply`, and a skipped round never leaves an earlier invocation's `applied.json` for the fallback rule below to pick up. Keep the round's files there:
+Each pass is round `<n>`: `1` for the initial panel, then one more for each step 6a fix-loop re-aggregation. A new run of `/code-review` starts at round 1. `<run-id>` is the step 6a `RUN_ID` (the digest of the review's sorted file list); compute it with that step's command before round 1. At the start of every round, before step 1 runs, delete `.claude/memory/refute-pass/<run-id>/round-<n>/` and create it again. In round 1 the gap sweep (`gap-sweep.md`) does this before it runs, so do not delete round 1 again: it holds the sweep's files. Do this even for a round whose pass is then skipped. `outputs/` then starts empty, no reply from an earlier invocation reaches `apply`, and a skipped round never leaves an earlier invocation's `applied.json` for the fallback rule below to pick up. Keep the round's files there:
 
 | File | Content |
 | --- | --- |

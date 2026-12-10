@@ -50,10 +50,15 @@ from _repo_root import REPO_ROOT
 
 import lane
 import lane_core
+from pr_review_evidence import WINDOW_SECONDS
+from review_agent_registry import default_agents_dir, registered_review_agent_names
 from review_gate_hash import branch_diff_gate_hash
 from review_panel import full_review_panel
 
 PR_HOOK_PATH = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "pre_pr_review.py"
+PR_EVIDENCE_PATH = (
+    REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib" / "pr_review_evidence.py"
+)
 
 GATE_RELATIVE_PATH = Path(".claude") / "memory" / ".pr-review-passed"
 LEDGER_RELATIVE_PATH = Path(".claude") / "metrics" / "boundary-events.jsonl"
@@ -89,7 +94,7 @@ def ledger_row(
 ) -> dict[str, str]:
     """One boundary-events row stamped `age_seconds` before now.
 
-    Stamped from the real clock. The hook's window is `WINDOW_SECONDS` (1800 s)
+    Stamped from the real clock. The evidence check's window is `WINDOW_SECONDS` (1800 s)
     and every age used here is at least `FAILURE_AGE_SECONDS` away from both
     edges, so the seconds a test run takes cannot flip a verdict.
     """
@@ -203,9 +208,35 @@ def seed_full_panel(composed, gate_hash):
     seed_gate(composed.path, composed.trunk_ref)
 
 
+def seed_every_lens_disabled(composed, gate_hash):
+    """Trunk disables every review agent; the lane has the matching gate and a full panel.
+
+    `review-config.json` is read at the merge base of the lane and trunk, so it
+    is committed on trunk, moved into origin and the lane rebased onto it. The
+    lane's diff is unchanged, so its gate hash is too, and the roster the diff
+    needs comes back empty: no roster can be computed.
+    """
+    agents = registered_review_agent_names(default_agents_dir())
+    config = {"agents": {name: {"enabled": False} for name in sorted(agents)}}
+    commit_file(
+        composed.repo.path,
+        "review-config.json",
+        json.dumps(config),
+        "disable every review agent",
+    )
+    # Moved into the bare origin by fetching, as `advance_origin` does: the argv
+    # oracle forbids a `push` anywhere.
+    git(
+        composed.repo.origin, "fetch", "-q", str(composed.repo.path), f"{TRUNK}:{TRUNK}"
+    )
+    git(composed.repo.path, "fetch", "-q", "origin")
+    git(composed.path, "rebase", "-q", composed.trunk_ref)
+    seed_gate(composed.path, composed.trunk_ref)
+
+
 def seed_old_dispatches(composed, gate_hash):
     seed_hash_only(composed, gate_hash)
-    age = load_pr_hook().WINDOW_SECONDS + STALE_MARGIN_SECONDS
+    age = WINDOW_SECONDS + STALE_MARGIN_SECONDS
     append_ledger(
         composed.path,
         [dispatch_row(agent, gate_hash, age) for agent in GATE_DISPATCH_AGENTS],

@@ -31,9 +31,11 @@ from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(1, str(Path(__file__).resolve().parent / "lib"))
 from datetime import UTC
 
 from eval_grade import run_grading
+from model_effort.pair_contract import pair_name
 
 
 def aggregate_trials(
@@ -109,7 +111,7 @@ def _assemble(
         lambda: {"pairs": 0, "flaky_fixtures": 0, "_sum": 0.0}
     )
     for pair, d in by_pair.items():
-        agent = pair.split("::", 1)[1] if "::" in pair else pair
+        agent = pair_name(pair)
         a = by_agent[agent]
         a["pairs"] += 1
         a["_sum"] += d["pass_at_k"]

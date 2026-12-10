@@ -78,6 +78,14 @@ from datetime import UTC
 
 from eval_grade import run_grading
 from model_effort import paths as model_effort_paths
+from model_effort.pair_contract import (
+    AGENTS_BLOCK,
+    BLOCKS,
+    SKILLS_BLOCK,
+    build_plan,
+    pair_key,
+    split_pair_key,
+)
 
 CACHE_VERSION = 1
 # References we follow when walking an agent/skill/knowledge file for deps.
@@ -162,7 +170,7 @@ def resolve_root_file(pair: str, dirs: Dirs):
     ``block`` is "agents" or "skills" depending on where the target is declared
     in its expected JSON; the path is the agent .md or skill SKILL.md.
     """
-    stem, _, target = pair.partition("::")
+    stem, target = split_pair_key(pair)
     spec_path = dirs.expected / f"{stem}.json"
     block = None
     if spec_path.exists():
@@ -259,7 +267,7 @@ def resolve_fixture_files(stem: str, spec: dict, dirs: Dirs) -> list[Path]:
 
 def contributing_files(pair: str, dirs: Dirs) -> list[Path]:
     """Ordered list of every file whose content feeds the fingerprint."""
-    stem, _, _ = pair.partition("::")
+    stem, _ = split_pair_key(pair)
     spec_path = dirs.expected / f"{stem}.json"
     spec = {}
     if spec_path.exists():
@@ -379,11 +387,11 @@ def corpus_pairs(dirs: Dirs, only: set | None):
         except json.JSONDecodeError:
             continue
         stem = ef.stem
-        for block in ("agents", "skills"):
+        for block in BLOCKS:
             for name in spec.get(block, {}):
                 if only and name not in only:
                     continue
-                yield f"{stem}::{name}", block
+                yield pair_key(stem, name), block
 
 
 # --------------------------------------------------------------------------
@@ -469,17 +477,13 @@ def main(argv: list[str]) -> int:
                 hits[pair] = {"block": block, "actual": actual}
             else:
                 misses.append(pair)
-        plan = {
-            "hits": sorted(hits),
-            "misses": sorted(misses),
-            "fingerprints": fingerprints,
-        }
+        plan = build_plan(hits, misses, fingerprints)
         if args.plan_out:
             Path(args.plan_out).write_text(json.dumps(plan, indent=2) + "\n")
         if args.replay_out:
             replay: dict = {}
             for pair, info in hits.items():
-                stem, _, name = pair.partition("::")
+                stem, name = split_pair_key(pair)
                 replay.setdefault(stem, {}).setdefault(info["block"], {})[name] = info[
                     "actual"
                 ]
@@ -510,11 +514,11 @@ def main(argv: list[str]) -> int:
         for pair, passed, _fails in results:
             if not passed:
                 continue
-            stem, _, name = pair.partition("::")
+            stem, name = split_pair_key(pair)
             entry = actuals.get(stem, {})
-            actual = entry.get("agents", {}).get(name)
+            actual = entry.get(AGENTS_BLOCK, {}).get(name)
             if actual is None:
-                actual = entry.get("skills", {}).get(name)
+                actual = entry.get(SKILLS_BLOCK, {}).get(name)
             if actual is None:
                 continue
             sha, _ = compute_fingerprint(pair, dirs, args.model)

@@ -413,4 +413,8 @@ class TestErrorClasses:
             }
         )
 
-        assert emitted <= set(eval_grade.RECORDABLE_ERROR_CLASSES)
+        # Literal names, not the constants both sides share: a renamed class on one
+        # side only is what this must catch.
+        recorded = {"dispatch_error", "timeout", "parse_failure"}
+        assert emitted <= recorded
+        assert set(eval_grade.RECORDABLE_ERROR_CLASSES) == recorded

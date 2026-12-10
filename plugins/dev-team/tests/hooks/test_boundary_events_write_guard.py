@@ -1,12 +1,12 @@
-"""Unit tests for hooks/boundary_events_write_guard.py (#2171).
+"""Unit tests for hooks/boundary_events_write_guard.py.
 
-Plan Step 1.1 covers the Write/Edit path-match guard. Plan Step 1.2 adds
-Bash `tool_input.command` write-shape detection (`bash_command_writes_to_ledger`)
-and its `main()` dispatch — covered below.
+The Write/Edit path match, the Bash write check (`bash_command_may_write_to_ledger`)
+and the `main()` dispatch for both.
 
-In-process, stdin-monkeypatched, with `emit_boundary_event` stubbed (same
-split `test_destructive_guard.py` uses) — real subprocess + real-ledger
-end-to-end coverage lives in `tests/hooks/test_boundary_events_write_guard.py`.
+In-process and stdin-monkeypatched, with the working directory set to a temp
+directory so the real `emit_boundary_event` writes its rows there. The
+real-subprocess end-to-end coverage lives in
+`tests/hooks/test_boundary_events_write_guard.py` at the repo root.
 """
 
 from __future__ import annotations
@@ -15,7 +15,6 @@ import json
 import os
 import subprocess
 import sys
-import time
 
 import pytest
 
@@ -35,42 +34,19 @@ from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 # under test's own constant would make the test oracle circular).
 _LEDGER_REL_PATH = ".claude/metrics/boundary-events.jsonl"
 
-# Captured before any per-test monkeypatching can shadow it, so
-# `test_main_swallows_exception_from_real_emit_boundary_event` can restore
-# the real wrapper regardless of `_no_boundary_events`'s autouse stub.
-_REAL_EMIT_BOUNDARY_EVENT = guard.emit_boundary_event
-
 
 @pytest.fixture(autouse=True)
-def _no_boundary_events(monkeypatch):
-    """Unit-level tests call `main()`/`targets_ledger()` in-process — stub
-    the emit so no real ledger write happens as a side effect of testing
-    the guard itself. `tests/hooks/test_boundary_events_write_guard.py`
-    exercises the real subprocess + real emit path (matches
-    pre_tool_guard.py's own test split)."""
-    # double-waiver: B1 — emit_boundary_event opens a real file handle
-    monkeypatch.setattr(guard, "emit_boundary_event", lambda *a, **k: None)
+def _run_in_a_temp_directory(monkeypatch, tmp_path):
+    """A guard call that falls back to cwd "." writes its block row under the
+    temp directory, never under the repo."""
+    monkeypatch.chdir(tmp_path)
 
 
-# ---------------------------------------------------------------------------
-# _extract_file_path
-# ---------------------------------------------------------------------------
-
-
-def test_extract_file_path_prefers_file_path():
-    assert guard._extract_file_path({"file_path": "a.py", "path": "b.py"}) == "a.py"
-
-
-def test_extract_file_path_falls_back_to_path():
-    assert guard._extract_file_path({"path": "b.py"}) == "b.py"
-
-
-def test_extract_file_path_empty_when_neither():
-    assert guard._extract_file_path({}) == ""
-
-
-def test_extract_file_path_empty_when_not_a_dict():
-    assert guard._extract_file_path("a.py") == ""
+def _ledger_rows(root):
+    ledger = root / ".claude" / "metrics" / "boundary-events.jsonl"
+    if not ledger.is_file():
+        return []
+    return [json.loads(line) for line in ledger.read_text().splitlines()]
 
 
 # ---------------------------------------------------------------------------
@@ -279,26 +255,12 @@ def test_main_fails_open_on_non_string_cwd_with_embedded_nul(monkeypatch, capsys
     assert capsys.readouterr().out == ""
 
 
-def test_main_swallows_exception_from_real_emit_boundary_event(
+def test_main_still_blocks_when_the_ledger_cannot_be_written(
     monkeypatch, tmp_path, capsys
 ):
-    """WARNING-severity coverage gap (review finding): `main()`'s local
-    `emit_boundary_event` safety-net wrapper (#859 — "even a misbehaving
-    helper must never affect this hook's exit code/stdout/stderr") was
-    never exercised with a raising underlying emit; every other test stubs
-    the wrapper itself via the autouse fixture, never proving the wrapper's
-    own `try`/`except` actually does anything. This test restores the real
-    wrapper and forces the underlying `_emit_boundary_event` to raise,
-    confirming `main()`'s exit code and stdout are unaffected."""
-    # double-waiver: B1 — emit_boundary_event opens a real file handle
-    monkeypatch.setattr(guard, "emit_boundary_event", _REAL_EMIT_BOUNDARY_EVENT)
-
-    def _raise(*_args, **_kwargs):
-        raise RuntimeError("simulated emit failure")
-
-    # double-waiver: B1 — the underlying real emit also opens a file handle
-    monkeypatch.setattr(guard, "_emit_boundary_event", _raise)
-
+    """A failing row write never changes the block: `.claude` is a regular file
+    here, so the ledger directory cannot be created."""
+    (tmp_path / ".claude").write_text("not a directory")
     _stdin(
         monkeypatch,
         {
@@ -307,69 +269,64 @@ def test_main_swallows_exception_from_real_emit_boundary_event(
             "cwd": str(tmp_path),
         },
     )
+
     assert guard.main() == 2
     out = capsys.readouterr().out
     assert "BLOCKED" in out
     assert "emit_boundary_event()" in out
 
 
+def test_main_records_a_block_under_the_ledger_rule(monkeypatch, tmp_path, capsys):
+    _stdin(
+        monkeypatch,
+        {
+            "tool_name": "Edit",
+            "tool_input": {"file_path": _LEDGER_REL_PATH},
+            "cwd": str(tmp_path),
+            "session_id": "sess-1",
+        },
+    )
+
+    assert guard.main() == 2
+    capsys.readouterr()
+    rows = _ledger_rows(tmp_path)
+    assert [
+        (r["hook"], r["tool"], r["decision"], r["matched_rule"], r["session_id"])
+        for r in rows
+    ] == [
+        (
+            "boundary_events_write_guard",
+            "Edit",
+            "block",
+            "ledger-write-blocked",
+            "sess-1",
+        )
+    ]
+
+
 # ---------------------------------------------------------------------------
-# bash_command_writes_to_ledger — write-shaped commands (Step 1.2)
+# bash_command_may_write_to_ledger — write-shaped commands (Step 1.2)
 # ---------------------------------------------------------------------------
 
 
+# One or two commands per rule: every way a command can write is covered by
+# `test_protected_write.py`. These pin that the guard wires the matcher to the
+# ledger, and that deleting counts as a write here.
 @pytest.mark.parametrize(
     "command",
     [
-        # Redirect, across all four path forms (Examples Outline).
         "echo '{}' >> " + _LEDGER_REL_PATH,
-        "echo '{}' >> /repo/" + _LEDGER_REL_PATH,
-        "echo '{}' >> ./" + _LEDGER_REL_PATH,
-        "cd .claude/metrics && echo '{}' >> boundary-events.jsonl",
-        # Heredoc, caught via its trailing redirect operator, not `<<`.
-        "cat <<'EOF' >> " + _LEDGER_REL_PATH + "\n{}\nEOF",
-        # tee
         "echo '{}' | tee -a " + _LEDGER_REL_PATH,
-        # tee with the ledger NOT as its first operand (review finding —
-        # previously a false negative: the pattern required the ledger to
-        # be tee's first argument).
-        "tee /tmp/log " + _LEDGER_REL_PATH,
-        # sed -i
-        "sed -i 's/a/b/' " + _LEDGER_REL_PATH,
-        # sed --in-place (GNU long form — review finding: previously only
-        # `-i` matched).
-        "sed --in-place 's/a/b/' " + _LEDGER_REL_PATH,
-        # cp/mv/rm/truncate/dd
         "rm " + _LEDGER_REL_PATH,
-        "mv " + _LEDGER_REL_PATH + " /tmp/moved.jsonl",
-        "cp " + _LEDGER_REL_PATH + " /tmp/copy.jsonl",
-        "truncate -s 0 " + _LEDGER_REL_PATH,
-        "dd if=/dev/null of=" + _LEDGER_REL_PATH,
-        # python3 -c with a write/append-mode open()
-        "python3 -c \"open('" + _LEDGER_REL_PATH + "', 'w').write('{}')\"",
         "python3 -c \"open('" + _LEDGER_REL_PATH + "', 'a').write('{}')\"",
-        # open() in read+write mode ("r+") — review finding: previously a
-        # false negative, since only w/a/x-prefixed modes matched despite
-        # "r+" permitting writes.
-        "python3 -c \"open('" + _LEDGER_REL_PATH + "', 'r+').write('{}')\"",
-        # open() with the keyword form of mode= — review finding:
-        # previously a false negative, since the pattern only matched a
-        # positional mode argument.
-        "python3 -c \"open('" + _LEDGER_REL_PATH + "', mode='a').write('{}')\"",
-        # `~/`-prefixed path — review finding: previously a false
-        # negative, since the prefix character class excluded `~`.
-        "echo '{}' >> ~/" + _LEDGER_REL_PATH,
-        # Quoted path expanding an env var, with characters ($, {, })
-        # previously excluded from the prefix character class (review
-        # finding).
-        "echo '{}' >> \"$CLAUDE_PROJECT_DIR/" + _LEDGER_REL_PATH + '"',
-        # Quoted path containing a space in a directory component (review
-        # finding: previously excluded from the prefix character class).
-        "echo '{}' >> \"My Notes/" + _LEDGER_REL_PATH + '"',
+        "cat <<'EOF' >> " + _LEDGER_REL_PATH + "\n{}\nEOF",
+        # a read is allowed only on its own: a pipeline, or a copy out, blocks
+        "cat " + _LEDGER_REL_PATH + " | wc -l",
+        "cp " + _LEDGER_REL_PATH + " /tmp/copy.jsonl",
     ],
 )
-def test_bash_command_writes_to_ledger_true_for_write_shaped_commands(command):
-    assert guard.bash_command_writes_to_ledger(command) is True
+def test_bash_command_may_write_to_ledger_true_for_write_shaped_commands(command):
+    assert guard.bash_command_may_write_to_ledger(command) is True
 
 
 @pytest.mark.parametrize(
@@ -378,38 +335,28 @@ def test_bash_command_writes_to_ledger_true_for_write_shaped_commands(command):
         "tail -20 " + _LEDGER_REL_PATH,
         "cat " + _LEDGER_REL_PATH,
         "grep foo " + _LEDGER_REL_PATH,
-        "head " + _LEDGER_REL_PATH,
-        # read-mode (mode omitted, defaults to "r") open()
-        "python3 -c \"print(open('" + _LEDGER_REL_PATH + "').read())\"",
-        # reads the ledger, writes elsewhere — tee's own target is not the ledger
-        "cat " + _LEDGER_REL_PATH + " | tee /tmp/copy.jsonl",
         # write-shaped, but targets an unrelated file
         "echo '{}' >> .claude/metrics/session-digest.jsonl",
         "",
     ],
 )
-def test_bash_command_writes_to_ledger_false_for_read_or_unrelated_commands(command):
-    assert guard.bash_command_writes_to_ledger(command) is False
+def test_bash_command_may_write_to_ledger_false_for_read_or_unrelated_commands(command):
+    assert guard.bash_command_may_write_to_ledger(command) is False
 
 
-def test_bash_command_writes_to_ledger_fast_path_on_long_non_matching_command():
-    """Security-review finding (#2171): the write-shape patterns' `[^;|&\\n]*`
-    classes overlap with the path-suffix class, giving a long non-matching
-    command quadratic backtracking — a plausible hang/bypass (a padded `rm`
-    ahead of the real write could stall the scan past a timeout). Every
-    pattern requires the literal `_LEDGER_NAME` substring, so an `in`
-    fast-path is semantically equivalent and turns this from O(n^2) into
-    O(n). Bounded timing assertion (generous — this is a regression guard,
-    not a benchmark) proves the fast path is actually taken."""
+def test_bash_command_may_write_to_ledger_is_false_for_a_long_command_without_the_name():
+    """A long command that never names the ledger is not parsed at all, so a
+    padded `rm` ahead of an unrelated statement cannot stall the check."""
     long_command = "rm " + ("a" * 200_000) + " ; echo done"
     assert guard._LEDGER_NAME not in long_command
 
-    start = time.monotonic()
-    result = guard.bash_command_writes_to_ledger(long_command)
-    elapsed = time.monotonic() - start
+    assert guard.bash_command_may_write_to_ledger(long_command) is False
 
-    assert result is False
-    assert elapsed < 1.0
+
+def test_bash_command_may_write_to_ledger_is_true_for_a_long_command_naming_it():
+    long_command = "rm " + ("a" * 200_000) + " ; cat " + _LEDGER_REL_PATH
+
+    assert guard.bash_command_may_write_to_ledger(long_command) is True
 
 
 # ---------------------------------------------------------------------------
@@ -437,6 +384,27 @@ def test_main_blocks_bash_redirect_to_ledger(monkeypatch, tmp_path, capsys):
     assert "emit_boundary_event()" not in out
 
 
+def test_main_blocks_bash_rm_of_ledger_with_the_ledger_rule(
+    monkeypatch, tmp_path, capsys
+):
+    """Deleting the ledger stays a block here, even though the gate-file guard
+    allows deleting its own file."""
+    _stdin(
+        monkeypatch,
+        {
+            "tool_name": "Bash",
+            "tool_input": {"command": "rm " + _LEDGER_REL_PATH},
+            "cwd": str(tmp_path),
+        },
+    )
+
+    assert guard.main() == 2
+    assert "BLOCKED" in capsys.readouterr().out
+    assert [r["matched_rule"] for r in _ledger_rows(tmp_path)] == [
+        "ledger-write-blocked"
+    ]
+
+
 def test_main_allows_bash_read_of_ledger(monkeypatch, tmp_path, capsys):
     _stdin(
         monkeypatch,
@@ -454,3 +422,23 @@ def test_main_allows_bash_command_with_no_command_field(monkeypatch, tmp_path, c
     _stdin(monkeypatch, {"tool_name": "Bash", "tool_input": {}, "cwd": str(tmp_path)})
     assert guard.main() == 0
     assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize(
+    "registry",
+    [_PLUGIN_DIR / "settings.json", _PLUGIN_DIR / "hooks" / "hooks.json"],
+    ids=["settings", "hooks-json"],
+)
+def test_it_is_registered_for_every_tool_that_can_write_the_ledger(registry):
+    groups = json.loads(registry.read_text())["hooks"]["PreToolUse"]
+    matchers = [
+        set(group["matcher"].split("|"))
+        for group in groups
+        if any(
+            "boundary_events_write_guard.py" in hook["command"]
+            for hook in group["hooks"]
+        )
+    ]
+
+    covered = set().union(*matchers) if matchers else set()
+    assert {"Write", "Edit", "MultiEdit", "NotebookEdit", "Bash"} <= covered

@@ -21,6 +21,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+#: The PR review gate file, under the `memory` category: the PR hook reads it,
+#: `write_pr_review_gate.py` writes it, and the lane's `integrate` removes it.
+PR_REVIEW_GATE_FILE_NAME = ".pr-review-passed"
+
+#: The code-review round ledger, under the `memory` category:
+#: `finding_signature.py` writes it, `write_pr_review_gate.py` reads it to
+#: refuse an escalated review.
+ROUND_LEDGER_FILE_NAME = "review-round-state.json"
+
 
 def git_toplevel(
     start: Path | str | None = None, timeout: float | None = None
