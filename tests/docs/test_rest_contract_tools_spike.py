@@ -28,6 +28,7 @@ CHECKED = "checked"
 NOT_CHECKED = "not checked"
 ALTERNATIVE_MARKER = "Alternative: "
 NODE_STACK = "node"
+JAVA_STACK = "java"
 NODE_ROW_IDS = (
     "node-lint-spectral",
     "node-diff-oasdiff",
@@ -36,12 +37,24 @@ NODE_ROW_IDS = (
     "node-consumer-request-prism",
     "node-consumer-tolerance-prism",
 )
+JAVA_ROW_IDS = (
+    "java-lint-spectral",
+    "java-diff-openapi-diff",
+    "java-conformance-schemathesis",
+    "java-fuzz-schemathesis",
+    "java-consumer-request-openapi-request-validator",
+    "java-consumer-tolerance-wiremock",
+)
+STACK_ROW_IDS = {NODE_STACK: NODE_ROW_IDS, JAVA_STACK: JAVA_ROW_IDS}
 FIXTURE_FILES = (
     "openapi.yaml",
     "openapi-additive.yaml",
     "openapi-defect.yaml",
     "stub_provider.py",
     "tolerant_client.mjs",
+    "RequestValidator.java",
+    "TolerantClient.java",
+    "wiremock/mappings/order-with-note.json",
 )
 
 
@@ -84,7 +97,7 @@ def row_defects(
 
 
 def report_defects(markdown: str) -> list[str]:
-    """Name every structural problem, every row defect, and every missing Node row."""
+    """Name every structural problem, every row defect, and every missing stack row."""
     try:
         pins = {r["Tool"]: r["Pin"] for r in section_rows(markdown, PINS_HEADING)}
         rows = section_rows(markdown, RESULTS_HEADING)
@@ -99,11 +112,12 @@ def report_defects(markdown: str) -> list[str]:
         label = row.get("Row id") or f"row {number}"
         defects += [f"{label}: {d}" for d in row_defects(row, pins, set(pins))]
     by_id = {row.get("Row id"): row for row in rows}
-    for row_id in NODE_ROW_IDS:
-        if row_id not in by_id:
-            defects.append(f"{row_id}: row missing")
-        elif by_id[row_id].get("Stack") != NODE_STACK:
-            defects.append(f"{row_id}: stack is not {NODE_STACK}")
+    for stack, row_ids in STACK_ROW_IDS.items():
+        for row_id in row_ids:
+            if row_id not in by_id:
+                defects.append(f"{row_id}: row missing")
+            elif by_id[row_id].get("Stack") != stack:
+                defects.append(f"{row_id}: stack is not {stack}")
     return defects
 
 
@@ -135,20 +149,21 @@ VALID_ROW = {
 }
 
 
-def synthetic_report(*overrides: dict[str, str], keep_node_rows: bool = False) -> str:
-    """A report of one valid row plus overrides; `keep_node_rows` fills in the rest."""
+def synthetic_report(*overrides: dict[str, str], keep_all_rows: bool = False) -> str:
+    """A report of one valid row plus overrides; `keep_all_rows` fills in the rest."""
     rows = [{**VALID_ROW, **o} for o in overrides] or [VALID_ROW]
-    if keep_node_rows:
+    if keep_all_rows:
         rows += [
-            {**VALID_ROW, "Row id": row_id}
-            for row_id in NODE_ROW_IDS
+            {**VALID_ROW, "Row id": row_id, "Stack": stack}
+            for stack, row_ids in STACK_ROW_IDS.items()
+            for row_id in row_ids
             if row_id not in {r["Row id"] for r in rows}
         ]
     return PINS_TABLE + "\n" + results_table(rows)
 
 
-def node_defects(report: str) -> list[str]:
-    """Defects of `report` other than the Node rows a one-row fixture lacks."""
+def present_row_defects(report: str) -> list[str]:
+    """Defects of `report` other than the stack rows a one-row fixture lacks."""
     return [d for d in report_defects(report) if not d.endswith(": row missing")]
 
 
@@ -166,21 +181,23 @@ def test_spike_fixture_exists_and_is_not_empty(name):
 @pytest.mark.parametrize("column", ROW_COLUMNS)
 def test_checker_reports_an_empty_field_in_each_column(column):
     label = "row 1" if column == "Row id" else VALID_ROW["Row id"]
-    assert f"{label}: {column} missing" in node_defects(synthetic_report({column: ""}))
+    assert f"{label}: {column} missing" in present_row_defects(
+        synthetic_report({column: ""})
+    )
 
 
 def test_checker_passes_a_valid_row():
-    assert node_defects(synthetic_report()) == []
+    assert present_row_defects(synthetic_report()) == []
 
 
 def test_checker_reports_a_version_that_differs_from_the_pin():
-    assert node_defects(synthetic_report({"Version": "1.0.1"})) == [
+    assert present_row_defects(synthetic_report({"Version": "1.0.1"})) == [
         "node-lint-spectral: version 1.0.1 does not equal pin 1.0.0"
     ]
 
 
 def test_checker_reports_a_tool_with_no_pin():
-    assert node_defects(synthetic_report({"Tool": "mystery"})) == [
+    assert present_row_defects(synthetic_report({"Tool": "mystery"})) == [
         "node-lint-spectral: mystery has no pin"
     ]
 
@@ -206,7 +223,7 @@ def test_checker_reports_a_tool_with_no_pin():
     ],
 )
 def test_checker_reports_each_state_rule(override, expected):
-    assert node_defects(synthetic_report(override)) == [
+    assert present_row_defects(synthetic_report(override)) == [
         f"node-lint-spectral: {expected}"
     ]
 
@@ -216,22 +233,30 @@ def test_checker_requires_a_not_checked_row_to_name_an_alternative():
     named = synthetic_report(
         {"State": NOT_CHECKED, "Output excerpt": "`boom`. Alternative: oasdiff"}
     )
-    assert node_defects(bare) == [
+    assert present_row_defects(bare) == [
         "node-lint-spectral: not checked row names no alternative tool"
     ]
-    assert node_defects(named) == []
+    assert present_row_defects(named) == []
 
 
-def test_checker_reports_each_missing_node_row():
-    report = synthetic_report(keep_node_rows=True)
+@pytest.mark.parametrize("row_id", NODE_ROW_IDS + JAVA_ROW_IDS)
+def test_checker_reports_each_missing_stack_row(row_id):
+    report = synthetic_report(keep_all_rows=True)
     assert report_defects(report) == []
-    dropped = report.replace("node-fuzz-schemathesis", "other-fuzz-schemathesis")
-    assert report_defects(dropped) == ["node-fuzz-schemathesis: row missing"]
+    dropped = report.replace(f"| {row_id} |", "| other-row |")
+    assert report_defects(dropped) == [f"{row_id}: row missing"]
 
 
-def test_checker_reports_a_node_row_with_another_stack():
-    report = synthetic_report({"Stack": "java"})
-    assert "node-lint-spectral: stack is not node" in report_defects(report)
+@pytest.mark.parametrize(
+    ("row_id", "wrong_stack", "expected_stack"),
+    [
+        pytest.param("node-lint-spectral", JAVA_STACK, NODE_STACK, id="node row"),
+        pytest.param("java-lint-spectral", NODE_STACK, JAVA_STACK, id="java row"),
+    ],
+)
+def test_checker_reports_a_row_with_another_stack(row_id, wrong_stack, expected_stack):
+    report = synthetic_report({"Row id": row_id, "Stack": wrong_stack})
+    assert f"{row_id}: stack is not {expected_stack}" in report_defects(report)
 
 
 def test_checker_reports_a_row_with_the_wrong_cell_count():
@@ -251,15 +276,20 @@ def test_checker_reports_a_missing_pins_table():
     assert report_defects(results_table([VALID_ROW])) == ["Pins table missing"]
 
 
-def test_real_report_fails_when_a_results_field_is_emptied():
+@pytest.mark.parametrize("row_id", NODE_ROW_IDS + JAVA_ROW_IDS)
+def test_real_report_fails_when_a_row_version_is_emptied(row_id):
     markdown = REPORT.read_text(encoding="utf-8")
-    head, results = markdown.split(RESULTS_HEADING, 1)
-    rows = section_rows(markdown, RESULTS_HEADING)
-    mutated = (
-        head + RESULTS_HEADING + results.replace(f"| {rows[0]['Version']} |", "|  |", 1)
+    row = next(
+        r for r in section_rows(markdown, RESULTS_HEADING) if r["Row id"] == row_id
+    )
+    mutated = "\n".join(
+        ln.replace(f"| {row['Version']} |", "|  |", 1)
+        if ln.startswith(f"| {row_id} |")
+        else ln
+        for ln in markdown.splitlines()
     )
     assert mutated != markdown
-    assert f"{rows[0]['Row id']}: Version missing" in report_defects(mutated)
+    assert f"{row_id}: Version missing" in report_defects(mutated)
 
 
 def test_checker_reports_an_empty_pin():
