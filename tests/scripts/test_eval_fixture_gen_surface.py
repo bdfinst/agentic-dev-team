@@ -17,6 +17,7 @@ from pathlib import Path
 
 import ab_harness_path  # noqa: F401  (puts scripts/ and scripts/lib on sys.path)
 import pytest
+from _label_checks import agent_headings, labelled_line, without_docstrings
 from eval_fixture_coverage import LENS_VALIDATION_PROFILE, coverage
 from eval_fixture_gen_lib.core import SEEDS, MutationError, generate, load_tree
 from eval_fixture_gen_lib.mutations_code import surface
@@ -104,10 +105,6 @@ def changed_files(seed: str, tree: dict[str, str]) -> dict[str, list[tuple]]:
     }
 
 
-def labelled_line(finding_id: str) -> int:
-    return int(re.search(r"-line-(\d+)(?:-\d+)?$", finding_id).group(1))
-
-
 @pytest.mark.parametrize("seed,kind,index,target", site_cases(blocked=False))
 def test_a_site_changes_one_hunk_of_one_file_at_its_labelled_line(
     seed, kind, index, target
@@ -177,22 +174,6 @@ def test_a_finding_id_names_one_site_of_one_seed():
             if target.finding_id
         ]
         assert len(ids) == len(set(ids)), stem
-
-
-def without_docstrings(tree: ast.AST) -> str:
-    scopes = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-    for node in ast.walk(tree):
-        body = getattr(node, "body", None)
-        is_doc = (
-            isinstance(node, scopes)
-            and body
-            and isinstance(body[0], ast.Expr)
-            and isinstance(body[0].value, ast.Constant)
-            and isinstance(body[0].value.value, str)
-        )
-        if is_doc:
-            del body[0]
-    return ast.dump(tree)
 
 
 def renamed_back(tree: ast.AST, new: str, old: str) -> str:
@@ -284,10 +265,7 @@ def test_a_label_refuses_a_severity_the_contract_does_not_give_the_defect(
 
 @pytest.mark.parametrize("defect", surface.DEFECTS, ids=lambda d: d.name)
 def test_a_defect_cites_contract_headings_that_exist(defect):
-    lines = (AGENTS / f"{defect.lens}.md").read_text(encoding="utf-8").splitlines()
-    headings = {line.lstrip("#").strip() for line in lines if line.startswith("#")}
-
-    assert defect.section in headings
+    assert defect.section in agent_headings(defect.lens)
     if defect.knowledge:
         owasp = (REPO_ROOT / surface._OWASP_FILE).read_text(encoding="utf-8")
         assert f"## {defect.knowledge}" in owasp.splitlines()
