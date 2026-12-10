@@ -233,9 +233,22 @@ class PreparedGate(NamedTuple):
     gate_file: Path
 
 
-def read_gate_inputs(cwd: str) -> GateInputs | None:
-    """The branch's current branch-diff hash and `BranchDiff`, without touching
-    the file system; `None` on failure.
+#: Why the gate could not read its own state, by the check that failed. Each
+#: value is the suffix of the `gate-setup-failure-<reason>` boundary rule and
+#: the clause the block message names.
+SETUP_FAILURE_DETAIL = {
+    "base-ref": "the branch's base ref could not be resolved",
+    "diff-hash": "the branch diff could not be hashed, or is empty",
+    "file-list": "the branch diff's file list could not be read",
+    "gate-path": "the .claude/memory/.pr-review-passed path could not be resolved",
+}
+
+
+def _probe_inputs(cwd: str) -> tuple[GateInputs | None, str | None]:
+    """The branch's diff hash and `BranchDiff`; on failure, the key of
+    `SETUP_FAILURE_DETAIL` naming the first check that failed. Read-only.
+    Fails closed: a failure, including an unexpected exception, is never a
+    pass.
 
     Two failure modes beyond a git error:
 
@@ -252,32 +265,47 @@ def read_gate_inputs(cwd: str) -> GateInputs | None:
       recorded while nothing was staged corroborate any later PR whose gate
       hash also happens to be empty.
     """
+    reason = "base-ref"
     try:
         base_ref = review_gate_hash.default_base_ref(cwd)
         if base_ref is None:
-            raise OSError("could not resolve the branch's base ref")
+            return None, reason
+        reason = "diff-hash"
         current_hash = review_gate_hash.branch_diff_gate_hash(base_ref, cwd)
         if current_hash == review_gate_hash.EMPTY_DIGEST:
-            raise OSError("branch diff hashed to the empty-input digest")
-        diff = _branch_diff(base_ref, cwd)
-        if diff is None:
-            raise OSError("could not determine the branch diff's file list")
-        return GateInputs(current_hash, diff)
+            return None, reason
     except Exception:  # noqa: BLE001 - fail CLOSED: setup failure is not a pass
-        return None
+        return None, reason
+    diff = _branch_diff(base_ref, cwd)
+    if diff is None:
+        return None, "file-list"
+    return GateInputs(current_hash, diff), None
+
+
+def probe_gate(cwd: str) -> tuple[PreparedGate | None, str | None]:
+    """`_probe_inputs` plus the gate-file path, as a `PreparedGate`; on
+    failure `None` and the key of `SETUP_FAILURE_DETAIL` for the check that
+    failed. One probe serves both, so a failure is never probed twice."""
+    state, reason = _probe_inputs(cwd)
+    if state is None:
+        return None, reason
+    try:
+        gate_file = artifact_paths.resolve_file(
+            "memory", artifact_paths.PR_REVIEW_GATE_FILE_NAME, cwd
+        )
+    except Exception:  # noqa: BLE001
+        return None, "gate-path"
+    return PreparedGate(state.current_hash, state.diff, gate_file), None
+
+
+def read_gate_inputs(cwd: str) -> GateInputs | None:
+    """The branch's current branch-diff hash and `BranchDiff`, without touching
+    the file system; `None` on failure."""
+    return _probe_inputs(cwd)[0]
 
 
 def prepare_gate(cwd: str) -> PreparedGate | None:
     """`read_gate_inputs(cwd)` plus the path of the `.pr-review-passed` gate
     file; `None` on failure. Resolving the path can move a gate file from the
     legacy `memory/` directory. Whoever writes the file creates its directory."""
-    state = read_gate_inputs(cwd)
-    if state is None:
-        return None
-    try:
-        gate_file = artifact_paths.resolve_file(
-            "memory", artifact_paths.PR_REVIEW_GATE_FILE_NAME, cwd
-        )
-    except Exception:  # noqa: BLE001 - fail CLOSED: setup failure is not a pass
-        return None
-    return PreparedGate(state.current_hash, state.diff, gate_file)
+    return probe_gate(cwd)[0]

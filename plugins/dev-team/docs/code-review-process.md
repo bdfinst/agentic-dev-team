@@ -306,6 +306,10 @@ On a refusal it exits 1, names the reason, and removes any gate file an earlier 
 
 **#1886: the gate moved from `git commit` to `gh pr create`.** `hooks/pre_pr_review.py` reads `.claude/memory/.pr-review-passed` at PR-creation time. The hash binds to the branch's diff vs. its base (`branch_diff_gate_hash()`), not the staged-patch hash (`review_gate_hash()`) that the retired `.review-passed` used. `hooks/pre_commit_review.py` (the former reader of `.review-passed`) is now a documented no-op. This step no longer writes `.review-passed`, and nothing reads it.
 
+**Dependency-only exemption.** `gh pr create` passes without a gate file when the branch diff changes only dependency manifests, lockfiles, and documentation, with at least one dependency file. The set is a closed list in `hooks/lib/dependency_file_classifier.py` (npm, yarn, pnpm, pip, Pipenv, Poetry, uv, Maven, Gradle, Go, Cargo, Bundler, and Composer files, plus `requirements*.txt`). The hook matches by file name at any directory depth and never reads file contents. One other file in the diff applies the full gate. An exempt pass records a `record` boundary event with rule `dependency-only-exempt` and writes no bypass-audit line.
+
+When the gate cannot read its own state, the block message ends with `Failed check (<reason>)`, and the boundary event rule is `gate-setup-failure-<reason>`. The reasons are `base-ref` (no base ref resolves), `diff-hash` (the branch diff is empty or cannot be hashed), `file-list` (git cannot list the changed files), and `gate-path` (the gate-file path cannot be resolved).
+
 **Known limitation.** `agent_dispatch_ledger.py` still stamps every dispatch's corroborating evidence with the staged-patch hash, never the branch-diff hash. The two are identical only in the common single-commit-then-PR shape: branch cut from base, reviewed once while staged, committed, then a PR opened immediately. A branch with multiple separate review-and-commit cycles correctly fails this gate at `gh pr create` time. It needs a fresh `/code-review` run against its current diff. A follow-up tracks closing this for every shape. This release does not fix it.
 
 ### Reasoned bypass (`PR_GATE_BYPASS_REASON`)
@@ -318,11 +322,14 @@ they no longer gate anything at commit time.
 The current gate (`hooks/pre_pr_review.py`, triggered by `gh pr create`)
 requires a non-empty `PR_GATE_BYPASS_REASON` environment variable to bypass it.
 `gh` has no native `--no-verify`-shaped flag, so the env var alone is both
-the trigger and the reason:
+the trigger and the reason.
 
-```bash
-PR_GATE_BYPASS_REASON="hotfix, review to follow" gh pr create ...
-```
+The variable must be in the environment of Claude Code itself, because the hook is a separate process that reads it before the Bash command runs. Set it in one of these ways:
+
+- Start Claude Code with it set: `PR_GATE_BYPASS_REASON="hotfix, review to follow" claude`.
+- Add it to the `env` key of `settings.json`.
+
+An `export` inside a Bash call, or an inline `PR_GATE_BYPASS_REASON=<reason> gh pr create ...` prefix, is not visible to the hook and has no effect. An agent session therefore cannot bypass the gate by itself.
 
 With the variable set, the hook allows the PR to open. It appends an accountability
 line to `.claude/metrics/gate-bypass-audit.jsonl`, unconditionally. The line contains the timestamp, branch, triggering mechanism, reason,
