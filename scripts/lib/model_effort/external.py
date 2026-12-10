@@ -3,8 +3,9 @@
 Every script the harness reuses comes through here, so the package imports with
 only its own directory on `sys.path`. Path loading also avoids a name collision:
 `scripts/validate_agent_contract.py` is a shim that shadows the real module of
-the same name. `eval_grade` puts its own directory on `sys.path` when it loads,
-to find the grader registry beside it.
+the same name. `eval_grade` puts its own directory and `scripts/lib` on `sys.path` when it loads,
+to find the grader registry beside it and to import `pair_contract`, which must
+stay stdlib-only.
 
 The wrappers at the end are the only place that reaches those scripts' contract
 data and private helpers, so an upstream rename breaks one function here. A

@@ -70,6 +70,7 @@ from typing import NamedTuple
 # (sys.path[0] is scripts/) or imported by a sibling (eval_variance/eval_ablation
 # already insert scripts/ first, but this keeps the import robust either way).
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(1, str(Path(__file__).resolve().parent / "lib"))
 from datetime import UTC
 
 from eval_graders import (
@@ -79,13 +80,16 @@ from eval_graders import (
     registered_graders,
 )
 from eval_graders.finding_ids import ENTRY_KEYS, finding_field_names
+from model_effort.pair_contract import (  # noqa: F401  (re-exported for callers)
+    BLOCKS,
+    HARNESS_ERROR_KEY,
+    NO_OUTPUT_ERROR_CLASS,
+    RECORDABLE_ERROR_CLASSES,
+    UNKNOWN_ERROR_CLASS,
+    pair_key,
+    parse_harness_error,
+)
 
-HARNESS_ERROR_KEY = "harness_error"
-# The classes a dispatcher may record. `no_output` (nothing recorded for the
-# pair) and `unknown` (a record naming any other class) are assigned here.
-RECORDABLE_ERROR_CLASSES = ("dispatch_error", "timeout", "parse_failure")
-NO_OUTPUT_ERROR_CLASS = "no_output"
-UNKNOWN_ERROR_CLASS = "unknown"
 EXIT_NOTHING_GRADED = 3
 # Printed so a caller can read the count without parsing the report layout.
 HARNESS_ERROR_COUNT_PREFIX = "harness_errors="
@@ -107,25 +111,6 @@ class GradeRun(NamedTuple):
     results: list  # (pair, passed, fails) per graded pair
     baseline_pass: set | None
     harness_errors: list
-
-
-def _parse_harness_error(got) -> tuple[str, str] | None:
-    """The (class, detail) of a harness-error record, or None for real output.
-
-    A class outside RECORDABLE_ERROR_CLASSES is reported as `unknown`, never
-    dropped: a record that says the dispatch failed is a failure to grade.
-    """
-    if not isinstance(got, dict) or HARNESS_ERROR_KEY not in got:
-        return None
-    record = got[HARNESS_ERROR_KEY]
-    if not isinstance(record, dict):
-        return UNKNOWN_ERROR_CLASS, ""
-    error_class = record.get("class")
-    if error_class not in RECORDABLE_ERROR_CLASSES:
-        error_class = UNKNOWN_ERROR_CLASS
-    # One line: the detail is model-written, and a newline in it could forge a
-    # `harness_errors=` count line or a workflow command in the log.
-    return error_class, " ".join(str(record.get("detail") or "").split())
 
 
 def _load_json(path: Path):
@@ -373,7 +358,7 @@ def check_corpus(expected_dir: Path, fixtures_dir: Path):
                     f"{ef.name}: agents block has {agent!r} not in applicableAgents"
                 )
         # Registry contract (#309): any explicit `grader` must be registered.
-        for block in ("agents", "skills"):
+        for block in BLOCKS:
             for name, espec in spec.get(block, {}).items():
                 if not isinstance(espec, dict):
                     continue
@@ -437,7 +422,7 @@ def _pair_harness_error(pair: str, got) -> HarnessError | None:
     """The harness error for a pair whose recorded output is `got`, or None when it is real output."""
     if got is None:
         return HarnessError(pair, NO_OUTPUT_ERROR_CLASS)
-    recorded_error = _parse_harness_error(got)
+    recorded_error = parse_harness_error(got)
     if recorded_error is None:
         return None
     error_class, detail = recorded_error
@@ -470,7 +455,7 @@ class Pair(NamedTuple):
     @property
     def key(self) -> str:
         """The `<stem>::<name>` label every report and plan file uses."""
-        return f"{self.stem}::{self.name}"
+        return pair_key(self.stem, self.name)
 
 
 def iter_pairs(expected_dir: Path, only: set | None, blocks: set | None):
