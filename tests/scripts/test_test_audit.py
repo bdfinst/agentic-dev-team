@@ -1310,9 +1310,20 @@ IGNORE_PREFIX = "--ignore="
 
 
 def ci_local_pytest_targets() -> list[str]:
-    """The directories and `--ignore=` flags of ci-local.sh's `_pytest_targets` array."""
-    body = CI_LOCAL.read_text(encoding="utf-8").split("_pytest_targets() {", 1)[1]
-    return body.split("PYTEST_TARGETS=(", 1)[1].split(")", 1)[0].split()
+    """The directories and `--ignore=` flags ci-local.sh's `_pytest_targets`
+    expands to, unsharded. Runs the real definitions in bash."""
+    text = CI_LOCAL.read_text(encoding="utf-8")
+    defs = text[text.index("PYTEST_DIRS=(") : text.index("# Why the impact selection")]
+    # Unset: a CI shard job exports CI_LOCAL_SHARD, which would shard the list.
+    script = (
+        "unset CI_LOCAL_SHARD\n"
+        + defs
+        + '\n_pytest_targets; printf "%s\\n" "${PYTEST_TARGETS[@]}"\n'
+    )
+    result = subprocess.run(
+        ["bash", "-c", script], capture_output=True, text=True, check=True
+    )
+    return result.stdout.split()
 
 
 def ci_local_directories() -> list[str]:
