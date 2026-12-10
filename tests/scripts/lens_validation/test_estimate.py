@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 from contextlib import contextmanager
@@ -23,6 +24,7 @@ from lens_world import (
     write_case,
 )
 from model_effort import estimate as size_model
+from model_effort.arm import SystemPrompt
 from model_effort.trial_count import TrialCount
 
 TRIALS = 3
@@ -207,6 +209,44 @@ class TestSweepEstimate:
 
         assert after.grand_total_usd == before.grand_total_usd
         assert after.hash != before.hash
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            {"model": "another-model"},
+            {"effort": "another-effort"},
+            {"prompt": SystemPrompt("another prompt", "a.md")},
+        ],
+        ids=lambda change: next(iter(change)),
+    )
+    def test_the_digest_covers_the_arms_configuration(self, lens_world, change):
+        with planned(lens_world) as lens_plan:
+            [arm] = [arm for arm in lens_plan.plan.arms if arm.label == LENS]
+            fixtures = lens_plan.plan.fixtures_for(arm)
+
+            before = estimate._inputs_sha256(arm, fixtures)
+            after = estimate._inputs_sha256(
+                dataclasses.replace(arm, **change), fixtures
+            )
+
+        assert after != before
+
+    @pytest.mark.parametrize("change", [{"stem": "renamed"}, {"task": "another task"}])
+    def test_the_digest_covers_a_cases_name_and_task_but_not_the_case_order(
+        self, lens_world, change
+    ):
+        with planned(lens_world) as lens_plan:
+            arm = lens_plan.plan.arms[0]
+            first, *rest = lens_plan.plan.fixtures_for(arm)
+
+            before = estimate._inputs_sha256(arm, [first, *rest])
+            reordered = estimate._inputs_sha256(arm, [*rest, first])
+            changed = estimate._inputs_sha256(
+                arm, [dataclasses.replace(first, **change), *rest]
+            )
+
+        assert reordered == before
+        assert changed != before
 
     def test_files_git_ignores_do_not_move_the_hash(self, tmp_path):
         (tmp_path / "pkg").mkdir()

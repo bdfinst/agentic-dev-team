@@ -20,10 +20,11 @@ from lens_approval import (
 from lens_approval import (
     write_record as write_record_file,
 )
-from lens_costs import measured_world
+from lens_costs import measured_world, model_of
 from lens_run import CLEAN_VERDICT, run_lens, stdout_of, stubbed
 from lens_validation import approval
 from lens_validation.estimate import ArmEstimate, LensEstimate, SweepEstimate
+from lens_validation.trial_costs import MeasuredArm, TrialCosts, render_trial_costs
 from lens_world import CLEAN_CASE, FINDING_CASES, LENS, LensWorld
 from model_effort.errors import UsageError
 from model_effort.formatting import format_usd
@@ -403,6 +404,28 @@ class TestEstimateOnly:
         err = capsys.readouterr().err
         assert f"{LENS} B-generalist: {ARM_TRIALS} trials" in err
         assert "(modelled)" in err
+
+    def test_it_says_why_a_lens_never_run_is_priced_high(self, lens_world, capsys):
+        costs = TrialCosts({"another-lens": MeasuredArm(model_of(LENS), 4, 0.7)})
+        lens_world.trial_costs_path.write_text(
+            render_trial_costs(costs, []), encoding="utf-8"
+        )
+        deps, _calls = stubbed(lens_world)
+
+        run_lens(lens_world, deps, *LENS_ARGS, ESTIMATE_ONLY, approved=False)
+
+        err = capsys.readouterr().err
+        assert f"{LENS} {LENS}: {ARM_TRIALS} trials x $0.7000 (same model)" in err
+        assert "same model: the arm has not run yet" in err
+
+    def test_a_damaged_costs_file_exits_2_and_writes_no_estimate(self, lens_world):
+        lens_world.trial_costs_path.write_text("{", encoding="utf-8")
+        deps, calls = stubbed(lens_world)
+
+        code = run_lens(lens_world, deps, *LENS_ARGS, ESTIMATE_ONLY, approved=False)
+
+        assert (code, calls) == (2, [])
+        assert not lens_world.estimates_dir.exists()
 
 
 def no_record(world: LensWorld, deps) -> None:

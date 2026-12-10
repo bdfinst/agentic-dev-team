@@ -69,7 +69,8 @@ def measure(paths: Sequence[Path]) -> TrialCosts:
 
     Raises:
         UsageError: an artifact cannot be read or is incomplete, one run is listed
-            twice, or an arm ran on two models, whose costs have no common mean.
+            twice, an arm's trials cost nothing, or an arm ran on two models,
+            whose costs have no common mean.
     """
     read: set[str] = set()
     models: dict[str, str] = {}
@@ -89,12 +90,16 @@ def measure(paths: Sequence[Path]) -> TrialCosts:
         for trial in run.trials:
             if trial.finished and trial.cost_reported and trial.arm != BASELINE_AGENT:
                 costs.setdefault(trial.arm, []).append(trial.cost_usd)
+    means = {
+        label: round(sum(spent) / len(spent), USD_DECIMALS)
+        for label, spent in sorted(costs.items())
+    }
+    if free := [label for label, mean in means.items() if mean <= 0]:
+        raise UsageError(f"the trials of {', '.join(free)} report a cost of $0")
     return TrialCosts(
         {
-            label: MeasuredArm(
-                models[label], len(spent), round(sum(spent) / len(spent), USD_DECIMALS)
-            )
-            for label, spent in sorted(costs.items())
+            label: MeasuredArm(models[label], len(costs[label]), mean)
+            for label, mean in means.items()
         }
     )
 

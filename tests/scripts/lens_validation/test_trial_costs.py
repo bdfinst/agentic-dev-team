@@ -42,9 +42,8 @@ def test_an_arm_costs_the_mean_over_the_trials_of_every_run(tmp_path):
     [
         {"cost_reported": False},
         {"outcome": ERROR, "error": "boom"},
-        {"outcome": ERROR, "error": "boom", "superseded": True},
     ],
-    ids=["cost not reported", "harness error", "replaced"],
+    ids=["cost not reported", "harness error"],
 )
 def test_a_trial_that_does_not_say_what_a_trial_costs_is_left_out(tmp_path, change):
     raw = corpus_run(LENS, {}, cost=0.2, **SMALL)
@@ -108,6 +107,12 @@ def test_a_missing_file_measures_nothing(tmp_path):
         {"arms": {LENS: {"model": "haiku", "trials": 3}}},
         {"arms": {LENS: {"model": None, "trials": 3, "per_trial_usd": 0.2}}},
         {"arms": {LENS: {"model": "haiku", "trials": 0, "per_trial_usd": 0.2}}},
+        {"arms": {LENS: 3}},
+        {
+            "arms": {
+                LENS: {"model": "haiku", "trials": 3, "per_trial_usd": float("inf")}
+            }
+        },
         {"arms": {LENS: {"model": "haiku", "trials": 3, "per_trial_usd": 0}}},
         {"arms": {LENS: {"model": "haiku", "trials": 3, "per_trial_usd": True}}},
     ],
@@ -117,6 +122,8 @@ def test_a_missing_file_measures_nothing(tmp_path):
         "no cost",
         "no model",
         "no trials",
+        "entry not an object",
+        "infinite cost",
         "zero cost",
         "boolean cost",
     ],
@@ -126,6 +133,35 @@ def test_a_damaged_file_is_refused_and_named(tmp_path, changes):
 
     with pytest.raises(UsageError, match=r"costs\.json"):
         trial_costs.read_trial_costs(lens_costs.edited(path, **changes))
+
+
+@pytest.mark.parametrize("text", ['{"schema_version": 1, "arms": {', "[]", ""])
+def test_a_torn_or_foreign_file_is_refused_not_read_as_nothing_measured(tmp_path, text):
+    path = tmp_path / "costs.json"
+    path.write_text(text, encoding="utf-8")
+
+    with pytest.raises(UsageError, match=r"costs\.json"):
+        trial_costs.read_trial_costs(path)
+
+
+def test_an_arm_whose_trials_cost_nothing_is_refused(tmp_path):
+    path = write(tmp_path / "a.json", corpus_run(LENS, {}, cost=0.0, **SMALL))
+
+    with pytest.raises(UsageError, match=LENS):
+        trial_costs.measure([path])
+
+
+def test_the_command_refuses_an_incomplete_run_and_writes_nothing(tmp_path, capsys):
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    write(runs / "a.json", corpus_run(LENS, {}, status="incomplete", **SMALL))
+    out = tmp_path / "costs.json"
+
+    code = lens_trial_costs.main(["--runs", str(runs), "--out", str(out)])
+
+    assert code == 2
+    assert "incomplete" in capsys.readouterr().err
+    assert not out.exists()
 
 
 def test_the_committed_file_is_what_its_runs_measure():

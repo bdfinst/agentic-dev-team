@@ -9,7 +9,7 @@ estimate first: a changed price needs a new approval.
 Exit codes:
   0  the file was written
   2  an artifact is missing, unreadable, incomplete or listed twice, or an arm ran
-     on two models
+     on two models or cost nothing
 Messages go to stderr.
 """
 

@@ -162,7 +162,10 @@ def estimate_lens(
 
 
 def _inputs_sha256(arm: Arm, fixtures: Iterable[ResolvedFixture]) -> str:
-    """A digest of everything the arm's trials read, whatever order the cases come in."""
+    """A digest of the arm's model, effort and prompt and of each case, whatever order the cases come in.
+
+    The knowledge files an agent may load are not covered.
+    """
     cases = {
         fixture.stem: {
             "task": fixture.task,
