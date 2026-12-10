@@ -11,8 +11,14 @@ import json
 from pathlib import Path
 
 PAIR_SEPARATOR = "::"
-# The expected-JSON blocks a pair can be declared in, and the actuals blocks that mirror them.
-BLOCKS = ("agents", "skills")
+# The expected-JSON blocks the replay cache and live gate dispatch, and the actuals
+# blocks that mirror them. (`integration` pairs are graded but never dispatched.)
+AGENTS_BLOCK = "agents"
+SKILLS_BLOCK = "skills"
+BLOCKS = (AGENTS_BLOCK, SKILLS_BLOCK)
+PLAN_HITS_KEY = "hits"
+PLAN_MISSES_KEY = "misses"
+PLAN_FINGERPRINTS_KEY = "fingerprints"
 
 # The actuals entry that says a pair produced no output, instead of the agent's JSON.
 HARNESS_ERROR_KEY = "harness_error"
@@ -41,12 +47,17 @@ def split_pair_key(key: str) -> tuple[str, str]:
     return stem, name
 
 
+def pair_name(key: str) -> str:
+    """The name part of a pair key, or the whole key when it has no separator."""
+    return split_pair_key(key)[1] if PAIR_SEPARATOR in key else key
+
+
 def build_plan(hits, misses, fingerprints: dict) -> dict:
     """The plan `eval_cache.py --plan` writes: sorted pair keys and each pair's fingerprint."""
     return {
-        "hits": sorted(hits),
-        "misses": sorted(misses),
-        "fingerprints": fingerprints,
+        PLAN_HITS_KEY: sorted(hits),
+        PLAN_MISSES_KEY: sorted(misses),
+        PLAN_FINGERPRINTS_KEY: fingerprints,
     }
 
 
@@ -54,11 +65,12 @@ def load_plan_misses(plan_path: Path) -> set:
     """The pair keys the plan says need dispatch.
 
     Raises:
-        PlanError: the plan is not a JSON object with a `misses` list of strings.
+        PlanError: the plan is unreadable, not JSON, or not an object with a `misses`
+            list of strings.
     """
     try:
         plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
-        misses = plan["misses"]
+        misses = plan[PLAN_MISSES_KEY]
         if not isinstance(misses, list) or not all(isinstance(m, str) for m in misses):
             raise TypeError("misses is not a list of pair keys")
     except (OSError, ValueError, KeyError, TypeError) as error:

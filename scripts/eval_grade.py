@@ -81,6 +81,7 @@ from eval_graders import (
 )
 from eval_graders.finding_ids import ENTRY_KEYS, finding_field_names
 from model_effort.pair_contract import (  # noqa: F401  (re-exported for callers)
+    BLOCKS,
     HARNESS_ERROR_KEY,
     NO_OUTPUT_ERROR_CLASS,
     RECORDABLE_ERROR_CLASSES,
@@ -357,7 +358,7 @@ def check_corpus(expected_dir: Path, fixtures_dir: Path):
                     f"{ef.name}: agents block has {agent!r} not in applicableAgents"
                 )
         # Registry contract (#309): any explicit `grader` must be registered.
-        for block in ("agents", "skills"):
+        for block in BLOCKS:
             for name, espec in spec.get(block, {}).items():
                 if not isinstance(espec, dict):
                     continue

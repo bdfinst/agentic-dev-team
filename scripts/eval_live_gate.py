@@ -52,9 +52,11 @@ from model_effort.errors import UsageError
 from model_effort.fixtures import fixture_index
 from model_effort.grader_config import REGISTRY_GRADERS, GraderKind
 from model_effort.pair_contract import (
+    AGENTS_BLOCK,
     CLASS_DISPATCH_ERROR,
     CLASS_PARSE_FAILURE,
     HARNESS_ERROR_KEY,
+    SKILLS_BLOCK,
     PlanError,
     harness_error_record,
     load_plan_misses,
@@ -75,8 +77,6 @@ CLASS_FOR_LOST_WORKER = CLASS_DISPATCH_ERROR  # the pool process died
 CLASS_FOR_NO_JSON = CLASS_PARSE_FAILURE  # a pass that carried no object
 # Pairs graded by these registry graders are dispatched; all others stay `no_output`.
 DISPATCHED_GRADERS = REGISTRY_GRADERS[GraderKind.EXPECTED_FINDINGS]
-AGENTS_BLOCK = "agents"
-SKILLS_BLOCK = "skills"
 
 
 class PairJob(NamedTuple):
@@ -91,15 +91,10 @@ class PairJob(NamedTuple):
     paths: EvalPaths
 
 
-def harness_error(error_class: str, detail: str | None) -> dict:
-    """The record `eval_grade.py` reads as a pair that produced no output."""
-    return harness_error_record(error_class, detail)
-
-
 def run_pair(job: PairJob) -> dict:
     """Run one pair in this process; return its actuals entry, never raise."""
     if job.fixture is None:
-        return harness_error(
+        return harness_error_record(
             CLASS_FOR_MISSING_FIXTURE, f"no fixture has the stem {job.stem!r}"
         )
     try:
@@ -112,17 +107,19 @@ def run_pair(job: PairJob) -> dict:
             job.paths,
         )
     except Exception as error:  # noqa: BLE001 - a failed pair must not stop the rest
-        return harness_error(CLASS_FOR_RAISED_ERROR, f"{type(error).__name__}: {error}")
+        return harness_error_record(
+            CLASS_FOR_RAISED_ERROR, f"{type(error).__name__}: {error}"
+        )
     if result.native is not None:
         if HARNESS_ERROR_KEY in result.native:
             # The grader reads that key as "no output for this pair", so an agent
             # that prints it would escape grading.
-            return harness_error(
+            return harness_error_record(
                 CLASS_FOR_NO_JSON,
                 f"the agent's JSON object has the reserved key {HARNESS_ERROR_KEY!r}",
             )
         return result.native
-    return harness_error(result.error_class or CLASS_FOR_NO_JSON, result.detail)
+    return harness_error_record(result.error_class or CLASS_FOR_NO_JSON, result.detail)
 
 
 def pair_executor(jobs: int) -> ProcessPoolExecutor:
@@ -140,7 +137,9 @@ def pair_executor(jobs: int) -> ProcessPoolExecutor:
 
 
 def _lost_worker(error: Exception) -> dict:
-    return harness_error(CLASS_FOR_LOST_WORKER, f"{type(error).__name__}: {error}")
+    return harness_error_record(
+        CLASS_FOR_LOST_WORKER, f"{type(error).__name__}: {error}"
+    )
 
 
 def _run_alone(job: PairJob) -> dict:

@@ -78,7 +78,14 @@ from datetime import UTC
 
 from eval_grade import run_grading
 from model_effort import paths as model_effort_paths
-from model_effort.pair_contract import BLOCKS, build_plan, pair_key, split_pair_key
+from model_effort.pair_contract import (
+    AGENTS_BLOCK,
+    BLOCKS,
+    SKILLS_BLOCK,
+    build_plan,
+    pair_key,
+    split_pair_key,
+)
 
 CACHE_VERSION = 1
 # References we follow when walking an agent/skill/knowledge file for deps.
@@ -509,9 +516,9 @@ def main(argv: list[str]) -> int:
                 continue
             stem, name = split_pair_key(pair)
             entry = actuals.get(stem, {})
-            actual = entry.get("agents", {}).get(name)
+            actual = entry.get(AGENTS_BLOCK, {}).get(name)
             if actual is None:
-                actual = entry.get("skills", {}).get(name)
+                actual = entry.get(SKILLS_BLOCK, {}).get(name)
             if actual is None:
                 continue
             sha, _ = compute_fingerprint(pair, dirs, args.model)

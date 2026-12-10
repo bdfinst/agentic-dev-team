@@ -111,6 +111,9 @@ import json
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+from model_effort.pair_contract import pair_key
+
 KIND_DEFECT = "defect"
 KIND_CLEAN = "clean"
 KIND_UNCLASSIFIED = "unclassified"
@@ -240,7 +243,7 @@ def compute_fixture_diffs(
 
 
 def _format_row(row: dict) -> str:
-    pair = f"{row['fixture']}::{row['agent']}"
+    pair = pair_key(row["fixture"], row["agent"])
     label = "TP-proxy" if row["kind"] == KIND_DEFECT else "FP-proxy"
     after_display = row["issuesAfter"] if row["issuesAfter"] is not None else "MISSING"
     detail = f"{label}: {row['issuesBefore']} -> {after_display}"
