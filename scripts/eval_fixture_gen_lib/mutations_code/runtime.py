@@ -894,16 +894,19 @@ def _bounded_collections(source: _Source) -> list[Rewrite]:
             continue
         start, end = source.index.span(bound.value)
         name = _function_name(source, node)
-        sites.append(
-            Rewrite(
-                bound.lineno,
-                start,
-                end,
-                unbounded,
-                f"`{_callee(node)}` loses its `{keyword}` bound in `{name}`",
-                anchors=(name, _callee(node), keyword),
-            )
+        site = Rewrite(
+            bound.lineno,
+            start,
+            end,
+            unbounded,
+            f"`{_callee(node)}` loses its `{keyword}` bound in `{name}`",
+            anchors=(name, _callee(node), keyword),
         )
+        if _callee(node) == "lru_cache":
+            site = _blocked(
+                site, "ruff rewrites an unbounded `lru_cache` to `functools.cache`"
+            )
+        sites.append(site)
     return sorted(sites, key=lambda site: site.start)
 
 
@@ -1200,6 +1203,14 @@ _CORPUS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
     ("lv-cc-booking", CONCURRENCY, "booking.py", (("stale", "orphaned"), ("owner", "holder"))),
     ("lv-cc-webhooks", CONCURRENCY, "webhooks.py", (("pending", "waiting"), ("delivery_id", "event_id"))),
     ("lv-cc-throttle", CONCURRENCY, "throttle.py", (("gained", "refilled"), ("who", "caller"))),
+    ("lv-pf-catalog", PERFORMANCE, "catalog.py", (("chunk", "piece"), ("changed", "updated"))),
+    ("lv-pf-export", PERFORMANCE, "export.py", (("handle", "stream"), ("writer", "csv_writer"))),
+    ("lv-pf-pricing", PERFORMANCE, "pricing.py", (("converted", "exchanged"), ("reduced", "lowered"))),
+    ("lv-pf-ingest", PERFORMANCE, "ingest.py", (("labelled", "tagged"), ("body", "payload"))),
+    ("lv-pf-assets", PERFORMANCE, "assets.py", (("data", "payload"), ("handle", "stream"))),
+    ("lv-pf-directory", PERFORMANCE, "directory.py", (("teams", "groups"), ("admin_level", "top_level"))),
+    ("lv-pf-notify", PERFORMANCE, "notify.py", (("batch", "drained"), ("body", "encoded"))),
+    ("lv-pf-rollup", PERFORMANCE, "rollup.py", (("totals", "sums"), ("writer", "csv_writer"))),
 )  # fmt: skip
 
 

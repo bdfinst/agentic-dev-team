@@ -513,7 +513,6 @@ def performance(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
             '    out = open(path, "w")\n    out.write(str(list(recent)))\n',
         ),
         ("drop-timeout", 1, '/done", timeout=5)', '/done")'),
-        ("unbound-collection", 1, "lru_cache(maxsize=128)", "lru_cache(maxsize=None)"),
         ("unbound-collection", 2, "deque(maxlen=50)", "deque(maxlen=None)"),
         (
             "drop-evict-guard",
@@ -547,6 +546,13 @@ def test_a_timeout_that_is_the_calls_only_argument_cannot_be_removed(
 
     with pytest.raises(MutationError, match="only argument"):
         mutate(corpus, "drop-timeout", 1)
+
+
+def test_an_lru_cache_cannot_be_unbounded_because_the_linter_would_rewrite_it(
+    performance: Path,
+):
+    with pytest.raises(MutationError, match=r"functools\.cache"):
+        mutate(performance, "unbound-collection", 1)
 
 
 def test_a_query_that_the_loop_rebinds_cannot_be_inlined(
