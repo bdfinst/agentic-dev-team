@@ -1411,9 +1411,7 @@ class TestThirdPartyToolRuleLinked:
 
     def test_a_consumer_that_drops_the_link_is_flagged(self, tmp_path, monkeypatch):
         dropped = repo_invariants._THIRD_PARTY_TOOL_RULE_CONSUMERS[2]
-        self._tree(
-            tmp_path, monkeypatch, {dropped: "Never test a third-party tool.\n"}
-        )
+        self._tree(tmp_path, monkeypatch, {dropped: "Never test a third-party tool.\n"})
         findings = repo_invariants.check_third_party_tool_rule_linked()
         assert [f["file"] for f in findings] == [dropped]
 
