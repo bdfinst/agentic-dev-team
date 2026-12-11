@@ -34,7 +34,7 @@ Role: worker. This skill writes consumer and provider contract tests for one com
 | contract artifact | The API description a test checks against: OpenAPI, AsyncAPI, gRPC protobuf, GraphQL schema, or a SoapUI project or WSDL. |
 | examples artifact | A separate file that holds the request and response examples for the contract artifact. |
 | draft | A contract or examples artifact the skill wrote from code. It is `unapproved` until a human approves it, and then it is approved. The mark is not the test status `verified`. |
-| verified | The test passed, and failed under each mutation. |
+| verified | The test passed, and failed on its expected check under each mutation. See [statuses](references/report-and-rerun.md#statuses). |
 | vacuous | The test still passed under a mutation, or an expected operation is absent from the runner output. Never report it as passing. |
 | contract-violation | The test failed on the unmutated run. Name the failing operation. |
 | setup-error | A container, pull, port, or timeout failure, an async run that fails with no reason line, or a mutation copy that stops on the wrong check. Give a cause line. |
