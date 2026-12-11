@@ -14,26 +14,35 @@ Usage:
     web_prototype_worktree.py remove <name> [--repo DIR]
 
 `--repo` is any directory of the repository (default: the current directory).
-Each command prints one JSON object on stdout and exits 0. A refusal (bad name,
-blocked target, dirty or busy worktree) or a git failure prints a message on
-stderr, nothing on stdout, and exits 1. POSIX only; Windows exits 1 with "not
-supported yet" before it reads anything.
+Each command prints one JSON object on stdout and exits 0. A refusal (bad name
+or usage, blocked target, dirty or busy worktree) or a git or file-system
+failure prints a message on stderr, nothing on stdout, and exits 1. Only `-h`
+prints usage on stdout instead. POSIX only; Windows exits 1 with "not supported
+yet" before it reads anything. A name has at most 64 characters.
 
 `status` and `create` report one of these states:
     new      no `proto/<name>` branch; `create` adds the branch and worktree
     resume   the branch exists; `worktree` is `present`, or `missing` when
              `create` will add one for it; `install` is the dev-server
              script's install marker: complete, incomplete, or not run
-    blocked  the target directory holds something else, or the branch is
-             checked out in the main checkout; `reason` names the directory
+    blocked  the target directory holds something else, the branch is
+             checked out in the main checkout, its worktree is locked but
+             gone, or another branch's name keeps git from creating it;
+             `reason` names the directory or branch and what to do
 
-`remove` refuses while the worktree has any uncommitted change (it lists the
-files) or while its dev server process still lives. It keeps the branch and
-prints the command that restores the worktree.
+A worktree whose directory is gone counts as missing. `create` then clears
+only that worktree's registration, never another's.
+
+`remove` refuses while the worktree has any uncommitted change or any ignored
+file outside the regenerated directories in `REGENERATED_DIRS` (it lists the
+paths: `git worktree remove` would delete an ignored `.env.local` for good), or
+while its dev server process still lives. It keeps the branch and prints the
+command that restores the worktree.
 
 Limits: a bare main repository is not supported. Git older than 2.36 lacks
 `worktree list -z`; the script then reads the newline form, which cannot hold a
-path that contains a newline.
+path that contains a newline. A worktree with initialized submodules cannot be
+removed: git refuses, and the script relays its message.
 
 Stdlib-only. See docs/python-hook-contract.md.
 """
@@ -63,6 +72,29 @@ EXIT_REFUSED = 1
 
 #: A prototype name: lower-case letters and digits in hyphen-separated words.
 NAME_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+#: The longest name: `<repo>-proto-<name>` must fit one 255-byte path segment.
+MAX_NAME_LENGTH = 64
+
+#: Ignored top-level directories that an install or a build makes again, so
+#: `remove` may delete them. Any other ignored path blocks the removal.
+REGENERATED_DIRS = frozenset(
+    {
+        ".angular",
+        ".cache",
+        ".next",
+        ".nuxt",
+        ".parcel-cache",
+        ".svelte-kit",
+        ".turbo",
+        ".vite",
+        "build",
+        "coverage",
+        "dist",
+        "node_modules",
+        "out",
+    }
+)
 
 #: The worktree directory's name: `<repo>-proto-<name>`.
 WORKTREE_INFIX = "-proto-"
@@ -115,6 +147,13 @@ class Worktree:
     branch: str | None  # without refs/heads/; None when detached or bare
     bare: bool = False
     prunable: bool = False  # registered, but its directory is gone
+    locked: bool = False
+
+    @property
+    def missing(self) -> bool:
+        """Registered, but its directory is gone. Git does not mark a locked
+        worktree prunable, so the directory itself is checked too."""
+        return self.prunable or not self.path.is_dir()
 
     @property
     def prototype(self) -> str | None:
@@ -139,6 +178,7 @@ def parse_worktree_list(text: str, separator: str) -> list[Worktree]:
                     branch=branch.removeprefix(HEADS) if branch else None,
                     bare="bare" in fields,
                     prunable="prunable" in fields,
+                    locked="locked" in fields,
                 )
             )
         fields.clear()
@@ -210,6 +250,11 @@ def suggest_name(name: str) -> str:
 
 
 def check_name(name: str) -> None:
+    if len(name) > MAX_NAME_LENGTH:
+        raise Refused(
+            f"invalid prototype name: at most {MAX_NAME_LENGTH} characters, "
+            f"not {len(name)}"
+        )
     if NAME_PATTERN.fullmatch(name):
         return
     message = (
@@ -265,7 +310,15 @@ def status(repo_dir: Path, name: str) -> dict:
             "reason": f"{branch} is checked out in the main checkout at "
             f"{repo.main.path}; switch that checkout to another branch first",
         }
-    if holder is not None and not holder.prunable:
+    if holder is not None and holder.missing and holder.locked:
+        return {
+            **report,
+            "state": "blocked",
+            "reason": f"the worktree of {branch} at {holder.path} is gone but "
+            f"locked; run git worktree unlock {shlex.quote(str(holder.path))}, "
+            "then start again",
+        }
+    if holder is not None and not holder.missing:
         return {
             **report,
             "path": str(holder.path),
@@ -278,7 +331,30 @@ def status(repo_dir: Path, name: str) -> dict:
         return {**report, "state": "blocked", "reason": occupant}
     if branch_exists(repo_dir, branch):
         return {**report, "state": "resume", "worktree": "missing"}
+    clash = _ref_clash(repo_dir, branch)
+    if clash:
+        return {**report, "state": "blocked", "reason": clash}
     return {**report, "state": "new"}
+
+
+def _ref_clash(repo: Path, branch: str) -> str | None:
+    """Why git cannot create `branch`, or None: an existing branch that is a
+    prefix of its name (`proto`) or lies under it (`proto/<name>/x`)."""
+    parts = branch.split("/")
+    for depth in range(1, len(parts)):
+        prefix = "/".join(parts[:depth])
+        if branch_exists(repo, prefix):
+            return f"branch {prefix} exists, so git cannot create {branch}"
+    under = git(
+        repo,
+        "for-each-ref",
+        "--count=1",
+        "--format=%(refname:short)",
+        f"{HEADS}{branch}/",
+    ).stdout.strip()
+    if under:
+        return f"branch {under} exists, so git cannot create {branch}"
+    return None
 
 
 def _occupant(repo: Repo, target: Path, stale: Worktree | None) -> str | None:
@@ -311,12 +387,20 @@ def create(repo_dir: Path, name: str) -> dict:
     if report["state"] == "new":
         base = default_branch(repo_dir)
         git(
-            repo_dir, "worktree", "add", "-q", "-b", report["branch"], str(target), base
+            repo_dir,
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            report["branch"],
+            str(target),
+            HEADS + base,
         )
         report = {**report, "base": base}
     else:
-        if repo.holding(report["branch"]) is not None:  # stale registration
-            git(repo_dir, "worktree", "prune")
+        stale = repo.holding(report["branch"])
+        if stale is not None:  # clear this registration only, never another's
+            git(repo_dir, "worktree", "remove", str(stale.path))
         git(repo_dir, "worktree", "add", "-q", str(target), report["branch"])
     return {
         **report,
@@ -362,15 +446,23 @@ def list_prototypes(repo_dir: Path) -> dict:
         "prototypes": [
             {"name": w.prototype, "path": str(w.path), "branch": w.branch}
             for w in repo.linked
-            if w.prototype and not w.prunable
+            if w.prototype and not w.missing
         ],
     }
 
 
 def uncommitted_files(path: Path) -> list[str]:
     """Each path `git status` reports in `path`, sorted: modified, staged,
-    deleted, and untracked files alike."""
-    out = git(path, "status", "--porcelain=v1", "-z", "--untracked-files=all").stdout
+    deleted, untracked, and ignored alike, except ignored paths under
+    `REGENERATED_DIRS`. An ignored directory is one entry."""
+    out = git(
+        path,
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--untracked-files=all",
+        "--ignored=traditional",
+    ).stdout
     fields = out.split("\0")
     files: list[str] = []
     index = 0
@@ -379,10 +471,17 @@ def uncommitted_files(path: Path) -> list[str]:
         index += 1
         if not entry:
             continue
-        files.append(entry[3:])
+        name = entry[3:]
+        if not (entry[:2] == "!!" and name.split("/")[0] in REGENERATED_DIRS):
+            files.append(name)
         if entry[0] in "RC":  # a rename or copy carries its source next
             index += 1
     return sorted(files)
+
+
+def _shown(name: str) -> str:
+    """`name` as is, or JSON-quoted when it holds a control character."""
+    return json.dumps(name) if any(not c.isprintable() for c in name) else name
 
 
 def restore_command(path: Path, branch: str) -> str:
@@ -395,13 +494,13 @@ def remove(repo_dir: Path, name: str) -> dict:
     repo = load_repo(repo_dir)
     branch = PROTO_PREFIX + name
     holder = repo.holding(branch)
-    if holder is None or holder is repo.main or holder.prunable:
+    if holder is None or holder is repo.main or holder.missing:
         raise Refused(f"no worktree holds {branch}")
     dirty = uncommitted_files(holder.path)
     if dirty:
         raise Refused(
-            f"{holder.path} has uncommitted changes; commit or discard them first:\n"
-            + "\n".join(f"  {f}" for f in dirty)
+            f"{holder.path} has uncommitted changes or ignored files; commit, "
+            "move, or delete them first:\n" + "\n".join(f"  {_shown(f)}" for f in dirty)
         )
     found, _state = server.find_server(server.paths(holder.path), server.Runtime())
     if found is not server.ServerStatus.NOT_RUNNING:
@@ -462,10 +561,13 @@ def main(argv: Sequence[str] | None = None, *, platform: str | None = None) -> i
     if (platform or sys.platform).startswith("win"):
         print("web-prototype worktree: Windows is not supported yet", file=sys.stderr)
         return EXIT_REFUSED
-    args = _build_parser().parse_args(argv)
+    try:
+        args = _build_parser().parse_args(argv)
+    except SystemExit as exit_:  # argparse: 0 after -h, 2 on a usage error
+        return EXIT_OK if exit_.code in (0, None) else EXIT_REFUSED
     try:
         report = _run(args)
-    except (Refused, server.ScriptError) as err:
+    except (Refused, server.ScriptError, OSError) as err:
         print(f"web-prototype worktree: {err}", file=sys.stderr)
         return EXIT_REFUSED
     print(json.dumps(report))

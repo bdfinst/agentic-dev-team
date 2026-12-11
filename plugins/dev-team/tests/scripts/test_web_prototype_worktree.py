@@ -536,3 +536,121 @@ class TestDirtyRemovalIsRefused:
         lines = [line.strip() for line in message.splitlines()[1:]]
         assert lines == ["moved.txt", "z.txt"]
         assert path.exists()
+
+
+# --- adversarial findings -------------------------------------------------------
+
+
+class TestCreateLeavesOtherWorktreesAlone:
+    def test_resuming_clears_only_its_own_stale_registration(
+        self, repo: Path, tmp_path: Path
+    ):
+        moved_from, moved_to = tmp_path / "ext", tmp_path / "ext-moved"
+        _git(repo, "worktree", "add", "-q", "-b", "feature", str(moved_from))
+        _git(
+            repo, "worktree", "add", "-q", "-b", "proto/x", str(tmp_path / "elsewhere")
+        )
+        moved_from.rename(moved_to)
+        subprocess.run(["rm", "-rf", str(tmp_path / "elsewhere")], check=True)
+
+        ok(repo, "create", "x")
+
+        assert _git(moved_to, "branch", "--show-current") == "feature"
+        assert _git(target(repo, "x"), "branch", "--show-current") == "proto/x"
+
+
+class TestIgnoredFilesBlockRemoval:
+    def test_an_ignored_env_file_is_listed_and_kept(self, repo: Path):
+        (repo / ".gitignore").write_text(".env.local\nnode_modules/\n")
+        _git(repo, "add", ".gitignore")
+        _git(repo, "commit", "-q", "-m", "chore: ignore")
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        (path / ".env.local").write_text("SECRET=1\n")
+        (path / "node_modules").mkdir()
+        (path / "node_modules" / "dep.js").write_text("x\n")
+
+        message = refused(repo, "remove", "login")
+
+        lines = [line.strip() for line in message.splitlines()[1:]]
+        assert lines == [".env.local"]
+        assert (path / ".env.local").read_text() == "SECRET=1\n"
+
+
+class TestFailuresNeverTraceback:
+    def test_a_name_over_the_limit_is_refused(self, repo: Path):
+        message = refused(repo, "status", "a" * 65)
+        assert "at most 64 characters" in message
+        assert "Traceback" not in message
+
+    def test_a_name_at_the_limit_is_created(self, repo: Path):
+        assert ok(repo, "create", "a" * 64)["state"] == "new"
+
+    def test_an_unreadable_server_state_is_a_message(self, repo: Path):
+        ok(repo, "create", "login")
+        state = wps.paths(target(repo, "login")).state
+        state.mkdir(parents=True)
+        (state / "child").write_text("x\n")
+
+        message = refused(repo, "remove", "login")
+
+        assert "Traceback" not in message
+        assert target(repo, "login").exists()
+
+    @pytest.mark.parametrize(
+        "args", [("bogus",), ("status",), ("status", "-x"), ("list", "--nope")]
+    )
+    def test_usage_errors_exit_1_with_nothing_on_stdout(self, repo: Path, args):
+        assert "usage" in refused(repo, *args)
+
+
+class TestLockedWorktreeWhoseDirectoryIsGone:
+    def test_is_blocked_with_the_unlock_command(self, repo: Path):
+        ok(repo, "create", "b")
+        path = target(repo, "b")
+        _git(repo, "worktree", "lock", str(path))
+        subprocess.run(["rm", "-rf", str(path)], check=True)
+
+        report = ok(repo, "status", "b")
+
+        assert report["state"] == "blocked"
+        assert f"git worktree unlock {path}" in report["reason"]
+        assert ok(repo, "list")["prototypes"] == []
+        assert "no worktree holds proto/b" in refused(repo, "remove", "b")
+
+
+class TestBaseIsTheBranchNotATag:
+    def test_a_tag_named_like_the_default_branch_is_ignored(self, repo: Path):
+        _git(repo, "tag", "main")
+        _commit(repo, "later.txt", "chore: later")
+
+        ok(repo, "create", "x")
+
+        assert _git(target(repo, "x"), "rev-parse", "HEAD") == _git(
+            repo, "rev-parse", "refs/heads/main"
+        )
+
+
+class TestBranchNameClashes:
+    @pytest.mark.parametrize("existing", ["proto/login/x", "proto"])
+    def test_status_says_blocked_when_git_cannot_create_the_branch(
+        self, repo: Path, existing: str
+    ):
+        _git(repo, "branch", existing)
+
+        report = ok(repo, "status", "login")
+
+        assert report["state"] == "blocked"
+        assert existing in report["reason"]
+        assert existing in refused(repo, "create", "login")
+        assert not target(repo, "login").exists()
+
+
+class TestFileNamesWithControlCharacters:
+    def test_are_listed_quoted_on_one_line(self, repo: Path):
+        ok(repo, "create", "login")
+        (target(repo, "login") / "a\nb.txt").write_text("x\n")
+
+        message = refused(repo, "remove", "login")
+
+        assert message.splitlines()[1].strip() == '"a\\nb.txt"'
