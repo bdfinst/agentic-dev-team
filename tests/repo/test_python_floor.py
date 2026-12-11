@@ -220,6 +220,7 @@ SLICE_EXCLUSIONS = {
         "stdlib argparse/os/re/shlex/subprocess only; no floor-sensitive runtime API"
     ),
     "build_worktree_baseref.py": "stdlib json/os/pathlib only; no floor-sensitive runtime API",
+    "web_prototype_inventory.py": "stdlib argparse/dataclasses/json/pathlib/posixpath/re/subprocess/typing only (plus lib/web_prototype_detectors); no floor-sensitive runtime API",
     "check_agent_scope.py": "stdlib argparse/pathlib only; no floor-sensitive runtime API",
     "check_detect_tags.py": "stdlib re/pathlib/typing only (plus lib/detect_bullets); no floor-sensitive runtime API",
     "check_agent_tool_mapping.py": (

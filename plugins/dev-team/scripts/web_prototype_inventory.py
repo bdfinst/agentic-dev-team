@@ -1,0 +1,673 @@
+#!/usr/bin/env python3
+"""web_prototype_inventory.py — a deterministic inventory of what a prototype built.
+
+Reads `<base>...HEAD` in a git repository and prints one JSON object: how many
+files and lines the prototype changed, and which of those files the inventory
+could not classify. For a recognised stack (React Router, Next `app/` and
+`pages/`, Vue Router, Angular routes, SvelteKit `routes/`) the report also lists
+routes, screens, flows between screens, components, entities, clusters of
+linked screens, and a scope check. For any other stack it reports file-level
+signals only and lists every changed file as unclassified.
+
+The parsing is heuristic and reads only the files the prototype changed (plus
+the screen files its routes name); see `lib/web_prototype_detectors.py` for what
+it recognises. Comments in source files are removed before parsing, so
+commented-out code adds no route, link, import, type, or use. `--repo` may be
+any directory inside the repository; paths are always repository-relative. The
+diff ignores the user's external diff tool, textconv filters, and `-diff` or
+`binary` attributes. File names that are not valid UTF-8 are not supported.
+Route matching uses Next's catch-all semantics: `[...x]` takes one or more
+segments (SvelteKit's rest parameter, which may take none, is read the same way).
+
+Definitions:
+- A screen is the component a route renders; there is one screen per route.
+- A flow is a link from one screen (or a component it imports) to another route.
+- A cluster is a set of screens connected by flows; links count in both
+  directions.
+- An entity is a new exported type (TypeScript `interface`, `type`, or `enum`)
+  or a new JSON fixture. A type declared in a component file and used nowhere
+  outside it is that component's own (for example `ButtonProps`), not an entity.
+  An entity lists the screens that use it directly or through imported files; an
+  isolated entity is used by no screen. A file uses a type when it names the
+  type and its imports (through re-exporting barrels) reach the declaring file;
+  only files the prototype changed are followed, so an unchanged barrel hides
+  a use. Test, spec, story, and mock files (including top-level `test/`, `tests/`,
+  `cypress/`, `e2e/`, and `playwright/` folders) declare no entities and use none. A
+  component is a changed `.tsx`, `.jsx`, `.vue`, `.svelte`, or `.component.ts`
+  file that is not a screen, a route file, a test, an entry point (`main.tsx`),
+  a Next special file (`layout`, `loading`, `error`, `not-found`, `pages/_app`,
+  `pages/_document`, ...), or a SvelteKit `+layout` or `+error` file.
+- A link from a screen to its own route is not a flow.
+
+Scope check: a prototype is over scope when it has MORE than `MAX_ROUTES`
+routes, MORE than `MAX_CLUSTERS` clusters, or MORE than `MAX_ISOLATED_ENTITIES`
+isolated entities. These three thresholds are UNCALIBRATED first guesses, not
+measured values; revise them once real prototypes have been graduated.
+
+Exit 0 on success, exit 2 on a git or I/O error (message on stderr, nothing on
+stdout). Stdlib only (ADR 0014/0015).
+
+Usage: `web_prototype_inventory.py [--repo DIR] [--base REF] [--scope]`. With
+`--scope` it prints only the stack, the counts, and the scope check.
+
+Library: `build_report(base, changed, reader)` and `scope_check(report)` are pure
+over their inputs; only `main` and `GitReader` touch git.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import posixpath
+import re
+import subprocess
+import sys
+from collections.abc import Iterable, Mapping
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any, Protocol
+
+# Bare sibling imports, as `feature_record.py` does: `scripts/lib` is not a package.
+_LIB = str(Path(__file__).resolve().parent / "lib")
+if _LIB not in sys.path:
+    sys.path.insert(0, _LIB)
+
+import web_prototype_detectors as detectors
+from web_prototype_detectors import Route
+
+EXIT_OK = 0
+EXIT_ERROR = 2
+
+# UNCALIBRATED thresholds; the scope check is over scope on a strictly greater count.
+MAX_ROUTES = 3
+MAX_CLUSTERS = 2
+MAX_ISOLATED_ENTITIES = 2
+
+_SOURCE_SUFFIXES = (".tsx", ".ts", ".jsx", ".js", ".mjs", ".vue", ".svelte", ".html")
+_TYPE_SUFFIXES = (".ts", ".tsx", ".vue", ".svelte")
+_COMPONENT_SUFFIXES = (".tsx", ".jsx", ".vue", ".svelte", ".component.ts")
+# Tests, stories, and mocks exercise the prototype; they are not part of it.
+_TEST_FILE = re.compile(
+    r"(?:^|/)(?:__tests__|__mocks__|__snapshots__)/|^(?:tests?|cypress|e2e|playwright)/|\.(?:test|spec|stories|story)\.[^/]+$"
+)
+# Entry points and framework special files wrap screens; they are not components.
+_NOT_COMPONENT = re.compile(
+    r"(?:^|/)main\.[jt]sx$"
+    r"|^(?:src/)?pages/_(?:app|document|error)\.[jt]sx?$"
+    r"|^src/routes/(?:.*/)?\+(?:layout|error)\.svelte$"
+    r"|^(?:src/)?app/(?:.*/)?(?:layout|loading|error|global-error|not-found|template|default)\.[jt]sx?$"
+)
+_EXPORTED_TYPE = re.compile(
+    r"^\s*export\s+(?:declare\s+)?(?:interface|type|enum)\s+([A-Za-z_$][\w$]*)"
+)
+# JSON that configures tooling rather than holding prototype data: anything in a
+# dot-directory or named like a dotfile, plus the usual config names.
+_CONFIG_JSON = re.compile(
+    r"^(?:\..*|(?:package(?:-lock)?|npm-shrinkwrap|tsconfig.*|jsconfig.*|angular|"
+    r"components|vercel|nx|project|turbo|lerna|firebase|renovate|biome|deno|"
+    r"composer|ngsw-config|wrangler|workspace|manifest|.+\.config|.+-config)\.json)$"
+)
+
+
+def _is_tooling_json(path: str) -> bool:
+    *directories, name = path.split("/")
+    return bool(
+        _CONFIG_JSON.match(name)
+        or any(d.startswith(".") or d == "node_modules" for d in directories)
+    )
+
+
+@dataclass(frozen=True)
+class ChangedFile:
+    path: str
+    added: int
+    deleted: int
+    is_new: bool = True  # the prototype created the file; False when it edited one
+
+
+class InventoryReader(detectors.Reader, Protocol):
+    """A `Reader` that can also say which lines the prototype added or removed."""
+
+    def added_lines(self, base: str, path: str) -> list[str]: ...
+
+    def removed_lines(self, base: str, path: str) -> list[str]: ...
+
+
+@dataclass
+class Report:
+    base: str
+    files_changed: int = 0
+    loc_added: int = 0
+    loc_deleted: int = 0
+    loc_delta: int = 0
+    stack: list[str] = field(default_factory=list)
+    routes: list[dict[str, object]] = field(default_factory=list)
+    screens: list[dict[str, object]] = field(default_factory=list)
+    flows: list[dict[str, str]] = field(default_factory=list)
+    components: list[dict[str, object]] = field(default_factory=list)
+    entities: list[dict[str, object]] = field(default_factory=list)
+    clusters: list[list[str]] = field(default_factory=list)
+    unclassified: list[str] = field(default_factory=list)
+    counts: dict[str, int] = field(default_factory=dict)
+    scope: dict[str, object] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+def scope_check(report: Mapping[str, Any]) -> dict[str, object]:
+    """Whether the prototype is over scope. Pure over a report's `stack` and `counts`.
+
+    Without a recognised stack the counts mean nothing, so the check reports
+    itself unavailable and never over scope.
+    """
+    counts = report["counts"]
+    limits = {
+        "routes": MAX_ROUTES,
+        "clusters": MAX_CLUSTERS,
+        "isolated_entities": MAX_ISOLATED_ENTITIES,
+    }
+    available = bool(report["stack"])
+    reasons = sorted(k for k, limit in limits.items() if counts[k] > limit)
+    return {
+        "available": available,
+        "over_scope": available and bool(reasons),
+        "reasons": reasons if available else [],
+        "thresholds": limits,
+    }
+
+
+def _is_dynamic(segment: str) -> bool:
+    return segment.startswith(":") or (
+        segment.startswith("[") and segment.endswith("]")
+    )
+
+
+def _catch_all(segment: str) -> tuple[int, int | None] | None:
+    """(fewest, most) segments a variable-length segment takes, or None.
+
+    `[...x]` takes one or more (Next), `[[...x]]` zero or more, and an optional
+    SvelteKit parameter `[[x]]` zero or one; `most` is None when unbounded.
+    """
+    if segment.startswith("[[...") and segment.endswith("]]"):
+        return (0, None)
+    if segment.startswith("[[") and segment.endswith("]]"):
+        return (0, 1)
+    if segment.startswith("[...") and segment.endswith("]"):
+        return (1, None)
+    return None
+
+
+def _match_cost(parts: list[str], segments: list[str]) -> tuple[int, int] | None:
+    """(catch-alls used, dynamic segments used) when `parts` match `segments`.
+
+    Bottom-up over (part, segment) positions, so time is linear in route length
+    times target length and no recursion limit applies.
+    """
+    width = len(segments)
+    # after[j]: the cost of matching the parts already handled to segments[j:].
+    after: list[tuple[int, int] | None] = [None] * width + [(0, 0)]
+    for head in reversed(parts):
+        here: list[tuple[int, int] | None] = [None] * (width + 1)
+        span = _catch_all(head)
+        if span is not None and span[1] is None:
+            best: tuple[int, int] | None = None  # cheapest after[k] for k >= j + least
+            for j in range(width, -1, -1):
+                k = j + span[0]
+                if k <= width and after[k] is not None:
+                    best = after[k] if best is None else min(best, after[k])
+                here[j] = None if best is None else (best[0] + 1, best[1])
+        elif span is not None:
+            for j in range(width + 1):
+                window = [
+                    c
+                    for k in range(j + span[0], min(j + span[1], width) + 1)
+                    if (c := after[k]) is not None
+                ]
+                here[j] = (min(window)[0] + 1, min(window)[1]) if window else None
+        else:
+            dynamic = _is_dynamic(head)
+            for j in range(width):
+                rest = after[j + 1]
+                if rest is not None and (dynamic or head == segments[j]):
+                    here[j] = (rest[0], rest[1] + dynamic)
+        after = here
+    return after[0]
+
+
+def match_route(target: str, route_paths: Iterable[str]) -> str | None:
+    """The route a link target reaches, or None.
+
+    The query string and fragment are dropped. A static route beats a dynamic
+    one, a dynamic one beats a catch-all (`[...slug]`, `[[...slug]]`), and a
+    `${...}` placeholder in the target matches a dynamic segment.
+    """
+    segments = [s for s in re.split(r"[?#]", target, maxsplit=1)[0].split("/") if s]
+    best: tuple[tuple[int, int], str] | None = None
+    for route in route_paths:
+        cost = _match_cost([p for p in route.split("/") if p], segments)
+        if cost is not None and (best is None or cost < best[0]):
+            best = (cost, route)
+    return best[1] if best else None
+
+
+def _closure(
+    start: str, imports: Mapping[str, set[str]], stop: set[str] = frozenset()
+) -> set[str]:
+    """`start` and every file it reaches through imports, not entering `stop`.
+
+    `stop` holds the route-defining files and the screens: a screen that imports
+    the router (or another screen) does not own what those files reach.
+    """
+    seen = {start}
+    pending = [start]
+    while pending:
+        for nxt in imports.get(pending.pop(), ()):
+            if nxt not in seen and nxt not in stop:
+                seen.add(nxt)
+                pending.append(nxt)
+    return seen
+
+
+def _clusters(
+    screens: Iterable[str], flows: Iterable[tuple[str, str]]
+) -> list[list[str]]:
+    """Screens grouped by the flows between them (union-find, links undirected)."""
+    parent = {s: s for s in screens}
+
+    def find(node: str) -> str:
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    for a, b in flows:
+        parent[find(a)] = find(b)
+    groups: dict[str, list[str]] = {}
+    for screen in sorted(parent):
+        groups.setdefault(find(screen), []).append(screen)
+    return sorted(groups.values())
+
+
+def _entities(
+    base: str,
+    paths: list[str],
+    new_files: set[str],
+    sources: Mapping[str, str],
+    raw_imports: Mapping[str, set[str]],
+    closures: Mapping[str, set[str]],
+    ui_files: set[str],
+    reader: InventoryReader,
+) -> list[tuple[str, str, str, set[str]]]:
+    """(name, kind, file, user files) for each entity the prototype added.
+
+    A file uses an entity when its text names it and its import closure reaches
+    the declaring file, so a re-export (barrel) does not hide the use.
+    """
+
+    def reaches(user: str, target: str) -> bool:
+        return any(target in raw_imports[c] for c in closures[user])
+
+    found: list[tuple[str, str, str, set[str]]] = []
+    for path in paths:
+        if path.endswith(".json"):
+            if (
+                path not in new_files
+                or _is_tooling_json(path)
+                or _TEST_FILE.search(path)
+            ):
+                continue
+            users = {
+                f
+                for f, text in sources.items()
+                if reaches(f, path) or posixpath.basename(path) in text
+            }
+            stem = posixpath.basename(path)[: -len(".json")]
+            found.append((stem, "fixture", path, users))
+        elif path.endswith(_TYPE_SUFFIXES) and not _TEST_FILE.search(path):
+            removed = {
+                m.group(1)
+                for line in reader.removed_lines(base, path)
+                if (m := _EXPORTED_TYPE.match(line))
+            }
+            live = {
+                m.group(1)
+                for line in (reader.read(path) or "").splitlines()
+                if (m := _EXPORTED_TYPE.match(line))
+            }
+            for line in reader.added_lines(base, path):
+                declared = _EXPORTED_TYPE.match(line)
+                if not declared or declared.group(1) in removed:
+                    continue  # not a declaration, or an existing type that was edited
+                if declared.group(1) not in live:
+                    continue  # declared inside a comment
+                name = declared.group(1)
+                word = re.compile(rf"(?<![\w$]){re.escape(name)}(?![\w$])")
+                users = {
+                    f
+                    for f, text in sources.items()
+                    if f != path
+                    and not _TEST_FILE.search(f)
+                    and reaches(f, path)
+                    and word.search(text)
+                }
+                if path in ui_files and len(word.findall(sources.get(path, ""))) > 1:
+                    users.add(path)  # a screen or component that uses its own type
+                found.append((name, "type", path, users))
+    return found
+
+
+class _Uncommented:
+    """`reader` with comments removed from source files, so commented-out code
+    declares no route, link, import, type, or use."""
+
+    def __init__(self, reader: InventoryReader) -> None:
+        self._reader = reader
+
+    def read(self, path: str) -> str | None:
+        text = self._reader.read(path)
+        if text is None or not path.endswith(_SOURCE_SUFFIXES):
+            return text
+        return detectors.strip_comments(text)
+
+    def exists(self, path: str) -> bool:
+        return self._reader.exists(path)
+
+    def added_lines(self, base: str, path: str) -> list[str]:
+        return self._reader.added_lines(base, path)
+
+    def removed_lines(self, base: str, path: str) -> list[str]:
+        return self._reader.removed_lines(base, path)
+
+
+def build_report(
+    base: str, changed: list[ChangedFile], reader: InventoryReader
+) -> Report:
+    """Summarise `changed`. Pure: every file read goes through `reader`."""
+    reader = _Uncommented(reader)
+    added = sum(c.added for c in changed)
+    deleted = sum(c.deleted for c in changed)
+    paths = sorted(c.path for c in changed)
+    report = Report(
+        base=base,
+        files_changed=len(changed),
+        loc_added=added,
+        loc_deleted=deleted,
+        loc_delta=added - deleted,
+        unclassified=paths,
+    )
+
+    # A deleted file is not part of the prototype; it stays unclassified.
+    live = [p for p in paths if reader.exists(p)]
+    detections = detectors.detect_frameworks(live, reader)
+    if detections:
+        _describe_stack(report, base, changed, live, detections, reader)
+    report.counts = {
+        "routes": len(report.routes),
+        "screens": len(report.screens),
+        "flows": len(report.flows),
+        "components": len(report.components),
+        "entities": len(report.entities),
+        "isolated_entities": sum(1 for e in report.entities if e["isolated"]),
+        "clusters": len(report.clusters),
+    }
+    report.scope = scope_check(report.to_dict())
+    return report
+
+
+def _describe_stack(
+    report: Report,
+    base: str,
+    changed: list[ChangedFile],
+    paths: list[str],  # the changed files that still exist at HEAD
+    detections: list[tuple[detectors.Framework, list[Route]]],
+    reader: InventoryReader,
+) -> None:
+    routes: dict[str, Route] = {}
+    for _, found in detections:
+        for route in found:
+            routes.setdefault(route.path, route)
+    ordered = [routes[p] for p in sorted(routes)]
+    screen_files = {r.file for r in ordered if r.file}
+
+    names = {p for p in paths if p.endswith(_SOURCE_SUFFIXES)} | screen_files
+    sources = {p: reader.read(p) or "" for p in sorted(names)}
+    raw_imports = {
+        p: detectors.imported_files(p, t, reader) for p, t in sources.items()
+    }
+    imports = {p: i & sources.keys() for p, i in raw_imports.items()}
+    frameworks = [fw for fw, _ in detections]
+    links = {p: detectors.extract_links(frameworks, t) for p, t in sources.items()}
+
+    defining = {r.defined_in for r in ordered}
+    stop = screen_files | defining
+    closures = {p: _closure(p, imports, stop - {p}) for p in sources}
+    reach = {r.path: closures[r.file] for r in ordered if r.file}
+    flows = {
+        (route, destination)
+        for route, files in reach.items()
+        for path in files
+        for target in links[path]
+        if (destination := match_route(target, routes)) and destination != route
+    }
+
+    components = [
+        {
+            "name": posixpath.basename(p).split(".")[0],
+            "file": p,
+            "used_by": sorted(r for r, files in reach.items() if p in files),
+        }
+        for p in paths
+        if p.endswith(_COMPONENT_SUFFIXES)
+        and not _TEST_FILE.search(p)
+        and not _NOT_COMPONENT.search(p)
+        and p not in screen_files | defining
+    ]
+    component_files = {c["file"] for c in components}
+
+    ui_files = screen_files | component_files
+    entities = []
+    new_files = {c.path for c in changed if c.is_new}
+    for name, kind, file, users in _entities(
+        base, paths, new_files, sources, raw_imports, closures, ui_files, reader
+    ):
+        if kind == "type" and file in component_files and users <= {file}:
+            continue  # local to one component, like ButtonProps
+        used_by = sorted(r for r, files in reach.items() if files & users)
+        entities.append(
+            {
+                "name": name,
+                "kind": kind,
+                "file": file,
+                "used_by": used_by,
+                "isolated": not used_by,
+            }
+        )
+    entities.sort(key=lambda e: (e["name"], e["file"]))
+
+    classified = (
+        screen_files | defining | component_files | {e["file"] for e in entities}
+    )
+    report.stack = [fw.name for fw in frameworks]
+    report.routes = [
+        {"path": r.path, "file": r.file, "defined_in": r.defined_in} for r in ordered
+    ]
+    report.screens = [{"route": r.path, "file": r.file} for r in ordered]
+    report.flows = [{"from": a, "to": b} for a, b in sorted(flows)]
+    report.components = sorted(components, key=lambda c: c["file"])
+    report.entities = entities
+    report.clusters = _clusters(routes, flows)
+    report.unclassified = sorted(set(report.unclassified) - classified)
+
+
+# Plain text diffs whatever the user's config or attributes say: no external diff
+# tool, no textconv filter, no "Binary files differ" for a `-diff` or `binary` path.
+_DIFF_FLAGS = ("--no-ext-diff", "--no-textconv", "--text", "--no-color")
+
+
+class GitError(Exception):
+    """A git command failed; the message is git's own stderr."""
+
+
+class GitReader:
+    """`InventoryReader` over a git repository, plus the git calls the CLI needs."""
+
+    def __init__(self, repo: str) -> None:
+        self._repo = repo
+        self._tracked: set[str] | None = None
+        self._texts: dict[str, str | None] = {}
+        self._diffs: dict[str, tuple[list[str], list[str]]] = {}
+
+    def _git(self, *args: str) -> str:
+        try:
+            result = subprocess.run(
+                ["git", "-C", self._repo, "-c", "core.quotepath=off", *args],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+        except OSError as exc:
+            raise GitError(str(exc)) from exc
+        if result.returncode != 0:
+            raise GitError(result.stderr.strip() or f"git {args[0]} failed")
+        return result.stdout
+
+    def default_base(self) -> str:
+        """The default branch: what `origin/HEAD` names, else local `main`, else `master`."""
+        self._git("rev-parse", "--git-dir")  # surfaces git's own "not a repository"
+        try:
+            head = self._git(
+                "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"
+            ).strip()
+        except GitError:
+            head = ""
+        candidates = [head] if head.startswith("refs/remotes/") else []
+        candidates += ["refs/heads/main", "refs/heads/master"]
+        for ref in candidates:
+            try:
+                self._git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+            except GitError:
+                continue
+            return ref.removeprefix("refs/heads/").removeprefix("refs/remotes/")
+        raise GitError(
+            "no default branch: origin/HEAD, main, and master all fail to resolve"
+        )
+
+    def verify_base(self, base: str) -> None:
+        """Raise `GitError` unless `base` names a commit; stops it reading as an option."""
+        try:
+            self._git("rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}")
+        except GitError as exc:
+            raise GitError(f"invalid base ref {base!r}: {exc}") from exc
+
+    def changed(self, base: str) -> list[ChangedFile]:
+        span = f"{base}...HEAD"
+        out = self._git("diff", *_DIFF_FLAGS, "--numstat", "--no-renames", "-z", span)
+        created = set(
+            filter(
+                None,
+                self._git(
+                    "diff",
+                    *_DIFF_FLAGS,
+                    "--name-only",
+                    "--diff-filter=A",
+                    "--no-renames",
+                    "-z",
+                    span,
+                ).split("\0"),
+            )
+        )
+        changed = []
+        for record in filter(None, out.split("\0")):
+            added, deleted, path = record.split("\t", 2)
+            # Binary files report "-" for both counts.
+            changed.append(
+                ChangedFile(
+                    path,
+                    int(added) if added.isdigit() else 0,
+                    int(deleted) if deleted.isdigit() else 0,
+                    path in created,
+                )
+            )
+        return changed
+
+    def _diff_lines(self, base: str, path: str) -> tuple[list[str], list[str]]:
+        if path not in self._diffs:
+            diff = self._git(
+                "diff",
+                *_DIFF_FLAGS,
+                "-U0",
+                "--no-renames",
+                f"{base}...HEAD",
+                "--",
+                f":(top,literal){path}",
+            )
+            in_hunk = False
+            added: list[str] = []
+            removed: list[str] = []
+            for line in diff.splitlines():
+                if line.startswith("@@"):
+                    in_hunk = True
+                elif in_hunk and line.startswith("+"):
+                    added.append(line[1:])
+                elif in_hunk and line.startswith("-"):
+                    removed.append(line[1:])
+            self._diffs[path] = (added, removed)
+        return self._diffs[path]
+
+    def added_lines(self, base: str, path: str) -> list[str]:
+        return self._diff_lines(base, path)[0]
+
+    def removed_lines(self, base: str, path: str) -> list[str]:
+        return self._diff_lines(base, path)[1]
+
+    def exists(self, path: str) -> bool:
+        if self._tracked is None:
+            listing = self._git(
+                "ls-tree", "-r", "--full-tree", "--name-only", "-z", "HEAD"
+            )
+            self._tracked = set(filter(None, listing.split("\0")))
+        return path in self._tracked
+
+    def read(self, path: str) -> str | None:
+        if path not in self._texts:
+            try:
+                self._texts[path] = self._git("show", f"HEAD:{path}")
+            except GitError:
+                self._texts[path] = None
+        return self._texts[path]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--repo", default=".", help="repository to inspect (default: .)"
+    )
+    parser.add_argument(
+        "--base", help="base ref (default: origin/HEAD, else local main, else master)"
+    )
+    parser.add_argument(
+        "--scope",
+        action="store_true",
+        help="print only the stack, the counts, and the scope check",
+    )
+    args = parser.parse_args(argv)
+
+    reader = GitReader(args.repo)
+    try:
+        base = reader.default_base() if args.base is None else args.base
+        reader.verify_base(base)
+        report = build_report(base, reader.changed(base), reader).to_dict()
+    except GitError as exc:
+        print(f"web_prototype_inventory: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    if args.scope:
+        report = {key: report[key] for key in ("stack", "counts", "scope")}
+    print(json.dumps(report, indent=2))
+    return EXIT_OK
+
+
+if __name__ == "__main__":
+    sys.exit(main())
