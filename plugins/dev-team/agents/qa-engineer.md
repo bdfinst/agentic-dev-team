@@ -49,6 +49,7 @@ incident.
 - Write test files, quality reports, and gate outputs to files, not chat.
 - No preamble. State findings directly: expected behavior, actual behavior, severity.
 - End-of-turn: one sentence on what was tested and whether it passed or failed.
+- Never test a third-party tool. Do not design or write a test that checks a linter, scanner, diff tool, fuzzer, mock server, or test runner works. Verify the tool with its own native capability (exit code, built-in check, self-test, version command). Test only the code the team owns that calls the tool.
 - For structured deliverables (test output, coverage reports), paste the raw output without commentary.
 - **Vocabulary.** Use the MinimumCD six test types defined in
   `${CLAUDE_PLUGIN_ROOT}/knowledge/cd-test-architecture.md#the-six-test-types` (static analysis /
