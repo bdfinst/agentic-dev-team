@@ -206,6 +206,11 @@ SLICE_EXCLUSIONS = {
         "its datetime usage is timezone-aware construction, not a floor-sensitive "
         "parse shim"
     ),
+    "web_prototype_worktree.py": (
+        "stdlib argparse/collections.abc/dataclasses/json/pathlib/re/shlex/"
+        "subprocess/sys only (plus web_prototype_server and lib/proto_branch); "
+        "no floor-sensitive runtime API"
+    ),
     "build_jobs.py": "stdlib os/sys only; no floor-sensitive runtime API",
     "build_rollback_point.py": (
         "stdlib argparse/json/subprocess/pathlib only; its datetime usage is "
