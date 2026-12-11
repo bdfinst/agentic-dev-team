@@ -119,9 +119,14 @@ data"` — never `"neutral"` on a thin sample.
 
 ### Item 6 — `/handoff` rename verification
 
-Covered permanently by
-`tests/repo/test_no_stale_context_summarization_references.py` — this item
-is "confirm that test is still green," not a fresh manual grep.
+Search the shipped plugin for the old `context-summarization` skill name,
+which `handoff` replaced:
+
+```bash
+grep -rn "context-summarization" plugins/dev-team --exclude=CHANGELOG.md
+```
+
+The item passes when nothing outside history matches.
 
 ## Output format
 
