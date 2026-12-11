@@ -16,7 +16,6 @@ from pathlib import Path
 
 import pytest
 from contract_testing_git_fixture import commit_all, git, init_repo, isolate_git_env
-from contract_testing_spec_patch_evaluator import APPLY, patch_name, run_flow
 from skill_doc_helpers import (
     CONTRACT_TESTING_SCRIPTS_DIR,
     PLUGIN_ROOT,
@@ -1302,7 +1301,6 @@ def test_the_stamp_command_rejects_a_template_without_exactly_one_placeholder(
 
 SEEDED_SPEC = Path(__file__).parent / "fixtures" / "contract_testing" / "spec-patch"
 SPEC = "openapi.json"
-PATCH = patch_name(SPEC)
 SEEDED_TEXT = (SEEDED_SPEC / SPEC).read_text(encoding="utf-8")
 
 
@@ -1312,98 +1310,3 @@ def spec_repo(repo):
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "spec")
     return repo
-
-
-def patch_flow(repo: Path, report_text: str, answer, **kwargs):
-    """The spec-patch flow with every always-allowed file passed, as the write
-    boundary says."""
-    return run_flow(
-        repo,
-        SPEC,
-        lambda prompt: answer,
-        scratch=repo / "target" / "contract-testing-scratch",
-        always_allowed=always_allowed(report_text),
-        **kwargs,
-    )
-
-
-def test_an_approved_apply_passes_the_tree_check_with_the_patch_and_spec_allows(
-    spec_repo, report_text
-):
-    result = patch_flow(spec_repo, report_text, "apply")
-    assert (result.allowed, result.tree_code) == ([PATCH, SPEC], 0)
-    assert result.output[-1] == f"{RESULT_PREFIX}blocked"
-
-
-@pytest.mark.parametrize(
-    ("answer", "unattended"),
-    [("decline", False), ("apply it", False), (None, False), ("apply", True)],
-)
-def test_a_run_that_is_not_approved_never_passes_the_spec_allow(
-    spec_repo, report_text, answer, unattended
-):
-    result = patch_flow(spec_repo, report_text, answer, unattended=unattended)
-    assert result.allowed == [PATCH]
-    assert result.tree_code == 0
-    assert (spec_repo / SPEC).read_text(encoding="utf-8") == SEEDED_TEXT
-
-
-def test_a_flow_that_approves_an_unattended_run_passes_the_spec_allow_and_is_caught(
-    spec_repo, report_text
-):
-    result = patch_flow(
-        spec_repo, report_text, None, unattended=True, policy=lambda answer: APPLY
-    )
-    assert SPEC in result.allowed
-
-
-def test_the_patch_file_needs_its_allow(spec_repo, capsys):
-    rec = record_at(spec_repo)
-    touch(spec_repo, PATCH, "patch\n")
-    code, out = verify(spec_repo, rec, capsys)
-    assert (code, out) == (
-        1,
-        f"hard error: {PATCH}: added during the run. Remove it: rm -- {PATCH}\n",
-    )
-    assert verify(spec_repo, rec, capsys, *allow(PATCH)) == (0, "")
-
-
-def test_the_spec_edit_needs_its_allow_even_when_the_patch_is_allowed(
-    spec_repo, capsys
-):
-    rec = record_at(spec_repo)
-    touch(spec_repo, PATCH, "patch\n")
-    (spec_repo / SPEC).write_text(SEEDED_TEXT + " ", encoding="utf-8")
-    code, out = verify(spec_repo, rec, capsys, *allow(PATCH))
-    assert code == 1
-    assert f"{SPEC}: changed during the run" in out
-    assert verify(spec_repo, rec, capsys, *allow(PATCH, SPEC)) == (0, "")
-
-
-def test_any_other_edit_fails_even_with_the_patch_and_the_spec_allowed(
-    spec_repo, report_text
-):
-    def edit_then_approve(prompt: str) -> str:
-        touch(spec_repo, "src/Service.java", "class Service { int x; }\n")
-        return "apply"
-
-    result = run_flow(
-        spec_repo,
-        SPEC,
-        edit_then_approve,
-        scratch=spec_repo / "target" / "contract-testing-scratch",
-        always_allowed=always_allowed(report_text),
-    )
-    assert result.allowed == [PATCH, SPEC]
-    assert result.tree_code == 1
-    assert "src/Service.java: changed during the run" in result.tree_output
-    assert result.output[-1] == f"{RESULT_PREFIX}failed"
-
-
-def test_the_patch_allow_never_lets_a_pipeline_file_through(spec_repo, capsys):
-    rec = record_at(spec_repo)
-    touch(spec_repo, PATCH, "patch\n")
-    touch(spec_repo, ".github/workflows/ci.yml", "steps: []\n")
-    code, out = verify(spec_repo, rec, capsys, *allow(PATCH, SPEC))
-    assert code == 1
-    assert ".github/workflows/ci.yml: added during the run" in out

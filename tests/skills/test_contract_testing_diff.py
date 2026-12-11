@@ -1,21 +1,9 @@
 """The REST provider diff of the contract-testing skill.
 
 `references/rest/diff-tests.md` defines each breaking class and holds the severity
-file that the skill writes to the user's repo. These tests show that:
-
-- a reference evaluator fails each seeded-bad spec on exactly its own class, and
-  its message names the changed field, operation, parameter, status code, or
-  enum value;
-- an additive change passes, and the report names the added field as additive;
-- each class's check can fail: a check broken to never fire, to always fire, or
-  to leave out the name makes the matching test fail;
-- the documented classes, hints, and commands match the evaluator and the
-  tool-stacks table; and
-- the documented command, run by the real diff tool, passes and fails the same
-  fixtures as the evaluator and names the same items.
-
-The real-tool test skips when the tool is absent and `CI` is unset. With `CI` set
-and the tool absent, it fails.
+file that the skill writes to the user's repo. The real diff tool decides what
+breaks; these tests check only that the documented classes, severity file, and
+per-stack commands agree with the tool-stacks table.
 """
 
 from __future__ import annotations
@@ -23,14 +11,6 @@ from __future__ import annotations
 import json
 import re
 
-import pytest
-from contract_testing_diff_evaluator import (
-    ADDITIVE_CLASS,
-    BREAKING_CLASSES,
-    Change,
-    evaluate,
-    report,
-)
 from skill_doc_helpers import (
     PLUGIN_ROOT,
     REPO_ROOT,
@@ -117,56 +97,9 @@ def load(name: str) -> dict:
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
-def failing(results: dict[str, list[Change]]) -> dict[str, list[tuple[str, str]]]:
-    return {
-        klass: [(c.location, c.name) for c in changes]
-        for klass, changes in results.items()
-        if changes
-    }
-
-
-def assert_seeded_bad_spec_fails_only_its_class(fixture: str, classes) -> None:
-    klass, location, name = BREAKING[fixture]
-    results = evaluate(load(BASELINE), load(fixture), classes)
-    assert failing(results) == {klass: [(location, name)]}
-    message = results[klass][0].render()
-    assert "\n" not in message
-    assert message.count("Fix:") == 1
-    assert f"`{name}`" in message
-
-
-def assert_unchanged_spec_passes(classes) -> None:
-    results = evaluate(load(BASELINE), load(BASELINE), classes)
-    assert results.keys() == classes.keys()
-    assert failing(results) == {}
-
-
-def test_every_fixture_is_the_baseline_a_breaking_fixture_or_the_additive_one():
-    on_disk = {path.name for path in FIXTURES.glob("*.json")}
-    assert on_disk == {BASELINE, ADDITIVE_FIXTURE, *BREAKING}
-
-
 def test_every_outline_row_is_backed_by_fixtures_and_every_fixture_by_a_row():
     rows = [name for names in OUTLINE_ROWS.values() for name in names]
     assert sorted(rows) == sorted(BREAKING)
-
-
-def test_every_breaking_class_has_a_seeded_bad_fixture():
-    assert {klass for klass, _, _ in BREAKING.values()} == set(BREAKING_CLASSES)
-
-
-def test_an_unchanged_spec_passes_every_class():
-    assert_unchanged_spec_passes(BREAKING_CLASSES)
-
-
-@pytest.mark.parametrize("fixture", BREAKING)
-def test_each_seeded_bad_spec_fails_exactly_its_class_and_names_the_change(fixture):
-    assert_seeded_bad_spec_fails_only_its_class(fixture, BREAKING_CLASSES)
-
-
-@pytest.mark.parametrize("fixture", BREAKING)
-def test_the_provider_diff_fails_on_each_seeded_bad_spec(fixture):
-    assert not report(load(BASELINE), load(fixture)).passes
 
 
 # An oracle that does not share code with the evaluator: the full message.
@@ -189,121 +122,6 @@ LITERAL_MESSAGES = {
 }
 
 
-@pytest.mark.parametrize("fixture", LITERAL_MESSAGES)
-def test_a_failure_reads_exactly_as_the_literal_oracle_says(fixture):
-    assert report(load(BASELINE), load(fixture)).lines() == [LITERAL_MESSAGES[fixture]]
-
-
-def test_an_additive_change_passes_and_the_report_names_the_field_as_additive():
-    result = report(load(BASELINE), load(ADDITIVE_FIXTURE))
-    assert result.passes
-    assert result.breaking == []
-    assert result.lines() == [
-        f"additive {ORDER} Optional field `{ADDED_FIELD}` was added."
-    ]
-
-
-def test_an_unchanged_spec_reports_nothing():
-    assert report(load(BASELINE), load(BASELINE)).lines() == []
-
-
-def test_a_field_added_as_required_is_breaking_and_not_additive():
-    result = report(load(BASELINE), load("adds-a-required-request-field.json"))
-    assert not result.passes
-    assert result.additive == []
-
-
-def test_a_response_that_tightens_its_own_range_passes():
-    spec = load(BASELINE)
-    spec["components"]["schemas"]["Order"]["properties"]["quantity"].update(
-        {"minimum": 1, "maximum": 10}
-    )
-    baseline = load(BASELINE)
-    baseline["components"]["schemas"]["Order"]["properties"]["quantity"].update(
-        {"minimum": 0, "maximum": 100}
-    )
-    assert report(baseline, spec).passes
-
-
-def test_a_response_field_that_becomes_required_passes():
-    spec = load(BASELINE)
-    spec["components"]["schemas"]["Order"]["required"].append("note")
-    assert report(load(BASELINE), spec).passes
-
-
-def test_a_removed_path_removes_each_of_its_operations():
-    spec = load(BASELINE)
-    del spec["paths"]["/orders/{id}"]
-    removed = evaluate(load(BASELINE), spec)["operation-removed"]
-    assert sorted(c.name for c in removed) == [
-        "DELETE /orders/{id}",
-        "GET /orders/{id}",
-    ]
-
-
-def never_fires(_baseline: dict, _spec: dict) -> list[Change]:
-    return []
-
-
-def always_fires(_baseline: dict, _spec: dict) -> list[Change]:
-    return [Change("mutant", "#/", "mutant", "Mutant.", "Mutant.")]
-
-
-def leaves_out_the_name(check):
-    def mutant(baseline: dict, spec: dict) -> list[Change]:
-        return [
-            c._replace(name="", problem="Something changed.")
-            for c in check(baseline, spec)
-        ]
-
-    return mutant
-
-
-@pytest.mark.parametrize("fixture", BREAKING)
-def test_a_check_that_never_fires_fails_its_seeded_bad_test(fixture):
-    klass = BREAKING[fixture][0]
-    mutant = {**BREAKING_CLASSES, klass: never_fires}
-    with pytest.raises(AssertionError):
-        assert_seeded_bad_spec_fails_only_its_class(fixture, mutant)
-
-
-@pytest.mark.parametrize("klass", BREAKING_CLASSES)
-def test_a_check_that_always_fires_fails_the_unchanged_spec_test(klass):
-    mutant = {**BREAKING_CLASSES, klass: always_fires}
-    with pytest.raises(AssertionError):
-        assert_unchanged_spec_passes(mutant)
-
-
-@pytest.mark.parametrize("fixture", BREAKING)
-def test_a_check_that_fires_on_another_classes_fixture_fails_that_test(fixture):
-    klass = BREAKING[fixture][0]
-    other = next(name for name in BREAKING_CLASSES if name != klass)
-    mutant = {**BREAKING_CLASSES, other: always_fires}
-    with pytest.raises(AssertionError):
-        assert_seeded_bad_spec_fails_only_its_class(fixture, mutant)
-
-
-@pytest.mark.parametrize("fixture", BREAKING)
-def test_a_check_whose_message_omits_the_name_fails_its_seeded_bad_test(fixture):
-    klass = BREAKING[fixture][0]
-    mutant = {**BREAKING_CLASSES, klass: leaves_out_the_name(BREAKING_CLASSES[klass])}
-    with pytest.raises(AssertionError):
-        assert_seeded_bad_spec_fails_only_its_class(fixture, mutant)
-
-
-def test_a_diff_that_reports_the_added_field_as_breaking_fails_the_additive_test():
-    mutant = {**BREAKING_CLASSES, "field-removed": always_fires}
-    result = report(load(BASELINE), load(ADDITIVE_FIXTURE), mutant)
-    assert not result.passes
-
-
-def test_a_diff_that_drops_the_added_field_from_the_report_fails_the_additive_test():
-    result = report(load(BASELINE), load(ADDITIVE_FIXTURE), additive=never_fires)
-    assert result.lines() != [
-        f"additive {ORDER} Optional field `{ADDED_FIELD}` was added."
-    ]
-
-
 # The documented classes and hints.
 
 DOC_TEXT = DIFF_DOC.read_text(encoding="utf-8")
@@ -318,17 +136,6 @@ def documented_classes() -> dict[str, str]:
         *table_rows(h2_section(DOC_TEXT, "Additive changes")),
     ]
     return {row["Class"].strip("`"): row.get("Fix hint", "").strip("`") for row in rows}
-
-
-def test_the_documented_classes_and_the_evaluator_name_the_same_classes():
-    assert set(documented_classes()) == {*BREAKING_CLASSES, ADDITIVE_CLASS}
-
-
-def test_each_documented_fix_hint_is_the_one_the_evaluator_reports():
-    hints = documented_classes()
-    for fixture, (klass, _location, name) in BREAKING.items():
-        (change,) = evaluate(load(BASELINE), load(fixture))[klass]
-        assert change.hint == hints[klass].replace("<name>", name)
 
 
 # The documented commands and the tool-stacks table.

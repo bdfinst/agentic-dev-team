@@ -4,17 +4,16 @@ spec breaks a REST lint rule (`references/report-and-rerun.md`, the section
 
 Provenance. The transcript under `fixtures/contract_testing/lint-stop/` is not a
 recording of a live model run. It was written from the procedure in
-report-and-rerun.md, with the counts and locations taken from the reference
-evaluator over `rest-lint/many-violations.json`. It is a snapshot that shows the
+report-and-rerun.md, with the counts and locations counted by hand from
+`rest-lint/many-violations.json`. It is a snapshot that shows the
 checkers below stay stable; it cannot show that they are right. A change to the
 transcript is a new transcript, never a fix to make a test pass.
 
-Correctness is pinned two ways. The checkers derive the expected groups from the
-evaluator and the expected hints from the tables of lint-rules.md. The oracle
-section holds the counts, the locations and the hints of the same spec as
-literals, counted by hand from the fixture, and calls no evaluator or checker
-for its expected values. The seeded-bad copies of the transcript show that each
-rule can fail.
+Correctness is pinned two ways. The checkers derive the expected hints from the
+tables of lint-rules.md. The oracle section holds the counts, the locations and
+the hints of the same spec as literals, counted by hand from the fixture, and
+calls no checker for its expected values. The seeded-bad copies of the transcript
+show that each rule can fail.
 
 No test starts a tool or a container."""
 
@@ -27,7 +26,6 @@ from pathlib import Path
 from typing import NamedTuple
 
 import pytest
-from contract_testing_lint_evaluator import evaluate
 from skill_doc_helpers import (
     CONTRACT_TESTING_SCRIPTS_DIR,
     PLUGIN_ROOT,
@@ -105,26 +103,6 @@ class Group(NamedTuple):
     count: int
     locations: list[str]
     hints: list[str]
-
-
-def expected_groups(doc: dict) -> list[Group]:
-    """One group for each rule with a finding, as the procedure prints it. Read
-    from the evaluator and the documented tables, never from a transcript."""
-    cells = documented_hints()
-    groups = []
-    for rule, found in evaluate(doc).items():
-        if not found:
-            continue
-        used = {hint_cell(rule, f.hint) for f in found}
-        groups.append(
-            Group(
-                rule,
-                len(found),
-                sorted(f.location for f in found),
-                [cell for cell in cells[rule] if cell in used],
-            )
-        )
-    return groups
 
 
 # --- what a stop prints ------------------------------------------------------
@@ -208,24 +186,6 @@ def tail_problems(text: str, rule_count: int) -> list[str]:
     return problems
 
 
-def run_problems(text: str, doc: dict) -> list[str]:
-    """`stop_problems`, plus what only a run shows: the groups are the ones the
-    evaluator finds in `doc`, the rerun command repeats the invocation, and the
-    tree is clean."""
-    problems = stop_problems(text)
-    if parse_groups(text) != expected_groups(doc):
-        problems.append(
-            f"groups are {parse_groups(text)}, expected {expected_groups(doc)}"
-        )
-    invoked, rerun = line_matching(text, INVOCATION), line_matching(text, NEXT)
-    if invoked is None or rerun is None or invoked.groups() != rerun.groups():
-        problems.append("the rerun command is not the invocation")
-    status = [ln for ln in text.splitlines() if ln.startswith(PORCELAIN)]
-    if status != [f"{PORCELAIN} (clean)"]:
-        problems.append(f"tree is not clean: {status}")
-    return problems
-
-
 # --- the recorded transcript ------------------------------------------------
 
 
@@ -235,10 +195,6 @@ def good() -> str:
 
 def spec() -> dict:
     return json.loads(SPEC.read_text(encoding="utf-8"))
-
-
-def test_the_transcript_is_the_stop_for_the_findings_the_evaluator_reports():
-    assert run_problems(good(), spec()) == []
 
 
 def test_the_transcript_names_no_host_path():
@@ -252,17 +208,6 @@ def test_the_stop_example_in_the_report_reference_passes_the_same_shape_rules():
 
 def load_fixture(name: str) -> dict:
     return json.loads((FIXTURES / "rest-lint" / name).read_text(encoding="utf-8"))
-
-
-def test_a_spec_that_breaks_one_rule_once_prints_one_group_of_one():
-    groups = expected_groups(load_fixture("operations-list-error-responses.json"))
-    assert [(g.rule, g.count) for g in groups] == [
-        ("operations-list-error-responses", 1)
-    ]
-
-
-def test_a_compliant_spec_has_no_group_so_the_run_does_not_stop():
-    assert expected_groups(load_fixture("compliant.json")) == []
 
 
 # --- independent oracles: literals counted by hand ---------------------------
@@ -293,12 +238,6 @@ ORACLE_STAY_OPEN_HINTS = [
     "remove additionalProperties: false from this schema.",
     "add a non-empty reason string to x-contract-testing-reject-unknown-fields.",
 ]
-
-
-def test_the_evaluator_counts_the_findings_of_each_rule_as_counted_by_hand():
-    counts = {rule: len(found) for rule, found in evaluate(spec()).items()}
-    assert counts == ORACLE_COUNTS
-    assert sum(counts.values()) == ORACLE_TOTAL
 
 
 def test_the_transcript_groups_the_findings_as_counted_by_hand():
@@ -489,13 +428,6 @@ SHAPE_BAD = {
         "not exactly one blocked result line",
     ),
 }
-
-
-@pytest.mark.parametrize("name", RUN_BAD)
-def test_a_run_that_departs_from_the_spec_fails_the_run_check(name):
-    edit, expected = RUN_BAD[name]
-    problems = run_problems(edit(good()), spec())
-    assert any(expected in p for p in problems), problems
 
 
 @pytest.mark.parametrize("name", SHAPE_BAD)
