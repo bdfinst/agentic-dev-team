@@ -67,7 +67,7 @@ ROWS = {
     ),
     REJECTS_UNKNOWN_ENUM_VALUE: (
         tolerance_check(UNKNOWN_ENUM_VALUE),
-        ["Variant `unknown-enum-value`", f'"{UNLISTED_ENUM_VALUE}"'],
+        ["Variant `unknown-enum-value`", f"'{UNLISTED_ENUM_VALUE}' is not a valid"],
     ),
     REQUIRES_OPTIONAL_FIELD: (
         tolerance_check(OMITTED_OPTIONAL_FIELD),

@@ -27,6 +27,7 @@ from contract_testing_conformance_evaluator import (
     Request,
     _body_schema,
     _example_values,
+    _fallback,
     _json_media,
     _kind_of,
     _node,
@@ -66,6 +67,7 @@ NOT_APPLICABLE = {
     NULL: "no response example holds a nullable field",
     DOCUMENTED_ERROR: "no operation documents an error response with an example",
 }
+NO_CALL_REACHES_OPERATION = "no call reaches the operation that holds the example"
 
 
 def tolerance_check(variant: str) -> str:
@@ -99,7 +101,7 @@ CHECKS: dict[str, CheckSpec] = {
         CheckSpec(
             tolerance_check(UNKNOWN_ENUM_VALUE),
             "C-4",
-            "accept an enumerated value that the spec does not list, and keep the other fields.",
+            "accept an enumerated value that the spec does not list, and keep the required fields.",
         ),
         CheckSpec(
             tolerance_check(OMITTED_OPTIONAL_FIELD),
@@ -179,16 +181,21 @@ class ConsumerRun(NamedTuple):
 def calls(doc: dict) -> Iterator[Call]:
     """One call for each example of each operation. The k-th call takes the k-th
     example of each input, and starts again at the first when an input has fewer.
-    An example that holds a field the request schema does not name is for the
-    provider's replay, and the client sends no such request."""
+    A body example that holds a field the request schema does not name is for the
+    provider's replay, and the client sends no such request. An operation with no
+    other body example sends one call with a body that follows the schema."""
     for op_path, operation in _operations(doc):
         _, url, method = op_path
         parameters, bodies = _request_values(doc, operation)
-        count = max([1, len(bodies), *(len(p["values"]) for p in parameters)])
+        sendable = [
+            body for body in bodies if _kind_of(doc, operation, body)[0] == EXAMPLE
+        ]
+        if bodies and not sendable:
+            schema = _body_schema(doc, operation.get("requestBody", {}))
+            sendable = [_fallback(doc, schema)]
+        count = max([1, len(sendable), *(len(p["values"]) for p in parameters)])
         for index in range(count):
-            body = bodies[index % len(bodies)] if bodies else None
-            if _kind_of(doc, operation, body)[0] != EXAMPLE:
-                continue
+            body = sendable[index % len(sendable)] if sendable else None
             params = {
                 entry["parameter"]["name"]: entry["values"][
                     index % len(entry["values"])
@@ -432,9 +439,11 @@ def run(
     first_call = {call.operation: call for call in reversed(made)}
     results: dict[str, str] = {}
     served_variants = set()
+    unreached = set()
     for served in served_of(doc):
         call = first_call.get(served.operation)
         if call is None:
+            unreached.add(served.variant)
             continue
         served_variants.add(served.variant)
         answer = Response(served.status, json.dumps(served.body))
@@ -460,7 +469,10 @@ def run(
         elif name in served_variants:
             results[name] = PASSED
         else:
-            results[name] = f"not applicable ({NOT_APPLICABLE[name]})"
+            reason = (
+                NO_CALL_REACHES_OPERATION if name in unreached else NOT_APPLICABLE[name]
+            )
+            results[name] = f"not applicable ({reason})"
     return ConsumerRun(
         len({call.operation for call in made}),
         len(recorder.requests),

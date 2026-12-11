@@ -33,7 +33,7 @@ Each variant is built from a response example of the spec. The test reads the ex
 | `null` | C-5 | A success example, with a field that the schema marks `nullable` set to `null`. | No response example holds a nullable field. |
 | `documented-error` | C-6 | An error example of a response under a status code, served with that status as it stands. | No operation documents an error response with an example. |
 
-A variant that is not applicable is a result, not a pass: the report says so and names the reason. A `null` in a field that the schema does not mark `nullable` is not a variant. It is a conformance failure of the provider.
+A variant that is not applicable is a result, not a pass: the report says so and names the reason. A variant whose example sits in an operation that no call reaches reports the reason `no call reaches the operation that holds the example`. A `null` in a field that the schema does not mark `nullable` is not a variant. It is a conformance failure of the provider.
 
 ## Checks
 
@@ -44,7 +44,7 @@ Each check is named for what it asserts. A check reports one finding for each ca
 | `request-breaks-schema` | C-1 | The body of a request that the client sends breaks the request schema. | `send a request body that matches the request schema in the spec.` |
 | `request-operation-undefined` | C-1 | The client sends a request to an operation that the spec does not define. | `call an operation that the spec defines, or add the operation to the spec.` |
 | `client-rejects-extra-field` | C-3 | The client raises on the `extra-field` variant, or reads it as the wrong type. | `ignore a response field that the spec does not name.` |
-| `client-rejects-unknown-enum-value` | C-4 | The client raises on the `unknown-enum-value` variant, or loses the other fields. | `accept an enumerated value that the spec does not list, and keep the other fields.` |
+| `client-rejects-unknown-enum-value` | C-4 | The client raises on the `unknown-enum-value` variant, or loses a required field. | `accept an enumerated value that the spec does not list, and keep the required fields.` |
 | `client-rejects-omitted-optional-field` | C-5 | The client raises on the `omitted-optional-field` variant, or reads it as the wrong type. | `treat an optional field that the response omits as absent.` |
 | `client-rejects-null` | C-5 | The client raises on the `null` variant, or reads it as the wrong type. | `accept a null in a field that the spec marks nullable.` |
 | `client-rejects-documented-error` | C-6 | The client raises on the `documented-error` variant, or does not read it as an error. | `handle each error response that the spec documents.` |

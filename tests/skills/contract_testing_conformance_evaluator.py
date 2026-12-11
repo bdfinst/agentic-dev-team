@@ -110,7 +110,7 @@ class ConformanceRun(NamedTuple):
 
     @property
     def passes(self) -> bool:
-        return not self.findings
+        return not self.findings and self.operations > 0
 
     def lines(self) -> list[str]:
         lines = [finding.render() for finding in self.findings]

@@ -414,6 +414,14 @@ def test_a_run_that_sends_nothing_fails_the_compliant_provider_test_by_count():
         assert_compliant_provider_passes(cases_of=sends_nothing)
 
 
+def test_a_spec_with_no_operation_does_not_pass():
+    result = run(
+        {"openapi": "3.0.3", "paths": {}}, lambda _request: Response(200, "{}")
+    )
+    assert result.operations == 0
+    assert not result.passes
+
+
 @pytest.mark.parametrize(
     "replay", [skips_the_extra_field_example, removes_the_extra_field_before_sending]
 )

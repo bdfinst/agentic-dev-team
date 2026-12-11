@@ -64,7 +64,7 @@ The REST section extends the Core section. It follows Postel's law: be conservat
 | Missing or invalid credentials return a documented status | provider | A fuzzing run sends requests with no credentials and with invalid credentials. It fails when the provider returns a status that the spec does not document. | P-9 |
 | Client requests conform to the spec | consumer | A test checks each request that the client builds against the spec. It fails when a request breaks the spec. | C-1 |
 | Client tolerates an extra response field | consumer | A test gives the client a response with a field that the spec does not name. It fails when the client rejects the response. | C-3 |
-| Client tolerates an unknown enumerated value | consumer | A test gives the client a response with an enumerated value that the spec does not list. It fails when the client rejects the response or loses the other fields. | C-4 |
+| Client tolerates an unknown enumerated value | consumer | A test gives the client a response with an enumerated value that the spec does not list. It fails when the client rejects the response or loses a required field. | C-4 |
 | Client tolerates an omitted optional field and a null | consumer | A test gives the client a response that omits an optional field, and another response that holds a null. It fails when the client rejects either one. | C-5 |
 | Client handles each documented error response | consumer | A test gives the client each error response that the spec documents. It fails when the client mishandles one. | C-6 |
 | Spec changes only through pull requests | both | The repository rules allow a change to the spec file only through a reviewed pull request. A direct push fails. | X-1 |

@@ -35,11 +35,13 @@ from contract_testing_consumer_client import (
     REJECTS_NULL,
     REJECTS_UNKNOWN_ENUM_VALUE,
     TOLERANT,
-    Order,
     OrdersClient,
 )
 from contract_testing_consumer_evaluator import (
     CHECKS,
+    DOCUMENTED_ERROR,
+    EXTRA_FIELD,
+    NO_CALL_REACHES_OPERATION,
     NULL,
     PASSED,
     REQUEST_BREAKS_SCHEMA,
@@ -107,7 +109,7 @@ LITERAL_FIRST_FINDINGS = {
         '"state": "unlisted-value"}`. '
         "The client raised `ValueError`: 'unlisted-value' is not a valid OrderStatus. "
         "Fix: accept an enumerated value that the spec does not list, "
-        "and keep the other fields."
+        "and keep the required fields."
     ),
 }
 
@@ -201,25 +203,111 @@ def test_a_run_that_calls_nothing_does_not_pass():
     assert not run_mode(TOLERANT, calls_of=no_calls).passes
 
 
-class LosesFieldsOnUnlistedState(OrdersClient):
-    """Reads an unlisted state without raising, and returns an order with no fields."""
+def losing(field: str):
+    """A client that reads an unlisted state without raising, and loses `field`."""
 
-    def _read(self, status, body):
-        if body.get("state") == UNLISTED_ENUM_VALUE:
-            return Order(None, None, None, None, None)
-        return super()._read(status, body)
+    class LosesFieldOnUnlistedState(OrdersClient):
+        def _read(self, status, body):
+            order = super()._read(status, body)
+            if body.get("state") == UNLISTED_ENUM_VALUE:
+                return order._replace(**{field: None})
+            return order
+
+    return lambda send: LosesFieldOnUnlistedState(send)
 
 
-def test_a_client_that_loses_the_other_fields_fails_the_interface_check():
-    result = run(load_spec(), lambda send: LosesFieldsOnUnlistedState(send), SUITE)
+@pytest.mark.parametrize(
+    ("field", "reads"),
+    [
+        ("id", "the id is not a string"),
+        ("sku", "the sku is not a string"),
+        ("quantity", "the quantity is not an integer"),
+    ],
+)
+def test_a_client_that_loses_a_required_field_fails_the_interface_check(field, reads):
+    result = run(load_spec(), losing(field), SUITE)
     assert {finding.check for finding in result.findings} == {
         tolerance_check(UNKNOWN_ENUM_VALUE)
     }
     assert all(
-        "The client's result fails the interface check: the id is not a string."
-        in finding.render()
+        f"The client's result fails the interface check: {reads}." in finding.render()
         for finding in result.findings
     )
+
+
+# --- one call for each example, with a fallback ------------------------------
+
+
+def put_spec(body_examples: dict) -> dict:
+    return {
+        "openapi": "3.0.3",
+        "paths": {
+            "/orders/{id}": {
+                "put": {
+                    "parameters": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "required": True,
+                            "schema": {"type": "string"},
+                            "examples": {"a": {"value": "a"}, "b": {"value": "b"}},
+                        }
+                    ],
+                    "requestBody": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["quantity"],
+                                    "properties": {"quantity": {"type": "integer"}},
+                                },
+                                "examples": body_examples,
+                            }
+                        }
+                    },
+                    "responses": {"200": {"description": "Updated."}},
+                }
+            }
+        },
+    }
+
+
+VALID = {"value": {"quantity": 2}}
+EXTRA = {"value": {"quantity": 2, "giftWrap": True}}
+
+
+def test_an_extra_field_body_example_does_not_drop_the_path_example_at_its_index():
+    made = [
+        (call.params, call.body) for call in calls(put_spec({"v": VALID, "x": EXTRA}))
+    ]
+    assert made == [({"id": "a"}, {"quantity": 2}), ({"id": "b"}, {"quantity": 2})]
+
+
+def test_an_operation_whose_only_body_example_holds_an_extra_field_gets_a_fallback_call():
+    made = [(call.params, call.body) for call in calls(put_spec({"x": EXTRA}))]
+    assert made == [({"id": "a"}, {"quantity": 0}), ({"id": "b"}, {"quantity": 0})]
+
+
+# --- a variant that no call reaches ------------------------------------------
+
+
+def test_a_variant_whose_operation_no_call_reaches_does_not_claim_the_examples_are_missing():
+    def only_the_get_has_response_examples(doc):
+        get = doc["paths"]["/orders/{id}"]["get"]
+        del get["responses"]["200"]["content"]["application/json"]["examples"]
+
+    def no_call_reaches_create(doc):
+        return (call for call in calls(doc) if call.operation != "POST /orders")
+
+    result = run_mode(
+        TOLERANT,
+        spec_with(only_the_get_has_response_examples),
+        calls_of=no_call_reaches_create,
+    )
+    assert (
+        result.variants[EXTRA_FIELD] == f"not applicable ({NO_CALL_REACHES_OPERATION})"
+    )
+    assert result.variants[DOCUMENTED_ERROR] == PASSED
 
 
 # --- what a request must match -------------------------------------------------
