@@ -14,7 +14,7 @@ SKILL.md step 2 (other-tool check) and step 4 (artifact approval) follow the rul
 
 ## Existing contract artifact
 
-1. Reuse an existing contract artifact unchanged. Never edit it, and never add examples to it.
+1. Reuse an existing contract artifact unchanged. Never edit it, and never add examples to it. The one exception is an approved [spec patch](#spec-patch).
 2. Parse-check the contract artifact before any other work.
 3. If it does not parse, follow the `unparseable-artifact` condition in [SKILL.md](../SKILL.md#stop-conditions).
 
@@ -26,6 +26,13 @@ A draft starts `unapproved` and becomes approved only when a human approves it.
 2. Write no test until the user approves the draft.
 3. If the user declines the draft, follow the `draft-declined` condition in [SKILL.md](../SKILL.md#stop-conditions).
 4. When the run is unattended or `--yes`, follow the `drafts-unapproved` condition in [SKILL.md](../SKILL.md#stop-conditions).
+
+## Spec patch
+
+A spec that fails lint gets a [spec patch](spec-patch.md), a new file next to the spec. The approval rule of [drafts](#drafts) applies to the patch.
+
+1. Apply the patch only after the user answers `apply`. Any other answer declines it, and the spec stays unchanged.
+2. Never apply it when the run is unattended or `--yes`. Write the patch file, leave the spec byte-identical, and stop at the lint-failure stop. The [write boundary](report-and-rerun.md#write-boundary) says which paths the tree check allows.
 
 ## Examples
 

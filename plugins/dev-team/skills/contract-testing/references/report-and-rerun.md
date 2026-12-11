@@ -127,6 +127,8 @@ The skill writes test code, test configuration, test dependencies, and contract 
 
 Pass `--allow <path>` for each always-allowed file to every `tree verify`. The tool choice normally writes the preference file before the tree is recorded, so the record holds it and it stays unchanged. `--allow` also covers a write after the record. No other file under `.claude` is allowed.
 
+The [spec patch](spec-patch.md) adds two allows and no table row, because their paths depend on the spec. Pass `--allow <patch>` for the patch file, a new generated file next to the spec. Pass `--allow <spec>` only after the user approved the patch, and never in an unattended run or with `--yes`.
+
 1. Resolve every write path, and write only a path that stays inside the target repo root. Never write through a symbolic link.
 2. Name the scratch directory `contract-testing-scratch`, and create it inside an ignored build-tree directory, as [run-rules](run-rules.md#scratch-directory) says. Put the hash record at `<scratch root>/tree-hashes.json`.
 3. At the start of the Write step, look for the scratch root of an interrupted run. If it exists, read its record before anything else.
@@ -167,14 +169,14 @@ The `rest` profile lints the approved contract artifact after step 4 and before 
 
 The stop is not a test status. No test exists yet, so the stop adds no status, no row to the status table, and no input to the [result](#result) rollup. Do not run `contract_report.py result` for it.
 
-1. Write no file. The [write boundary](#write-boundary) starts at step 5, so the tree stays as it was. Install nothing. Append no audit entry, because the stop approves nothing.
+1. Write no file except the [spec patch](spec-patch.md). The [write boundary](#write-boundary) starts at step 5, so nothing else changes. Install nothing. Append no audit entry, because the stop approves nothing.
 2. Group the findings by rule. Print one group for each rule that has a finding, in the order of the rules table. Print no group for a rule with no finding.
 3. Print each group in the [failure shape](profiles/rest.md#failure-shape), under the line `[spec lint] <findings> findings in <rules> rules`:
    - What failed: the line `<rule> (<count>)`. The count is the number of findings of that rule.
    - Where in the spec: one indented line for each finding that holds its location. Sort the locations as text.
    - Next step: one indented line `Fix: <hint>` for each hint of the group.
 4. Print each hint once, whatever the number of findings that share it. A hint is the Fix hint cell of the rule in the rules table, as the table writes it, `<name>` included. The rule `request-schemas-stay-open` has a second hint, in the [strict-request exception](rest/lint-rules.md#strict-request-exception) table. Print the second hint, after the first, only when a finding of the group needs it.
-5. Print `The skill wrote no test. The spec breaks <rules> rules.`, then `Next: /contract-testing "<target>" --component "<component>"`. Once the spec-patch flow ships, the stop offers the patch before it prints this rerun command.
+5. Print `The skill wrote no test. The spec breaks <rules> rules.`, then `Next: /contract-testing "<target>" --component "<component>"`. When a finding has a fix, the [spec patch](spec-patch.md) flow replaces the rerun command with its own lines, and it ends with the same `contract-testing-result: blocked` line.
 6. Print `contract-testing-result: blocked` as the last line. The [stop table](../SKILL.md#stop-conditions) gives that result to a run that wrote no file.
 
 ```text

@@ -48,7 +48,7 @@ Select one profile from the protocol of the component's contract artifact, or of
 | OpenAPI (REST) | [microcks-only](references/profiles/microcks-only.md) | provider conformance, consumer request validation |
 | AsyncAPI, GraphQL, gRPC, SOAP | [microcks-only](references/profiles/microcks-only.md) | provider conformance, consumer request validation |
 
-The `rest` profile replaces the REST row when it ships. When it is selected, [tool-choice](references/rest/tool-choice.md) prints the tool for each test type from [tool-stacks](references/tool-stacks.md) after step 3, then asks the user to accept, change, or skip. After step 4 it lints the spec, and a lint failure follows the [lint-failure stop](references/report-and-rerun.md#lint-failure-stop). [tool-preferences](references/tool-preferences.md) reuses stored choices and sets the unattended pick. `microcks-only` skips all three.
+The `rest` profile replaces the REST row when it ships. When it is selected, [tool-choice](references/rest/tool-choice.md) prints the tool for each test type from [tool-stacks](references/tool-stacks.md) after step 3, then asks the user to accept, change, or skip. After step 4 it lints the spec, and a lint failure follows the [lint-failure stop](references/report-and-rerun.md#lint-failure-stop), which offers the [spec patch](references/spec-patch.md). [tool-preferences](references/tool-preferences.md) reuses stored choices and sets the unattended pick. `microcks-only` skips all three.
 
 ## Steps
 
@@ -139,7 +139,7 @@ Each human gate (roles, artifact or draft approval, other-tool) and each `--yes`
 
 ## Constraints
 
-- Write only test code, test configuration, test dependencies, contract artifacts, the audit entry, and the tool preferences file `.claude/contract-testing-preferences.json`. Never change production code or pipeline files.
+- Write only test code, test configuration, test dependencies, contract artifacts, the audit entry, the tool preferences file `.claude/contract-testing-preferences.json`, and the spec patch file. Edit a contract artifact only by applying a spec patch that the user approved. Never change production code or pipeline files.
 - Publish every Microcks port on loopback only: `docker run -p 127.0.0.1:<host>:<container>`, or a loopback host binding in Testcontainers.
 - Quote the target and the component in every printed command.
 - Never enable Microcks AI Copilot. [contract-artifacts](references/contract-artifacts.md#ai-copilot) names the setting.
