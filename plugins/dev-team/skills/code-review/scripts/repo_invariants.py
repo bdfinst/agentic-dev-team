@@ -1015,76 +1015,6 @@ def check_no_live_ceiling_refs(changed_files=None) -> list[dict]:
     return findings
 
 
-_AUTOSHIP_REF_RE = re.compile(rb"autoship", re.IGNORECASE)
-_AUTOSHIP_REF_EXEMPT_PREFIXES = ("docs/adr/",)
-_AUTOSHIP_REF_EXEMPT_FILES = frozenset(
-    {
-        # Append-only audit log and a recorded measurement: history, not live refs.
-        ".claude/metrics/config-changelog.jsonl",
-        ".dev-team-reports/baselines/benefit-pbt-mutants-killed.json",
-        # Measured seconds per test file, keyed by path: it lists the test below.
-        "scripts/pytest-durations.json",
-        # The test that pins the removal, so it names what must stay absent.
-        "tests/repo/test_no_autoship_refs.py",
-    }
-)
-
-
-def check_no_autoship_refs(changed_files=None) -> list[dict]:
-    """No tracked file outside history may reference the removed /autoship
-    workflow (ADR 0045).
-
-    Corpus-wide by design, like `check_no_live_ceiling_refs`: `changed_files`
-    is ignored. Matches file contents and file paths. Returns [] outside this
-    repo's own checkout; when the file list is unavailable it reports a
-    finding rather than passing, because a gate that cannot look must not pass.
-    """
-    if not _is_marketplace_checkout():
-        return []
-    tracked = _tracked_files()
-    if tracked is None:
-        return [
-            {
-                "invariant": "no-autoship-refs",
-                "file": "",
-                "message": (
-                    "The tracked-file list was unavailable, so the autoship "
-                    "reference check could not run."
-                ),
-            }
-        ]
-    findings = []
-    self_rel = _repo_relative(Path(__file__).resolve())
-    for rel in sorted(tracked):
-        if (
-            rel == self_rel
-            or rel in _AUTOSHIP_REF_EXEMPT_FILES
-            or rel.endswith("CHANGELOG.md")
-            or rel.startswith(_AUTOSHIP_REF_EXEMPT_PREFIXES)
-        ):
-            continue
-        path = _REPO_ROOT / rel
-        try:
-            if not path.is_file() or path.stat().st_size > _CEILING_REF_MAX_BYTES:
-                continue
-            data = path.read_bytes()  # bytes: tracked binaries are not UTF-8
-        except OSError:
-            continue
-        if _AUTOSHIP_REF_RE.search(rel.encode()) or _AUTOSHIP_REF_RE.search(data):
-            findings.append(
-                {
-                    "invariant": "no-autoship-refs",
-                    "file": rel,
-                    "message": (
-                        f"{rel} references the removed /autoship workflow. "
-                        "It was removed by ADR 0045; drop the reference or "
-                        "point at docs/adr/0045-remove-the-autoship-workflow.md."
-                    ),
-                }
-            )
-    return findings
-
-
 _STDIN_GUARD_IMPORT_RE = re.compile(
     r"^\s*(from\s+stdin_guard\s+import|import\s+stdin_guard)\b", re.MULTILINE
 )
@@ -1881,7 +1811,6 @@ CHECKS = [
     check_normative_content_single_sourced,
     check_ledger_filename_single_sourced,
     check_no_live_ceiling_refs,
-    check_no_autoship_refs,
     check_no_bare_stdin_read_in_shipped_scripts,
     check_test_skill_shared_core_in_sync,
     check_detect_bullets_tagged,
