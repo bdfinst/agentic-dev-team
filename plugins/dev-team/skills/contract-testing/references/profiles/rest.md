@@ -36,6 +36,28 @@ These checks are not test types. The run prints them as recommended pipeline che
 | --- | --- | --- | --- |
 | Spec governance | X-1, X-2, X-3 | [Spec changes only through pull requests](../../../../knowledge/contract-test-checklist.md); [Consumer double and provider test use the same spec version](../../../../knowledge/contract-test-checklist.md); [Both sides read examples from the spec](../../../../knowledge/contract-test-checklist.md) | recommended |
 
+## Core checklist items
+
+Each item of the Core section of the [contract test checklist](../../../../knowledge/contract-test-checklist.md) maps to the one test type that covers it. `no generated test` means that no test type of this profile covers the item. The [Checklist coverage](../report-and-rerun.md#checklist-coverage) section then reports the item as a gap, unless a test that the run wrote names it. The live provider check is a scheduled [pipeline command](../rest/pipeline-commands.md#live-provider-check), and its covering test is that command.
+
+| Core item | Test type |
+| --- | --- |
+| Consumer asserts only what it reads | Consumer tolerance |
+| Consumer sends conforming requests | Consumer request validation |
+| Consumer tolerates additive provider change | Consumer tolerance |
+| Consumer handles documented errors | Consumer tolerance |
+| Consumer double comes from the contract | Consumer tolerance |
+| Live provider check runs on a schedule | Live provider check |
+| Provider serves the contract | Provider conformance |
+| Provider is verified for each consumer | no generated test |
+| Contract documents error responses | Spec lint |
+| Contract holds examples | Spec lint |
+| Contract version is pinned and published | no generated test |
+| Breaking change is detected | Breaking-change diff |
+| Contract tests run before merge | no generated test |
+| Contract changes go through review | no generated test |
+| Every interface has a contract test | no generated test |
+
 ## Pipeline commands
 
 The run prints one pre-merge command for each gating test type, the scheduled live provider check, and the recommended checks, as [pipeline-commands](../rest/pipeline-commands.md) says. It edits no pipeline file.

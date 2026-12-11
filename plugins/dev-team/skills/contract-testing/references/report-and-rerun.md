@@ -13,10 +13,11 @@ Print the report in this order. Print every section, even when it is empty, and 
 | 1 | Verdict | One line: the result value and the count of tests for each status. |
 | 2 | Status table | One row for each generated test: the file, the operation, the status, and the cause line or failing check. Directly under the table, the `tool source` lines that [tool-preferences](tool-preferences.md#what-the-run-prints) says an unattended run prints. |
 | 3 | Coverage | The covered operations first. Then each uncovered operation or unsupported artifact with a reason from the [reason list](#coverage). |
-| 4 | Orphans and drafts | Each [orphan](#reruns) and each `unapproved` draft, with its path. |
-| 5 | Edited, not updated | Each generated file that you skipped because a person edited it. |
-| 6 | Pipeline commands | The pre-merge command, then the scheduled verification command or the reason there is none, as [pipeline-commands](pipeline-commands.md) says. It also lists each operation that the scheduled command leaves out. Write "none" when the run generated no test. |
-| 7 | Result line | The last line of the output. |
+| 4 | Checklist coverage | A summary line, then one row for each applicable checklist item, as [Checklist coverage](#checklist-coverage) says. A gap never changes the result. |
+| 5 | Orphans and drafts | Each [orphan](#reruns) and each `unapproved` draft, with its path. |
+| 6 | Edited, not updated | Each generated file that you skipped because a person edited it. |
+| 7 | Pipeline commands | The pre-merge command, then the scheduled verification command or the reason there is none, as [pipeline-commands](pipeline-commands.md) says. It also lists each operation that the scheduled command leaves out. Write "none" when the run generated no test. |
+| 8 | Result line | The last line of the output. |
 
 ## Statuses
 
@@ -74,8 +75,46 @@ An operation is covered when the skill generated a test for it, whatever the sta
 | unsupported artifact type | The artifact is not in the [API types](contract-artifacts.md#api-types) table. |
 | runner not available for the stack | The stack has no way to run the artifact's runner. |
 | tool missing | A tool that the operation's test needs is missing. |
+| role not selected | The operation or checklist item belongs to a role that the confirmed roles leave out. |
+| skipped by user | The user skipped the test type that covers the operation or checklist item, in the tool choice. |
 
 A write operation with a generated test is covered. The scheduled command can leave it out, and the Pipeline commands section reports that as `write operation excluded`, not this section.
+
+## Checklist coverage
+
+This section shows, for each applicable item of the [contract test checklist](../../../knowledge/contract-test-checklist.md), whether the run covers it. A gap is reported and never blocks the run. It does not change the result, the exit code, or any test status.
+
+### Data flow
+
+1. After step 5 writes the tests, write a JSON list in the scratch root. Each entry is `{"test": <test name>, "items": [<checklist item name>]}`. A test lists the checklist items that it covers. The [profile](profiles/rest.md#core-checklist-items) maps each test type to its items.
+2. Run `python3 "${CLAUDE_PLUGIN_ROOT}/skills/contract-testing/scripts/checklist_coverage.py" --protocol <protocol> --role <role> --tests <list file>`. Add one `--role` for each confirmed role, and one `--skipped-type "<test type>"` for each test type that the user skipped.
+3. The script reads the checklist with `checklist_parser.py` and prints the rows. It does not read a test status, so the result line still comes from `contract_report.py result`. A damaged checklist or input stops the script with an error. Print that error. Never print a shorter table.
+
+### Columns
+
+The first line counts each value: `Checklist coverage: covered <n>, not applicable <n>, gap <n>`. The table follows it.
+
+| Column | Content |
+| --- | --- |
+| ID | The section and the position of the item in it, for example `rest-03`. |
+| Item | The item name, then its requirement IDs in parentheses when it has them. |
+| Value | One value from the table below, in plain text. |
+| Evidence | The evidence of the item. For a gap, the one suggested action, which starts with `Action:`. |
+
+### Values
+
+| Value | Use when |
+| --- | --- |
+| `covered (<test name>)` | A test that the run wrote names the item. List each test name, separated by commas. |
+| `not applicable (<reason>)` | The item does not apply to this run. The reason is `role not selected` or `skipped by user` from the [reason list](#coverage). |
+| `gap` | The item applies, and no test names it. |
+
+### Order and scope
+
+- Print the gaps first, then the covered rows, then the not applicable rows. Inside one value, keep the order of the checklist.
+- A non-REST run lists the Core items only. The `rest` profile adds the REST items.
+- A run for one role marks the items of the other role not applicable. An item for both sides always applies.
+- A test that names an item always gives `covered`, whatever the role or the skipped types.
 
 ## Write boundary
 

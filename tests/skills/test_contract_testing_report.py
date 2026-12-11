@@ -51,6 +51,7 @@ LAYOUT_ORDER = [
     "Verdict",
     "Status table",
     "Coverage",
+    "Checklist coverage",
     "Orphans and drafts",
     "Edited, not updated",
     "Pipeline commands",
@@ -61,6 +62,8 @@ UNCOVERED_REASONS = [
     "unsupported artifact type",
     "runner not available for the stack",
     "tool missing",
+    "role not selected",
+    "skipped by user",
 ]
 # The status each numbered rule of the Statuses section gives, in rule order.
 RULE_STATUSES = [
@@ -294,7 +297,7 @@ def test_status_rules_resolve_the_unmutated_run_before_the_mutations(report_text
 def test_layout_lists_the_sections_in_order_with_the_result_line_last(report_text):
     rows = table_rows(h2_section(report_text, "Layout"))
     assert [row["Section"] for row in rows] == LAYOUT_ORDER
-    assert [row["Order"] for row in rows] == [str(n) for n in range(1, 8)]
+    assert [row["Order"] for row in rows] == [str(n) for n in range(1, 9)]
 
 
 # --- the rollup -------------------------------------------------------------
@@ -399,8 +402,8 @@ def test_unknown_status_is_rejected():
 # --- coverage and setup errors ---------------------------------------------
 
 
-# contract-pin: anchor: the four uncovered reasons
-def test_uncovered_reasons_are_exactly_the_four_the_report_allows(report_text):
+# contract-pin: anchor: the six uncovered reasons
+def test_uncovered_reasons_are_exactly_the_six_the_report_allows(report_text):
     assert uncovered_problems(table_rows(h2_section(report_text, "Coverage"))) == []
 
 
