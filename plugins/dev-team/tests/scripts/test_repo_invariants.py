@@ -1395,3 +1395,28 @@ class TestBlockingHooksWriteReasonToStderr:
         )
 
         assert self._flagged() == []
+
+
+class TestThirdPartyToolRuleLinked:
+    def _tree(self, tmp_path, monkeypatch, bodies):
+        for rel in repo_invariants._THIRD_PARTY_TOOL_RULE_CONSUMERS:
+            path = tmp_path / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(bodies.get(rel, LINKED), encoding="utf-8")
+        monkeypatch.setattr(repo_invariants, "_REPO_ROOT", tmp_path)
+
+    def test_every_consumer_linking_the_rule_passes(self, tmp_path, monkeypatch):
+        self._tree(tmp_path, monkeypatch, {})
+        assert repo_invariants.check_third_party_tool_rule_linked() == []
+
+    def test_a_consumer_that_drops_the_link_is_flagged(self, tmp_path, monkeypatch):
+        dropped = repo_invariants._THIRD_PARTY_TOOL_RULE_CONSUMERS[2]
+        self._tree(tmp_path, monkeypatch, {dropped: "Never test a third-party tool.\n"})
+        findings = repo_invariants.check_third_party_tool_rule_linked()
+        assert [f["file"] for f in findings] == [dropped]
+
+    def test_the_real_consumers_all_link_the_rule(self):
+        assert repo_invariants.check_third_party_tool_rule_linked() == []
+
+
+LINKED = "See knowledge/third-party-tool-tests.md\n"

@@ -10,11 +10,13 @@ import hashlib
 import itertools
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+from contract_testing_git_fixture import commit_all, git, init_repo, isolate_git_env
 from skill_doc_helpers import (
     CONTRACT_TESTING_SCRIPTS_DIR,
     PLUGIN_ROOT,
@@ -39,6 +41,7 @@ from contract_report import (
     stamp,
     state,
 )
+from tool_preferences import PREFERENCES_PATH
 
 SKILL_DIR = PLUGIN_ROOT / "skills" / "contract-testing"
 SKILL_FILE = SKILL_DIR / "SKILL.md"
@@ -50,6 +53,7 @@ LAYOUT_ORDER = [
     "Verdict",
     "Status table",
     "Coverage",
+    "Checklist coverage",
     "Orphans and drafts",
     "Edited, not updated",
     "Pipeline commands",
@@ -60,6 +64,8 @@ UNCOVERED_REASONS = [
     "unsupported artifact type",
     "runner not available for the stack",
     "tool missing",
+    "role not selected",
+    "skipped by user",
 ]
 # The status each numbered rule of the Statuses section gives, in rule order.
 RULE_STATUSES = [
@@ -293,7 +299,7 @@ def test_status_rules_resolve_the_unmutated_run_before_the_mutations(report_text
 def test_layout_lists_the_sections_in_order_with_the_result_line_last(report_text):
     rows = table_rows(h2_section(report_text, "Layout"))
     assert [row["Section"] for row in rows] == LAYOUT_ORDER
-    assert [row["Order"] for row in rows] == [str(n) for n in range(1, 8)]
+    assert [row["Order"] for row in rows] == [str(n) for n in range(1, 9)]
 
 
 # --- the rollup -------------------------------------------------------------
@@ -398,8 +404,8 @@ def test_unknown_status_is_rejected():
 # --- coverage and setup errors ---------------------------------------------
 
 
-# contract-pin: anchor: the four uncovered reasons
-def test_uncovered_reasons_are_exactly_the_four_the_report_allows(report_text):
+# contract-pin: anchor: the six uncovered reasons
+def test_uncovered_reasons_are_exactly_the_six_the_report_allows(report_text):
     assert uncovered_problems(table_rows(h2_section(report_text, "Coverage"))) == []
 
 
@@ -641,21 +647,12 @@ def test_a_comment_template_with_other_braces_is_filled_literally():
 # --- the tree check against real git repos ---------------------------------
 
 
-def git(root: Path, *args: str) -> None:
-    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
-
-
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
-    for name in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    isolate_git_env(monkeypatch)
     root = tmp_path / "repo"
     root.mkdir()
-    git(root, "init", "-q")
-    git(root, "config", "user.email", "t@example.com")
-    git(root, "config", "user.name", "t")
+    init_repo(root)
     (root / ".gitignore").write_text("target/\n", encoding="utf-8")
     (root / "src").mkdir()
     (root / "src" / "Service.java").write_text("class Service {}\n", encoding="utf-8")
@@ -663,8 +660,7 @@ def repo(tmp_path, monkeypatch):
     (root / "logo.bin").write_bytes(b"\xff\xfe\x00\x01")
     (root / "target").mkdir()
     (root / "target" / "out.class").write_text("bytes", encoding="utf-8")
-    git(root, "add", "-A")
-    git(root, "commit", "-q", "-m", "init")
+    commit_all(root)
     return root
 
 
@@ -722,7 +718,7 @@ def test_a_changed_hand_written_file_is_a_hard_error_with_the_restore_command(
     assert out.splitlines() == [
         (
             "hard error: src/Service.java: changed during the run. "
-            "Restore it: git checkout -- src/Service.java"
+            f"Restore it: git -C {repo} --literal-pathspecs checkout -- src/Service.java"
         )
     ]
 
@@ -732,16 +728,19 @@ def test_a_deleted_file_is_a_hard_error_with_the_restore_command(repo, record, c
     code, out = verify(repo, record, capsys)
     assert code == 1
     assert (
-        "pipeline.yml: deleted during the run. Restore it: git checkout -- pipeline.yml"
-        in out
-    )
+        "pipeline.yml: deleted during the run. "
+        f"Restore it: git -C {repo} --literal-pathspecs checkout -- pipeline.yml"
+    ) in out
 
 
 def test_a_new_file_the_skill_did_not_generate_is_a_hard_error(repo, record, capsys):
     (repo / "src" / "Hook.java").write_text("class Hook {}\n", encoding="utf-8")
     code, out = verify(repo, record, capsys)
     assert code == 1
-    assert "src/Hook.java: added during the run. Remove it: rm -- src/Hook.java" in out
+    assert (
+        "src/Hook.java: added during the run. "
+        f"Remove it: rm -- {repo / 'src' / 'Hook.java'}"
+    ) in out
 
 
 def test_a_path_with_a_space_is_quoted_in_the_restore_command(repo, capsys):
@@ -752,7 +751,52 @@ def test_a_path_with_a_space_is_quoted_in_the_restore_command(repo, capsys):
     rec = record_at(repo)
     odd.write_text("b\n", encoding="utf-8")
     _, out = verify(repo, rec, capsys)
-    assert "git checkout -- 'my file.txt'" in out
+    assert f"git -C {repo} --literal-pathspecs checkout -- 'my file.txt'" in out
+
+
+def test_the_restore_command_names_the_root_so_it_runs_from_any_directory(
+    repo, record, capsys, monkeypatch
+):
+    (repo / "src" / "Service.java").write_text("changed\n", encoding="utf-8")
+    monkeypatch.chdir(repo / "src")
+    _, out = verify(repo, record, capsys)
+    command = out.split("Restore it: ", 1)[1].split("\n", 1)[0]
+    assert command == f"git -C {repo} --literal-pathspecs checkout -- src/Service.java"
+    subprocess.run(shlex.split(command), check=True, cwd=repo / "src")
+    assert (repo / "src" / "Service.java").read_text(encoding="utf-8") == (
+        "class Service {}\n"
+    )
+
+
+def test_a_relative_root_still_gives_an_absolute_restore_command(
+    repo, record, capsys, monkeypatch
+):
+    (repo / "src" / "Service.java").write_text("changed\n", encoding="utf-8")
+    monkeypatch.chdir(repo)
+    capsys.readouterr()
+    code = main(["tree", "verify", ".", str(record)])
+    out = capsys.readouterr().out
+    assert code == 1
+    assert (
+        f"Restore it: git -C {repo} --literal-pathspecs checkout -- src/Service.java"
+        in out
+    )
+
+
+def test_a_glob_character_in_a_name_is_restored_literally(repo, record, capsys):
+    (repo / "a[1].json").write_text("{}\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "glob")
+    rec = record_at(repo)
+    (repo / "a[1].json").write_text("[]\n", encoding="utf-8")
+    _, out = verify(repo, rec, capsys)
+    command = out.split("Restore it: ", 1)[1].split("\n", 1)[0]
+    (repo / "a1.json").write_text("keep\n", encoding="utf-8")
+    git(repo, "add", "a1.json")
+    (repo / "a1.json").write_text("dirty\n", encoding="utf-8")
+    subprocess.run(shlex.split(command), check=True)
+    assert (repo / "a1.json").read_text(encoding="utf-8") == "dirty\n"
+    assert (repo / "a[1].json").read_text(encoding="utf-8") == "{}\n"
 
 
 @pytest.mark.parametrize("char", ["\u202e", "\u2028", "\x85", "\u200b"])
@@ -980,9 +1024,112 @@ def test_an_allowed_path_may_be_spelled_with_a_dot_prefix_or_absolute(
     assert verify(repo, record, capsys, *spelled) == (0, "")
 
 
-def test_a_record_outside_an_ignored_directory_is_not_reported_as_added(
-    repo, tmp_path, capsys
+# --- the always-allowed files of the write boundary --------------------------
+
+AUDIT_LOG = ".claude/metrics/config-changelog.jsonl"
+
+
+def always_allowed(report_text: str) -> list[str]:
+    """The paths of the Write boundary table, as the skill passes them to `--allow`."""
+    rows = table_rows(h2_section(report_text, "Write boundary"))
+    return [row["Always-allowed file"].strip("`") for row in rows]
+
+
+def touch(repo: Path, name: str, text: str = "{}\n") -> None:
+    path = repo / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def test_the_write_boundary_table_lists_the_audit_log_and_the_preference_file(
+    report_text,
 ):
+    assert always_allowed(report_text) == [AUDIT_LOG, PREFERENCES_PATH]
+
+
+def test_each_always_allowed_path_is_defined_once_in_the_write_boundary(report_text):
+    boundary = h2_section(report_text, "Write boundary")
+    assert [boundary.count(path) for path in always_allowed(report_text)] == [1, 1]
+
+
+def test_the_skill_constraint_names_each_file_the_write_boundary_allows(skill_text):
+    constraint = next(
+        line for line in skill_text.splitlines() if line.startswith("- Write only")
+    )
+    assert PREFERENCES_PATH in constraint
+    assert "audit entry" in constraint
+
+
+@pytest.mark.parametrize("written", ["before the record", "after the record"])
+def test_the_preference_file_passes_the_check_with_the_allow_in_either_order(
+    repo, capsys, report_text, written
+):
+    if written == "before the record":
+        touch(repo, PREFERENCES_PATH, '{"version": 1}\n')
+    rec = record_at(repo)
+    touch(repo, PREFERENCES_PATH, '{"version": 1, "stack": "node"}\n')
+    touch(repo, AUDIT_LOG)
+    code, out = verify(repo, rec, capsys, *allow(*always_allowed(report_text)))
+    assert (code, out) == (0, "")
+
+
+def test_the_preference_file_written_before_the_record_needs_no_allow_if_unchanged(
+    repo, capsys
+):
+    touch(repo, PREFERENCES_PATH)
+    rec = record_at(repo)
+    assert verify(repo, rec, capsys) == (0, "")
+
+
+def test_a_new_preference_file_is_a_hard_error_without_the_allow(repo, record, capsys):
+    touch(repo, PREFERENCES_PATH)
+    code, out = verify(repo, record, capsys, *allow(AUDIT_LOG))
+    assert code == 1
+    assert f"{PREFERENCES_PATH}: added during the run" in out
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        ".claude/other.json",
+        ".claude/contract-testing-preferences.json.bak",
+        "contract-testing-preferences.json",
+        ".claude/settings.json",
+    ],
+)
+def test_any_other_new_file_fails_even_with_every_always_allowed_path(
+    repo, record, capsys, report_text, other
+):
+    touch(repo, PREFERENCES_PATH)
+    touch(repo, other)
+    code, out = verify(repo, record, capsys, *allow(*always_allowed(report_text)))
+    assert code == 1
+    assert out.splitlines() == [
+        (f"hard error: {other}: added during the run. Remove it: rm -- {repo / other}")
+    ]
+
+
+def test_an_allow_list_without_the_preference_row_fails_the_check(
+    repo, record, capsys, report_text
+):
+    touch(repo, PREFERENCES_PATH)
+    seeded = [path for path in always_allowed(report_text) if path != PREFERENCES_PATH]
+    code, out = verify(repo, record, capsys, *allow(*seeded))
+    assert code == 1
+    assert PREFERENCES_PATH in out
+
+
+def test_the_preference_allow_never_lets_a_pipeline_file_through(
+    repo, record, capsys, report_text
+):
+    touch(repo, PREFERENCES_PATH)
+    touch(repo, ".github/workflows/ci.yml", "steps: []\n")
+    code, out = verify(repo, record, capsys, *allow(*always_allowed(report_text)))
+    assert code == 1
+    assert ".github/workflows/ci.yml: added during the run" in out
+
+
+def test_a_record_outside_an_ignored_directory_is_not_reported_as_added(repo, capsys):
     rec = record_at(repo, repo / "tree-hashes.json")
     assert verify(repo, rec, capsys) == (0, "")
 
@@ -1051,7 +1198,7 @@ def test_a_root_that_is_not_a_git_repo_is_a_fault(tmp_path, monkeypatch, capsys)
     assert "contract_report:" in capsys.readouterr().err
 
 
-def test_a_record_is_never_written_through_a_symbolic_link(repo, tmp_path, capsys):
+def test_a_record_is_never_written_through_a_symbolic_link(repo, tmp_path):
     target = tmp_path / "elsewhere.json"
     link = tmp_path / "link.json"
     link.symlink_to(target)
@@ -1059,7 +1206,7 @@ def test_a_record_is_never_written_through_a_symbolic_link(repo, tmp_path, capsy
     assert not target.exists()
 
 
-def test_a_file_is_never_stamped_through_a_symbolic_link(tmp_path, capsys):
+def test_a_file_is_never_stamped_through_a_symbolic_link(tmp_path):
     target = tmp_path / "real.py"
     target.write_text("body\n", encoding="utf-8")
     link = tmp_path / "link.py"
@@ -1137,7 +1284,7 @@ def test_a_symbolic_link_at_a_guessable_temporary_path_is_never_written_through(
     assert (scratch / "tree-hashes.json").is_file()
 
 
-def test_a_failed_record_write_leaves_no_temporary_file(repo, capsys):
+def test_a_failed_record_write_leaves_no_temporary_file(repo):
     scratch = repo / "target" / "contract-testing-scratch"
     blocker = scratch / "tree-hashes.json"
     blocker.mkdir(parents=True)

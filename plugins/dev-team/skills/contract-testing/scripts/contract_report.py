@@ -34,7 +34,9 @@ import subprocess
 import sys
 import tempfile
 import unicodedata
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePath, PurePosixPath
+
+from git_env import git_env
 
 RESULT_PREFIX = "contract-testing-result: "
 VERIFIED = "verified"
@@ -153,16 +155,12 @@ def stamp(text: str, comment: str) -> str:
     return bom + "\n".join([*above, header, body]).replace("\n", newline)
 
 
-def _git_env() -> dict[str, str]:
-    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-
-
 def _git_names(root: Path, *flags: str) -> set[str]:
     listing = subprocess.run(
         ["git", "-C", str(root), "ls-files", *flags, "-z"],
         capture_output=True,
         check=False,
-        env=_git_env(),
+        env=git_env(),
     )
     if listing.returncode:
         raise ValueError(
@@ -265,7 +263,7 @@ def _allowed_name(root: Path, value: str) -> str:
     path = Path(value)
     if path.is_absolute():
         path = path.resolve().relative_to(root.resolve())
-    return PurePosixPath(os.path.normpath(path)).as_posix()
+    return PurePath(os.path.normpath(path)).as_posix()
 
 
 def _generated_root(root: Path, value: str) -> str:
@@ -305,14 +303,27 @@ def has_unsafe_character(text: str) -> bool:
     return any(unicodedata.category(char) in UNSAFE_CATEGORIES for char in text)
 
 
-def _describe(name: str, problem: str, command: str | None) -> str:
-    """One problem line. A name with an unsafe character is shown escaped and
+REMOVE = "remove"
+RESTORE = "restore"
+
+
+def _describe(root: Path, name: str, problem: str, fix: str | None) -> str:
+    """One problem line. `fix` is `restore`, `remove`, or `None` for a file that
+    git cannot restore. The command names `root`, so it acts on the right file
+    from any directory. A name with an unsafe character is shown escaped and
     gets no command, so it cannot forge a line of output."""
-    if has_unsafe_character(name):
+    root = root.absolute()
+    if has_unsafe_character(name) or has_unsafe_character(str(root)):
         return f"{name!a}: {problem}. Fix it by hand."
-    if command is None:
-        return f"{shlex.quote(name)}: {problem}. Git cannot restore it."
-    return f"{shlex.quote(name)}: {problem}. {command} -- {shlex.quote(name)}"
+    quoted = shlex.quote(name)
+    if fix is None:
+        return f"{quoted}: {problem}. Git cannot restore it."
+    if fix == REMOVE:
+        return f"{quoted}: {problem}. Remove it: rm -- {shlex.quote(str(root / name))}"
+    return (
+        f"{quoted}: {problem}. Restore it: "
+        f"git -C {shlex.quote(str(root))} --literal-pathspecs checkout -- {quoted}"
+    )
 
 
 def tree_problems(
@@ -348,11 +359,11 @@ def tree_problems(
         ):
             continue
         if old is None:
-            problems.append(_describe(name, f"added {during}", "Remove it: rm"))
+            problems.append(_describe(root, name, f"added {during}", REMOVE))
             continue
         kind = "deleted" if new is None or new["sha256"] == MISSING else "changed"
-        command = "Restore it: git checkout" if old["restorable"] else None
-        problems.append(_describe(name, f"{kind} {during}", command))
+        fix = RESTORE if old["restorable"] else None
+        problems.append(_describe(root, name, f"{kind} {during}", fix))
     return problems
 
 
@@ -430,7 +441,7 @@ def _cmd_scratch_remove(args: argparse.Namespace) -> int:
         ["git", "-C", str(root), "check-ignore", "-q", "--", str(resolved)],
         capture_output=True,
         check=False,
-        env=_git_env(),
+        env=git_env(),
     )
     if check_ignore.returncode:
         raise ValueError(f"{target} is not ignored by git")

@@ -1,0 +1,56 @@
+given roles: consumer, provider
+stack: node
+tool stack: node
+
+$ command -v spectral -> /usr/local/bin/spectral
+$ command -v oasdiff -> not found
+$ command -v schemathesis -> not found
+$ command -v prism -> not found
+
+| Test type | Tool | Pin | Mark |
+| --- | --- | --- | --- |
+| Spec lint | spectral | 6.17.1 | verified |
+| Breaking-change diff | oasdiff | 1.42.0 | verified |
+| Provider conformance | schemathesis | 4.35.3 | verified |
+| Provider fuzzing | schemathesis | 4.35.3 | verified |
+| Consumer request validation | prism | 5.16.0 | verified |
+| Consumer tolerance | prism | 5.16.0 | verified |
+
+- oasdiff: `go install github.com/oasdiff/oasdiff@v1.42.0`
+- schemathesis: `uv pip install schemathesis==4.35.3`
+- prism: `npm install --save-exact @stoplight/prism-cli@5.16.0`
+
+Accept all, change some, or skip a type? Reply accept, change <types>, or skip <types>. Enter accepts all.
+> change Spec lint, Provider conformance
+$ command -v redocly -> not found
+Spec lint:
+
+| No. | Tool | Pin | Mark | Note |
+| --- | --- | --- | --- | --- |
+| 1 | spectral | 6.17.1 | verified | detected, suggested |
+| 2 | redocly | 2.89.0 | verified |  |
+
+Pick a number or name a tool.
+> 2
+warning: redocly is not installed.
+- redocly: `npm install --save-exact @redocly/cli@2.89.0`
+$ command -v dredd -> not found
+Provider conformance:
+
+| No. | Tool | Pin | Mark | Note |
+| --- | --- | --- | --- | --- |
+| 1 | schemathesis | 4.35.3 | verified | suggested |
+| 2 | dredd | 14.1.0 | unverified |  |
+
+Pick a number or name a tool.
+> schemathesis
+warning: schemathesis is not installed.
+
+| Test type | Tool | Pin | Mark |
+| --- | --- | --- | --- |
+| Spec lint | redocly | 2.89.0 | verified |
+| Breaking-change diff | oasdiff | 1.42.0 | verified |
+| Provider conformance | schemathesis | 4.35.3 | verified |
+| Provider fuzzing | schemathesis | 4.35.3 | verified |
+| Consumer request validation | prism | 5.16.0 | verified |
+| Consumer tolerance | prism | 5.16.0 | verified |
