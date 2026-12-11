@@ -417,6 +417,20 @@
       "anchor": "quick-reference-isolation-strategy-by-pattern"
     }
   },
+  "plugins/dev-team/knowledge/contract-test-checklist.md": {
+    "Item syntax": {
+      "summary": "Each section holds one table.",
+      "anchor": "item-syntax"
+    },
+    "Core": {
+      "summary": "| Name | Side | Evidence |",
+      "anchor": "core"
+    },
+    "REST": {
+      "summary": "The REST section extends the Core section.",
+      "anchor": "rest"
+    }
+  },
   "plugins/dev-team/knowledge/database-change-management.md": {
     "Everything is a versioned, scripted migration": {
       "summary": "The database has a **version** (a row in a `schema_version` / `migrations`",
@@ -2095,6 +2109,24 @@
       "anchor": "boundaries"
     }
   },
+  "plugins/dev-team/knowledge/third-party-tool-tests.md": {
+    "The rule": {
+      "summary": "Never write a test that checks a third-party tool works.",
+      "anchor": "the-rule"
+    },
+    "What to do instead": {
+      "summary": "Verify the tool with its own native capability:",
+      "anchor": "what-to-do-instead"
+    },
+    "What the team's own tests cover": {
+      "summary": "Test only the code the team owns that calls the tool:",
+      "anchor": "what-the-teams-own-tests-cover"
+    },
+    "Signs a test breaks the rule": {
+      "summary": "A seeded-bad input whose only assertion is that the tool flags it.",
+      "anchor": "signs-a-test-breaks-the-rule"
+    }
+  },
   "plugins/dev-team/knowledge/three-phase-workflow.md": {
     "Phase 1: Research": {
       "summary": "**Goal**: Understand how the system works, identify all relevant files, locate the problem or feature surface area",
@@ -3330,6 +3362,10 @@
       "summary": "| Term | Meaning |",
       "anchor": "glossary"
     },
+    "Profile": {
+      "summary": "Select one profile from the protocol of the component's contract artifact, or of its code when no artifact exists.",
+      "anchor": "profile"
+    },
     "Steps": {
       "summary": "Run the gates in this order.",
       "anchor": "steps"
@@ -3375,7 +3411,7 @@
       "anchor": "audit-trail"
     },
     "Constraints": {
-      "summary": "Write only test code, test configuration, test dependencies, contract artifacts, and the audit entry.",
+      "summary": "Write only test code, test configuration, test dependencies, contract artifacts, the audit entry, the tool preferences file `.claude/contract-testing-preferences.json`, and the spec patch file.",
       "anchor": "constraints"
     },
     "Final line": {

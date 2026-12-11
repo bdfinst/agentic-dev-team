@@ -1,0 +1,25 @@
+given roles: provider
+stack: node
+tool stack: node
+mode: interactive
+flags: none
+preference file: {"version": 1, "stack": "node", "choices": {"Spec lint": "gone-tool", "Breaking-change diff": "oasdiff", "Provider conformance": "schemathesis", "Provider fuzzing": "schemathesis"}}
+
+$ command -v spectral -> not found
+$ command -v oasdiff -> /usr/local/bin/oasdiff
+$ command -v schemathesis -> /usr/local/bin/schemathesis
+
+| Test type | Tool | Pin | Mark |
+| --- | --- | --- | --- |
+| Spec lint | spectral | 6.17.1 | verified |
+| Breaking-change diff | oasdiff | 1.42.0 | verified |
+| Provider conformance | schemathesis | 4.35.3 | verified |
+| Provider fuzzing | schemathesis | 4.35.3 | verified |
+
+- spectral: `npm install --save-exact @stoplight/spectral-cli@6.17.1`
+
+Stored tool gone-tool is not listed for Spec lint on this stack.
+Reusing tool choices from .claude/contract-testing-preferences.json. Add --choose-tools to choose again.
+Accept all, change some, or skip a type? Reply accept, change <types>, or skip <types>. Enter accepts all.
+>
+$ python3 "${CLAUDE_PLUGIN_ROOT}/skills/contract-testing/scripts/tool_preferences.py" write --stack node 'Spec lint=spectral' 'Breaking-change diff=oasdiff' 'Provider conformance=schemathesis' 'Provider fuzzing=schemathesis'
