@@ -1812,14 +1812,17 @@ class TestProcessStartEpoch:
         proc = subprocess.Popen(["sleep", "30"])
         after = time.time()
         try:
-            time.sleep(3)  # a reading of "now" would land past the start window
+            time.sleep(4)  # a reading of "now" would land past the start window
             epoch = wps.process_start_epoch(proc.pid)
         finally:
             proc.kill()
             proc.wait()
 
         assert epoch is not None
-        assert before - 1.5 <= epoch <= after + 1.5
+        # `ps` reports whole seconds, and on Linux the start time drifts by up
+        # to about two seconds from the clock; the sleep above is longer than
+        # the allowance, so a reading of "now" still fails.
+        assert before - 3 <= epoch <= after + 3
 
     def test_it_is_a_fresh_process_start_for_a_fresh_process(self):
         proc = subprocess.Popen(["sleep", "30"])
