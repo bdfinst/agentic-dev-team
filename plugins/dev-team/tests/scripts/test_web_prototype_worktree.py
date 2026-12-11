@@ -1038,5 +1038,8 @@ class TestRoundThreeReviewFindings:
 
         created = ok(repo, "create", "x")
 
+        assert "in_progress" not in created
+        assert created["discarded"] == operation
+        assert "in_progress" not in ok(repo, "status", "x")
         assert created["path"] == str(target(repo, "x"))
         assert _git(target(repo, "x"), "branch", "--show-current") == "proto/x"

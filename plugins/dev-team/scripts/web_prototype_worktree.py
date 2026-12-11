@@ -34,8 +34,9 @@ yet" before it reads anything. A name has at most 64 characters.
 A worktree that a rebase or bisect detached counts as on the branch it left;
 `status`, `create`, and `where` then add `in_progress` (rebase or bisect), and
 `remove` refuses until it ends. A worktree whose directory is gone counts as
-missing. `create` then clears
-only that worktree's registration, never another's.
+missing. `create` then clears only that worktree's registration, never
+another's; when the worktree was mid-operation, that drops the operation's
+state, and `create` reports it as `discarded` (rebase or bisect).
 
 `remove` holds the dev-server script's worktree lock while it checks and
 removes, so it refuses while a start, stop, find, or install runs there. It
@@ -509,6 +510,9 @@ def create(repo_dir: Path, name: str) -> dict:
         if stale is not None:  # clear this registration only, never another's
             git(repo_dir, "worktree", "remove", str(stale.path))
         git(repo_dir, "worktree", "add", "-q", str(target), report["branch"])
+        discarded = report.pop("in_progress", None)
+        if discarded:  # the registration took the operation's state with it
+            report = {**report, "discarded": discarded}
     return {
         **report,
         "worktree": "present",
