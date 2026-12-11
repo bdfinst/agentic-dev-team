@@ -10,6 +10,7 @@ import hashlib
 import itertools
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -717,7 +718,7 @@ def test_a_changed_hand_written_file_is_a_hard_error_with_the_restore_command(
     assert out.splitlines() == [
         (
             "hard error: src/Service.java: changed during the run. "
-            f"Restore it: git -C {repo} checkout -- src/Service.java"
+            f"Restore it: git -C {repo} --literal-pathspecs checkout -- src/Service.java"
         )
     ]
 
@@ -728,7 +729,7 @@ def test_a_deleted_file_is_a_hard_error_with_the_restore_command(repo, record, c
     assert code == 1
     assert (
         "pipeline.yml: deleted during the run. "
-        f"Restore it: git -C {repo} checkout -- pipeline.yml"
+        f"Restore it: git -C {repo} --literal-pathspecs checkout -- pipeline.yml"
     ) in out
 
 
@@ -750,7 +751,7 @@ def test_a_path_with_a_space_is_quoted_in_the_restore_command(repo, capsys):
     rec = record_at(repo)
     odd.write_text("b\n", encoding="utf-8")
     _, out = verify(repo, rec, capsys)
-    assert f"git -C {repo} checkout -- 'my file.txt'" in out
+    assert f"git -C {repo} --literal-pathspecs checkout -- 'my file.txt'" in out
 
 
 def test_the_restore_command_names_the_root_so_it_runs_from_any_directory(
@@ -759,7 +760,34 @@ def test_the_restore_command_names_the_root_so_it_runs_from_any_directory(
     (repo / "src" / "Service.java").write_text("changed\n", encoding="utf-8")
     monkeypatch.chdir(repo / "src")
     _, out = verify(repo, record, capsys)
-    assert f"git -C {repo} checkout -- src/Service.java" in out
+    assert f"git -C {repo} --literal-pathspecs checkout -- src/Service.java" in out
+
+
+def test_a_relative_root_still_gives_an_absolute_restore_command(
+    repo, record, capsys, monkeypatch
+):
+    (repo / "src" / "Service.java").write_text("changed\n", encoding="utf-8")
+    monkeypatch.chdir(repo)
+    capsys.readouterr()
+    main(["tree", "verify", ".", str(record)])
+    out = capsys.readouterr().out
+    assert f"git -C {repo} --literal-pathspecs checkout" in out
+
+
+def test_a_glob_character_in_a_name_is_restored_literally(repo, record, capsys):
+    (repo / "a[1].json").write_text("{}\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "glob")
+    rec = record_at(repo)
+    (repo / "a[1].json").write_text("[]\n", encoding="utf-8")
+    _, out = verify(repo, rec, capsys)
+    command = out.split("Restore it: ", 1)[1].split("\n", 1)[0]
+    (repo / "a1.json").write_text("keep\n", encoding="utf-8")
+    git(repo, "add", "a1.json")
+    (repo / "a1.json").write_text("dirty\n", encoding="utf-8")
+    subprocess.run(shlex.split(command), check=True)
+    assert (repo / "a1.json").read_text(encoding="utf-8") == "dirty\n"
+    assert (repo / "a[1].json").read_text(encoding="utf-8") == "{}\n"
 
 
 @pytest.mark.parametrize("char", ["\u202e", "\u2028", "\x85", "\u200b"])

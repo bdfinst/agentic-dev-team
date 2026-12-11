@@ -312,6 +312,7 @@ def _describe(root: Path, name: str, problem: str, fix: str | None) -> str:
     git cannot restore. The command names `root`, so it acts on the right file
     from any directory. A name with an unsafe character is shown escaped and
     gets no command, so it cannot forge a line of output."""
+    root = root.absolute()
     if has_unsafe_character(name) or has_unsafe_character(str(root)):
         return f"{name!a}: {problem}. Fix it by hand."
     quoted = shlex.quote(name)
@@ -321,7 +322,7 @@ def _describe(root: Path, name: str, problem: str, fix: str | None) -> str:
         return f"{quoted}: {problem}. Remove it: rm -- {shlex.quote(str(root / name))}"
     return (
         f"{quoted}: {problem}. Restore it: "
-        f"git -C {shlex.quote(str(root))} checkout -- {quoted}"
+        f"git -C {shlex.quote(str(root))} --literal-pathspecs checkout -- {quoted}"
     )
 
 

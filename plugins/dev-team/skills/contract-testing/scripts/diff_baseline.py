@@ -83,6 +83,8 @@ SPEC_PLACEHOLDER = "<spec>"
 #: Two or more dotted numbers with an optional `v`. ASCII digits only.
 VERSION = re.compile(r"v?([0-9]+(?:\.[0-9]+)+)")
 QUOTES = ("'", '"', "`")
+# Shell forms whose quoting the check does not model, so it refuses them.
+SHELL_QUOTE_FORMS = ("$'", '$"', "$(", "#")
 PLACEHOLDER = re.compile(
     "|".join(re.escape(text) for text in (BASELINE_PLACEHOLDER, SPEC_PLACEHOLDER))
 )
@@ -269,6 +271,12 @@ def _check_template(template: str) -> None:
     span. The fill quotes each value itself, so a value that needs quoting would
     close the quote that the template opened, however far the placeholder is
     from the quote mark."""
+    for token in SHELL_QUOTE_FORMS:
+        if token in template:
+            raise ValueError(
+                f"the diff command holds {token!r}; write a plain command, "
+                "as the fill quotes each value itself"
+            )
     for match in PLACEHOLDER.finditer(template):
         if _quote_at(template, match.start()) is not None:
             raise ValueError(
