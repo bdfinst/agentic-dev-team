@@ -1006,3 +1006,27 @@ class TestRoundTwoReviewFindings:
         assert report["state"] == "blocked"
         assert "git worktree prune" in report["reason"]
         assert "issue-12" in report["reason"]
+
+
+class TestRoundThreeReviewFindings:
+    @pytest.mark.parametrize("operation", ["rebase", "bisect"])
+    def test_a_gone_worktree_mid_operation_is_resumed_at_the_target(
+        self, repo: Path, tmp_path: Path, operation: str
+    ):
+        elsewhere = tmp_path / "elsewhere"
+        _git(repo, "worktree", "add", "-q", "-b", "proto/x", str(elsewhere))
+        if operation == "rebase":
+            _start_rebase(elsewhere)
+        else:
+            for index in range(3):
+                _commit(elsewhere, f"p{index}.txt", f"proto: {index}")
+            _git(elsewhere, "bisect", "start", "HEAD", "HEAD~3")
+        shutil.rmtree(elsewhere)
+
+        status = ok(repo, "status", "x")
+        assert (status["state"], status["worktree"]) == ("resume", "missing")
+
+        created = ok(repo, "create", "x")
+
+        assert created["path"] == str(target(repo, "x"))
+        assert _git(target(repo, "x"), "branch", "--show-current") == "proto/x"

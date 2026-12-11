@@ -211,14 +211,51 @@ def worktrees(repo: Path) -> list[Worktree]:
     else:
         result = git(repo, "worktree", "list", "--porcelain")
         found = parse_worktree_list(result.stdout, "\n")
-    return [_with_operation(w) for w in found]
+    if not any(w.branch is None and not w.bare for w in found):
+        return found
+    admin = _admin_dirs(repo)
+    return [_with_operation(w, admin, repo) for w in found]
 
 
-def _with_operation(worktree: Worktree) -> Worktree:
-    if worktree.branch or worktree.bare or worktree.missing:
+def _with_operation(
+    worktree: Worktree, admin: dict[Path, Path], repo: Path
+) -> Worktree:
+    if worktree.branch or worktree.bare:
         return worktree
-    branch, operation = operation_branch(worktree.path)
+    if worktree.missing:  # read what git kept in its admin dir
+        git_dir = admin.get(_resolved(worktree.path))
+        if git_dir is None:
+            return worktree
+        branch, operation = _operation_in(git_dir, repo)
+    else:
+        branch, operation = operation_branch(worktree.path)
     return dataclasses.replace(worktree, branch=branch, operation=operation)
+
+
+def _resolved(path: Path) -> Path:
+    try:
+        return path.resolve()
+    except OSError:
+        return path
+
+
+def _admin_dirs(repo: Path) -> dict[Path, Path]:
+    """Each linked worktree's path -> its admin dir `<common>/worktrees/<id>`,
+    read from the `gitdir` file git keeps there, which names `<path>/.git`."""
+    result = git(repo, "rev-parse", "--git-common-dir", check=False)
+    if result.returncode != 0:
+        return {}
+    common = (repo / result.stdout.strip()).resolve()
+    found: dict[Path, Path] = {}
+    try:
+        admins = list((common / "worktrees").iterdir())
+    except OSError:
+        return {}
+    for admin in admins:
+        pointer = _read_line(admin / "gitdir")
+        if pointer:
+            found[_resolved(Path(pointer).parent)] = admin
+    return found
 
 
 #: Where a rebase records the branch it detached, under a worktree's git dir.
@@ -231,13 +268,18 @@ def operation_branch(path: Path) -> tuple[str | None, str | None]:
     result = git(path, "rev-parse", "--git-dir", check=False)
     if result.returncode != 0:
         return None, None
-    git_dir = (path / result.stdout.strip()).resolve()
+    return _operation_in((path / result.stdout.strip()).resolve(), path)
+
+
+def _operation_in(git_dir: Path, repo: Path) -> tuple[str | None, str | None]:
+    """`operation_branch` for the worktree whose git dir is `git_dir`; `repo`
+    is any checkout of the repository, to check that a branch exists."""
     for name in _REBASE_HEAD_NAMES:
         head = _read_line(git_dir / name)
         if head and head.startswith(HEADS):
             return head.removeprefix(HEADS), "rebase"
     start = _read_line(git_dir / "BISECT_START")
-    if start and branch_exists(path, start.removeprefix(HEADS)):
+    if start and branch_exists(repo, start.removeprefix(HEADS)):
         return start.removeprefix(HEADS), "bisect"
     return None, None
 
