@@ -5,6 +5,7 @@ and the mutation tables. No test starts a container."""
 
 from __future__ import annotations
 
+import hashlib
 import re
 import sys
 
@@ -543,3 +544,27 @@ def test_provider_mutation_check_flags_a_row_count_or_a_row_that_breaks_the_cont
     rows, expected
 ):
     assert provider_mutation_problems(rows) == expected
+
+
+# The Microcks consumer rules stay as they are while the REST consumer rules live in
+# `references/rest/consumer-tests.md`. The oracle is a pinned digest, not `git show`:
+# once the change is committed, HEAD holds the new text and a comparison with HEAD
+# cannot fail, and a shallow CI clone has no earlier commit to compare with. Change
+# the digest only with a deliberate edit of the Microcks rules.
+MICROCKS_CONSUMER_TESTS_SHA256 = (
+    "0fc5d35c21e41110ae0ebb9cbf188cb15bf7d4ebae6b656d6ea470f565f459e8"
+)
+
+
+def is_microcks_consumer_rules(data: bytes) -> bool:
+    return hashlib.sha256(data).hexdigest() == MICROCKS_CONSUMER_TESTS_SHA256
+
+
+def test_the_microcks_consumer_rules_are_byte_unchanged():
+    assert is_microcks_consumer_rules(CONSUMER_FILE.read_bytes())
+
+
+def test_the_unchanged_check_fails_when_one_byte_of_the_microcks_rules_changes():
+    changed = bytearray(CONSUMER_FILE.read_bytes())
+    changed[0] ^= 1
+    assert not is_microcks_consumer_rules(bytes(changed))

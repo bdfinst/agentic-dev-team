@@ -69,6 +69,8 @@ UNCOVERED_REASONS = [
     "unsupported artifact type",
     "runner not available for the stack",
     "tool missing",
+    "role not selected",
+    "skipped by user",
 ]
 READ_METHODS = ["GET", "HEAD"]
 WRITE_METHODS = ["POST", "PUT", "PATCH", "DELETE"]
