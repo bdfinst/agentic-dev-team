@@ -1,0 +1,5981 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://devteam.bryanfinster.com/docs/spikes/rest-contract-tools-spike/">
+      
+      
+        <link rel="prev" href="../microcks-runtime-spike/">
+      
+      
+        <link rel="next" href="../review-cost-optimization/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>REST contract tools spike - Agentic Dev Team</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../../stylesheets/sidebar.css">
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#rest-contract-tools-spike" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="Agentic Dev Team" class="md-header__button md-logo" aria-label="Agentic Dev Team" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Agentic Dev Team
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              REST contract tools spike
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+          <a href="javascript:void(0)" class="md-search__icon md-icon" title="Share" aria-label="Share" data-clipboard data-clipboard-text="" data-md-component="search-share" tabindex="-1">
+            
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.15c-.05.21-.08.43-.08.66 0 1.61 1.31 2.91 2.92 2.91s2.92-1.3 2.92-2.91A2.92 2.92 0 0 0 18 16.08"/></svg>
+          </a>
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/bdfinst/agentic-dev-team" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    bdfinst/agentic-dev-team
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../../GETTING-STARTED/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Getting Started
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../../CONTRIBUTING/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Contributing
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../../bash-regulator/" class="md-tabs__link">
+          
+  
+  
+  Guides & Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../plugins/dev-team/" class="md-tabs__link">
+          
+  
+  
+  Plugins
+
+        </a>
+      </li>
+    
+  
+
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../../CHANGELOG/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="Agentic Dev Team" class="md-nav__button md-logo" aria-label="Agentic Dev Team" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Agentic Dev Team
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/bdfinst/agentic-dev-team" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    bdfinst/agentic-dev-team
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../GETTING-STARTED/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../CONTRIBUTING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides & Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides & Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../bash-regulator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bash regulator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../cloud-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cloud setup: loading the dev-team plugin into a web session
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../cloud-startup-prompt/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cloud startup prompt
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../command-graph-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command taxonomy — what each user-invocable command is for
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../complexity-refactor-regression/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Complexity regression check — AC2 of Epic #362
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../context-and-session-economy-playbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Session economy playbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../continuous-delivery-coverage-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Continuous delivery coverage review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../enforce-prefer-python-over-bash/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Record: mechanically enforcing "prefer Python over bash"
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../experiment-install-harness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Experiment install harness
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../marketplace-builder-plugin-playbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Playbook: building a plugin that builds plugin marketplaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../model-effort-decisions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model and effort decision log
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../python-hook-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python hook contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../test-shape-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Test-shape audit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../using-plugin-skills-in-the-web-environment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Using a plugin's skills in the Claude Code web environment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4_15" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_15" id="__nav_4_15_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture Decisions
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_15_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_15">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture Decisions
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture Decision Records
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0001-record-architecture-decisions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    1. Record architecture decisions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0002-use-sentinel-file-and-argument-shape-heuristic-for-codegraph-nudge-hook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2. Use sentinel file and argument-shape heuristic for CodeGraph nudge hook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0003-document-adr-tooling-workflow-as-a-skill/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    3. Document ADR tooling workflow as a skill
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0004-pre-dispatch-model-resolution/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    4. Pre-dispatch model tier resolution enforced by a PreToolUse hook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0005-on-demand-knowledge-indexing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    5. On-demand knowledge indexing with four freshness gates
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0006-per-increment-trunk-integration-topology/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    6. Per-increment trunk integration topology for agent work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0007-eval-confidence-pyramid-tier-vocabulary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    7. Eval confidence-pyramid tier vocabulary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0008-use-effort-bands-instead-of-model-names-in-agent-frontmatter/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    8. Use effort bands instead of model names in agent frontmatter
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0009-human-consent-gate-for-learning-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    9. Human Consent Gate for Learning Loop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0010-per-session-analysis-granularity/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    10. Per-Session Analysis Granularity
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0011-enforce-context-ceiling-with-transcript-measured-pretooluse-hook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    11. Enforce the context ceiling with a transcript-measured PreToolUse hook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0012-auto-bootstrap-codegraph-index-per-clone/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    12. Auto-bootstrap the CodeGraph index per clone
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0013-llm-driven-orchestration-over-deterministic-workflow-scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    13. LLM-driven orchestration over deterministic workflow scripts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0014-python-for-cross-os-scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    14. Python for cross-OS scripts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0015-bash-removal-complete/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    15. Bash removal complete — plugins/dev-team is Python-native
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0016-rely-on-harness-native-compaction-the-plugin-performs-structured-summarization-only/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    16. Rely on harness-native compaction; the plugin performs structured summarization only
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0017-single-build-cadence-remove-classic-tdd-opt-in/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    17. Single build cadence — remove the Classic TDD opt-in
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0018-native-sub-issues-determine-the-epic-label/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    18. Native sub-issues determine the epic label
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0019-orchestrate-the-phase-pipeline-choreograph-the-safety-layer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    19. Orchestrate the phase pipeline, choreograph the safety layer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0020-fold-mutation-pipeline-into-the-plugin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    20. Fold the ACI mutation pipeline into the plugin as scripted mechanics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0021-claude-only-model-routing-no-multimodal-tier/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    21. Claude-only model routing — no multimodal or cross-provider tier
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0022-reject-delegation-only-sweep-dispatch/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    22. Reject the delegation-only sweep — delegation must earn its measured overhead
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0023-calibrate-effort-bands-from-the-1184-eval-baseline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    23. Calibrate agent effort bands from the #1184 eval baseline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0024-keep-single-model-routing-map-keyed-by-canonical-model-ids/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    24. Keep the single model-routing map keyed by canonical model IDs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0025-allow-versioned-model-ids-in-routing-map/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    25. Allow versioned (dated-snapshot) model IDs in the routing map
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0026-adopt-native-model-effort-agent-frontmatter-retire-the-band-resolver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    26. Adopt native model:/effort: agent frontmatter, retire the band resolver
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0027-require-and-mechanically-derive-color-on-every-agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    27. Require and mechanically derive color on every agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0028-require-skills-preload-and-memory-project-on-matching-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    28. Require skills: preload and memory: project on matching agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0029-code-modifying-agent-personas-remain-separate-from-software-engineer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    29. Code-modifying agent personas remain separate from software-engineer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0030-use-ancestor-check-instead-of-exact-sha-comparison-for-mutation-baseline-reuse/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    30. Use ancestor-check instead of exact-SHA comparison for mutation baseline reuse
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0031-raise-shipped-python-floor-to-3-10/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    31. Raise the shipped Python floor from 3.8 to 3.10
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0032-shipped-script-path-resolution-taxonomy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    32. Shipped-script path-resolution taxonomy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0033-quote-claude-plugin-root-expansions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    33. Quote every ${CLAUDE_PLUGIN_ROOT} expansion in a shell fence
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0034-do-not-build-shared-context-pre-pass-for-duplicate-full-file-reads-1611/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    34. Do not build a shared-context pre-pass for duplicate full-file reads (#1611)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0035-defer-two-lane-generation-validation-concurrency-in-mutation-kill-all-1909/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    35. Defer two-lane generation/validation concurrency in mutation-kill --all (#1909)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0036-the-two-session-extractors-stay-forked-1994/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    36. The two session extractors stay forked, for now
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0037-block-by-default-at-the-context-ceiling-2000/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    37. Block by default at the context ceiling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0038-raise-the-absolute-context-ceiling-to-350k/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    38. Raise the absolute context ceiling from 150K to 350K
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0039-only-skill-loads-are-worth-blocking-at-the-context-ceiling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    39. Only Skill loads are worth blocking at the context ceiling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0040-evaluate-splitting-orchestrator-py-no-go/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    40. Evaluate splitting orchestrator.py: no-go
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0041-autoship-step-2b-dispatch-is-not-the-rejected-sweep/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    41. Autoship's per-round agent dispatch is not ADR 0022's rejected sweep
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0042-unify-the-session-extractors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    42. Unify the session extractors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0043-replace-the-context-ceiling-guard-with-harness-autocompact/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    43. Replace the context ceiling guard with harness autocompact
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0044-critic-stage-for-the-review-fix-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    44. Critic stage for the review-fix loop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0045-remove-the-autoship-workflow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    45. Remove the autoship workflow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0046-optional-mcp-enhancers-are-detected-never-bundled/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    46. Optional MCP enhancers are detected, never bundled
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0047-web-prototype-skill/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    47. Add a web-prototype skill that bypasses the delivery pipeline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0048-refuted-findings-leave-the-review-score/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    48. Refuted findings leave the review score
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4_16" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_16" id="__nav_4_16_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benefit eval
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_16_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_16">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Benefit eval
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benefit-eval/preregistration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benefit pre-registration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4_17" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_17" id="__nav_4_17_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Experiments
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_17_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_17">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Experiments
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../experiments/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The Agentic Workflow Experiments — Narrative
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../experiments/FAQ/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    TDD Experiment — FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../experiments/RECOMMENDATIONS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Recommendations — The End-to-End Agentic Workflow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../experiments/01-final-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Consolidated Report: Build-Pipeline vs. TDD vs. Non-TDD across Small / Medium / Large Tasks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../experiments/02-final-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    When Does TDD Actually Pay Off?
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../experiments/04-final-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Refactoring cadence &amp; authorship — results
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../experiments/04-power-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Refactoring cadence &amp; authorship — pre-run power analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../experiments/05-final-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Final Results — Which Agentic Workflow Yields Maintainable, Well-Tested Code at Minimum Cost
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../experiments/test-cadence-validation-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validating an alternative test cadence locally
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4_17_10" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_17_10" id="__nav_4_17_10_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agentic workflow evidence
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_4_17_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_17_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Agentic workflow evidence
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../experiments/agentic-workflow-evidence/01-experiment-prompt-3sizes-3arms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Experiment Prompt: Build-Pipeline vs. TDD vs. Non-TDD across Small / Medium / Large Tasks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../experiments/agentic-workflow-evidence/02-experiment-prompt-when-tdd-pays/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Experiment Prompt: When Does TDD Actually Pay Off?
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../experiments/agentic-workflow-evidence/04-experiment-prompt-refactor-granularity/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Experiment Prompt: Refactoring Granularity, the Test Safety Net, and Code/Test Authorship
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../experiments/agentic-workflow-evidence/05-experiment-prompt-workflow-matrix/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Experiment Prompt: Which agentic workflow yields maintainable, well-tested code at minimum cost
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_18" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4_18" id="__nav_4_18_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Spikes
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_18_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4_18">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Spikes
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../build-token-cost-spike/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Spike — /build token cost: per-agent overhead &amp; review-value no-op rates
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hook-if-filter/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Spike: hook if filters
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../microcks-runtime-spike/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Microcks runtime spike
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    REST contract tools spike
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    REST contract tools spike
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#pins" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pins
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fixtures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixtures
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Setup
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Results
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#findings-for-slice-4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Findings for Slice 4
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../review-cost-optimization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Spike: Economizing the Review Panel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../unattended-run-sandbox/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sandbox approach for unattended runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../worktree-baseref-head-spike/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Spike: verify worktree.baseRef=head changes Agent-tool worktree base ref
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../worktree-main-checkout-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Spike: worktree sub-agent writes to the main and integration checkouts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugins
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Plugins
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_1" id="__nav_5_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    dev-team Plugin
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    dev-team Plugin
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    dev-team
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_1_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_1_3" id="__nav_5_1_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Documentation
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_5_1_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_1_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Documentation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/agent-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/agent_info/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/artifact-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Artifact migration guide (upgrading an existing project)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/code-intelligence-nudge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    code-intelligence-nudge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/code-review-process/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Code review process
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/concurrent-use/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concurrent use — multiple agents or people on one repo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/context-management/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Context management
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/developer-notes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Developer notes — extending and maintaining the plugin
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/eval-maintenance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How eval testing works &amp; keeping it current
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/eval-running-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running a full eval of everything
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/eval-system/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Eval system for code review agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/post-edit-lint-hook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Post-edit lint hook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/session-review-oss-complements/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Session-review: OSS complements
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/session-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Session-review harness (#131)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/skills/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Skills
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/team-structure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Team organization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/telemetry-ci-access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Giving CI read access to the telemetry repo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/telemetry-repo-security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Telemetry repository — security &amp; setup
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/test-evaluation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Test evaluation and architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/test-improve/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    /test-improve
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/triage-workflow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Triage workflow: discovery to applied fix
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/dev-team/docs/workflows/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_2" id="__nav_5_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    marketplace-dev Plugin
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    marketplace-dev Plugin
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/marketplace-dev/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    marketplace-dev
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/marketplace-dev/CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_2_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_2_3" id="__nav_5_2_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Documentation
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_5_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_2_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Documentation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/marketplace-dev/docs/agent_info/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/marketplace-dev/docs/skills/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Skills
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/marketplace-dev/docs/workflows/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_2_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_2_4" id="__nav_5_2_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Knowledge
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_5_2_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_2_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Knowledge
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/marketplace-dev/knowledge/agent-type-decision-rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agent Type Decision Rules — markdown vs script
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_3" id="__nav_5_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    security-assessment Plugin
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    security-assessment Plugin
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/security-assessment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    security-assessment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/security-assessment/CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_3_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_3_3" id="__nav_5_3_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Documentation
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_5_3_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_3_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Documentation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/security-assessment/docs/accepted-risks-format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ACCEPTED-RISKS.md format
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/security-assessment/docs/agent_info/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/security-assessment/docs/comparative-testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comparative testing: our plugin vs. opus_repo_scan_test
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/security-assessment/docs/skills/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Skills
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/security-assessment/docs/user-guide-security-assessment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User guide: security assessment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/security-assessment/docs/workflows/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_3_3_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_3_3_7" id="__nav_5_3_3_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agents
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="4" aria-labelledby="__nav_5_3_3_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_3_3_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Agents
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/security-assessment/docs/agents/authorization-logic-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    authorization-logic-review — rationale and provenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/security-assessment/docs/agents/business-logic-domain-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    business-logic-domain-review — rationale and provenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/security-assessment/docs/agents/cross-repo-synthesizer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    cross-repo-synthesizer — rationale and provenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/security-assessment/docs/agents/deep-code-reasoning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    deep-code-reasoning — rationale and provenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/security-assessment/docs/agents/exec-report-generator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    exec-report-generator — rationale and provenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/security-assessment/docs/agents/fp-reduction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    fp-reduction — rationale and provenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../plugins/security-assessment/docs/agents/recon-driven-scan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    recon-driven-scan — rationale and provenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#pins" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pins
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fixtures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixtures
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Setup
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Results
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#findings-for-slice-4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Findings for Slice 4
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/bdfinst/agentic-dev-team/edit/main/docs/spikes/rest-contract-tools-spike.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="rest-contract-tools-spike">REST contract tools spike<a class="headerlink" href="#rest-contract-tools-spike" title="Permanent link">&para;</a></h1>
+<p>Purpose: record that each tool suggested for a REST test type runs, at a pinned version, on a clean spec and on a planted defect. The rows are quoted in <code>tool-stacks.md</code>. Each row below was run, not read from documentation.</p>
+<p>This report covers the Node, Java, C#, and language-neutral stacks. The language-neutral stack is the command-line tools run from Docker images, so the component needs no language runtime.</p>
+<p>A row is <code>verified</code> when the tool ran at its pin, passed on the clean input, and failed on the planted defect. Any other outcome is <code>unverified</code>: the row keeps the failing output and names an alternative.</p>
+<p>Run on 2026-12-10, macOS arm64, Node 26.14.0, Python 3.15.3, Go 1.27.5 (builds oasdiff only), OpenJDK 21.0.13.1, Maven 3.10.2, .NET SDK 11.0.101 (runtime 11.0.1), Docker 29.10.1.</p>
+<h2 id="pins">Pins<a class="headerlink" href="#pins" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Pin</th>
+<th>Installed with</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>spectral</td>
+<td>6.17.1</td>
+<td><code>npm install --save-exact @stoplight/spectral-cli@6.17.1</code></td>
+</tr>
+<tr>
+<td>redocly</td>
+<td>2.89.0</td>
+<td><code>npm install --save-exact @redocly/cli@2.89.0</code></td>
+</tr>
+<tr>
+<td>oasdiff</td>
+<td>1.42.0</td>
+<td><code>go install github.com/oasdiff/oasdiff@v1.42.0</code></td>
+</tr>
+<tr>
+<td>dredd</td>
+<td>14.1.0</td>
+<td><code>npm install --save-exact dredd@14.1.0</code></td>
+</tr>
+<tr>
+<td>schemathesis</td>
+<td>4.35.3</td>
+<td><code>uv pip install schemathesis==4.35.3</code></td>
+</tr>
+<tr>
+<td>prism</td>
+<td>5.16.0</td>
+<td><code>npm install --save-exact @stoplight/prism-cli@5.16.0</code></td>
+</tr>
+<tr>
+<td>openapi-diff</td>
+<td>2.1.7</td>
+<td><code>curl -O https://repo1.maven.org/maven2/org/openapitools/openapidiff/openapi-diff-cli/2.1.7/openapi-diff-cli-2.1.7-all.jar</code></td>
+</tr>
+<tr>
+<td>openapi-request-validator</td>
+<td>3.0.0</td>
+<td>Maven dependency <code>com.atlassian.oai:openapi-request-validator-core:3.0.0</code></td>
+</tr>
+<tr>
+<td>jackson-databind</td>
+<td>2.23.0</td>
+<td>Maven dependency <code>com.fasterxml.jackson.core:jackson-databind:2.23.0</code></td>
+</tr>
+<tr>
+<td>wiremock</td>
+<td>3.13.2</td>
+<td><code>curl -O https://repo1.maven.org/maven2/org/wiremock/wiremock-standalone/3.13.2/wiremock-standalone-3.13.2.jar</code></td>
+</tr>
+<tr>
+<td>Criteo.OpenApi.Comparator.Cli</td>
+<td>0.8.3</td>
+<td><code>dotnet tool install Criteo.OpenApi.Comparator.Cli --version 0.8.3 --tool-path $TOOLS/criteo</code></td>
+</tr>
+<tr>
+<td>LimeFlight.OpenAPI.Diff.CLI</td>
+<td>3.0.9</td>
+<td><code>dotnet tool install LimeFlight.OpenAPI.Diff.CLI --version 3.0.9 --tool-path $TOOLS/limeflight</code></td>
+</tr>
+<tr>
+<td>Microsoft.OpenApi</td>
+<td>3.11.1</td>
+<td><code>#:package Microsoft.OpenApi@3.11.1</code> in <code>RequestValidator.cs</code></td>
+</tr>
+<tr>
+<td>Microsoft.OpenApi.YamlReader</td>
+<td>3.11.1</td>
+<td><code>#:package Microsoft.OpenApi.YamlReader@3.11.1</code> in <code>RequestValidator.cs</code></td>
+</tr>
+<tr>
+<td>JsonSchema.Net</td>
+<td>9.7.1</td>
+<td><code>#:package JsonSchema.Net@9.7.1</code> in <code>RequestValidator.cs</code></td>
+</tr>
+<tr>
+<td>System.Text.Json</td>
+<td>11.0.1</td>
+<td>Ships with the .NET 11.0.1 runtime; no install</td>
+</tr>
+<tr>
+<td>prism-docker</td>
+<td>5.15.10</td>
+<td><code>docker pull stoplight/prism:5.15.10</code> (the newest Prism image tag; the npm pin 5.16.0 has no image)</td>
+</tr>
+<tr>
+<td>jq</td>
+<td>1.8.2</td>
+<td><code>brew install jq</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="fixtures">Fixtures<a class="headerlink" href="#fixtures" title="Permanent link">&para;</a></h2>
+<p>All files are in <code>docs/spikes/rest-contract-tools-spike/</code>.</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>openapi.yaml</code></td>
+<td>Clean spec. Closed responses, open request, explicit <code>required</code>, 4xx responses, examples, and an extra-field request example</td>
+</tr>
+<tr>
+<td><code>openapi-additive.yaml</code></td>
+<td>Clean spec plus an optional <code>note</code> on <code>Order</code>. Clean input for the diff row, and the provider-newer-than-client case for the tolerance row</td>
+</tr>
+<tr>
+<td><code>openapi-defect.yaml</code></td>
+<td>Planted defects: open response schema, no error response on <code>getOrder</code>, <code>Order.sku</code> removed, <code>NewOrder.currency</code> newly required</td>
+</tr>
+<tr>
+<td><code>stub_provider.py</code></td>
+<td>Stdlib stub provider with modes <code>conforming</code>, <code>extra-field</code> (undocumented response field), and <code>server-error</code> (500 on a non-integer <code>quantity</code>). Every mode answers 405 with an <code>Allow</code> header on a method that the spec does not declare</td>
+</tr>
+<tr>
+<td><code>spectral-ruleset.yaml</code>, <code>redocly.yaml</code>, <code>oasdiff-severity-levels.txt</code>, <code>dredd-hooks.cjs</code></td>
+<td>Tool configuration used by the commands below</td>
+</tr>
+<tr>
+<td><code>tolerant_client.mjs</code></td>
+<td>Minimal Node consumer. Ignores unknown response fields; with <code>--strict</code> it rejects them</td>
+</tr>
+<tr>
+<td><code>RequestValidator.java</code></td>
+<td>Java consumer request check. Validates one request against the spec with <code>openapi-request-validator</code>; <code>--open-request</code> ignores the <code>additionalProperties</code> rule</td>
+</tr>
+<tr>
+<td><code>TolerantClient.java</code></td>
+<td>Minimal Java consumer. Jackson reads <code>Order</code> with <code>FAIL_ON_UNKNOWN_PROPERTIES</code> off; with <code>--strict</code> it is on</td>
+</tr>
+<tr>
+<td><code>wiremock/mappings/order-with-note.json</code></td>
+<td>WireMock stub of <code>GET /orders/o-1</code> that returns the <code>note</code> field, as the provider-newer-than-client case</td>
+</tr>
+<tr>
+<td><code>RequestValidator.cs</code></td>
+<td>C# consumer request check. <code>Microsoft.OpenApi</code> finds the operation and <code>JsonSchema.Net</code> validates the body against the spec's request schema; an open schema accepts unknown fields</td>
+</tr>
+<tr>
+<td><code>TolerantClient.cs</code></td>
+<td>Minimal C# consumer. <code>System.Text.Json</code> reads <code>Order</code> and skips unknown members; with <code>--strict</code> it sets <code>JsonUnmappedMemberHandling.Disallow</code></td>
+</tr>
+<tr>
+<td><code>tolerant_reader.jq</code>, <code>strict_reader.jq</code></td>
+<td>Language-neutral consumer for the tolerance row. The first keeps <code>id</code>, <code>sku</code>, and <code>quantity</code>; the second rejects any other field</td>
+</tr>
+</tbody>
+</table>
+<h2 id="setup">Setup<a class="headerlink" href="#setup" title="Permanent link">&para;</a></h2>
+<p>Install the tools from the Pins table into a scratch directory, then run every command from <code>docs/spikes/rest-contract-tools-spike/</code> with the tool binaries on <code>PATH</code>. Start the stub and the mocks before the rows that need them, and stop them afterward. Run <code>schemathesis</code> from a scratch directory and give it the full path to the spec, so its <code>.schemathesis</code> cache stays outside the repository.</p>
+<p>Rows of the other stacks reuse the Node tools, so only the differences are listed.</p>
+<ul>
+<li><strong>Java.</strong> The Java rows run the <code>.java</code> fixtures in source-file mode. <code>$LIB</code> is a scratch directory that holds the jars of the two Maven dependencies in the Pins table. A scratch <code>pom.xml</code> that lists them, plus <code>mvn dependency:copy-dependencies -DoutputDirectory=$LIB</code>, fills it. <code>$JARS</code> holds the downloaded <code>openapi-diff</code> and <code>wiremock</code> jars.</li>
+<li><strong>C#.</strong> The C# rows run the <code>.cs</code> fixtures as file-based apps (<code>dotnet run X.cs</code>); NuGet packages go to a scratch <code>NUGET_PACKAGES</code> directory. Both <code>dotnet tool</code> packages target .NET 6 or 8 and only the 11.0.1 runtime is installed, so set <code>DOTNET_ROOT</code> to the SDK's <code>libexec</code> directory and <code>DOTNET_ROLL_FORWARD=Major</code>. The <code>openapi-diff</code> command in the C# rows is the LimeFlight tool, not the Java jar.</li>
+<li><strong>Language-neutral.</strong> <code>RO</code> runs a tool image with the spike directory mounted read-only. Containers reach the stub on the host through <code>host.docker.internal</code>. The Prism images run on <code>0.0.0.0</code> with <code>--multiprocess=false</code> (see the findings).</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>python3<span class="w"> </span>stub_provider.py<span class="w"> </span><span class="m">18080</span><span class="w"> </span>conforming<span class="w">          </span><span class="c1"># or extra-field, server-error</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>prism<span class="w"> </span>mock<span class="w"> </span>openapi.yaml<span class="w"> </span>-p<span class="w"> </span><span class="m">14010</span><span class="w"> </span>-h<span class="w"> </span><span class="m">127</span>.0.0.1<span class="w">      </span><span class="c1"># rows that use port 14010</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>prism<span class="w"> </span>mock<span class="w"> </span>openapi-additive.yaml<span class="w"> </span>-p<span class="w"> </span><span class="m">14011</span><span class="w"> </span>-h<span class="w"> </span><span class="m">127</span>.0.0.1
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>java<span class="w"> </span>-jar<span class="w"> </span><span class="nv">$JARS</span>/wiremock-standalone-3.13.2.jar<span class="w"> </span>--port<span class="w"> </span><span class="m">14020</span><span class="w"> </span>--bind-address<span class="w"> </span><span class="m">127</span>.0.0.1<span class="w"> </span>--root-dir<span class="w"> </span>wiremock
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nv">RO</span><span class="o">=</span><span class="s2">"docker run --rm -e SCARF_ANALYTICS=false -v </span><span class="nv">$PWD</span><span class="s2">:/work:ro -w /work"</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>docker<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span>--name<span class="w"> </span>spike-prism-a<span class="w"> </span>-v<span class="w"> </span><span class="nv">$PWD</span>:/work:ro<span class="w"> </span>-p<span class="w"> </span><span class="m">127</span>.0.0.1:14012:4010<span class="w"> </span>stoplight/prism:5.15.10<span class="w"> </span>mock<span class="w"> </span>-h<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span>--multiprocess<span class="o">=</span><span class="nb">false</span><span class="w"> </span>/work/openapi.yaml
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>docker<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span>--name<span class="w"> </span>spike-prism-b<span class="w"> </span>-v<span class="w"> </span><span class="nv">$PWD</span>:/work:ro<span class="w"> </span>-p<span class="w"> </span><span class="m">127</span>.0.0.1:14013:4010<span class="w"> </span>stoplight/prism:5.15.10<span class="w"> </span>mock<span class="w"> </span>-h<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span>--multiprocess<span class="o">=</span><span class="nb">false</span><span class="w"> </span>/work/openapi-additive.yaml
+</code></pre></div>
+<p>The language-neutral rows pull these images. The tag is the pin; the digest is what the tag resolved to on the run date.</p>
+<table>
+<thead>
+<tr>
+<th>Image</th>
+<th>Digest</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>stoplight/spectral:6.17.1</code></td>
+<td><code>sha256:3b05e6cd9d43375c454cc0c022e91b3285851043b05c3e738342ea3f84cde76d</code></td>
+</tr>
+<tr>
+<td><code>redocly/cli:2.89.0</code></td>
+<td><code>sha256:21bfe44bfeca9bde8eb099314e1ee19a7fd6ee7668248763344c893fb4127c6a</code></td>
+</tr>
+<tr>
+<td><code>tufin/oasdiff:v1.42.0</code></td>
+<td><code>sha256:e40b7fc48900e9d25da18a3dfe0d81b6df2ffa15f3e118b93ee75292ce3b7f6e</code></td>
+</tr>
+<tr>
+<td><code>schemathesis/schemathesis:4.35.3</code></td>
+<td><code>sha256:2ecd870f728df128546c8515c75f37060879ba998c19913a5fd1fdfe631ae3b5</code></td>
+</tr>
+<tr>
+<td><code>stoplight/prism:5.15.10</code></td>
+<td><code>sha256:586d1f0f94f8d0eaf20b26b8b41f985f2a2d494bea297bd3988c3de3eb87094e</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="results">Results<a class="headerlink" href="#results" title="Permanent link">&para;</a></h2>
+<p>Rows with a stub provider ran the clean input against the <code>conforming</code> stub and the defect input against the stub mode named in the Defect result column. The seeded fuzz rows ran twice per input with the same seed; both runs gave the same counts and verdict. The Java consumer request row ran four requests; the C# and language-neutral request rows ran those four plus a wrong-type <code>quantity</code>. The Java tolerance row ran against WireMock on port 14020. The C# tolerance row ran against Prism on port 14011, and the language-neutral Prism rows ran against the containers on ports 14012 and 14013.</p>
+<table>
+<thead>
+<tr>
+<th>Row id</th>
+<th>Test type</th>
+<th>Stack</th>
+<th>Tool</th>
+<th>Command</th>
+<th>Version</th>
+<th>Output excerpt</th>
+<th>Clean result</th>
+<th>Defect result</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>node-lint-spectral</td>
+<td>spec lint</td>
+<td>node</td>
+<td>spectral</td>
+<td><code>spectral lint -r spectral-ruleset.yaml --fail-severity=error openapi.yaml</code></td>
+<td>6.17.1</td>
+<td>Clean: <code>No results with a severity of 'error' found!</code>. Defect (<code>openapi-defect.yaml</code>): <code>✖ 4 problems (4 errors, 0 warnings, 0 infos, 0 hints)</code> and <code>response-schema-closed #/components/schemas/Order: response schema is open; set additionalProperties: false</code></td>
+<td>pass (exit 0)</td>
+<td>fail (exit 1; open response schema, no error response, two examples missing <code>currency</code>)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>node-lint-redocly</td>
+<td>spec lint</td>
+<td>node</td>
+<td>redocly</td>
+<td><code>redocly lint --config redocly.yaml openapi.yaml</code></td>
+<td>2.89.0</td>
+<td>Clean: <code>Woohoo! Your API description is valid.</code>. Defect (<code>openapi-defect.yaml</code>): <code>Operation must have at least one 4XX response.</code> and <code>❌ Validation failed with 3 errors.</code></td>
+<td>pass (exit 0)</td>
+<td>fail (exit 1; no error response and two examples missing <code>currency</code>; the open response schema is not reported without a plugin rule)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>node-diff-oasdiff</td>
+<td>provider diff</td>
+<td>node</td>
+<td>oasdiff</td>
+<td><code>oasdiff breaking openapi.yaml openapi-additive.yaml --severity-levels oasdiff-severity-levels.txt --fail-on ERR</code></td>
+<td>1.42.0</td>
+<td>Clean: <code>No breaking changes to report, but the specs are different.</code>. Defect (<code>openapi-defect.yaml</code>): <code>4 changes: 4 error, 0 warning, 0 info</code> with <code>[new-required-request-property]</code>, <code>[response-required-property-removed]</code> twice, and <code>[response-non-success-status-removed] ... removed the non-success response with the status 404</code></td>
+<td>pass (exit 0; additive change)</td>
+<td>fail (exit 1; removed field, removed status code, added required field)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>node-conformance-dredd</td>
+<td>provider conformance</td>
+<td>node</td>
+<td>dredd</td>
+<td><code>dredd openapi.yaml http://127.0.0.1:18080 --hookfiles ./dredd-hooks.cjs</code></td>
+<td>14.1.0</td>
+<td>Without hooks: <code>fail: GET (404) /orders/o-1</code>, <code>fail: POST (400) /orders</code>, <code>complete: 2 passing, 2 failing</code>, and <code>'Schema Object' contains invalid key 'additionalProperties'</code>. With hooks that skip 4xx: <code>complete: 2 passing, 0 failing, 0 errors, 2 skipped, 4 total</code> on both stubs. Alternative: schemathesis</td>
+<td>pass (exit 0 with hooks; exit 1 without)</td>
+<td>not detected (exit 0 against the <code>extra-field</code> stub; the closed-schema keyword is ignored)</td>
+<td>unverified</td>
+</tr>
+<tr>
+<td>node-conformance-schemathesis</td>
+<td>provider conformance</td>
+<td>node</td>
+<td>schemathesis</td>
+<td><code>schemathesis run openapi.yaml --url http://127.0.0.1:18080 --phases examples --checks all</code></td>
+<td>4.35.3</td>
+<td>Clean: <code>4 generated, 4 passed</code> and <code>No issues found</code>. Defect: <code>ST108 Response violates schema: 2</code> and <code>2 generated, 2 found 2 unique failures</code></td>
+<td>pass (exit 0; the extra-field request example is accepted)</td>
+<td>fail (exit 1 against the <code>extra-field</code> stub)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>node-fuzz-schemathesis</td>
+<td>provider fuzzing</td>
+<td>node</td>
+<td>schemathesis</td>
+<td><code>schemathesis run openapi.yaml --url http://127.0.0.1:18080 --phases coverage,fuzzing --checks all --seed 42 --generation-database none --max-examples 50</code></td>
+<td>4.35.3</td>
+<td>Clean, both runs: <code>114 generated, 114 passed</code> and <code>Seed: 42</code>. Defect, both runs: <code>ST101 Server error: 1</code>, <code>ST103 Undocumented status code: 1</code>, and <code>85 generated, 1 found 2 unique failures</code></td>
+<td>pass (exit 0; same counts on two runs)</td>
+<td>fail (exit 1 against the <code>server-error</code> stub; same verdict on two runs)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>node-consumer-request-prism</td>
+<td>consumer request validation</td>
+<td>node</td>
+<td>prism</td>
+<td><code>curl -s -w ' [http %{http_code}]' -X POST -H 'Content-Type: application/json' -d '{"sku":"widget","quantity":2}' http://127.0.0.1:14010/orders</code></td>
+<td>5.16.0</td>
+<td>Valid request: <code>{"id":"o-1","sku":"widget","quantity":2} [http 201]</code>. Extra field: <code>[http 201]</code>. Missing <code>quantity</code>: <code>{"code":"invalid_request","message":"quantity must be an integer from 1 to 1000."} [http 400]</code>. Undefined operation: <code>NO_METHOD_MATCHED_ERROR</code> <code>[http 405]</code></td>
+<td>pass (HTTP 201; an extra request field is also accepted)</td>
+<td>fail (HTTP 400 for a missing required field, HTTP 405 for an undefined operation)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>node-consumer-tolerance-prism</td>
+<td>consumer tolerance</td>
+<td>node</td>
+<td>prism</td>
+<td><code>node tolerant_client.mjs http://127.0.0.1:14011/orders/o-1 --prefer=example=with-note</code></td>
+<td>5.16.0</td>
+<td>Prism serves <code>{"id":"o-1","sku":"widget","quantity":2,"note":"gift"}</code> for <code>Prefer: example=with-note</code>. Tolerant client: <code>ok: order o-1 x2 (widget)</code>. Strict client (<code>--strict</code>): <code>strict client rejects unknown field(s): note</code></td>
+<td>pass (exit 0; tolerant client accepts the extra field)</td>
+<td>fail (exit 1; strict client rejects the extra field)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>java-lint-spectral</td>
+<td>spec lint</td>
+<td>java</td>
+<td>spectral</td>
+<td><code>spectral lint -r spectral-ruleset.yaml --fail-severity=error openapi.yaml</code></td>
+<td>6.17.1</td>
+<td>Clean: <code>No results with a severity of 'error' found!</code>. Defect (<code>openapi-defect.yaml</code>): <code>✖ 4 problems (4 errors, 0 warnings, 0 infos, 0 hints)</code> and <code>response-schema-closed #/components/schemas/Order: response schema is open; set additionalProperties: false</code></td>
+<td>pass (exit 0)</td>
+<td>fail (exit 1; open response schema, no error response, two examples missing <code>currency</code>)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>java-diff-openapi-diff</td>
+<td>provider diff</td>
+<td>java</td>
+<td>openapi-diff</td>
+<td><code>java -jar openapi-diff-cli-2.1.7-all.jar openapi.yaml openapi-additive.yaml --fail-on-incompatible</code></td>
+<td>2.1.7</td>
+<td>Clean: <code>API changes are backward compatible</code>. Defect (<code>openapi-defect.yaml</code>): <code>API changes broke backward compatibility</code>, <code>Deleted 404 Not Found</code>, <code>Missing property: sku (string)</code> twice, and <code>Schema: Broken compatibility</code> on the <code>POST /orders</code> request</td>
+<td>pass (exit 0; additive change)</td>
+<td>fail (exit 1; removed field, removed status code, changed request schema)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>java-diff-oasdiff</td>
+<td>provider diff</td>
+<td>java</td>
+<td>oasdiff</td>
+<td><code>$RO tufin/oasdiff:v1.42.0 breaking openapi.yaml openapi-additive.yaml --severity-levels oasdiff-severity-levels.txt --fail-on ERR</code></td>
+<td>1.42.0</td>
+<td>Clean: <code>No breaking changes to report, but the specs are different.</code>. Defect (<code>openapi-defect.yaml</code>): <code>4 changes: 4 error, 0 warning, 0 info</code> with <code>[new-required-request-property]</code>, <code>[response-required-property-removed]</code> twice, and <code>[response-non-success-status-removed]</code> for <code>GET /orders/{id}</code></td>
+<td>pass (exit 0; additive change)</td>
+<td>fail (exit 1; removed field, removed status code, added required field)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>java-conformance-schemathesis</td>
+<td>provider conformance</td>
+<td>java</td>
+<td>schemathesis</td>
+<td><code>schemathesis run openapi.yaml --url http://127.0.0.1:18080 --phases examples --checks all</code></td>
+<td>4.35.3</td>
+<td>Clean: <code>4 generated, 4 passed</code> and <code>No issues found</code>. Defect: <code>ST108 Response violates schema: 2</code> and <code>2 generated, 2 found 2 unique failures</code></td>
+<td>pass (exit 0; the extra-field request example is accepted)</td>
+<td>fail (exit 1 against the <code>extra-field</code> stub)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>java-fuzz-schemathesis</td>
+<td>provider fuzzing</td>
+<td>java</td>
+<td>schemathesis</td>
+<td><code>schemathesis run openapi.yaml --url http://127.0.0.1:18080 --phases coverage,fuzzing --checks all --seed 42 --generation-database none --max-examples 50</code></td>
+<td>4.35.3</td>
+<td>Clean, both runs: <code>114 generated, 114 passed</code> and <code>Seed: 42</code>. Defect, both runs: <code>ST101 Server error: 1</code>, <code>ST103 Undocumented status code: 1</code>, and <code>85 generated, 1 found 2 unique failures</code></td>
+<td>pass (exit 0; same counts on two runs)</td>
+<td>fail (exit 1 against the <code>server-error</code> stub; same verdict on two runs)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>java-consumer-request-openapi-request-validator</td>
+<td>consumer request validation</td>
+<td>java</td>
+<td>openapi-request-validator</td>
+<td><code>java -cp "$LIB/*" RequestValidator.java --open-request openapi.yaml POST /orders '{"sku":"widget","quantity":2}'</code></td>
+<td>3.0.0</td>
+<td>Valid request: <code>valid: POST /orders</code>. Extra field <code>giftWrap</code>: <code>valid: POST /orders</code>. Missing <code>quantity</code>: <code>invalid: validation.request.body.schema.required: required property 'quantity' not found</code>. Undefined operation <code>DELETE /orders/o-1</code>: <code>invalid: validation.request.operation.notAllowed</code>. Without <code>--open-request</code>, the extra field gives <code>invalid: validation.request.body.schema.additionalProperties</code></td>
+<td>pass (exit 0; an extra request field is also accepted with <code>--open-request</code>)</td>
+<td>fail (exit 1 for a missing required field and for an undefined operation)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>java-consumer-tolerance-wiremock</td>
+<td>consumer tolerance</td>
+<td>java</td>
+<td>wiremock</td>
+<td><code>java -cp "$LIB/*" TolerantClient.java http://127.0.0.1:14020/orders/o-1</code></td>
+<td>3.13.2</td>
+<td>WireMock serves <code>{"id":"o-1","sku":"widget","quantity":2,"note":"gift"}</code> from <code>wiremock/mappings/order-with-note.json</code>. Tolerant client: <code>ok: order o-1 x2 (widget)</code>. Strict client (<code>--strict</code>): <code>strict client rejects unknown field(s): note</code></td>
+<td>pass (exit 0; tolerant client accepts the extra field)</td>
+<td>fail (exit 1; strict client rejects the extra field)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>csharp-lint-spectral</td>
+<td>spec lint</td>
+<td>csharp</td>
+<td>spectral</td>
+<td><code>spectral lint -r spectral-ruleset.yaml --fail-severity=error openapi.yaml</code></td>
+<td>6.17.1</td>
+<td>Clean: <code>No results with a severity of 'error' found!</code>. Defect (<code>openapi-defect.yaml</code>): <code>✖ 4 problems (4 errors, 0 warnings, 0 infos, 0 hints)</code> and <code>response-schema-closed #/components/schemas/Order: response schema is open; set additionalProperties: false</code></td>
+<td>pass (exit 0)</td>
+<td>fail (exit 1; open response schema, no error response, two examples missing <code>currency</code>)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>csharp-diff-criteo-comparator</td>
+<td>provider diff</td>
+<td>csharp</td>
+<td>Criteo.OpenApi.Comparator.Cli</td>
+<td><code>openapi-compare -o openapi.yaml -n openapi-additive.yaml -f Text</code></td>
+<td>0.8.3</td>
+<td>Clean (<code>openapi-additive.yaml</code>, exit 0): <code>code = AddedPropertyInResponse</code>, <code>type = Error</code>, <code>The new version has a new property 'note' in response that was not found in the old version.</code>. Defect (<code>openapi-defect.yaml</code>, exit 0): <code>RemovedResponseCode</code> (<code>removes the response code '404'</code>), <code>RemovedProperty</code> (<code>Was 'sku' renamed or removed?</code>), and <code>AddedRequiredProperty</code> (<code>new required property 'currency'</code>). <code>--strict</code> prints the same and exits 0. Alternative: LimeFlight.OpenAPI.Diff.CLI</td>
+<td>not gated (exit 0; the additive change is reported as <code>type = Error</code>)</td>
+<td>not gated (exit 0; all three changes are printed, but the exit code stays 0)</td>
+<td>unverified</td>
+</tr>
+<tr>
+<td>csharp-diff-limeflight-openapi-diff</td>
+<td>provider diff</td>
+<td>csharp</td>
+<td>LimeFlight.OpenAPI.Diff.CLI</td>
+<td><code>openapi-diff -o openapi.yaml -n openapi-additive.yaml -m report.md</code></td>
+<td>3.0.9</td>
+<td>Clean report: <code>Report Result</code> badge <code>Compatible</code> and <code>Added note</code> under <code>Compatible Changes</code>. Defect (<code>openapi-defect.yaml</code>): badge <code>Incompatible</code> and <code>Breaking Changes</code> that list <code>Added currency</code> (request), <code>Removed sku</code> (response, twice), and <code>Removed 404</code>. The <code>-c</code> console flag prints <code>System.Threading.Tasks.Task</code>1[System.String]<code>instead of the diff, so the row reads the</code>-m` Markdown report</td>
+<td>pass (exit 0; additive change)</td>
+<td>fail (exit 1; removed field, removed status code, added required request field)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>csharp-diff-oasdiff</td>
+<td>provider diff</td>
+<td>csharp</td>
+<td>oasdiff</td>
+<td><code>$RO tufin/oasdiff:v1.42.0 breaking openapi.yaml openapi-additive.yaml --severity-levels oasdiff-severity-levels.txt --fail-on ERR</code></td>
+<td>1.42.0</td>
+<td>Clean: <code>No breaking changes to report, but the specs are different.</code>. Defect (<code>openapi-defect.yaml</code>): <code>4 changes: 4 error, 0 warning, 0 info</code> with <code>[new-required-request-property]</code>, <code>[response-required-property-removed]</code> twice, and <code>[response-non-success-status-removed]</code> for <code>GET /orders/{id}</code></td>
+<td>pass (exit 0; additive change)</td>
+<td>fail (exit 1; removed field, removed status code, added required field)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>csharp-conformance-schemathesis</td>
+<td>provider conformance</td>
+<td>csharp</td>
+<td>schemathesis</td>
+<td><code>schemathesis run openapi.yaml --url http://127.0.0.1:18080 --phases examples --checks all</code></td>
+<td>4.35.3</td>
+<td>Clean: <code>4 generated, 4 passed</code> and <code>No issues found</code>. Defect: <code>ST108 Response violates schema: 2</code> and <code>2 generated, 2 found 2 unique failures</code></td>
+<td>pass (exit 0; the extra-field request example is accepted)</td>
+<td>fail (exit 1 against the <code>extra-field</code> stub)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>csharp-fuzz-schemathesis</td>
+<td>provider fuzzing</td>
+<td>csharp</td>
+<td>schemathesis</td>
+<td><code>schemathesis run openapi.yaml --url http://127.0.0.1:18080 --phases coverage,fuzzing --checks all --seed 42 --generation-database none --max-examples 50</code></td>
+<td>4.35.3</td>
+<td>Clean, both runs: <code>114 generated, 114 passed</code> and <code>Seed: 42</code>. Defect, both runs: <code>ST101 Server error: 1</code>, <code>ST103 Undocumented status code: 1</code>, and <code>85 generated, 1 found 2 unique failures</code></td>
+<td>pass (exit 0; same counts on two runs)</td>
+<td>fail (exit 1 against the <code>server-error</code> stub; same verdict on two runs)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>csharp-consumer-request-microsoft-openapi</td>
+<td>consumer request validation</td>
+<td>csharp</td>
+<td>Microsoft.OpenApi</td>
+<td><code>dotnet run RequestValidator.cs -- openapi.yaml POST /orders '{"sku":"widget","quantity":2}'</code></td>
+<td>3.11.1</td>
+<td>Valid request: <code>valid: POST /orders</code>. Extra field <code>giftWrap</code>: <code>valid: POST /orders</code>. Missing <code>quantity</code>: <code>invalid: required: Required properties ["quantity"] are not present</code>. Wrong-type <code>quantity</code> (<code>"two"</code>): <code>invalid: type: Value is "string" but should be "integer"</code>. Undefined operation <code>DELETE /orders/o-1</code>: <code>invalid: operation not allowed: DELETE /orders/o-1</code></td>
+<td>pass (exit 0; an extra request field is also accepted)</td>
+<td>fail (exit 1 for a missing required field, a wrong type, and an undefined operation)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>csharp-consumer-tolerance-prism</td>
+<td>consumer tolerance</td>
+<td>csharp</td>
+<td>prism</td>
+<td><code>dotnet run TolerantClient.cs -- http://127.0.0.1:14011/orders/o-1 --prefer=example=with-note</code></td>
+<td>5.16.0</td>
+<td>Prism serves <code>{"id":"o-1","sku":"widget","quantity":2,"note":"gift"}</code> for <code>Prefer: example=with-note</code>. Tolerant client: <code>ok: order o-1 x2 (widget)</code>. Strict client (<code>--strict</code>): <code>strict client rejects unknown field(s): The JSON property 'note' could not be mapped to any .NET member contained in type 'Order'.</code></td>
+<td>pass (exit 0; tolerant client accepts the extra field)</td>
+<td>fail (exit 1; strict client rejects the extra field)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>neutral-lint-spectral</td>
+<td>spec lint</td>
+<td>neutral</td>
+<td>spectral</td>
+<td><code>$RO stoplight/spectral:6.17.1 lint -r spectral-ruleset.yaml --fail-severity=error openapi.yaml</code></td>
+<td>6.17.1</td>
+<td>Clean: <code>No results with a severity of 'error' found!</code>. Defect (<code>openapi-defect.yaml</code>): <code>✖ 4 problems (4 errors, 0 warnings, 0 infos, 0 hints)</code> and <code>response-schema-closed #/components/schemas/Order: response schema is open; set additionalProperties: false</code></td>
+<td>pass (exit 0)</td>
+<td>fail (exit 1; open response schema, no error response, two examples missing <code>currency</code>)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>neutral-lint-redocly</td>
+<td>spec lint</td>
+<td>neutral</td>
+<td>redocly</td>
+<td><code>$RO redocly/cli:2.89.0 lint --config redocly.yaml openapi.yaml</code></td>
+<td>2.89.0</td>
+<td>Clean: <code>Woohoo! Your API description is valid.</code>. Defect (<code>openapi-defect.yaml</code>): <code>Operation must have at least one 4XX response.</code> and <code>Example value must conform to the schema: must have required property 'currency'.</code></td>
+<td>pass (exit 0)</td>
+<td>fail (exit 1; no error response and two examples missing <code>currency</code>; the open response schema is not reported without a plugin rule)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>neutral-diff-oasdiff</td>
+<td>provider diff</td>
+<td>neutral</td>
+<td>oasdiff</td>
+<td><code>$RO tufin/oasdiff:v1.42.0 breaking openapi.yaml openapi-additive.yaml --severity-levels oasdiff-severity-levels.txt --fail-on ERR</code></td>
+<td>1.42.0</td>
+<td>Clean: <code>No breaking changes to report, but the specs are different.</code>. Defect (<code>openapi-defect.yaml</code>): <code>4 changes: 4 error, 0 warning, 0 info</code> with <code>[new-required-request-property]</code>, <code>[response-required-property-removed]</code> twice, and <code>[response-non-success-status-removed]</code> for <code>GET /orders/{id}</code></td>
+<td>pass (exit 0; additive change)</td>
+<td>fail (exit 1; removed field, removed status code, added required field)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>neutral-conformance-schemathesis</td>
+<td>provider conformance</td>
+<td>neutral</td>
+<td>schemathesis</td>
+<td><code>docker run --rm -v $PWD:/work:ro -w /tmp schemathesis/schemathesis:4.35.3 run /work/openapi.yaml --url http://host.docker.internal:18080 --phases examples --checks all</code></td>
+<td>4.35.3</td>
+<td>Clean: <code>4 generated, 4 passed</code> and <code>No issues found</code>. Defect: <code>ST108 Response violates schema: 2</code> and <code>2 generated, 2 found 2 unique failures</code></td>
+<td>pass (exit 0; the extra-field request example is accepted)</td>
+<td>fail (exit 1 against the <code>extra-field</code> stub)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>neutral-fuzz-schemathesis</td>
+<td>provider fuzzing</td>
+<td>neutral</td>
+<td>schemathesis</td>
+<td><code>docker run --rm -v $PWD:/work:ro -w /tmp schemathesis/schemathesis:4.35.3 run /work/openapi.yaml --url http://host.docker.internal:18080 --phases coverage,fuzzing --checks all --seed 42 --generation-database none --max-examples 50</code></td>
+<td>4.35.3</td>
+<td>Clean, both runs: <code>114 generated, 114 passed</code> and <code>Seed: 42</code>. Defect, both runs: <code>ST101 Server error: 1</code>, <code>ST103 Undocumented status code: 1</code>, and <code>85 generated, 1 found 2 unique failures</code></td>
+<td>pass (exit 0; same counts on two runs)</td>
+<td>fail (exit 1 against the <code>server-error</code> stub; same verdict on two runs)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>neutral-consumer-request-prism-docker</td>
+<td>consumer request validation</td>
+<td>neutral</td>
+<td>prism-docker</td>
+<td><code>curl -s -w ' [http %{http_code}]' -X POST -H 'Content-Type: application/json' -d '{"sku":"widget","quantity":2}' http://127.0.0.1:14012/orders</code></td>
+<td>5.15.10</td>
+<td>Valid request: <code>{"id":"o-1","sku":"widget","quantity":2} [http 201]</code>. Extra field: <code>[http 201]</code>. Missing <code>quantity</code>: <code>{"code":"invalid_request","message":"quantity must be an integer from 1 to 1000."} [http 400]</code>. Wrong-type <code>quantity</code>: <code>[http 400]</code>. Undefined operation: <code>NO_METHOD_MATCHED_ERROR</code> <code>[http 405]</code></td>
+<td>pass (HTTP 201; an extra request field is also accepted)</td>
+<td>fail (HTTP 400 for a missing required field and a wrong type, HTTP 405 for an undefined operation)</td>
+<td>verified</td>
+</tr>
+<tr>
+<td>neutral-consumer-tolerance-prism-docker</td>
+<td>consumer tolerance</td>
+<td>neutral</td>
+<td>prism-docker</td>
+<td><code>jq -e -f tolerant_reader.jq order.json</code></td>
+<td>5.15.10</td>
+<td><code>order.json</code> is <code>curl -sf -H 'Prefer: example=with-note' http://127.0.0.1:14013/orders/o-1 -o order.json</code>, which holds <code>{"id":"o-1","sku":"widget","quantity":2,"note":"gift"}</code>. Tolerant reader: prints <code>id</code>, <code>sku</code>, and <code>quantity</code>. Strict reader (<code>jq -e -f strict_reader.jq order.json</code>): <code>strict reader rejects unknown field(s): note</code></td>
+<td>pass (exit 0; tolerant reader accepts the extra field)</td>
+<td>fail (exit 5; strict reader rejects the extra field)</td>
+<td>verified</td>
+</tr>
+</tbody>
+</table>
+<h2 id="findings-for-slice-4">Findings for Slice 4<a class="headerlink" href="#findings-for-slice-4" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Dredd cannot prove conformance. Its OpenAPI 3 parser ignores <code>additionalProperties</code>, <code>minimum</code>, <code>maximum</code>, and <code>minLength</code>, and it creates one transaction per documented status without a way to build the request for a 4xx. Use Schemathesis for conformance.</li>
+<li>oasdiff reports a removed non-success status as <code>info</code>, which <code>--fail-on</code> cannot select. The <code>oasdiff-severity-levels.txt</code> file raises <code>response-non-success-status-removed</code> to <code>err</code>.</li>
+<li>Redocly's <code>no-invalid-media-type-examples</code> rejects the extra-field request example, because it treats an open schema as closed. Set <code>allowAdditionalProperties: true</code>. Redocly has no built-in rule for an open response schema.</li>
+<li>Schemathesis <code>--generation-deterministic</code> ignores <code>--seed</code> and prints <code>Seed: not used in the deterministic mode</code>. Pass <code>--seed</code> and <code>--generation-database none</code> for a seeded run.</li>
+<li>Prism answers an invalid request with the spec's documented 400 example, not a 422.</li>
+<li><code>oasdiff</code> and <code>schemathesis</code> are not npm packages. A Node component runs them as separate command-line tools.</li>
+<li><code>spectral</code> and <code>schemathesis</code> are not Java tools. The Java rows run the same CLIs at the same pins as the Node rows.</li>
+<li><code>openapi-diff</code> (a Java CLI) lists a removed field and a removed status code by name. It reports the new required request field only as <code>Schema: Broken compatibility</code>, with no field name.</li>
+<li><code>openapi-request-validator</code> treats an open request schema as closed, as Redocly does. Without <code>--open-request</code>, an extra request field fails. The rule key <code>validation.schema.additionalProperties</code> at level <code>IGNORE</code> accepts it.</li>
+<li>Jackson's <code>FAIL_ON_UNKNOWN_PROPERTIES</code> is on by default, so a Java client is strict unless it turns the feature off (or sets <code>@JsonIgnoreProperties(ignoreUnknown = true)</code>). <code>TolerantClient.java</code> turns it off unless given <code>--strict</code>.</li>
+<li>The WireMock stub is hand-written to match the <code>with-note</code> example in <code>openapi-additive.yaml</code>. Unlike Prism, WireMock does not read the spec, so the stub can drift from it.</li>
+<li><code>com.atlassian.oai:swagger-request-validator-core:3.0.0</code> is a relocation to <code>openapi-request-validator-core</code>. Use the new coordinates.</li>
+<li><code>spectral</code>, <code>schemathesis</code>, and <code>prism</code> are not .NET tools. The C# rows run the same CLIs at the same pins as the Node rows.</li>
+<li>The NuGet searches for an OpenAPI request validator (<code>openapi request validator</code>, <code>openapi validator</code>, <code>openapi contract validator</code>) found no package that checks a request against a spec in one call. <code>RequestValidator.cs</code> joins <code>Microsoft.OpenApi</code> (parse the spec, find the operation) and <code>JsonSchema.Net</code> (check the body); this is glue code the team owns. It registers the YAML reader with <code>AddYamlReader()</code> from the separate <code>Microsoft.OpenApi.YamlReader</code> package.</li>
+<li><code>Criteo.OpenApi.Comparator.Cli</code> always exits 0, with or without <code>--strict</code>, so it cannot gate a build. It also reports an additive response property (<code>AddedPropertyInResponse</code>) as <code>type = Error</code>, so it cannot separate a safe additive change from a breaking one. Use <code>LimeFlight.OpenAPI.Diff.CLI</code>, which exits 1 on an incompatible change and 0 on an additive one, or <code>oasdiff</code>.</li>
+<li><code>LimeFlight.OpenAPI.Diff.CLI -c</code> prints <code>System.Threading.Tasks.Task</code>1[System.String]<code>instead of the diff. Read the</code>-m` Markdown report; the exit code is correct.</li>
+<li><code>System.Text.Json</code> ignores unknown members by default, so a C# client is tolerant unless it sets <code>JsonUnmappedMemberHandling.Disallow</code>. This is the opposite default to Jackson. The spike did not run Newtonsoft.Json's <code>MissingMemberHandling.Error</code>.</li>
+<li>A file-based app built by the .NET 11 SDK disables reflection-based JSON serialization by default. Without <code>#:property JsonSerializerIsReflectionEnabledByDefault=true</code>, <code>JsonSerializer.Deserialize&lt;Order&gt;</code> throws <code>Reflection-based serialization has been disabled for this application</code>. <code>TolerantClient.cs</code> sets the property and <code>PublishAot=false</code>.</li>
+<li>The language-neutral rows use the same tools at the same pins as the Node rows, except Prism. <code>stoplight/prism</code> has no image tag for 5.16.0 (the newest version tag is 5.15.10) and the 5.16.0 release has no binary, so the neutral Prism rows are pinned as <code>prism-docker</code> 5.15.10.</li>
+<li><code>stoplight/prism:5.15.10</code> fails at start with the default <code>--multiprocess=true</code>: <code>TypeError: Cannot read properties of undefined (reading 'isPrimary')</code>. Pass <code>--multiprocess=false</code>.</li>
+<li><code>stoplight/spectral:6.17.1</code> is a <code>linux/amd64</code> image and runs under emulation on arm64, with a platform warning on stderr. Its entrypoint runs <code>scarf-telemetry.js</code>; the commands set <code>SCARF_ANALYTICS=false</code>, and the spike did not check what the script does. <code>stoplight/prism</code> is also <code>linux/amd64</code>.</li>
+<li>The <code>schemathesis</code> image prints <code>HTML report ./schema-coverage.html</code>, a file in its working directory. The commands use <code>-w /tmp</code> so the read-only spike mount is not written.</li>
+<li><code>jq</code> does not need a language runtime in the component. A <code>jq</code> filter is the tolerant reader (keep the known fields) and a second filter is the strict reader (reject the others). It stands in for the consumer's own client, which is the code under test in a real component.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.tabs", "navigation.tabs.sticky", "navigation.sections", "navigation.expand", "navigation.top", "search.highlight", "search.share", "content.action.edit", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
