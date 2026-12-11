@@ -164,8 +164,8 @@ def _parse(text: str) -> Loaded:
 def load(path: str | os.PathLike[str]) -> Loaded:
     """The stored choices at `path`. Only reads: it never changes the file."""
     try:
-        status = os.stat(path)
-        if not stat.S_ISREG(status.st_mode):
+        file_stat = os.stat(path)
+        if not stat.S_ISREG(file_stat.st_mode):
             return _unreadable("cannot be read: not a regular file")
         with open(path, "rb") as handle:
             data = handle.read(MAX_FILE_BYTES + 1)
@@ -242,10 +242,14 @@ def resolve(
     for test_type, suggested_tool in suggested.items():
         if test_type not in stack_table_tools:
             raise ValueError(f"{test_type!a}: no listed tools")
-        kept = stored.get(test_type)
-        dropped = kept if kept not in (None, *stack_table_tools[test_type]) else None
+        stored_tool = stored.get(test_type)
+        dropped = (
+            stored_tool
+            if stored_tool not in (None, *stack_table_tools[test_type])
+            else None
+        )
         tool, source = _pick(
-            None if dropped else kept, detected.get(test_type), suggested_tool
+            None if dropped else stored_tool, detected.get(test_type), suggested_tool
         )
         choices.append(
             {
@@ -298,9 +302,9 @@ def _run(args: argparse.Namespace) -> tuple[dict[str, object], int]:
     if args.command == "write":
         choices = _tool_pairs(args.choice, "a choice")
         written = save(args.file, args.stack, choices, args.replace_unreadable)
-        status = load(args.file) if not written else Loaded(Status.OK)
+        after_write = load(args.file) if not written else Loaded(Status.OK)
         return (
-            {"written": written, "preferences": _preferences(status)},
+            {"written": written, "preferences": _preferences(after_write)},
             0 if written else EXIT_UNREADABLE,
         )
     loaded = load(args.file)

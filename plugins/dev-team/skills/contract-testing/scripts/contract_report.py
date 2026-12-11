@@ -34,7 +34,7 @@ import subprocess
 import sys
 import tempfile
 import unicodedata
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePath, PurePosixPath
 
 from git_env import git_env
 
@@ -263,7 +263,7 @@ def _allowed_name(root: Path, value: str) -> str:
     path = Path(value)
     if path.is_absolute():
         path = path.resolve().relative_to(root.resolve())
-    return PurePosixPath(os.path.normpath(path)).as_posix()
+    return PurePath(os.path.normpath(path)).as_posix()
 
 
 def _generated_root(root: Path, value: str) -> str:
@@ -303,14 +303,26 @@ def has_unsafe_character(text: str) -> bool:
     return any(unicodedata.category(char) in UNSAFE_CATEGORIES for char in text)
 
 
-def _describe(name: str, problem: str, command: str | None) -> str:
-    """One problem line. A name with an unsafe character is shown escaped and
+REMOVE = "remove"
+RESTORE = "restore"
+
+
+def _describe(root: Path, name: str, problem: str, fix: str | None) -> str:
+    """One problem line. `fix` is `restore`, `remove`, or `None` for a file that
+    git cannot restore. The command names `root`, so it acts on the right file
+    from any directory. A name with an unsafe character is shown escaped and
     gets no command, so it cannot forge a line of output."""
-    if has_unsafe_character(name):
+    if has_unsafe_character(name) or has_unsafe_character(str(root)):
         return f"{name!a}: {problem}. Fix it by hand."
-    if command is None:
-        return f"{shlex.quote(name)}: {problem}. Git cannot restore it."
-    return f"{shlex.quote(name)}: {problem}. {command} -- {shlex.quote(name)}"
+    quoted = shlex.quote(name)
+    if fix is None:
+        return f"{quoted}: {problem}. Git cannot restore it."
+    if fix == REMOVE:
+        return f"{quoted}: {problem}. Remove it: rm -- {shlex.quote(str(root / name))}"
+    return (
+        f"{quoted}: {problem}. Restore it: "
+        f"git -C {shlex.quote(str(root))} checkout -- {quoted}"
+    )
 
 
 def tree_problems(
@@ -346,11 +358,11 @@ def tree_problems(
         ):
             continue
         if old is None:
-            problems.append(_describe(name, f"added {during}", "Remove it: rm"))
+            problems.append(_describe(root, name, f"added {during}", REMOVE))
             continue
         kind = "deleted" if new is None or new["sha256"] == MISSING else "changed"
-        command = "Restore it: git checkout" if old["restorable"] else None
-        problems.append(_describe(name, f"{kind} {during}", command))
+        fix = RESTORE if old["restorable"] else None
+        problems.append(_describe(root, name, f"{kind} {during}", fix))
     return problems
 
 

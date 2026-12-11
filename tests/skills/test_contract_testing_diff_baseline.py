@@ -624,6 +624,10 @@ def test_baseline_copy_that_is_a_symbolic_link_exits_2(
     [
         pytest.param('oasdiff breaking "<baseline-spec>" <spec>', id="double"),
         pytest.param("oasdiff breaking <baseline-spec> '<spec>'", id="single"),
+        pytest.param("sh -c 'cd . && oasdiff breaking <spec>'", id="nested-single"),
+        pytest.param(
+            'sh -c "oasdiff breaking <baseline-spec> <spec>"', id="nested-double"
+        ),
     ],
 )
 def test_diff_command_that_quotes_a_placeholder_exits_2(

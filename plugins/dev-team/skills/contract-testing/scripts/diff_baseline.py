@@ -245,16 +245,34 @@ def _fill(template: str, spec_word: str, baseline_word: str | None) -> str:
     return PLACEHOLDER.sub(lambda m: words[m.group(0)] or m.group(0), template)
 
 
+def _quote_at(template: str, index: int) -> str | None:
+    """The quote mark that is open at `index` of `template`, else `None`. A
+    backslash escapes the next character outside single quotes, as in a shell."""
+    open_quote = None
+    position = 0
+    while position < index:
+        char = template[position]
+        if open_quote is None and char == "\\":
+            position += 1
+        elif open_quote is None and char in QUOTES:
+            open_quote = char
+        elif open_quote == char:
+            open_quote = None
+        elif open_quote == '"' and char == "\\":
+            position += 1
+        position += 1
+    return open_quote
+
+
 def _check_template(template: str) -> None:
-    """Raises `ValueError` when a placeholder of `template` sits next to a quote.
-    The fill quotes each value, so a quoted placeholder would let a value close
-    the quote that the template opened."""
+    """Raises `ValueError` when a placeholder of `template` sits inside a quoted
+    span. The fill quotes each value itself, so a value that needs quoting would
+    close the quote that the template opened, however far the placeholder is
+    from the quote mark."""
     for match in PLACEHOLDER.finditer(template):
-        before = template[match.start() - 1 : match.start()]
-        after = template[match.end() : match.end() + 1]
-        if before in QUOTES or after in QUOTES:
+        if _quote_at(template, match.start()) is not None:
             raise ValueError(
-                f"{match.group(0)} sits next to a quote in the diff command; "
+                f"{match.group(0)} sits inside a quoted span of the diff command; "
                 "write the placeholder bare, as the fill quotes the value"
             )
 

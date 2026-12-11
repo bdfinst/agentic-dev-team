@@ -717,7 +717,7 @@ def test_a_changed_hand_written_file_is_a_hard_error_with_the_restore_command(
     assert out.splitlines() == [
         (
             "hard error: src/Service.java: changed during the run. "
-            "Restore it: git checkout -- src/Service.java"
+            f"Restore it: git -C {repo} checkout -- src/Service.java"
         )
     ]
 
@@ -727,16 +727,19 @@ def test_a_deleted_file_is_a_hard_error_with_the_restore_command(repo, record, c
     code, out = verify(repo, record, capsys)
     assert code == 1
     assert (
-        "pipeline.yml: deleted during the run. Restore it: git checkout -- pipeline.yml"
-        in out
-    )
+        "pipeline.yml: deleted during the run. "
+        f"Restore it: git -C {repo} checkout -- pipeline.yml"
+    ) in out
 
 
 def test_a_new_file_the_skill_did_not_generate_is_a_hard_error(repo, record, capsys):
     (repo / "src" / "Hook.java").write_text("class Hook {}\n", encoding="utf-8")
     code, out = verify(repo, record, capsys)
     assert code == 1
-    assert "src/Hook.java: added during the run. Remove it: rm -- src/Hook.java" in out
+    assert (
+        "src/Hook.java: added during the run. "
+        f"Remove it: rm -- {repo / 'src' / 'Hook.java'}"
+    ) in out
 
 
 def test_a_path_with_a_space_is_quoted_in_the_restore_command(repo, capsys):
@@ -747,7 +750,16 @@ def test_a_path_with_a_space_is_quoted_in_the_restore_command(repo, capsys):
     rec = record_at(repo)
     odd.write_text("b\n", encoding="utf-8")
     _, out = verify(repo, rec, capsys)
-    assert "git checkout -- 'my file.txt'" in out
+    assert f"git -C {repo} checkout -- 'my file.txt'" in out
+
+
+def test_the_restore_command_names_the_root_so_it_runs_from_any_directory(
+    repo, record, capsys, monkeypatch
+):
+    (repo / "src" / "Service.java").write_text("changed\n", encoding="utf-8")
+    monkeypatch.chdir(repo / "src")
+    _, out = verify(repo, record, capsys)
+    assert f"git -C {repo} checkout -- src/Service.java" in out
 
 
 @pytest.mark.parametrize("char", ["\u202e", "\u2028", "\x85", "\u200b"])
@@ -1058,7 +1070,7 @@ def test_any_other_new_file_fails_even_with_every_always_allowed_path(
     code, out = verify(repo, record, capsys, *allow(*always_allowed(report_text)))
     assert code == 1
     assert out.splitlines() == [
-        f"hard error: {other}: added during the run. Remove it: rm -- {other}"
+        (f"hard error: {other}: added during the run. Remove it: rm -- {repo / other}")
     ]
 
 
