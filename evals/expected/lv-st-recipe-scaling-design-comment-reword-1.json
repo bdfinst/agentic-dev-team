@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-st-recipe-scaling-design-comment-reword-1",
+  "description": "Generated from lv-st-recipe-scaling: the wording of recipes/rules.py line 17 changes, the code does not; a correct review reports nothing.",
+  "applicableAgents": [
+    "structure-review"
+  ],
+  "agents": {
+    "structure-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "design-comment-reword:1",
+        "seed": "lv-st-recipe-scaling",
+        "note": "Label follows from the mutation: the wording of recipes/rules.py line 17 changes, the code does not. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

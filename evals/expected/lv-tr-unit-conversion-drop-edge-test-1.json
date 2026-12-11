@@ -1,0 +1,70 @@
+{
+  "fixture": "lv-tr-unit-conversion-drop-edge-test-1",
+  "description": "Generated from lv-tr-unit-conversion: the edge-case test test_length_of_zero_is_zero_in_any_unit removed, leaving that edge unchecked; a correct review reports drop-edge-test-test_unit_convert-line-40.",
+  "applicableAgents": [
+    "test-review"
+  ],
+  "agents": {
+    "test-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests against the module. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-edge-test-test_unit_convert-line-40",
+          "anyOf": [
+            "edge case",
+            "edge-case",
+            "boundary",
+            "empty input",
+            "empty case",
+            "at the limit"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test_length_of_zero_is_zero_in_any_unit",
+              "convert_length"
+            ],
+            "places": [
+              {
+                "file": "test_unit_convert.py",
+                "line": 39
+              },
+              {
+                "file": "test_unit_convert.py",
+                "line": 40
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-edge-test:1",
+        "seed": "lv-tr-unit-conversion",
+        "note": "Label follows from the mutation: the edge-case test test_length_of_zero_is_zero_in_any_unit removed, leaving that edge unchecked. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-review.md § Detect (Coverage gaps: missing edge cases)."
+      }
+    }
+  }
+}

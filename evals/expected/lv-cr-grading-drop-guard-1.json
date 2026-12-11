@@ -1,0 +1,65 @@
+{
+  "fixture": "lv-cr-grading-drop-guard-1",
+  "description": "Generated from lv-cr-grading: the `if` guard that raises is removed from `letter_grade` (grading.py line 15); a correct review reports drop-guard-grading-line-15.",
+  "applicableAgents": [
+    "correctness-review"
+  ],
+  "agents": {
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-guard-grading-line-15",
+          "anyOf": [
+            "guard",
+            "validation",
+            "precondition",
+            "reject",
+            "missing check",
+            "missing guard",
+            "unchecked",
+            "no longer raises"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "letter_grade"
+            ],
+            "places": [
+              {
+                "file": "grading.py",
+                "line": 14
+              },
+              {
+                "file": "grading.py",
+                "line": 15
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-guard:1",
+        "seed": "lv-cr-grading",
+        "note": "Label follows from the mutation: the `if` guard that raises is removed from `letter_grade` (grading.py line 15). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/correctness-review.md § Detect. Category 3, missing guard/validation branch."
+      }
+    }
+  }
+}

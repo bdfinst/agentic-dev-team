@@ -1,0 +1,75 @@
+{
+  "fixture": "lv-pf-directory-drop-with-resource-4",
+  "description": "Generated from lv-pf-directory: `reply` is opened without `with` in `avatar_exists`, so it is closed only on garbage collection (directory.py line 80); a correct review reports drop-with-resource-directory-line-80.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-with-resource-directory-line-80",
+          "anyOf": [
+            "leak",
+            "context manager",
+            "never closed",
+            "not closed",
+            "unclosed",
+            "never close",
+            "left open",
+            "without closing",
+            "not released",
+            "no close",
+            "file descriptor",
+            "`with`",
+            "with statement",
+            "with block",
+            "try/finally"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "avatar_exists",
+              "`reply`",
+              "reply(",
+              ".reply"
+            ],
+            "places": [
+              {
+                "file": "directory.py",
+                "line": 80
+              },
+              {
+                "file": "directory.py",
+                "line": 81
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-with-resource:4",
+        "seed": "lv-pf-directory",
+        "note": "Label follows from the mutation: `reply` is opened without `with` in `avatar_exists`, so it is closed only on garbage collection (directory.py line 80). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+      }
+    }
+  }
+}

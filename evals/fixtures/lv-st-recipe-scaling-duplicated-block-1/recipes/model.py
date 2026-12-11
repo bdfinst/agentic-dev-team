@@ -1,0 +1,20 @@
+"""Recipe data types."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class Ingredient:
+    name: str
+    amount: float
+    unit: str
+    is_optional: bool = False
+
+
+@dataclass
+class Recipe:
+    title: str
+    servings: int
+    ingredients: list[Ingredient] = field(default_factory=list)

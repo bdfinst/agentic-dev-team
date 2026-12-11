@@ -1,0 +1,67 @@
+{
+  "fixture": "lv-st-restock-duplicated-block-2",
+  "description": "Generated from lv-st-restock: `cases_needed` is inlined in `plan_order`; a correct review reports duplicated-block-service-line-43.",
+  "applicableAgents": [
+    "structure-review"
+  ],
+  "agents": {
+    "structure-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "duplicated-block-service-line-43",
+          "anyOf": [
+            "duplicat",
+            "copy-paste",
+            "copied",
+            "copy of",
+            "reimplement",
+            "re-implement",
+            "inlined",
+            "instead of calling",
+            "instead of using",
+            "DRY"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "plan_order"
+            ],
+            "places": [
+              {
+                "file": "restock/service.py",
+                "line": 43
+              },
+              {
+                "file": "restock/service.py",
+                "line": 46
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "duplicated-block:2",
+        "seed": "lv-st-restock",
+        "note": "Label follows from the mutation: `cases_needed` is inlined in `plan_order`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/structure-review.md § Detect (DRY violations: duplicated code blocks)."
+      }
+    }
+  }
+}

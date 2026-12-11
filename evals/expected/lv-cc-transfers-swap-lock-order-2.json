@@ -1,0 +1,64 @@
+{
+  "fixture": "lv-cc-transfers-swap-lock-order-2",
+  "description": "Generated from lv-cc-transfers: `combined_balance` takes `high.lock` before `low.lock`, the reverse of its other callers (transfers.py line 38); a correct review reports swap-lock-order-transfers-line-38.",
+  "applicableAgents": [
+    "concurrency-review"
+  ],
+  "agents": {
+    "concurrency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "swap-lock-order-transfers-line-38",
+          "anyOf": [
+            "deadlock",
+            "lock order",
+            "lock ordering",
+            "acquisition order",
+            "opposite order",
+            "reverse order",
+            "reversed order",
+            "inconsistent order",
+            "inconsistent lock",
+            "different order",
+            "circular wait"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "combined_balance"
+            ],
+            "places": [
+              {
+                "file": "transfers.py",
+                "line": 38
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "swap-lock-order:2",
+        "seed": "lv-cc-transfers",
+        "note": "Label follows from the mutation: `combined_balance` takes `high.lock` before `low.lock`, the reverse of its other callers (transfers.py line 38). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Resource ordering, nested locks in inconsistent order."
+      }
+    }
+  }
+}

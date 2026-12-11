@@ -1,0 +1,66 @@
+{
+  "fixture": "lv-cc-sessions-swap-lock-order-2",
+  "description": "Generated from lv-cc-sessions: `clear` takes `self._stats_lock` before `self._lock`, the reverse of its other callers (sessions.py line 68); a correct review reports swap-lock-order-sessions-line-68.",
+  "applicableAgents": [
+    "concurrency-review"
+  ],
+  "agents": {
+    "concurrency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "swap-lock-order-sessions-line-68",
+          "anyOf": [
+            "deadlock",
+            "lock order",
+            "lock ordering",
+            "acquisition order",
+            "opposite order",
+            "reverse order",
+            "reversed order",
+            "inconsistent order",
+            "inconsistent lock",
+            "different order",
+            "circular wait"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`clear`",
+              "clear(",
+              ".clear"
+            ],
+            "places": [
+              {
+                "file": "sessions.py",
+                "line": 68
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "swap-lock-order:2",
+        "seed": "lv-cc-sessions",
+        "note": "Label follows from the mutation: `clear` takes `self._stats_lock` before `self._lock`, the reverse of its other callers (sessions.py line 68). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Resource ordering, nested locks in inconsistent order."
+      }
+    }
+  }
+}

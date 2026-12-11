@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-cr-shipping-swap-independent-assignments-1",
+  "description": "Generated from lv-cr-shipping: the independent assignments to `FREE_SHIPPING_OVER` and `BASE_RATE` swap places (shipping.py line 5); a correct review reports nothing.",
+  "applicableAgents": [
+    "correctness-review"
+  ],
+  "agents": {
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "swap-independent-assignments:1",
+        "seed": "lv-cr-shipping",
+        "note": "Label follows from the mutation: the independent assignments to `FREE_SHIPPING_OVER` and `BASE_RATE` swap places (shipping.py line 5). maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

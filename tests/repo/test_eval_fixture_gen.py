@@ -10,6 +10,8 @@ the generator.
 from __future__ import annotations
 
 import ast
+import contextlib
+import io
 import json
 import os
 import re
@@ -27,6 +29,7 @@ if str(REPO_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from eval_fixture_coverage import TARGET_AGENTS
+from eval_fixture_gen import main as generator_main
 from eval_fixture_gen_lib.core import (
     SEEDS as PROFILES,
 )
@@ -45,6 +48,7 @@ from eval_fixture_gen_lib.core import (
     write_generated,
 )
 from eval_fixture_gen_lib.core import generate as generate_fixture
+from eval_fixture_gen_lib.mutations_code import design, runtime, surface, tests_family
 from eval_graders.finding_ids import grade_finding_ids
 
 GENERATOR = REPO_ROOT / "scripts" / "eval_fixture_gen.py"
@@ -95,12 +99,10 @@ def corpus(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def generate(
-    corpus: Path, seed: str, mutation: str, index: int | None = None
-) -> subprocess.CompletedProcess:
-    command = [
-        sys.executable,
-        str(GENERATOR),
+def _generator_argv(
+    corpus: Path, seed: str, mutation: str, index: int | None
+) -> list[str]:
+    argv = [
         "--seed",
         seed,
         "--mutation",
@@ -111,8 +113,48 @@ def generate(
         str(corpus / "expected"),
     ]
     if index is not None:
-        command += ["--index", str(index)]
-    return subprocess.run(command, capture_output=True, text=True, check=False)
+        argv += ["--index", str(index)]
+    return argv
+
+
+def generate(
+    corpus: Path, seed: str, mutation: str, index: int | None = None
+) -> subprocess.CompletedProcess:
+    """Run the generator's `main` in this process.
+
+    A fresh interpreter pays seconds of import-time site analysis per run, and
+    this module already imports the generator, so the import is paid once per
+    worker. `generate_in_fresh_process` keeps one real-process check.
+    """
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = generator_main(_generator_argv(corpus, seed, mutation, index))
+        except SystemExit as exit_request:
+            code = exit_request.code if isinstance(exit_request.code, int) else 1
+    return subprocess.CompletedProcess(
+        ["eval_fixture_gen", seed, mutation], code, out.getvalue(), err.getvalue()
+    )
+
+
+def generate_in_fresh_process(
+    corpus: Path,
+    seed: str,
+    mutation: str,
+    index: int | None = None,
+    hash_seed: str = "0",
+) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [
+            sys.executable,
+            str(GENERATOR),
+            *_generator_argv(corpus, seed, mutation, index),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, "PYTHONHASHSEED": hash_seed},
+    )
 
 
 def generate_ok(
@@ -642,6 +684,20 @@ def test_generation_is_byte_identical_on_rerun_and_drops_stale_files(
 
     generate_ok(elsewhere, seed, mutation, index)
     assert snapshot(elsewhere) == first, "a fresh corpus produced different bytes"
+
+
+def test_two_fresh_processes_with_different_hash_seeds_write_the_same_bytes(
+    tmp_path_factory, corpus: Path
+) -> None:
+    seed, mutation, index = MUTATIONS_UNDER_TEST[0]
+    other = tmp_path_factory.mktemp("other-process-corpus") / "corpus"
+    shutil.copytree(corpus, other)
+
+    for target, hash_seed in ((corpus, "1"), (other, "2")):
+        done = generate_in_fresh_process(target, seed, mutation, index, hash_seed)
+        assert done.returncode == 0, done.stderr
+
+    assert snapshot(corpus) == snapshot(other)
 
 
 def test_generated_entries_pass_the_corpus_check(corpus: Path) -> None:
@@ -2167,8 +2223,21 @@ def test_the_real_corpus_holds_generated_fixtures_from_every_clean_seed() -> Non
         for stem in generated_stems()
     }
 
-    assert set(SEEDS) | set(PLAN_SEEDS) <= seeds
-    assert set(PROFILES) == set(SEEDS) | set(PLAN_SEEDS), (
+    # Code-family seeds (`lv-*`) come from each family's own seed table, not from
+    # the registered profiles, so a seed a family forgot to register fails here.
+    code_seeds = (
+        {stem for stems in design.SEED_STEMS.values() for stem in stems}
+        | {stem for stem, *_ in runtime._CORPUS}
+        | {spec.stem for spec in tests_family.SEED_SPECS}
+        | {
+            spec.stem
+            for table in (surface._SECURITY_SITES, surface._DOC_SITES)
+            for spec in surface.parse_sites(table)
+        }
+    )
+
+    assert set(SEEDS) | set(PLAN_SEEDS) | code_seeds <= seeds
+    assert set(PROFILES) == set(SEEDS) | set(PLAN_SEEDS) | code_seeds, (
         "a seed profile this file does not know has no test coverage"
     )
 

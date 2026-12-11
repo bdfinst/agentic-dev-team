@@ -1,0 +1,61 @@
+{
+  "fixture": "lv-doc-csv-ledger-doc-wrong-summary-1",
+  "description": "Generated from lv-doc-csv-ledger: docstring summary describes a different function at ledger.py line 134; a correct review reports doc-wrong-summary-ledger-line-134.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-wrong-summary-ledger-line-134",
+          "anyOf": [
+            "summary",
+            "different function",
+            "another function",
+            "wrong function",
+            "detached",
+            "describes a different",
+            "does not describe",
+            "unrelated"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "largest_expense"
+            ],
+            "places": [
+              {
+                "file": "ledger.py",
+                "line": 134
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-wrong-summary:1",
+        "seed": "lv-doc-csv-ledger",
+        "note": "Label follows from the mutation: docstring summary describes a different function at ledger.py line 134. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § Inline comment drift."
+      }
+    }
+  }
+}

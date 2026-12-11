@@ -1,0 +1,74 @@
+{
+  "fixture": "lv-pf-rollup-drop-with-resource-1",
+  "description": "Generated from lv-pf-rollup: `conn` is opened without `with` in `rollup`, so it is closed only on garbage collection (rollup.py line 30); a correct review reports drop-with-resource-rollup-line-30.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-with-resource-rollup-line-30",
+          "anyOf": [
+            "leak",
+            "context manager",
+            "never closed",
+            "not closed",
+            "unclosed",
+            "never close",
+            "left open",
+            "without closing",
+            "not released",
+            "no close",
+            "file descriptor",
+            "`with`",
+            "with statement",
+            "with block",
+            "try/finally"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`rollup`",
+              "rollup(",
+              ".rollup"
+            ],
+            "places": [
+              {
+                "file": "rollup.py",
+                "line": 30
+              },
+              {
+                "file": "rollup.py",
+                "line": 36
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-with-resource:1",
+        "seed": "lv-pf-rollup",
+        "note": "Label follows from the mutation: `conn` is opened without `with` in `rollup`, so it is closed only on garbage collection (rollup.py line 30). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+      }
+    }
+  }
+}

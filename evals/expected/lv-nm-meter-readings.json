@@ -1,0 +1,25 @@
+{
+  "fixture": "lv-nm-meter-readings",
+  "description": "Clean seed: utility meter usage, tiered billing and outlier detection; every function is a verb phrase, every boolean is a predicate, every number has a named constant and no abbreviation or misleading name appears; a correct review reports nothing.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "requiredFields": [
+        "issues"
+      ],
+      "findingFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Hand-written clean seed for the lens-validation corpus; the generator derives its labelled cases. Not measured against a live run."
+      }
+    }
+  }
+}

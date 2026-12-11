@@ -837,7 +837,7 @@ def test_an_unimportable_evidence_module_blocks_gh_pr_create(
     assert result.returncode == 2, result.stdout + result.stderr
     assert "PR_GATE_BYPASS_REASON" in result.stdout
     assert [event["matched_rule"] for event in _block_events(repo)] == [
-        "gate-setup-failure"
+        "gate-setup-failure-evidence-check"
     ]
 
 
@@ -883,6 +883,19 @@ def test_the_fallback_gate_file_name_and_digest_match_the_shared_modules(
     assert degraded._EMPTY_DIGEST == review_gate_hash.EMPTY_DIGEST
 
 
+@pytest.mark.parametrize(
+    "missing", ["dependency_file_classifier", "pre_commit_doc_classifier"]
+)
+def test_an_unloadable_dependency_classifier_disables_the_exemption(
+    monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    monkeypatch.delitem(sys.modules, "dependency_file_classifier", raising=False)
+    degraded = _load_degraded_hook(monkeypatch, missing)
+
+    assert degraded.DEGRADED is True
+    assert degraded.is_dependency_only_changeset(["package.json"]) is False
+
+
 def test_the_hook_is_not_degraded_when_every_module_imports() -> None:
     assert _ppr.DEGRADED is False
 
@@ -919,3 +932,143 @@ def test_a_shared_module_that_lacks_only_the_gate_file_name_leaves_the_hook_heal
     )
 
     assert json.loads(done.stdout) == {"degraded": False, "gate": name}
+
+
+# --- dependency-only exemption and the named setup-failure check -----------
+
+
+def _commit_files(repo: Path, files: dict[str, str]) -> None:
+    env = hermetic_git_env(home=repo)
+    for name, content in files.items():
+        target = repo / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
+        subprocess.run(["git", "add", name], cwd=repo, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "change"], cwd=repo, env=env, check=True
+    )
+
+
+def _gh_pr_create(repo: Path) -> subprocess.CompletedProcess[str]:
+    return _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
+
+
+def _events(repo: Path) -> list[dict]:
+    log = repo / ".claude" / "metrics" / "boundary-events.jsonl"
+    rows = [json.loads(line) for line in log.read_text().splitlines()]
+    return [row for row in rows if row["hook"] == "pre_pr_review"]
+
+
+def test_a_dependency_only_branch_passes_without_a_review(tmp_path: Path) -> None:
+    deps = _bare_repo_on_feature_branch(tmp_path)
+    _commit_files(deps, {"package.json": "{}\n", "sub/package-lock.json": "{}\n"})
+
+    result = _gh_pr_create(deps)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert [(e["decision"], e["matched_rule"]) for e in _events(deps)] == [
+        ("record", "dependency-only-exempt")
+    ]
+    assert not (deps / ".claude" / "metrics" / "gate-bypass-audit.jsonl").exists()
+
+
+def test_a_dependency_branch_with_a_code_file_still_needs_a_review(
+    tmp_path: Path,
+) -> None:
+    mixed = _bare_repo_on_feature_branch(tmp_path)
+    _commit_files(mixed, {"package.json": "{}\n", "app.py": "x = 1\n"})
+
+    result = _gh_pr_create(mixed)
+
+    assert result.returncode == 2
+    assert "Code review required" in result.stdout
+    assert [e["matched_rule"] for e in _block_events(mixed)] == ["pre-pr-review"]
+
+
+def test_an_empty_branch_diff_names_the_diff_hash_check(tmp_path: Path) -> None:
+    empty = _bare_repo_on_feature_branch(tmp_path)
+
+    result = _gh_pr_create(empty)
+
+    assert result.returncode == 2
+    assert "Failed check (diff-hash)" in result.stdout
+    assert [e["matched_rule"] for e in _block_events(empty)] == [
+        "gate-setup-failure-diff-hash"
+    ]
+
+
+def _raise_os_error(*_args, **_kwargs):
+    raise OSError("broken for the test")
+
+
+@pytest.mark.parametrize(
+    ("target", "name", "replacement", "reason"),
+    [
+        (pr_review_evidence, "_branch_diff", lambda *_a: None, "file-list"),
+        (
+            pr_review_evidence.artifact_paths,
+            "resolve_file",
+            _raise_os_error,
+            "gate-path",
+        ),
+    ],
+    ids=["file-list", "gate-path"],
+)
+def test_gate_setup_failure_names_the_check_that_failed(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    target,
+    name: str,
+    replacement,
+    reason: str,
+) -> None:
+    monkeypatch.setattr(target, name, replacement)
+
+    assert pr_review_evidence.prepare_gate(str(repo)) is None
+    assert pr_review_evidence.probe_gate(str(repo))[1] == reason
+
+
+def test_reading_the_gate_inputs_never_resolves_the_gate_path(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        pr_review_evidence.artifact_paths, "resolve_file", _raise_os_error
+    )
+
+    inputs = pr_review_evidence.read_gate_inputs(str(repo))
+
+    assert inputs is not None
+    assert inputs.diff.files == ["a.ts"]
+
+
+def test_reading_the_gate_inputs_fails_for_an_empty_diff_or_unreadable_file_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    empty = _bare_repo_on_feature_branch(tmp_path)
+    assert pr_review_evidence.read_gate_inputs(str(empty)) is None
+
+    _commit_files(empty, {"a.ts": "v1\n"})
+    monkeypatch.setattr(pr_review_evidence, "_branch_diff", lambda *_a: None)
+    assert pr_review_evidence.read_gate_inputs(str(empty)) is None
+
+
+def test_a_dependency_only_branch_still_honors_the_bypass(tmp_path: Path) -> None:
+    deps = _bare_repo_on_feature_branch(tmp_path)
+    _commit_files(deps, {"package.json": "{}\n"})
+
+    result = _run(
+        {"tool_input": {"command": "gh pr create"}, "cwd": str(deps)},
+        deps,
+        extra_env={"PR_GATE_BYPASS_REASON": "hotfix"},
+    )
+
+    assert result.returncode == 0
+    assert (deps / ".claude" / "metrics" / "gate-bypass-audit.jsonl").is_file()
+
+
+def test_a_missing_empty_digest_constant_blocks_instead_of_allowing(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delattr(pr_review_evidence.review_gate_hash, "EMPTY_DIGEST")
+
+    assert pr_review_evidence.probe_gate(str(repo)) == (None, "diff-hash")

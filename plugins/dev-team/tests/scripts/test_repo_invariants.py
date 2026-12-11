@@ -8,6 +8,7 @@ test noise).
 
 from __future__ import annotations
 
+import functools
 import json
 import sys
 from pathlib import Path
@@ -22,6 +23,18 @@ sys.path.insert(
 )
 
 import repo_invariants
+
+
+@functools.cache
+def _real_pre_pass() -> list:
+    """`run_all(None)` against the real repo, run once: each run walks the whole corpus."""
+    return repo_invariants.run_all(None)
+
+
+@functools.cache
+def _real_sweep() -> list:
+    """`_sweep_all()` against the real repo, run once."""
+    return repo_invariants._sweep_all()
 
 
 class TestSkillScriptsDocumented:
@@ -188,11 +201,11 @@ class TestChangesetScoping:
         self,
     ):
         for check in repo_invariants.CHECKS:
-            assert check(None) == [], check.__name__
+            # `check(None)` is covered by `_real_pre_pass`, which runs every check once.
             assert check([]) == [], check.__name__
 
     def test_run_all_is_clean_against_the_real_repo_with_no_changeset(self):
-        assert repo_invariants.run_all(None) == []
+        assert _real_pre_pass() == []
 
 
 class TestEvalCalibrationBlocks:
@@ -419,7 +432,7 @@ class TestBacklogSweep:
     """
 
     def test_every_sweep_finding_is_well_formed(self):
-        for finding in repo_invariants._sweep_all():
+        for finding in _real_sweep():
             assert set(finding) == {"invariant", "file", "message"}
             assert finding["invariant"] in {
                 "mutation-kill-scripts-documented",
@@ -433,7 +446,7 @@ class TestBacklogSweep:
         """The whole point of the flag: the pre-pass stays silent on legacy
         findings, `--all` surfaces them. If these ever agreed, the scoping
         would be doing nothing."""
-        assert len(repo_invariants._sweep_all()) > len(repo_invariants.run_all(None))
+        assert len(_real_sweep()) > len(_real_pre_pass())
 
 
 class TestContractFailureShapesDocumented:

@@ -13,6 +13,7 @@ not reprice an old run.
 
 from __future__ import annotations
 
+import functools
 import json
 from pathlib import Path
 
@@ -21,7 +22,7 @@ import pytest
 from model_effort import estimate, external, paths
 from model_effort.agent_file import load_agent_file
 from model_effort.agent_spec import build_agent_spec
-from model_effort.arm import Arm
+from model_effort.arm import Arm, SystemPrompt
 from model_effort.fixtures import resolve_fixtures
 
 # An arm may cost less than estimated, never more.
@@ -41,19 +42,29 @@ def _artifacts() -> list[Path]:
     return sorted(paths.RUNS_DIR.glob("*.json"))
 
 
+@functools.cache
+def _fixture(agent: str, stem: str):
+    """The resolved fixture. Resolving reads every expected entry from disk, and
+    the same few fixtures recur across hundreds of arms, so resolve each once."""
+    (fixture,) = resolve_fixtures(agent, [stem], paths.EXPECTED_DIR, paths.FIXTURES_DIR)
+    return fixture
+
+
 def _arm_estimate_usd(
     agent: str, system_prompt: str, arm: dict, pricing: dict
 ) -> float:
     """Today's estimate for the trials the arm actually ran, fixture by fixture."""
-    model_arm = Arm(arm["label"], arm["model_id"], arm["effort"])
+    model_arm = Arm(
+        arm["label"],
+        arm["model_id"],
+        arm["effort"],
+        SystemPrompt(system_prompt, "agent.md"),
+    )
     total = 0.0
     for fixture_block in arm["fixtures"]:
-        (fixture,) = resolve_fixtures(
-            agent, [fixture_block["stem"]], paths.EXPECTED_DIR, paths.FIXTURES_DIR
-        )
+        fixture = _fixture(agent, fixture_block["stem"])
         run_estimate = estimate.estimate_run(
             [model_arm],
-            system_prompt,
             [fixture],
             len(fixture_block["trials"]),
             pricing,

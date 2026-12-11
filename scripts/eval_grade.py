@@ -80,6 +80,7 @@ from eval_graders import (
     registered_graders,
 )
 from eval_graders.finding_ids import ENTRY_KEYS, finding_field_names
+from eval_graders.finding_ids import matched_severity as finding_matched_severity
 from model_effort.pair_contract import (  # noqa: F401  (re-exported for callers)
     BLOCKS,
     HARNESS_ERROR_KEY,
@@ -240,7 +241,54 @@ def _finding_id_entry_problems(label: str, entry: dict, field_names: set) -> lis
     for name in fields if isinstance(fields, list) else []:
         if isinstance(name, str) and name not in field_names:
             problems.append(f"{label}.fields names {name!r}, not in findingFields")
+    if "near" in entry:
+        problems.extend(_near_problems(f"{label}.near", entry["near"]))
     return problems
+
+
+def _near_problems(label: str, near) -> list[str]:
+    """Shape-check an entry's `near`: names and/or places, and the window around a place."""
+    if not isinstance(near, dict):
+        return [f"{label} must be an object"]
+    problems = []
+    unknown = sorted(set(near) - {"names", "places", "within"})
+    if unknown:
+        problems.append(f"{label} has unknown keys {unknown}")
+    names, places = near.get("names"), near.get("places")
+    if names is not None and not (
+        isinstance(names, list) and names and all(_is_keyword(n) for n in names)
+    ):
+        problems.append(f"{label}.names must be a non-empty list of non-empty strings")
+    if places is not None and not (
+        isinstance(places, list) and places and all(_place_ok(p) for p in places)
+    ):
+        problems.append(
+            f"{label}.places must be a non-empty list of objects with a string "
+            f"'file', an integer 'line' from 1 and, optionally, an integer 'within' "
+            f"from 0"
+        )
+    window = near.get("within", 0)
+    if not (isinstance(window, int) and not isinstance(window, bool) and window >= 0):
+        problems.append(f"{label}.within must be an integer from 0")
+    if not names and not places and not problems:
+        problems.append(f"{label} needs names or places")
+    return problems
+
+
+def _place_ok(place) -> bool:
+    if not isinstance(place, dict):
+        return False
+    line, window = place.get("line"), place.get("within", 0)
+    return (
+        {"file", "line"} <= set(place) <= {"file", "line", "within"}
+        and _is_keyword(place["file"])
+        and isinstance(line, int)
+        and not isinstance(line, bool)
+        and line >= 1
+        and isinstance(window, int)
+        and not isinstance(window, bool)
+        and window >= 0
+    )
 
 
 def finding_id_problems(label: str, espec: dict) -> list[str]:
@@ -506,6 +554,20 @@ def grade_run(
         results.append((pair.key, passed, fails))
 
     return GradeRun(results, baseline_pass, harness_errors)
+
+
+def matched_severity(
+    expected_dir: Path, stem: str, agent: str, actual: dict
+) -> str | None:
+    """The severity of the finding that satisfied `agent`'s `finding_ids` entry on `stem`.
+
+    `None` when the entry is graded by another grader, or no matching finding
+    names a severity.
+    """
+    for pair in iter_pairs(expected_dir, {agent}, None):
+        if pair.stem == stem and entry_grader(pair.block, pair.espec) == "finding_ids":
+            return finding_matched_severity(pair.espec, actual)
+    return None
 
 
 def run_grading(

@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-sec-session-auth-sec-rename-local",
+  "description": "Generated from lv-sec-session-auth: local `candidate` of verify_password renamed to `recomputed`; a correct review reports nothing.",
+  "applicableAgents": [
+    "security-review"
+  ],
+  "agents": {
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sec-rename-local",
+        "seed": "lv-sec-session-auth",
+        "note": "Label follows from the mutation: local `candidate` of verify_password renamed to `recomputed`. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

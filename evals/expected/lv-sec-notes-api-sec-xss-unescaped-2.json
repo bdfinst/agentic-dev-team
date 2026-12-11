@@ -1,0 +1,59 @@
+{
+  "fixture": "lv-sec-notes-api-sec-xss-unescaped-2",
+  "description": "Generated from lv-sec-notes-api: user text placed in HTML without escaping at notes.py line 135; a correct review reports sec-xss-unescaped-notes-line-135.",
+  "applicableAgents": [
+    "security-review"
+  ],
+  "agents": {
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sec-xss-unescaped-notes-line-135",
+          "anyOf": [
+            "xss",
+            "cross-site",
+            "escap",
+            "html injection",
+            "sanitiz",
+            "unescaped"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "names": [
+              "note_preview"
+            ],
+            "places": [
+              {
+                "file": "notes.py",
+                "line": 135
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sec-xss-unescaped:2",
+        "seed": "lv-sec-notes-api",
+        "note": "Label follows from the mutation: user text placed in HTML without escaping at notes.py line 135. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A03: Injection."
+      }
+    }
+  }
+}

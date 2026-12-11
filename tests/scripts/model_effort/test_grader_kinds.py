@@ -16,7 +16,7 @@ import ab_harness_path  # noqa: F401  (puts the harness on sys.path first)
 import model_effort_ab
 import pytest
 from ab_constants import NOW, SONNET_MODEL_ID, TEST_PRICING
-from ab_inputs import FixedRng, eval_paths_with, snapshot_paths_with, write_agent_file
+from ab_inputs import FixedRng, eval_paths_with, trial_config, write_agent_file
 from ab_stub_claude import StubClaude, flag_value, init_event, result_event, stream_of
 from model_effort import (
     answer_key,
@@ -40,7 +40,7 @@ from model_effort import (
     trial_count,
     work_diff,
 )
-from model_effort.arm import Arm
+from model_effort.arm import Arm, SystemPrompt
 from model_effort.errors import UsageError
 from model_effort.fixtures import staged_name
 from model_effort.formatting import format_usd
@@ -872,13 +872,7 @@ class TestTestsPassRun:
         )
         stub = _stub(tmp_path, sleep=5)
         config = dataclasses.replace(
-            invocation.TrialConfig(
-                arm=Arm("candidate", "haiku", "low"),
-                system_prompt="p",
-                profile=tools.ToolProfile(("Read",), (), ()),
-                snapshot_paths=snapshot_paths_with(),
-                claude_bin=str(stub.path),
-            ),
+            trial_config(stub, enabled_tools=("Read",)),
             test_commands=("{python} marker.py",),
         )
 
@@ -1139,11 +1133,8 @@ class TestBashSandbox:
 
     def _config(self, **overrides) -> invocation.TrialConfig:
         return dataclasses.replace(
-            invocation.TrialConfig(
-                arm=Arm("candidate", "haiku", "low"),
-                system_prompt="p",
-                profile=tools.ToolProfile(("Read", "Bash"), (), ()),
-                snapshot_paths=snapshot_paths_with(),
+            trial_config(
+                claude_bin=invocation.DEFAULT_CLAUDE_BIN, enabled_tools=("Read", "Bash")
             ),
             **overrides,
         )
@@ -1373,13 +1364,7 @@ class TestWorkDiff:
         fixture.mkdir()
         (fixture / "doc.md").write_text("text")
         stub = _stub(tmp_path, tamper=True)
-        config = invocation.TrialConfig(
-            arm=Arm("candidate", "haiku", "low"),
-            system_prompt="p",
-            profile=tools.ToolProfile(("Read",), (), ()),
-            snapshot_paths=snapshot_paths_with(),
-            claude_bin=str(stub.path),
-        )
+        config = trial_config(stub, enabled_tools=("Read",))
 
         sandboxed = runner.run_trial(fixture, dataclasses.replace(config, sandbox=True))
         read_only = runner.run_trial(fixture, config)
@@ -1394,12 +1379,8 @@ class TestWorkDiff:
         fixture.write_text("text")
         (tmp_path / "idle").mkdir()
         (tmp_path / "tamper").mkdir()
-        config = invocation.TrialConfig(
-            arm=Arm("candidate", "haiku", "low"),
-            system_prompt="p",
-            profile=tools.ToolProfile(("Read",), (), ()),
-            snapshot_paths=snapshot_paths_with(),
-            claude_bin=str(_stub(tmp_path / "idle").path),
+        config = dataclasses.replace(
+            trial_config(_stub(tmp_path / "idle"), enabled_tools=("Read",)),
             sandbox=True,
         )
         tampering = dataclasses.replace(
@@ -1787,10 +1768,14 @@ class TestJudgeCost:
             expected_clean=False,
         )
         judge = rubric_file.Judge(OPUS_JUDGE, "high", Path("r.md"), RUBRIC_TEXT, ("a",))
-        arms = [Arm("baseline", "haiku", "low"), Arm("candidate", "sonnet", "low")]
+        prompt = SystemPrompt("p", "agent.md")
+        arms = [
+            Arm("baseline", "haiku", "low", prompt),
+            Arm("candidate", "sonnet", "low", prompt),
+        ]
 
-        one = estimate.estimate_run(arms, "p", [fixture], 1, PRICING, judge=judge)
-        three = estimate.estimate_run(arms, "p", [fixture], 3, PRICING, judge=judge)
+        one = estimate.estimate_run(arms, [fixture], 1, PRICING, judge=judge)
+        three = estimate.estimate_run(arms, [fixture], 3, PRICING, judge=judge)
 
         assert one.judge_usd > 0
         assert three.judge_usd == pytest.approx(3 * one.judge_usd)
@@ -1800,7 +1785,7 @@ class TestJudgeCost:
         self, tmp_path
     ):
         judge = rubric_file.Judge(OPUS_JUDGE, "high", Path("r.md"), RUBRIC_TEXT, ("a",))
-        arms = [Arm("baseline", "haiku", "low")]
+        arms = [Arm("baseline", "haiku", "low", SystemPrompt("p", "agent.md"))]
 
         def estimate_judge_usd(name: str) -> float:
             path = tmp_path / name
@@ -1812,7 +1797,7 @@ class TestJudgeCost:
                 expected_clean=False,
             )
             return estimate.estimate_run(
-                arms, "p", [fixture], 1, PRICING, judge=judge
+                arms, [fixture], 1, PRICING, judge=judge
             ).judge_usd
 
         short = estimate_judge_usd("a")
@@ -1952,6 +1937,22 @@ class TestTierChangeEligibility:
 
         assert (
             artifact.tier_change_eligible(runs, grader_config.DEFAULT_GRADING) is False
+        )
+
+    def test_an_arm_is_not_held_to_a_fixture_the_plan_never_gave_it(self):
+        runs = self._arm_runs({"baseline": 10, "candidate": 10})
+        stem = runs[0].fixture_trials[0].stem
+        planned = [("baseline", stem), ("candidate", stem)]
+
+        assert (
+            artifact.tier_change_eligible(runs, self.RUBRIC, planned_pairs=planned)
+            is True
+        )
+        assert (
+            artifact.tier_change_eligible(
+                runs, self.RUBRIC, planned_pairs=[*planned, ("baseline", "never-ran")]
+            )
+            is False
         )
 
     def test_deterministic_graders_are_eligible_with_any_completed_trials(self):

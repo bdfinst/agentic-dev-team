@@ -1,0 +1,63 @@
+{
+  "fixture": "lv-doc-event-bus-doc-wrong-summary-1",
+  "description": "Generated from lv-doc-event-bus: docstring summary describes a different function at bus.py line 82; a correct review reports doc-wrong-summary-bus-line-82.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-wrong-summary-bus-line-82",
+          "anyOf": [
+            "summary",
+            "different function",
+            "another function",
+            "wrong function",
+            "detached",
+            "describes a different",
+            "does not describe",
+            "unrelated"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`topics`",
+              "topics(",
+              ".topics"
+            ],
+            "places": [
+              {
+                "file": "bus.py",
+                "line": 82
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-wrong-summary:1",
+        "seed": "lv-doc-event-bus",
+        "note": "Label follows from the mutation: docstring summary describes a different function at bus.py line 82. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § Inline comment drift."
+      }
+    }
+  }
+}

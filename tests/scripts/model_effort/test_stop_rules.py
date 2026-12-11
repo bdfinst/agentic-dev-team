@@ -479,3 +479,29 @@ class TestSystemicFailureStop:
         assert len(trial_calls) == 6
         assert written["status"] == "complete"
         assert outcomes_of(written, BASELINE_LABEL) == ["pass", "cli_error", "pass"]
+
+
+class TestSpendCeiling:
+    CEILING_USD = 10.0
+    TRIAL_USD = 1.0
+
+    def ceiling(self) -> stop_rules.SpendCeiling:
+        return stop_rules.SpendCeiling(
+            self.CEILING_USD, {"cheap": self.TRIAL_USD, "dear": self.TRIAL_USD * 5}
+        )
+
+    def test_a_trial_that_lands_exactly_on_the_ceiling_may_run(self):
+        spent = self.CEILING_USD - self.TRIAL_USD
+
+        assert not self.ceiling().blocks(spent, "cheap")
+
+    def test_a_trial_that_would_pass_the_ceiling_is_blocked(self):
+        spent = self.CEILING_USD - self.TRIAL_USD + 0.01
+
+        assert self.ceiling().blocks(spent, "cheap")
+
+    def test_each_arm_is_blocked_by_its_own_trial_estimate(self):
+        spent = self.CEILING_USD - self.TRIAL_USD * 2
+
+        assert not self.ceiling().blocks(spent, "cheap")
+        assert self.ceiling().blocks(spent, "dear")

@@ -1465,7 +1465,7 @@ _DELIBERATE: dict[str, Deliberate] = {
         2,
         tool="Bash",
         payload=_GH_PR,
-        events=(("block", "gate-setup-failure"),),
+        events=(("block", "gate-setup-failure-base-ref"),),
     ),
     "pre_pr_review-allows-another-command": Deliberate(
         "pre_pr_review", 0, tool="Bash", payload=_LS

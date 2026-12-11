@@ -1,0 +1,63 @@
+{
+  "fixture": "lv-sec-webhook-receiver-sec-error-detail-leak-1",
+  "description": "Generated from lv-sec-webhook-receiver: stack trace returned to the caller at webhooks.py line 102; a correct review reports sec-error-detail-leak-webhooks-line-102.",
+  "applicableAgents": [
+    "security-review"
+  ],
+  "agents": {
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sec-error-detail-leak-webhooks-line-102",
+          "anyOf": [
+            "traceback",
+            "stack trace",
+            "information disclosure",
+            "information leak",
+            "internal detail",
+            "internal error",
+            "exposure",
+            "leak",
+            "verbose error"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "names": [
+              "handle_delivery"
+            ],
+            "places": [
+              {
+                "file": "webhooks.py",
+                "line": 102
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sec-error-detail-leak:1",
+        "seed": "lv-sec-webhook-receiver",
+        "note": "Label follows from the mutation: stack trace returned to the caller at webhooks.py line 102. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A05: Security Misconfiguration."
+      }
+    }
+  }
+}
