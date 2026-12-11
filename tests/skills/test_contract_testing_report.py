@@ -760,7 +760,12 @@ def test_the_restore_command_names_the_root_so_it_runs_from_any_directory(
     (repo / "src" / "Service.java").write_text("changed\n", encoding="utf-8")
     monkeypatch.chdir(repo / "src")
     _, out = verify(repo, record, capsys)
-    assert f"git -C {repo} --literal-pathspecs checkout -- src/Service.java" in out
+    command = out.split("Restore it: ", 1)[1].split("\n", 1)[0]
+    assert command == f"git -C {repo} --literal-pathspecs checkout -- src/Service.java"
+    subprocess.run(shlex.split(command), check=True, cwd=repo / "src")
+    assert (repo / "src" / "Service.java").read_text(encoding="utf-8") == (
+        "class Service {}\n"
+    )
 
 
 def test_a_relative_root_still_gives_an_absolute_restore_command(
@@ -769,9 +774,13 @@ def test_a_relative_root_still_gives_an_absolute_restore_command(
     (repo / "src" / "Service.java").write_text("changed\n", encoding="utf-8")
     monkeypatch.chdir(repo)
     capsys.readouterr()
-    main(["tree", "verify", ".", str(record)])
+    code = main(["tree", "verify", ".", str(record)])
     out = capsys.readouterr().out
-    assert f"git -C {repo} --literal-pathspecs checkout" in out
+    assert code == 1
+    assert (
+        f"Restore it: git -C {repo} --literal-pathspecs checkout -- src/Service.java"
+        in out
+    )
 
 
 def test_a_glob_character_in_a_name_is_restored_literally(repo, record, capsys):

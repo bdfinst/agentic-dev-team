@@ -15,9 +15,6 @@ FUZZ_DOC = SKILL_DIR / "references" / "rest" / "fuzz-tests.md"
 TOOL_STACKS = SKILL_DIR / "references" / "tool-stacks.md"
 
 
-# --- a seeded-bad provider fails exactly its check -----------------------
-
-
 # --- the documented checks, kinds, and commands ----------------------------
 
 DOC_TEXT = FUZZ_DOC.read_text(encoding="utf-8")

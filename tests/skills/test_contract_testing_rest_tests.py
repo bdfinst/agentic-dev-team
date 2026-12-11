@@ -14,9 +14,6 @@ PROVIDER_DOC = SKILL_DIR / "references" / "rest" / "provider-tests.md"
 TOOL_STACKS = SKILL_DIR / "references" / "tool-stacks.md"
 
 
-# --- a seeded-bad provider fails exactly its check -------------------------
-
-
 # --- the documented checks, mutations, reports, and commands -----------------
 
 DOC_TEXT = PROVIDER_DOC.read_text(encoding="utf-8")

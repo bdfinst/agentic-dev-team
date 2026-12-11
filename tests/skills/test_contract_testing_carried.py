@@ -11,13 +11,6 @@ problems it finds, so a test can hand it a seeded-bad input and see it fail:
   image with no tag;
 - rerun: a rerun replaces an unedited generated file, leaves an edited one, and
   prints the same command;
-- other tool: a project that holds a Pact dependency or Pact file is asked about it
-  before any test type is written;
-- non-production: the live check takes its endpoint from the environment, stops
-  before it contacts a host when none is set, and is not a command of the type;
-- writes: the run changes no file but the generated ones, as the tree record and
-  verify judge;
-- no AI Copilot: no doc, generated file, or printed command of the type sets it;
 - verified: each tool is marked `verified` with a planted-defect run, and each
   mutation names the check that must fail.
 
@@ -201,6 +194,25 @@ def test_no_rest_document_names_a_floating_image_or_tag(rest_texts):
     assert problems == []
 
 
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ("run `docker run --rm x/y`", "doc: x/y has no tag"),
+        (
+            "run `docker run --rm x/y:stable`",
+            "doc: x/y:stable is not tagged with a pin",
+        ),
+        (
+            "run `npm install z@latest`",
+            "doc: names a latest tag",
+        ),
+    ],
+    ids=["no-tag", "non-pin-tag", "latest-tag"],
+)
+def test_a_floating_image_or_tag_fails_the_pin_check(text, problem):
+    assert problem in floating_problems("doc", text)
+
+
 def test_a_docker_command_that_cannot_be_parsed_fails_the_pin_check():
     problems = floating_problems(
         "doc", "run `docker run --rm 'stoplight/spectral:6.17.1`"
@@ -329,12 +341,6 @@ def test_a_seeded_bad_rerun_overwrites_a_file_that_has_no_header(rest_texts, tmp
 def test_the_types_that_write_no_file_hold_no_titled_block(rest_texts):
     no_file = {t.name for t in TYPES if not written_files(t, rest_texts)}
     assert no_file == NO_FILE_TYPES
-
-
-# --- live check on a non-production endpoint --------------------------------
-
-
-# --- writes only generated and allowed files --------------------------------
 
 
 # --- seen to fail once before it is reported passing ------------------------
