@@ -1,24 +1,26 @@
 ---
 name: contract-testing
-description: "Write consumer and provider contract tests with Microcks, run as an ephemeral pinned container. Use when: \"add contract tests\", \"test this API against its contract\", \"set up Microcks\"."
+description: "Write consumer and provider contract tests. REST gets spec lint, diff, conformance, fuzz and tolerance tests; other protocols use Microcks in a pinned container. Use when: \"add contract tests\", \"test this API against its contract\", \"set up Microcks\"."
 role: worker
 user-invocable: true
-argument-hint: "[<target>] [--component <name>] [--stack <id>] [--yes] [--unattended] [--choose-tools] [--include-writes <op,...>]"
+argument-hint: "[<target>] [--component <name>] [--stack <id>] [--yes] [--unattended] [--choose-tools] [--provider-spec <path|url>] [--spec-version <v>] [--include-writes <op,...>]"
 allowed-tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 
 # Contract Testing
 
-Role: worker. This skill writes consumer and provider contract tests for one component, using Microcks as an ephemeral container for each test run. It needs no earlier `/cd-test-architecture` report.
+Role: worker. This skill writes consumer and provider contract tests for one component. A REST component gets the `rest` profile. Every other protocol gets Microcks as an ephemeral container for each test run. It needs no earlier `/cd-test-architecture` report.
 
 ## Parse Arguments
 
 - Positional: `<target>`. The repo path. It defaults to the current directory.
 - `--component <name>` — the component to test. Ask for it only when you omit it and the target has more than one component.
-- `--stack <id>` — a `test-stack-profiles` key. It overrides stack detection. [tool-detection](references/tool-detection.md#stack-detection) lists the keys.
+- `--stack <id>` — a `test-stack-profiles` key. It overrides stack detection. A key with no module row in tool-detection uses only the `container-runtime` and `cli` rows. [tool-detection](references/tool-detection.md#stack-detection) lists the keys.
 - `--yes` — approves the component and its roles. Every other gate that needs an answer stops at its stop row instead of asking.
 - `--unattended` — never ask a question. Stop at the first gate that needs a human (see Stop conditions). The run is also unattended when `DEV_TEAM_AUTO_APPROVE=1` is set or stdin is not a TTY, as in the [Human Oversight Protocol](../human-oversight-protocol/SKILL.md#audit-trail).
 - `--choose-tools` — ask for the tool of each test type again, even when stored choices exist. [tool-preferences](references/tool-preferences.md) says how.
+- `--provider-spec <path|url>` — the provider's spec. A REST consumer run needs it. [consumer-spec](references/rest/consumer-spec.md) says what is accepted.
+- `--spec-version <v>` — the pinned version of that spec. A REST consumer run needs it too.
 - `--include-writes <op,...>` — the write operations (POST, PUT, PATCH, DELETE), each named `VERB /path`, to include in the printed scheduled verification command. Without it, that command runs only GET and HEAD operations. It does not limit the generated tests, which run before merge against the local system under test or mock.
 
 ## Glossary
@@ -45,10 +47,10 @@ Select one profile from the protocol of the component's contract artifact, or of
 
 | Protocol | Profile | Test types |
 | --- | --- | --- |
-| OpenAPI (REST) | [microcks-only](references/profiles/microcks-only.md) | provider conformance, consumer request validation |
+| OpenAPI (REST) | [rest](references/profiles/rest.md) | spec lint, breaking-change diff, provider conformance, provider fuzzing, consumer request validation, consumer tolerance, live provider check |
 | AsyncAPI, GraphQL, gRPC, SOAP | [microcks-only](references/profiles/microcks-only.md) | provider conformance, consumer request validation |
 
-The `rest` profile replaces the REST row when it ships. When it is selected, [tool-choice](references/rest/tool-choice.md) prints the tool for each test type from [tool-stacks](references/tool-stacks.md) after step 3, then asks the user to accept, change, or skip. After step 4 it lints the spec, and a lint failure follows the [lint-failure stop](references/report-and-rerun.md#lint-failure-stop), which offers the [spec patch](references/spec-patch.md). [tool-preferences](references/tool-preferences.md) reuses stored choices and sets the unattended pick. `microcks-only` skips all three.
+The `rest` profile replaces the `microcks-only` pointers of steps 2, 5 and 6 with its [run order](references/profiles/rest.md#run-order). [tool-choice](references/rest/tool-choice.md) prints the tool for each test type from [tool-stacks](references/tool-stacks.md) after step 3, then asks the user to accept, change, or skip. After step 4 it lints the spec, and a lint failure follows the [lint-failure stop](references/report-and-rerun.md#lint-failure-stop), which offers the [spec patch](references/spec-patch.md). [tool-preferences](references/tool-preferences.md) reuses stored choices and sets the unattended pick. `microcks-only` skips all three.
 
 ## Steps
 
@@ -131,7 +133,6 @@ Each row has an id. Other sections and the references name a row by its id, as i
 ## Flag rules
 
 - `--yes` approves the component and its roles. An unattended run asks no question. Any gate that still needs an answer stops at its row in Stop conditions, and a drafted artifact still needs a human.
-- `--stack <id>` replaces detection. A key with no module row in tool-detection uses only the `container-runtime` and `cli` rows.
 
 ## Audit trail
 
@@ -141,8 +142,7 @@ Each human gate (roles, artifact or draft approval, other-tool) and each `--yes`
 
 - Write only test code, test configuration, test dependencies, contract artifacts, the audit entry, the tool preferences file `.claude/contract-testing-preferences.json`, and the spec patch file. Edit a contract artifact only by applying a spec patch that the user approved. Never change production code or pipeline files.
 - Publish every Microcks port on loopback only: `docker run -p 127.0.0.1:<host>:<container>`, or a loopback host binding in Testcontainers.
-- Quote the target and the component in every printed command.
-- Never enable Microcks AI Copilot. [contract-artifacts](references/contract-artifacts.md#ai-copilot) names the setting.
+- Quote the target and the component in every printed command. Never enable Microcks AI Copilot. [contract-artifacts](references/contract-artifacts.md#ai-copilot) names the setting.
 - Be concise. Report each gate's outcome and the next command, nothing more.
 
 ## Final line

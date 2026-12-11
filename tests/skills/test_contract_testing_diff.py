@@ -364,9 +364,9 @@ def test_each_stack_command_runs_the_tool_that_tool_stacks_suggests_at_its_pin()
     tools = suggested_diff_tools()
     assert commands.keys() == tools.keys()
     for stack, (tool, _pin) in tools.items():
-        executable = {"LimeFlight.OpenAPI.Diff.CLI": "openapi-diff"}.get(tool, tool)
-        assert executable in commands[stack], stack
-        assert ("<pin>" in commands[stack]) == (stack in ("spring-boot", "cli")), stack
+        assert tool == "oasdiff", stack
+        assert tool in commands[stack], stack
+        assert ("<pin>" in commands[stack]) == (stack != "node"), stack
 
 
 def test_each_command_takes_the_baseline_and_the_spec_as_placeholders():

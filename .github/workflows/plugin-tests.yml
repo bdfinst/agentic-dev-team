@@ -118,6 +118,11 @@ jobs:
           sudo apt-get update && sudo apt-get install -y jq python3-yaml python3-pip
           sudo python3 -m pip install --ignore-installed pytest pytest-asyncio
 
+      # The contract-testing parity tests run the real spectral, prism,
+      # schemathesis and oasdiff, and fail under CI when one is missing.
+      - name: Install REST contract tools
+        uses: ./.github/actions/install-rest-contract-tools
+
       - name: Hook and script unit tests, one shard (via ci-local)
         env:
           CI_LOCAL_SHARD: ${{ matrix.shard }}/4
@@ -281,6 +286,9 @@ jobs:
       # and fails under CI without this install.
       - name: Install node dev dependencies
         run: npm ci --ignore-scripts
+
+      - name: Install REST contract tools
+        uses: ./.github/actions/install-rest-contract-tools
 
       - name: Python ceiling check, one shard (via ci-local)
         env:

@@ -279,7 +279,7 @@ def with_text(
 
 def with_printed(old: str, new: str) -> Callable[[dict, dict], tuple[dict, dict]]:
     def mutate(texts: dict, printed: dict) -> tuple[dict, dict]:
-        assert all(old in text for text in printed.values() if "docker" in text)
+        assert any(old in text for text in printed.values()), f"{old!r} is not printed"
         return texts, {s: t.replace(old, new) for s, t in printed.items()}
 
     return mutate

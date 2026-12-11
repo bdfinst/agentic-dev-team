@@ -287,6 +287,21 @@ Retiring a tool from the plugin (deleting its entry and adapter) additionally fo
 [adapter deprecation policy](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/static-analysis-integration/maintenance.md):
 demote, warn, then remove at the next major contract version. Never delete silently.
 
+## Bumping a `/contract-testing` REST tool pin
+
+The `node` section of
+[`skills/contract-testing/references/tool-stacks.md`](../skills/contract-testing/references/tool-stacks.md)
+holds the pin of spectral, oasdiff, schemathesis, and prism. CI installs those
+four tools from it with `scripts/install_rest_contract_tools.py`, so a bump
+needs no second edit there.
+
+1. Edit the `Pin` and `Install` cells of every row of that tool, in every stack section.
+2. Re-run the tool on the spike fixtures and update the matching rows of
+   [`docs/spikes/rest-contract-tools-spike.md`](../../../docs/spikes/rest-contract-tools-spike.md).
+3. Run `tests/docs/test_tool_stacks_match_spike.py` and the parity tests in
+   `tests/skills/test_contract_testing_*.py` with the four tools on `PATH`.
+   Without a tool, a parity test skips locally and fails when `CI` is set.
+
 ## Bumping the `/contract-testing` Microcks pin
 
 The pin block in

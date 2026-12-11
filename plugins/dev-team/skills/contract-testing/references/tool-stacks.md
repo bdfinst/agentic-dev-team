@@ -15,7 +15,7 @@ The tool to suggest for each REST test type, by stack. The test types are the ro
 | Test type | Tool | Role | Pin | Install | Mark | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | Spec lint | spectral | suggested | 6.17.1 | `npm install --save-exact @stoplight/spectral-cli@6.17.1` | verified | Clean: `No results with a severity of 'error' found!`. Defect: `✖ 4 problems (4 errors, 0 warnings, 0 infos, 0 hints)`. |
-| Breaking-change diff | openapi-diff | suggested | 2.1.7 | `curl -O https://repo1.maven.org/maven2/org/openapitools/openapidiff/openapi-diff-cli/2.1.7/openapi-diff-cli-2.1.7-all.jar` | verified | Clean: `API changes are backward compatible`. Defect: `API changes broke backward compatibility`. |
+| Breaking-change diff | oasdiff | suggested | 1.42.0 | `docker pull tufin/oasdiff:v1.42.0` | verified | Clean: `No breaking changes to report, but the specs are different.`. Defect: `4 changes: 4 error, 0 warning, 0 info`. |
 | Provider conformance | schemathesis | suggested | 4.35.3 | `uv pip install schemathesis==4.35.3` | verified | Clean: `4 generated, 4 passed`. Defect: `ST108 Response violates schema: 2`. |
 | Provider fuzzing | schemathesis | suggested | 4.35.3 | `uv pip install schemathesis==4.35.3` | verified | Clean: `63 generated, 63 passed`. Defect: `81 generated, 1 found 2 unique failures`. |
 | Consumer request validation | openapi-request-validator | suggested | 3.0.0 | Add the Maven dependency `com.atlassian.oai:openapi-request-validator-core:3.0.0` | verified | Valid: `valid: POST /orders`. Defect: `invalid: validation.request.body.schema.required: required property 'quantity' not found`. |
@@ -39,8 +39,8 @@ The tool to suggest for each REST test type, by stack. The test types are the ro
 | Test type | Tool | Role | Pin | Install | Mark | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | Spec lint | spectral | suggested | 6.17.1 | `npm install --save-exact @stoplight/spectral-cli@6.17.1` | verified | Clean: `No results with a severity of 'error' found!`. Defect: `✖ 4 problems (4 errors, 0 warnings, 0 infos, 0 hints)`. |
-| Breaking-change diff | LimeFlight.OpenAPI.Diff.CLI | suggested | 3.0.9 | `dotnet tool install LimeFlight.OpenAPI.Diff.CLI --version 3.0.9` | verified | Clean: `Compatible`. Defect: `Incompatible` and `Removed sku`. |
-| Breaking-change diff | Criteo.OpenApi.Comparator.Cli | alternative | 0.8.3 | `dotnet tool install Criteo.OpenApi.Comparator.Cli --version 0.8.3` | unverified | Always exits 0, so it cannot gate a build. Reports an additive response property as an error: `AddedPropertyInResponse`, `type = Error`. Use LimeFlight.OpenAPI.Diff.CLI. |
+| Breaking-change diff | oasdiff | suggested | 1.42.0 | `docker pull tufin/oasdiff:v1.42.0` | verified | Clean: `No breaking changes to report, but the specs are different.`. Defect: `4 changes: 4 error, 0 warning, 0 info`. |
+| Breaking-change diff | Criteo.OpenApi.Comparator.Cli | alternative | 0.8.3 | `dotnet tool install Criteo.OpenApi.Comparator.Cli --version 0.8.3` | unverified | Always exits 0, so it cannot gate a build. Reports an additive response property as an error: `AddedPropertyInResponse`, `type = Error`. Use oasdiff. |
 | Provider conformance | schemathesis | suggested | 4.35.3 | `uv pip install schemathesis==4.35.3` | verified | Clean: `4 generated, 4 passed`. Defect: `ST108 Response violates schema: 2`. |
 | Provider fuzzing | schemathesis | suggested | 4.35.3 | `uv pip install schemathesis==4.35.3` | verified | Clean: `63 generated, 63 passed`. Defect: `81 generated, 1 found 2 unique failures`. |
 | Consumer request validation | Microsoft.OpenApi | suggested | 3.11.1 | Add `#:package Microsoft.OpenApi@3.11.1`, `#:package Microsoft.OpenApi.YamlReader@3.11.1`, and `#:package JsonSchema.Net@9.7.1` to the validator program | verified | Valid: `valid: POST /orders`. Defect: `invalid: required: Required properties ["quantity"] are not present`. |

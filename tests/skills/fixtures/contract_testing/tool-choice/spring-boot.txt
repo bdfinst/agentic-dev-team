@@ -3,7 +3,7 @@ stack: spring-boot
 tool stack: spring-boot
 
 $ command -v spectral -> not found
-$ command -v openapi-diff -> not found
+$ command -v oasdiff -> not found
 $ command -v schemathesis -> not found
 $ command -v openapi-request-validator -> not found
 $ command -v wiremock -> not found
@@ -11,14 +11,14 @@ $ command -v wiremock -> not found
 | Test type | Tool | Pin | Mark |
 | --- | --- | --- | --- |
 | Spec lint | spectral | 6.17.1 | verified |
-| Breaking-change diff | openapi-diff | 2.1.7 | verified |
+| Breaking-change diff | oasdiff | 1.42.0 | verified |
 | Provider conformance | schemathesis | 4.35.3 | verified |
 | Provider fuzzing | schemathesis | 4.35.3 | verified |
 | Consumer request validation | openapi-request-validator | 3.0.0 | verified |
 | Consumer tolerance | wiremock | 3.13.2 | verified |
 
 - spectral: `npm install --save-exact @stoplight/spectral-cli@6.17.1`
-- openapi-diff: `curl -O https://repo1.maven.org/maven2/org/openapitools/openapidiff/openapi-diff-cli/2.1.7/openapi-diff-cli-2.1.7-all.jar`
+- oasdiff: `docker pull tufin/oasdiff:v1.42.0`
 - schemathesis: `uv pip install schemathesis==4.35.3`
 - openapi-request-validator: Add the Maven dependency `com.atlassian.oai:openapi-request-validator-core:3.0.0`
 - wiremock: `curl -O https://repo1.maven.org/maven2/org/wiremock/wiremock-standalone/3.13.2/wiremock-standalone-3.13.2.jar`

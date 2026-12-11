@@ -72,7 +72,7 @@ CLI_TOOLS = (
 )
 SPRING_TOOLS = (
     "spectral",
-    "openapi-diff",
+    "oasdiff",
     "schemathesis",
     "schemathesis",
     "openapi-request-validator",
@@ -80,7 +80,7 @@ SPRING_TOOLS = (
 )
 DOTNET_TOOLS = (
     "spectral",
-    "LimeFlight.OpenAPI.Diff.CLI",
+    "oasdiff",
     "schemathesis",
     "schemathesis",
     "Microsoft.OpenApi",
@@ -278,8 +278,9 @@ ORACLE = {
     "spring-boot": [
         "Spec lint: spectral lint specs/orders.yaml",
         (
-            "Breaking-change diff: java -jar openapi-diff-cli-2.1.7-all.jar"
-            " specs/orders.baseline.yaml specs/orders.yaml --fail-on-incompatible"
+            'Breaking-change diff: docker run --rm -v "$PWD:/work:ro" -w /work'
+            " tufin/oasdiff:v1.42.0 breaking specs/orders.baseline.yaml specs/orders.yaml"
+            " --severity-levels oasdiff-severity-levels.txt --fail-on ERR"
         ),
         (
             "Provider conformance: schemathesis run specs/orders.yaml --url <base-url>"
@@ -296,8 +297,9 @@ ORACLE = {
     "dotnet": [
         "Spec lint: spectral lint specs/orders.yaml",
         (
-            "Breaking-change diff: openapi-diff -o specs/orders.baseline.yaml"
-            " -n specs/orders.yaml -m diff-report.md"
+            'Breaking-change diff: docker run --rm -v "$PWD:/work:ro" -w /work'
+            " tufin/oasdiff:v1.42.0 breaking specs/orders.baseline.yaml specs/orders.yaml"
+            " --severity-levels oasdiff-severity-levels.txt --fail-on ERR"
         ),
         (
             "Provider conformance: schemathesis run specs/orders.yaml --url <base-url>"

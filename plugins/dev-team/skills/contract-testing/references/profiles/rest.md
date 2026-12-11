@@ -1,6 +1,6 @@
 # REST profile
 
-The profile for an OpenAPI artifact that follows Postel's law: a provider keeps its responses closed and its requests open, and a consumer tolerates additive change in responses. It is not selected yet. The Profile table in [SKILL.md](../../SKILL.md#profile) maps REST to `microcks-only` until the REST path ships.
+The profile for an OpenAPI artifact that follows Postel's law: a provider keeps its responses closed and its requests open, and a consumer tolerates additive change in responses. The Profile table in [SKILL.md](../../SKILL.md#profile) selects it for every OpenAPI component.
 
 This profile names no tool. The tool for each test type comes from [tool-stacks](../tool-stacks.md).
 
@@ -17,6 +17,22 @@ Each row is one test type. The checklist items are the items in the REST section
 | Consumer request validation | C-1 | [Client requests conform to the spec](../../../../knowledge/contract-test-checklist.md) | pre-merge |
 | Consumer tolerance | C-3, C-4, C-5, C-6 | [Client tolerates an extra response field](../../../../knowledge/contract-test-checklist.md); [Client tolerates an unknown enumerated value](../../../../knowledge/contract-test-checklist.md); [Client tolerates an omitted optional field and a null](../../../../knowledge/contract-test-checklist.md); [Client handles each documented error response](../../../../knowledge/contract-test-checklist.md) | pre-merge |
 | Live provider check | None | None | scheduled only |
+
+## Run order
+
+A `rest` run follows the Steps of [SKILL.md](../../SKILL.md#steps) with these changes. They replace the `microcks-only` pointers of steps 2, 5 and 6.
+
+1. Step 2: detect the stack as [tool-detection](../tool-detection.md#stack-detection) says. Check no container runtime and no Microcks pin, so `pin-unreadable` never applies. The tool check is the [tool choice](../rest/tool-choice.md), which runs after step 3. A tool that it reports as not found follows the `missing-tool` condition.
+2. Step 5: write each test type of the [Test types](#test-types) table by the rules file in the table below. A `rest` run reads none of the Microcks consumer-tests or provider-tests files.
+3. Step 6: run each test by the commands of its rules file, and its mutations by the Mutations section of that file. The [run rules](../run-rules.md) apply to every container the run starts.
+
+| Test type | Rules file |
+| --- | --- |
+| Spec lint | [lint-rules](../rest/lint-rules.md) |
+| Breaking-change diff | [diff-tests](../rest/diff-tests.md) |
+| Provider conformance | [provider-tests](../rest/provider-tests.md) |
+| Provider fuzzing | [fuzz-tests](../rest/fuzz-tests.md) |
+| Consumer request validation and tolerance | [consumer-tests](../rest/consumer-tests.md) |
 
 ## Spec lint
 

@@ -103,16 +103,16 @@ The suggested diff tool for each stack, and its pin, is in [tool-stacks](../tool
 | --- | --- |
 | `node` | `oasdiff breaking <baseline-spec> <spec> --severity-levels oasdiff-severity-levels.txt --fail-on ERR` |
 | `cli` | `docker run --rm -v "$PWD:/work:ro" -w /work tufin/oasdiff:v<pin> breaking <baseline-spec> <spec> --severity-levels oasdiff-severity-levels.txt --fail-on ERR` |
-| `spring-boot` | `java -jar openapi-diff-cli-<pin>-all.jar <baseline-spec> <spec> --fail-on-incompatible` |
-| `dotnet` | `openapi-diff -o <baseline-spec> -n <spec> -m diff-report.md` |
+| `spring-boot` | `docker run --rm -v "$PWD:/work:ro" -w /work tufin/oasdiff:v<pin> breaking <baseline-spec> <spec> --severity-levels oasdiff-severity-levels.txt --fail-on ERR` |
+| `dotnet` | `docker run --rm -v "$PWD:/work:ro" -w /work tufin/oasdiff:v<pin> breaking <baseline-spec> <spec> --severity-levels oasdiff-severity-levels.txt --fail-on ERR` |
 
-For `oasdiff`, run the report with the same files and the same severity file:
+Every stack runs `oasdiff`. Run the report with the same files and the same severity file:
 
 ```text
 oasdiff changelog <baseline-spec> <spec> --severity-levels oasdiff-severity-levels.txt
 ```
 
-Print each entry of level `info` as an `additive` line. The `cli` stack runs the same two commands through the same image.
+Print each entry of level `info` as an `additive` line. The `cli`, `spring-boot`, and `dotnet` stacks run the same two commands through the same image.
 
 ### Severity configuration for oasdiff
 
@@ -143,28 +143,6 @@ error [response-non-success-status-removed] at <spec>
  in API GET /orders/{id}
   removed the non-success response with the status `404`
 ```
-
-### Coverage of the other tools
-
-`openapi-diff` and the .NET tool have no setting that raises a level. Their exit code follows their own rule for an incompatible change. This table is the result of each tool at its pin in [tool-stacks](../tool-stacks.md) on one spec for each class.
-
-| Class | `openapi-diff` | .NET tool |
-| --- | --- | --- |
-| `field-removed` (response, required field) | fails, names the field | fails, names the field |
-| `field-removed` (response, optional field) | passes | fails, names the field |
-| `field-removed` (request) | passes | passes |
-| `operation-removed` | fails, names the operation | fails, no message |
-| `parameter-removed` | fails, names the parameter | fails, names the parameter |
-| `status-code-removed` | fails, names the status | fails, names the status |
-| `response-enum-value-removed` | passes | passes |
-| `type-changed` | fails, names the field | fails, names the field |
-| `maximum-lowered` | fails, no name | passes |
-| `minimum-raised` | fails, no name | passes |
-| `optional-field-made-required` | fails, no name | fails, names the field |
-| `required-field-added` | fails, no name | fails, names the field |
-| An added optional field | passes | passes |
-
-A class marked `passes` is a breaking change the tool does not catch. A `no name` or `no message` result fails the gate without naming the changed item. On those stacks, the run reports the classes the tool does not gate. To gate every class, change the diff tool to `oasdiff` in the tool choice.
 
 ## Limits
 
@@ -223,8 +201,10 @@ The suggested diff tool for each stack, and its pin, is in [tool-stacks](../tool
 | --- | --- |
 | `node` | `oasdiff breaking <pinned-spec> <latest-spec> --severity-levels oasdiff-severity-levels.txt -f json` |
 | `cli` | `docker run --rm -v "$PWD:/work:ro" -w /work tufin/oasdiff:v<pin> breaking <pinned-spec> <latest-spec> --severity-levels oasdiff-severity-levels.txt -f json` |
+| `spring-boot` | `docker run --rm -v "$PWD:/work:ro" -w /work tufin/oasdiff:v<pin> breaking <pinned-spec> <latest-spec> --severity-levels oasdiff-severity-levels.txt -f json` |
+| `dotnet` | `docker run --rm -v "$PWD:/work:ro" -w /work tufin/oasdiff:v<pin> breaking <pinned-spec> <latest-spec> --severity-levels oasdiff-severity-levels.txt -f json` |
 
-Write the same `oasdiff-severity-levels.txt` as the [provider diff](#severity-configuration-for-oasdiff). The `spring-boot` and `dotnet` stacks have no consumer command: their diff tools print no entry that the filter can read. On those stacks, the run reports that the consumer diff is not gated. To gate it, change the diff tool to `oasdiff` in the tool choice.
+Write the same `oasdiff-severity-levels.txt` as the [provider diff](#severity-configuration-for-oasdiff).
 
 ### Filtering by the call list
 
