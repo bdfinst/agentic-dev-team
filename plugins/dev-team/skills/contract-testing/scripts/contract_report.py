@@ -36,6 +36,8 @@ import tempfile
 import unicodedata
 from pathlib import Path, PurePosixPath
 
+from git_env import git_env
+
 RESULT_PREFIX = "contract-testing-result: "
 VERIFIED = "verified"
 NOT_RUN = "not-run"
@@ -153,16 +155,12 @@ def stamp(text: str, comment: str) -> str:
     return bom + "\n".join([*above, header, body]).replace("\n", newline)
 
 
-def _git_env() -> dict[str, str]:
-    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-
-
 def _git_names(root: Path, *flags: str) -> set[str]:
     listing = subprocess.run(
         ["git", "-C", str(root), "ls-files", *flags, "-z"],
         capture_output=True,
         check=False,
-        env=_git_env(),
+        env=git_env(),
     )
     if listing.returncode:
         raise ValueError(
@@ -430,7 +428,7 @@ def _cmd_scratch_remove(args: argparse.Namespace) -> int:
         ["git", "-C", str(root), "check-ignore", "-q", "--", str(resolved)],
         capture_output=True,
         check=False,
-        env=_git_env(),
+        env=git_env(),
     )
     if check_ignore.returncode:
         raise ValueError(f"{target} is not ignored by git")

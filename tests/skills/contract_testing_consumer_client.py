@@ -16,7 +16,7 @@ from enum import Enum
 from typing import NamedTuple
 from urllib.parse import quote
 
-from contract_testing_conformance_evaluator import JSON, Request
+from contract_testing_openapi import JSON, Request
 
 TOLERANT = "tolerant"
 OMITS_REQUIRED_FIELD = "omits-required-field"

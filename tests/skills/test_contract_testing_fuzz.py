@@ -48,7 +48,6 @@ from contract_testing_fuzz_evaluator import (
     MALFORMED,
     NOT_APPLICABLE,
     Probe,
-    Request,
     boundary_probes,
     malformed_probes,
     replay_command,
@@ -67,6 +66,7 @@ from contract_testing_fuzz_stub import (
     orders_provider,
     sender,
 )
+from contract_testing_openapi import Request
 from skill_doc_helpers import PLUGIN_ROOT, REPO_ROOT, h2_section, table_rows
 
 SKILL_DIR = PLUGIN_ROOT / "skills" / "contract-testing"

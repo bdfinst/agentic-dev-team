@@ -84,18 +84,26 @@ def profile_items(text: str) -> dict[str, set[str]]:
     return mapping
 
 
-def _table(text: str, heading: str, required: tuple[str, ...]) -> list[dict[str, str]]:
-    """The rows of the table under `## heading`, by lower-case column name.
-    Raises `ValueError` for a missing section, a missing required column, a
-    second line that is not a separator row, or a row of the wrong width."""
+def _section_body(text: str, heading: str) -> str:
+    """The text under `## heading`, up to the next `## ` heading. Raises
+    `ValueError` for a missing section."""
     start = re.search(rf"^## {re.escape(heading)}$", text, re.MULTILINE)
     if not start:
         raise ValueError(f"profile has no '{heading}' section")
     body = text[start.end() :]
     if end := _SECTION_END.search(body):
         body = body[: end.start()]
+    return body
+
+
+def _table(text: str, heading: str, required: tuple[str, ...]) -> list[dict[str, str]]:
+    """The rows of the table under `## heading`, by lower-case column name.
+    Raises `ValueError` for a missing section, a missing required column, a
+    second line that is not a separator row, or a row of the wrong width."""
     lines = [
-        line.strip() for line in body.splitlines() if line.lstrip().startswith("|")
+        line.strip()
+        for line in _section_body(text, heading).splitlines()
+        if line.lstrip().startswith("|")
     ]
     if len(lines) < 3:
         raise ValueError(f"profile section '{heading}' has no table rows")
@@ -132,7 +140,11 @@ def coverage_rows(
     unknown = sorted(set(tests_by_item) - {item.name for item in scope})
     if unknown:
         raise ValueError(f"tests name items outside the checklist scope: {unknown}")
-    rows = [_row(item, items, tests_by_item, roles, skipped_items) for item in scope]
+    positions = _positions(items)
+    rows = [
+        _row(item, positions[item], tests_by_item, roles, skipped_items)
+        for item in scope
+    ]
     return sorted(rows, key=lambda row: VALUE_ORDER.index(row.kind))
 
 
@@ -152,14 +164,23 @@ def _checked(tests: object) -> list[dict[str, Any]]:
     return tests  # type: ignore[return-value]
 
 
+def _positions(items: list[Item]) -> dict[Item, int]:
+    """The 1-based position of each item among the items of its section."""
+    seen: dict[str, int] = {}
+    positions = {}
+    for item in items:
+        seen[item.section] = seen.get(item.section, 0) + 1
+        positions[item] = seen[item.section]
+    return positions
+
+
 def _row(
     item: Item,
-    items: list[Item],
+    position: int,
     tests_by_item: dict[str, list[str]],
     roles: list[str],
     skipped_items: set[str],
 ) -> Row:
-    position = [i for i in items if i.section == item.section].index(item) + 1
     label = f"{item.name} ({', '.join(item.ids)})" if item.ids else item.name
     row_id = f"{item.section.lower()}-{position:02d}"
     if names := tests_by_item.get(item.name):

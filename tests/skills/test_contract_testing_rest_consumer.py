@@ -24,7 +24,6 @@ from __future__ import annotations
 import json
 
 import pytest
-from contract_testing_conformance_evaluator import Request
 from contract_testing_consumer_client import (
     MODES,
     OMITS_REQUIRED_FIELD,
@@ -59,6 +58,7 @@ from contract_testing_consumer_support import (
     run_mode,
     spec_with,
 )
+from contract_testing_openapi import Request
 
 # --- the clients and the fixture ---------------------------------------------
 

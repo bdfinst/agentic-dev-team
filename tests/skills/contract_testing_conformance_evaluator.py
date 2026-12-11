@@ -17,11 +17,16 @@ import json
 from collections.abc import Callable, Iterator
 from typing import Any, NamedTuple
 
-from contract_testing_lint_evaluator import (
-    _exception_reason,
-    _operations,
-    _resolve,
-    pointer,
+from contract_testing_lint_evaluator import iter_operations, pointer
+from contract_testing_openapi import (
+    EXTRA_FIELD,
+    EXTRA_FIELD_EXEMPT,
+    JSON,
+    Request,
+    body_schema,
+    kind_of,
+    node,
+    request_values,
 )
 from contract_testing_openapi_text import path_segment, query_string
 
@@ -30,10 +35,6 @@ STATUS_UNDOCUMENTED = "status-code-undocumented"
 ERROR_BODY_SHAPE = "error-body-wrong-shape"
 EXTRA_FIELD_REJECTED = "extra-field-request-rejected"
 
-JSON = "application/json"
-EXAMPLE = "example"
-EXTRA_FIELD = "extra-field"
-EXTRA_FIELD_EXEMPT = "extra-field-exempt"
 NO_EXTRA_FIELD_EXAMPLE = "no request example holds an extra field"
 EXCEPTION_RECORDED = "the request schema records the reject-unknown-fields exception"
 
@@ -41,13 +42,6 @@ CONFORMANCE_COMMAND = (
     "schemathesis run <spec> --url <base-url> --phases examples --checks all "
     "--generation-database none"
 )
-
-
-class Request(NamedTuple):
-    method: str
-    path: str
-    headers: tuple[tuple[str, str], ...]
-    body: str | None
 
 
 class Case(NamedTuple):
@@ -125,51 +119,6 @@ class ConformanceRun(NamedTuple):
 # --- reading the spec ------------------------------------------------------
 
 
-def _node(doc: dict, node: Any) -> Any:
-    return _resolve(doc, node, ())[0]
-
-
-def _example_values(doc: dict, holder: dict) -> list[Any]:
-    values = [holder["example"]] if "example" in holder else []
-    for example in holder.get("examples", {}).values():
-        example = _node(doc, example)
-        if "value" in example:
-            values.append(example["value"])
-    return values
-
-
-def _fallback(doc: dict, schema: dict) -> Any:
-    """A value that follows `schema`, for an input that has no example."""
-    schema = _node(doc, schema)
-    if "example" in schema:
-        return schema["example"]
-    if "enum" in schema:
-        return schema["enum"][0]
-    kind = schema.get("type")
-    if kind in ("integer", "number"):
-        return schema.get("minimum", 0)
-    if kind == "string":
-        return "a" * max(schema.get("minLength", 1), 1)
-    if kind == "boolean":
-        return True
-    if kind == "array":
-        return []
-    properties = schema.get("properties", {})
-    return {
-        name: _fallback(doc, properties.get(name, {}))
-        for name in schema.get("required", [])
-    }
-
-
-def _json_media(doc: dict, holder: Any) -> dict | None:
-    return _node(doc, holder).get("content", {}).get(JSON)
-
-
-def _body_schema(doc: dict, holder: Any) -> dict | None:
-    media = _json_media(doc, holder)
-    return _node(doc, media["schema"]) if media and "schema" in media else None
-
-
 def _documented_response(
     operation: dict, doc: dict, status: int
 ) -> tuple[str, dict] | None:
@@ -179,76 +128,53 @@ def _documented_response(
     for name in (str(status), f"{status // 100}XX", "DEFAULT"):
         if name in responses:
             key = responses[name]
-            return str(key), _node(doc, operation["responses"][key])
+            return str(key), node(doc, operation["responses"][key])
     return None
 
 
 # --- the requests ----------------------------------------------------------
 
 
-def _request_values(doc: dict, operation: dict) -> tuple[list[dict], list[Any]]:
-    """The path and query parameters that the request carries, each with its values,
-    and the values of the request body."""
-    parameters = []
-    for parameter in operation.get("parameters", []):
-        parameter = _node(doc, parameter)
-        if parameter.get("in") == "path" or (
-            parameter.get("in") == "query" and parameter.get("required")
-        ):
-            values = _example_values(doc, parameter) or [
-                _fallback(doc, parameter.get("schema", {}))
-            ]
-            parameters.append({"parameter": parameter, "values": values})
-    bodies = []
-    media = _json_media(doc, operation.get("requestBody", {}))
-    if media is not None:
-        bodies = _example_values(doc, media)
-        if not bodies and "schema" in media:
-            bodies = [_fallback(doc, media["schema"])]
-    return parameters, bodies
+def _target(url: str, parameters: list[dict], index: int) -> str:
+    """The path of the `index`-th request, with its path parameters filled in and
+    its query string appended."""
+    chosen = [
+        (entry["parameter"], entry["values"][index % len(entry["values"])])
+        for entry in parameters
+    ]
+    path = url
+    for parameter, value in chosen:
+        if parameter["in"] == "path":
+            path = path.replace("{" + parameter["name"] + "}", path_segment(value))
+    query = {
+        parameter["name"]: value
+        for parameter, value in chosen
+        if parameter["in"] != "path"
+    }
+    return path + "?" + query_string(query) if query else path
 
 
-def _kind_of(doc: dict, operation: dict, body: Any) -> tuple[str, tuple[str, ...]]:
-    schema = _body_schema(doc, operation.get("requestBody", {}))
-    if schema is None or not isinstance(body, dict):
-        return EXAMPLE, ()
-    extra = tuple(name for name in body if name not in schema.get("properties", {}))
-    if not extra:
-        return EXAMPLE, ()
-    exempt = _exception_reason(schema) is not None
-    return (EXTRA_FIELD_EXEMPT if exempt else EXTRA_FIELD), extra
+def _wire_body(body: Any) -> tuple[tuple[tuple[str, str], ...], str | None]:
+    """The headers and the raw text of a request with `body`."""
+    if body is None:
+        return (("Accept", JSON),), None
+    return (("Accept", JSON), ("Content-Type", JSON)), json.dumps(body)
 
 
 def cases(doc: dict) -> Iterator[Case]:
     """One request for each example of each operation. The k-th request takes the
     k-th example of each input, and starts again at the first when an input has
     fewer."""
-    for op_path, operation in _operations(doc):
+    for op_path, operation in iter_operations(doc):
         _, url, method = op_path
-        parameters, bodies = _request_values(doc, operation)
+        parameters, bodies = request_values(doc, operation)
         count = max([1, len(bodies), *(len(p["values"]) for p in parameters)])
         for index in range(count):
-            path, query = url, {}
-            for entry in parameters:
-                parameter = entry["parameter"]
-                value = entry["values"][index % len(entry["values"])]
-                if parameter["in"] == "path":
-                    path = path.replace(
-                        "{" + parameter["name"] + "}", path_segment(value)
-                    )
-                else:
-                    query[parameter["name"]] = value
-            if query:
-                path += "?" + query_string(query)
             body = bodies[index % len(bodies)] if bodies else None
-            headers = (("Accept", JSON),)
-            raw = None
-            if body is not None:
-                headers += (("Content-Type", JSON),)
-                raw = json.dumps(body)
-            kind, extra = _kind_of(doc, operation, body)
+            headers, raw = _wire_body(body)
+            kind, extra = kind_of(doc, operation, body)
             yield Case(
-                Request(method.upper(), path, headers, raw),
+                Request(method.upper(), _target(url, parameters, index), headers, raw),
                 f"{method.upper()} {url}",
                 op_path,
                 kind,
@@ -292,7 +218,7 @@ def schema_problems(doc: dict, schema: dict, value: Any, label: str = "") -> lis
     path of `value` in the body, such as `owner.name` or `tags[1]`; it is empty for
     the body. It reads `type`, `nullable`, `enum`, `properties`, `required`,
     `additionalProperties: false`, and `items`."""
-    schema = _node(doc, schema)
+    schema = node(doc, schema)
     name = f"field `{label}`" if label else "body"
     if value is None:
         if schema.get("nullable"):
@@ -336,7 +262,7 @@ def schema_problems(doc: dict, schema: dict, value: Any, label: str = "") -> lis
 def _response_problems(exchange: Exchange) -> list[str]:
     if exchange.response is None:
         return []
-    schema = _body_schema(exchange.doc, exchange.response)
+    schema = body_schema(exchange.doc, exchange.response)
     if schema is None:
         return []
     try:
@@ -450,7 +376,7 @@ def run(
     for case in cases_of(doc):
         reply = send(case.request)
         sent.append(case)
-        operation = _node(doc, doc["paths"][case.path[1]][case.path[2]])
+        operation = node(doc, doc["paths"][case.path[1]][case.path[2]])
         documented = _documented_response(operation, doc, reply.status)
         exchange = Exchange(
             case,

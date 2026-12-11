@@ -24,14 +24,20 @@ import string
 from collections.abc import Callable, Iterator
 from typing import Any, NamedTuple
 
-from contract_testing_lint_evaluator import _operations, _resolve, pointer
+from contract_testing_lint_evaluator import iter_operations, pointer
+from contract_testing_openapi import (
+    JSON,
+    Request,
+    body_schema,
+    node,
+    properties,
+)
 from contract_testing_openapi_text import path_segment, query_string
 
 MALFORMED = "malformed-request-server-error"
 BOUNDARY = "boundary-request-rejected"
 CREDENTIALS = "credential-status-undocumented"
 
-JSON = "application/json"
 INVALID_CREDENTIAL = "invalid-credential"
 NOT_APPLICABLE = "not applicable"
 APPLICABLE = "applicable"
@@ -40,13 +46,6 @@ FUZZ_COMMAND = (
     "schemathesis run <spec> --url <base-url> --phases coverage,fuzzing "
     "--checks all --seed <seed> --generation-database none --max-examples 50"
 )
-
-
-class Request(NamedTuple):
-    method: str
-    path: str
-    headers: tuple[tuple[str, str], ...]
-    body: str | None
 
 
 class Probe(NamedTuple):
@@ -126,25 +125,6 @@ def rng_for(seed: int, check: str) -> random.Random:
 # --- reading the spec ----------------------------------------------------
 
 
-def _schema(doc: dict, node: Any, path: tuple[str, ...]) -> dict:
-    return _resolve(doc, node, path)[0]
-
-
-def _body_schema(doc: dict, operation: dict, op_path: tuple[str, ...]) -> dict | None:
-    body = _schema(doc, operation.get("requestBody", {}), (*op_path, "requestBody"))
-    media = body.get("content", {}).get(JSON)
-    if media is None or "schema" not in media:
-        return None
-    return _schema(doc, media["schema"], ())
-
-
-def _properties(doc: dict, schema: dict) -> dict[str, dict]:
-    return {
-        name: _schema(doc, prop, ())
-        for name, prop in schema.get("properties", {}).items()
-    }
-
-
 def _interior(
     low: int | None, high: int | None, fallback: int, rng: random.Random
 ) -> int:
@@ -199,7 +179,7 @@ def _valid_value(schema: dict, rng: random.Random) -> Any:
 
 def _valid_body(doc: dict, schema: dict, rng: random.Random) -> dict:
     return {
-        name: _valid_value(prop, rng) for name, prop in _properties(doc, schema).items()
+        name: _valid_value(prop, rng) for name, prop in properties(doc, schema).items()
     }
 
 
@@ -239,7 +219,7 @@ class _Operation(NamedTuple):
         return f"{self.method} {self.url}"
 
     def body_schema(self) -> dict | None:
-        return _body_schema(self.doc, self.operation, ())
+        return body_schema(self.doc, self.operation.get("requestBody", {}))
 
     def request(
         self,
@@ -255,10 +235,10 @@ class _Operation(NamedTuple):
 
 
 def _operations_of(doc: dict, rng: random.Random) -> Iterator[_Operation]:
-    for (_, url, method), operation in _operations(doc):
+    for (_, url, method), operation in iter_operations(doc):
         path = url
         parameters = [
-            _schema(doc, parameter, ()) for parameter in operation.get("parameters", [])
+            node(doc, parameter) for parameter in operation.get("parameters", [])
         ]
         for parameter in parameters:
             if parameter.get("in") == "path":
@@ -313,7 +293,7 @@ def _malformed_bodies(
             "missing-required-field",
             {"body": {k: v for k, v in valid.items() if k != name}},
         )
-    for name, prop in _properties(doc, schema).items():
+    for name, prop in properties(doc, schema).items():
         yield "wrong-type", {"body": {**valid, name: _wrong_type_value(prop)}}
         if "maximum" in prop:
             yield "above-maximum", {"body": {**valid, name: prop["maximum"] + 1}}
@@ -338,6 +318,28 @@ def malformed_probes(
             yield _probe(op, op.request(headers, **arguments), kind)
 
 
+def _boundary_values(prop: dict) -> list[Any]:
+    """The documented minimum and maximum of `prop`, `None` for a bound it lacks."""
+    if prop.get("type") in ("integer", "number"):
+        return [prop.get("minimum"), prop.get("maximum")]
+    if prop.get("type") == "string":
+        return [
+            "a" * prop["minLength"] if "minLength" in prop else None,
+            "a" * prop["maxLength"] if "maxLength" in prop else None,
+        ]
+    return []
+
+
+def _boundary_bodies(
+    doc: dict, schema: dict, valid: dict
+) -> Iterator[tuple[str, dict]]:
+    """Each valid body with one property set to one of its bounds."""
+    for name, prop in properties(doc, schema).items():
+        for value in _boundary_values(prop):
+            if value is not None:
+                yield name, {**valid, name: value}
+
+
 def boundary_probes(
     doc: dict, headers: tuple[tuple[str, str], ...], rng: random.Random
 ) -> Iterator[Probe]:
@@ -346,22 +348,8 @@ def boundary_probes(
         if schema is None:
             continue
         valid = _valid_body(doc, schema, rng)
-        for name, prop in _properties(doc, schema).items():
-            values = []
-            if prop.get("type") in ("integer", "number"):
-                values = [prop.get("minimum"), prop.get("maximum")]
-            elif prop.get("type") == "string":
-                values = [
-                    "a" * prop["minLength"] if "minLength" in prop else None,
-                    "a" * prop["maxLength"] if "maxLength" in prop else None,
-                ]
-            for value in values:
-                if value is not None:
-                    yield _probe(
-                        op,
-                        op.request(headers, body={**valid, name: value}),
-                        f"boundary:{name}",
-                    )
+        for name, body in _boundary_bodies(doc, schema, valid):
+            yield _probe(op, op.request(headers, body=body), f"boundary:{name}")
 
 
 def credential_probes(

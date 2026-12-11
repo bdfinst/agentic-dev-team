@@ -73,6 +73,7 @@ import sys
 from dataclasses import dataclass
 from enum import Enum
 
+from git_env import git_env
 from pipeline_commands import check_value
 
 EXIT_STOP = 1
@@ -151,10 +152,6 @@ def select_baseline(
     )
 
 
-def _git_env() -> dict[str, str]:
-    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-
-
 def _git(repo: str, *args: str, stdin: str | None = None) -> str:
     """The stdout of `git -C <repo> <args>`. Raises `ValueError` when git fails."""
     try:
@@ -165,7 +162,7 @@ def _git(repo: str, *args: str, stdin: str | None = None) -> str:
             text=True,
             encoding="utf-8",
             errors="replace",
-            env=_git_env(),
+            env=git_env(),
             check=False,
         )
     except OSError as fault:
@@ -290,14 +287,11 @@ def _check_repo_root(repo: str) -> None:
         raise ValueError(f"{repo!a}: --repo must be the repository root")
 
 
-def resolve(
-    repo: str,
-    spec: str,
-    override: str | None,
-    diff_command: str,
-    baseline_out: str | None,
-) -> dict:
-    """The report of one run. Raises `ValueError` for a usage fault."""
+def _check_inputs(
+    repo: str, spec: str, override: str | None, baseline_out: str | None
+) -> tuple[str, str, str]:
+    """The normal `spec`, the `baseline_out` with its default, and the working
+    spec path. Raises `ValueError` for a usage fault."""
     spec = _check_spec_path(spec)
     baseline_out = baseline_out or f"baseline-{posixpath.basename(spec)}"
     values = [repo, spec, baseline_out] + ([override] if override is not None else [])
@@ -311,13 +305,17 @@ def resolve(
     working_spec = posixpath.normpath(posixpath.join(repo, spec))
     if _is_same_file(baseline_out, working_spec):
         raise ValueError(f"{baseline_out!a}: --baseline-out is the working spec")
-    tags = [tag for tag in _git(repo, "tag", "--list").split("\n") if tag]
-    _check_repo_root(repo)
-    shallow = _git(repo, "rev-parse", "--is-shallow-repository").strip() == "true"
-    chosen = select_baseline(_holds_spec(repo, tags, spec), override)
-    (spec_word,) = _quote(working_spec)
-    placeholder_command = _fill(diff_command, spec_word, None)
-    fetch = None if tags else _fetch_command(repo, shallow)
+    return spec, baseline_out, working_spec
+
+
+def _without_baseline(
+    chosen: Selection,
+    spec: str,
+    override: str | None,
+    placeholder_command: str,
+    fetch: str | None,
+) -> dict | None:
+    """The report of a run that selects no baseline tag, else `None`."""
     match chosen.status:
         case Status.OVERRIDE_NOT_FOUND:
             return _report(
@@ -352,6 +350,18 @@ def resolve(
                 f"no tag contains {spec!a}. The diff command has no baseline",
                 diffCommand=placeholder_command,
             )
+    return None
+
+
+def _with_baseline(
+    chosen: Selection,
+    repo: str,
+    spec: str,
+    diff_command: str,
+    baseline_out: str,
+    spec_word: str,
+) -> dict:
+    """The report of a run that selects a baseline tag."""
     tag = chosen.tag or ""
     if chosen.status is Status.OVERRIDE_LACKS_SPEC:
         return _report(
@@ -382,6 +392,28 @@ def resolve(
         extractCommand=extract,
         diffCommand=_fill(diff_command, spec_word, out_word),
     )
+
+
+def resolve(
+    repo: str,
+    spec: str,
+    override: str | None,
+    diff_command: str,
+    baseline_out: str | None,
+) -> dict:
+    """The report of one run. Raises `ValueError` for a usage fault."""
+    spec, baseline_out, working_spec = _check_inputs(repo, spec, override, baseline_out)
+    tags = [tag for tag in _git(repo, "tag", "--list").split("\n") if tag]
+    _check_repo_root(repo)
+    shallow = _git(repo, "rev-parse", "--is-shallow-repository").strip() == "true"
+    chosen = select_baseline(_holds_spec(repo, tags, spec), override)
+    (spec_word,) = _quote(working_spec)
+    placeholder_command = _fill(diff_command, spec_word, None)
+    fetch = None if tags else _fetch_command(repo, shallow)
+    stopped = _without_baseline(chosen, spec, override, placeholder_command, fetch)
+    if stopped is not None:
+        return stopped
+    return _with_baseline(chosen, repo, spec, diff_command, baseline_out, spec_word)
 
 
 def _parser() -> argparse.ArgumentParser:

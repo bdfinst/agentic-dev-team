@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from contract_testing_git_fixture import commit_all, git, init_repo, isolate_git_env
 from contract_testing_spec_patch_evaluator import APPLY, patch_name, run_flow
 from skill_doc_helpers import (
     CONTRACT_TESTING_SCRIPTS_DIR,
@@ -646,21 +647,12 @@ def test_a_comment_template_with_other_braces_is_filled_literally():
 # --- the tree check against real git repos ---------------------------------
 
 
-def git(root: Path, *args: str) -> None:
-    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
-
-
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
-    for name in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    isolate_git_env(monkeypatch)
     root = tmp_path / "repo"
     root.mkdir()
-    git(root, "init", "-q")
-    git(root, "config", "user.email", "t@example.com")
-    git(root, "config", "user.name", "t")
+    init_repo(root)
     (root / ".gitignore").write_text("target/\n", encoding="utf-8")
     (root / "src").mkdir()
     (root / "src" / "Service.java").write_text("class Service {}\n", encoding="utf-8")
@@ -668,8 +660,7 @@ def repo(tmp_path, monkeypatch):
     (root / "logo.bin").write_bytes(b"\xff\xfe\x00\x01")
     (root / "target").mkdir()
     (root / "target" / "out.class").write_text("bytes", encoding="utf-8")
-    git(root, "add", "-A")
-    git(root, "commit", "-q", "-m", "init")
+    commit_all(root)
     return root
 
 

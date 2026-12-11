@@ -21,15 +21,7 @@ import ast
 import json
 
 import pytest
-from contract_testing_conformance_evaluator import (
-    EXTRA_FIELD as EXTRA_FIELD_KIND,
-)
-from contract_testing_conformance_evaluator import (
-    _example_values,
-    _json_media,
-    _operations,
-    cases,
-)
+from contract_testing_conformance_evaluator import cases
 from contract_testing_conformance_evaluator import run as run_conformance
 from contract_testing_conformance_stub import CONFORMING, orders_provider, sender
 from contract_testing_consumer_client import TOLERANT
@@ -57,11 +49,14 @@ from contract_testing_consumer_support import (
     run_mode,
     spec_with,
 )
+from contract_testing_lint_evaluator import iter_operations
+from contract_testing_openapi import EXTRA_FIELD as EXTRA_FIELD_KIND
+from contract_testing_openapi import example_values, json_media
 
 
 def response_example(doc: dict, path: str, method: str, status: str) -> dict:
     response = doc["paths"][path][method]["responses"][status]
-    return _example_values(doc, _json_media(doc, response))[0]
+    return example_values(doc, json_media(doc, response))[0]
 
 
 def order_schema(doc: dict) -> dict:
@@ -217,7 +212,7 @@ def test_the_conformance_run_and_the_consumer_run_both_pass_on_the_one_spec_file
 
 def test_the_generated_sample_has_one_call_for_each_operation_of_the_spec():
     operations = {
-        f"{path[2].upper()} {path[1]}" for path, _ in _operations(load_spec())
+        f"{path[2].upper()} {path[1]}" for path, _ in iter_operations(load_spec())
     }
     assert set(SUITE.CALLS) == operations
 
@@ -228,15 +223,15 @@ def test_the_generated_sample_has_one_call_for_each_operation_of_the_spec():
 def example_bodies(doc: dict) -> list:
     """Each example of the spec that is an object or an array."""
     found = []
-    for _, operation in _operations(doc):
+    for _, operation in iter_operations(doc):
         holders = [operation.get("requestBody", {})]
         holders += list(operation.get("responses", {}).values())
         for holder in holders:
-            media = _json_media(doc, holder)
+            media = json_media(doc, holder)
             if media is not None:
                 found += [
                     value
-                    for value in _example_values(doc, media)
+                    for value in example_values(doc, media)
                     if isinstance(value, (dict, list))
                 ]
     return found

@@ -25,16 +25,15 @@ No test starts a tool or a container, or contacts a host."""
 
 from __future__ import annotations
 
-import os
 import re
 import shutil
-import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from contract_testing_git_fixture import commit_all, init_repo, isolate_git_env
 from contract_testing_pipeline_rest_evaluator import Run, pipeline_section
 from skill_doc_helpers import CONTRACT_TESTING_SCRIPTS_DIR
 
@@ -159,17 +158,10 @@ def printed_problems(text: str, run: Run) -> list[str]:
 # --- a run against a real git repo ------------------------------------------
 
 
-def git(root: Path, *args: str) -> None:
-    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
-
-
 @pytest.fixture
 def make_repo(tmp_path, monkeypatch):
     """A factory of git repos: the fixture spec and one file for each marker."""
-    for name in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    isolate_git_env(monkeypatch)
     made = []
 
     def build(*markers: str) -> Path:
@@ -179,11 +171,8 @@ def make_repo(tmp_path, monkeypatch):
         for marker in markers:
             (root / marker).parent.mkdir(parents=True, exist_ok=True)
             (root / marker).write_text("name: ci\n", encoding="utf-8")
-        git(root, "init", "-q")
-        git(root, "config", "user.email", "t@example.com")
-        git(root, "config", "user.name", "t")
-        git(root, "add", "-A")
-        git(root, "commit", "-q", "-m", "init")
+        init_repo(root)
+        commit_all(root)
         return root
 
     return build

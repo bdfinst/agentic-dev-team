@@ -14,13 +14,13 @@ from __future__ import annotations
 
 import difflib
 import json
-import os
 import re
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+from contract_testing_git_fixture import commit_all, git, init_repo, isolate_git_env
 from contract_testing_lint_evaluator import evaluate
 from contract_testing_spec_patch_evaluator import (
     APPLY,
@@ -131,28 +131,16 @@ Next: /contract-testing "<target>" --component "<component>"
 contract-testing-result: blocked
 """
 
-GIT_ENV_NAMES = ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE")
-
-
-def git(root: Path, *args: str) -> None:
-    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
-
 
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
-    for name in GIT_ENV_NAMES:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    isolate_git_env(monkeypatch)
     root = tmp_path / "repo"
     root.mkdir()
-    git(root, "init", "-q")
-    git(root, "config", "user.email", "t@example.com")
-    git(root, "config", "user.name", "t")
+    init_repo(root)
     (root / ".gitignore").write_text("target/\n", encoding="utf-8")
     shutil.copy(SEEDED_SPEC, root / SPEC_REL)
-    git(root, "add", "-A")
-    git(root, "commit", "-q", "-m", "init")
+    commit_all(root)
     return root
 
 

@@ -39,6 +39,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 import pytest
+from contract_testing_git_fixture import commit_all, init_repo, isolate_git_env
 from contract_testing_pipeline_rest_evaluator import pipeline_section
 from skill_doc_helpers import (
     CONTRACT_TESTING_SCRIPTS_DIR,
@@ -734,26 +735,16 @@ def test_a_seeded_bad_live_check_fails_the_non_production_check(
 # --- writes only generated and allowed files --------------------------------
 
 
-def git(root: Path, *args: str) -> None:
-    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
-
-
 @pytest.fixture
 def repo(tmp_path, monkeypatch) -> Path:
-    for name in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    isolate_git_env(monkeypatch)
     root = tmp_path / "repo"
     shutil.copytree(FIXTURE_REPO, root)
     for rel in (PRODUCTION_FILE, PIPELINE_FILE):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text("original\n", encoding="utf-8")
-    git(root, "init", "-q")
-    git(root, "config", "user.email", "t@example.com")
-    git(root, "config", "user.name", "t")
-    git(root, "add", "-A")
-    git(root, "commit", "-q", "-m", "init")
+    init_repo(root)
+    commit_all(root)
     return root
 
 

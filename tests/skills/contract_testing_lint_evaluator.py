@@ -71,7 +71,7 @@ def pointer(*segments: str) -> str:
     )
 
 
-def _resolve(
+def resolve_ref(
     doc: dict, node: Any, path: tuple[str, ...]
 ) -> tuple[Any, tuple[str, ...]]:
     """Follow local `$ref` links; return the target node and its path. A `$ref`
@@ -96,7 +96,7 @@ def _descendants(
     doc: dict, node: Any, path: tuple[str, ...], seen: set[tuple[str, ...]]
 ) -> Iterator[tuple[dict, tuple[str, ...]]]:
     """Every dict at or below `node`, once each, following `$ref` links."""
-    node, path = _resolve(doc, node, path)
+    node, path = resolve_ref(doc, node, path)
     if path in seen or not isinstance(node, (dict, list)):
         return
     seen.add(path)
@@ -109,7 +109,7 @@ def _descendants(
         yield from _descendants(doc, child, (*path, key), seen)
 
 
-def _operations(doc: dict) -> Iterator[tuple[tuple[str, ...], dict]]:
+def iter_operations(doc: dict) -> Iterator[tuple[tuple[str, ...], dict]]:
     for url, item in doc.get("paths", {}).items():
         for method in HTTP_METHODS:
             if method in item:
@@ -119,19 +119,19 @@ def _operations(doc: dict) -> Iterator[tuple[tuple[str, ...], dict]]:
 def _media_types(
     doc: dict, holder: Any, path: tuple[str, ...]
 ) -> Iterator[tuple[dict, tuple[str, ...]]]:
-    holder, path = _resolve(doc, holder, path)
+    holder, path = resolve_ref(doc, holder, path)
     for name, media in holder.get("content", {}).items():
         yield media, (*path, "content", name)
 
 
 def _response_media(doc: dict) -> Iterator[tuple[dict, tuple[str, ...]]]:
-    for op_path, op in _operations(doc):
+    for op_path, op in iter_operations(doc):
         for status, response in op.get("responses", {}).items():
             yield from _media_types(doc, response, (*op_path, "responses", status))
 
 
 def _request_media(doc: dict) -> Iterator[tuple[dict, tuple[str, ...]]]:
-    for op_path, op in _operations(doc):
+    for op_path, op in iter_operations(doc):
         if "requestBody" in op:
             yield from _media_types(doc, op["requestBody"], (*op_path, "requestBody"))
 
@@ -194,7 +194,7 @@ def _closed_request_schemas(doc: dict) -> Iterator[tuple[dict, tuple[str, ...]]]
             yield node, path
 
 
-def _exception_reason(schema: dict) -> str | None:
+def exception_reason(schema: dict) -> str | None:
     """The reason of the recorded exception, or `None` when it has no usable one."""
     exception = schema.get(EXCEPTION_KEY)
     reason = exception.get("reason") if isinstance(exception, dict) else None
@@ -205,7 +205,7 @@ def _exception_reason(schema: dict) -> str | None:
 def request_schemas_stay_open(doc: dict) -> list[Finding]:
     findings = []
     for node, path in _closed_request_schemas(doc):
-        if _exception_reason(node) is not None:
+        if exception_reason(node) is not None:
             continue
         if EXCEPTION_KEY in node:
             problem = "Reject-unknown-fields exception has no reason."
@@ -224,7 +224,7 @@ def honored_exceptions(doc: dict) -> list[HonoredException]:
     return sorted(
         HonoredException(schema_name(pointer(*path)), pointer(*path), reason)
         for node, path in _closed_request_schemas(doc)
-        if (reason := _exception_reason(node)) is not None
+        if (reason := exception_reason(node)) is not None
     )
 
 
@@ -247,7 +247,7 @@ def optional_fields_state_nullable(doc: dict) -> list[Finding]:
         if not isinstance(node.get("required"), list):
             continue
         for name, field in node["properties"].items():
-            field, _ = _resolve(doc, field, (*path, "properties", name))
+            field, _ = resolve_ref(doc, field, (*path, "properties", name))
             if name not in node["required"] and not isinstance(
                 field.get("nullable"), bool
             ):
@@ -270,7 +270,7 @@ def operations_list_error_responses(doc: dict) -> list[Finding]:
             "Operation lists no 4xx response and no default response.",
             "add a 4xx or default response with a body schema.",
         )
-        for op_path, op in _operations(doc)
+        for op_path, op in iter_operations(doc)
         if "responses" in op
         and not any(ERROR_STATUS.match(status) for status in op["responses"])
     ]

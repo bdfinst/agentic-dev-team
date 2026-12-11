@@ -20,7 +20,7 @@ import json
 from collections.abc import Callable, Iterator
 from typing import Any, NamedTuple
 
-from contract_testing_lint_evaluator import HTTP_METHODS, _resolve, pointer
+from contract_testing_lint_evaluator import HTTP_METHODS, pointer, resolve_ref
 
 ADDITIVE_CLASS = "additive"
 REQUEST, RESPONSE = "request", "response"
@@ -78,7 +78,7 @@ def _shared_operations(baseline: dict, spec: dict) -> Iterator[tuple[dict, dict,
 
 
 def _media_schemas(doc: dict, holder: Any, path: Path) -> dict[str, tuple[Any, Path]]:
-    holder, path = _resolve(doc, holder, path)
+    holder, path = resolve_ref(doc, holder, path)
     return {
         media_type: (media["schema"], (*path, "content", media_type, "schema"))
         for media_type, media in holder.get("content", {}).items()
@@ -133,8 +133,8 @@ def _schema_pairs(baseline: dict, spec: dict, role: str) -> Iterator[SchemaPair]
 
     def walk(name, old, new) -> Iterator[SchemaPair]:
         (b_node, b_path), (s_node, s_path) = old, new
-        b_node, b_path = _resolve(baseline, b_node, b_path)
-        s_node, s_path = _resolve(spec, s_node, s_path)
+        b_node, b_path = resolve_ref(baseline, b_node, b_path)
+        s_node, s_path = resolve_ref(spec, s_node, s_path)
         key = (name, pointer(*b_path), pointer(*s_path))
         if key in seen or not isinstance(b_node, dict) or not isinstance(s_node, dict):
             return
@@ -214,7 +214,7 @@ def _parameters(doc: dict, op: dict, path_item: dict, path: Path) -> dict:
         (op.get("parameters", []), (*path, "parameters")),
     ):
         for index, parameter in enumerate(source):
-            node, _ = _resolve(doc, parameter, (*source_path, str(index)))
+            node, _ = resolve_ref(doc, parameter, (*source_path, str(index)))
             if "in" in node and "name" in node:
                 found[(node["in"], node["name"])] = node
     return found

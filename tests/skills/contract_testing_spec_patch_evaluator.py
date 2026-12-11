@@ -219,6 +219,47 @@ def _ask_until_decided(
         out += patch.splitlines()
 
 
+def _decide_and_apply(
+    root: Path,
+    spec_rel: str,
+    patch: str,
+    out: list[str],
+    *,
+    target: str,
+    ask: Ask,
+    policy: Callable[[str | None], str],
+    unattended: bool,
+) -> bool:
+    """Decide on the patch and apply it on `apply` only; add what the flow tells
+    the author to `out`. Returns whether the patch was applied."""
+    patch_rel = patch_name(spec_rel)
+    choice = policy(None) if unattended else _ask_until_decided(ask, policy, patch, out)
+    if choice != APPLY:
+        out += [
+            "The skill applied nothing. Generation was blocked by lint."
+            if unattended
+            else "Declined. The spec is unchanged and the skill wrote no test.",
+            f"Patch kept: {patch_rel}",
+            f'Apply: git -C "{target}" apply "{patch_rel}"',
+        ]
+        return False
+    if not _git(root, "apply", "--check", patch_rel):
+        out += [
+            (
+                f"The patch does not apply to {spec_rel}: "
+                "the file changed after the patch was written. Nothing changed."
+            ),
+            f"Patch kept: {patch_rel}",
+        ]
+        return False
+    applied = _git(root, "apply", patch_rel)
+    out += [
+        f"Applied to {spec_rel}.",
+        f'Revert: git -C "{target}" apply -R "{patch_rel}"',
+    ]
+    return applied
+
+
 def run_flow(
     root: Path,
     spec_rel: str,
@@ -246,32 +287,16 @@ def run_flow(
         *_summary(patch, patchable_findings(json.loads(text))),
         f"Patch: {patch_rel}",
     ]
-    apply_cmd = f'git -C "{target}" apply "{patch_rel}"'
-    rerun = f'Next: /contract-testing "{target}" --component "{component}"'
-    applied = False
-    choice = policy(None) if unattended else _ask_until_decided(ask, policy, patch, out)
-    if choice != APPLY:
-        out += [
-            "The skill applied nothing. Generation was blocked by lint."
-            if unattended
-            else "Declined. The spec is unchanged and the skill wrote no test.",
-            f"Patch kept: {patch_rel}",
-            f"Apply: {apply_cmd}",
-        ]
-    elif not _git(root, "apply", "--check", patch_rel):
-        out += [
-            (
-                f"The patch does not apply to {spec_rel}: "
-                "the file changed after the patch was written. Nothing changed."
-            ),
-            f"Patch kept: {patch_rel}",
-        ]
-    else:
-        applied = _git(root, "apply", patch_rel)
-        out += [
-            f"Applied to {spec_rel}.",
-            f'Revert: git -C "{target}" apply -R "{patch_rel}"',
-        ]
+    applied = _decide_and_apply(
+        root,
+        spec_rel,
+        patch,
+        out,
+        target=target,
+        ask=ask,
+        policy=policy,
+        unattended=unattended,
+    )
     allowed = allowed_paths(patch_rel, spec_rel, applied)
     flags = [part for path in (*allowed, *always_allowed) for part in ("--allow", path)]
     code, tree_out = _tree("verify", str(root), str(record), *flags)
@@ -279,5 +304,6 @@ def run_flow(
     result = (
         contract_report.rollup([contract_report.TREE_CHANGED]) if code else "blocked"
     )
+    rerun = f'Next: /contract-testing "{target}" --component "{component}"'
     out += [*tree_out.splitlines(), rerun, f"{contract_report.RESULT_PREFIX}{result}"]
     return Flow(out, patch, applied, allowed, code, tree_out)

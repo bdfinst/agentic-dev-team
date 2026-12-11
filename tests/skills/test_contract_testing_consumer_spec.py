@@ -22,10 +22,8 @@ No test starts a tool or a container, opens a spec file, or fetches a URL."""
 
 from __future__ import annotations
 
-import os
 import re
 import shutil
-import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -35,6 +33,7 @@ from contract_testing_consumer_spec_evaluator import (
     FLOATING_NAMES,
     consumer_spec_stop,
 )
+from contract_testing_git_fixture import commit_all, init_repo, isolate_git_env
 from skill_doc_helpers import (
     CONTRACT_TESTING_SCRIPTS_DIR,
     PLUGIN_ROOT,
@@ -140,23 +139,13 @@ def stop_problems(text: str | None, spec: str | None, version: str | None) -> li
 # --- a run against a real git repo ------------------------------------------
 
 
-def git(root: Path, *args: str) -> None:
-    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
-
-
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
-    for name in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    isolate_git_env(monkeypatch)
     root = tmp_path / "repo"
     shutil.copytree(FIXTURE_REPO, root)
-    git(root, "init", "-q")
-    git(root, "config", "user.email", "t@example.com")
-    git(root, "config", "user.name", "t")
-    git(root, "add", "-A")
-    git(root, "commit", "-q", "-m", "init")
+    init_repo(root)
+    commit_all(root)
     return root
 
 

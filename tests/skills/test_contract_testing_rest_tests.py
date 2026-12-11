@@ -38,7 +38,6 @@ from contract_testing_conformance_evaluator import (
     CONFORMANCE_COMMAND,
     ERROR_BODY_SHAPE,
     EXCEPTION_RECORDED,
-    EXTRA_FIELD,
     EXTRA_FIELD_REJECTED,
     NO_EXTRA_FIELD_EXAMPLE,
     STATUS_UNDOCUMENTED,
@@ -57,6 +56,7 @@ from contract_testing_conformance_stub import (
     orders_provider,
     sender,
 )
+from contract_testing_openapi import EXTRA_FIELD
 from skill_doc_helpers import PLUGIN_ROOT, REPO_ROOT, h2_section, table_rows
 
 SKILL_DIR = PLUGIN_ROOT / "skills" / "contract-testing"
