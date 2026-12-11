@@ -28,11 +28,9 @@ carries the header. No test starts a tool or a container, or contacts a host.
 
 from __future__ import annotations
 
-import os
 import re
 import shlex
 import shutil
-import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -54,11 +52,6 @@ from contract_report import rollup, stamp, state
 SKILL_DIR = PLUGIN_ROOT / "skills" / "contract-testing"
 REFS = SKILL_DIR / "references"
 REST_DIR = REFS / "rest"
-PACT_FIXTURE = Path(__file__).parent / "fixtures" / "contract_testing" / "pact-project"
-AUDIT_LOG = ".claude/metrics/config-changelog.jsonl"
-PRODUCTION_FILE = "src/main/Orders.java"
-PIPELINE_FILE = ".github/workflows/ci.yml"
-SPEC_FILE = "specs/orders.yaml"
 STAND_IN_BODY = "operation: POST /orders\n"
 # A block of a REST reference that the run reads or builds and does not write.
 INPUT_BLOCKS = frozenset({"call-list.json"})
@@ -68,25 +61,11 @@ SEMVER = re.compile(r"\d+\.\d+\.\d+")
 FLOATING_TAG = re.compile(r"[:@=]latest\b|--version[ =]latest")
 DOCKER_COMMAND = re.compile(r"docker (?:run|pull)[^`\n]*")
 DOCKER_VALUE_FLAGS = frozenset({"-v", "-w", "-e", "-p", "--name", "--network", "-u"})
-URL = re.compile(r"https?://")
-COPILOT = re.compile(r"ai[-_]copilot", re.IGNORECASE)
 DEFECT_QUOTE = re.compile(r"\b(?:Defect|Strict (?:client|reader)): `[^`]+`")
 TITLED_BLOCK = re.compile(
     r'^```[\w-]*\s+title="([^"]+)"\n(.*?)^```$', re.MULTILINE | re.DOTALL
 )
 CODE_SPAN = re.compile(r"`([^`]+)`")
-MANIFESTS = frozenset(
-    {
-        "pom.xml",
-        "build.gradle",
-        "build.gradle.kts",
-        "package.json",
-        "requirements.txt",
-        "pyproject.toml",
-        "go.mod",
-        "packages.config",
-    }
-)
 
 
 @dataclass(frozen=True)
@@ -360,44 +339,7 @@ def test_the_types_that_write_no_file_hold_no_titled_block(rest_texts):
 # --- other contract tool ----------------------------------------------------
 
 
-def step_numbers(skill_text: str) -> dict[str, int]:
-    """The step that each gate belongs to, by the text that marks the gate."""
-    parts = re.split(
-        r"^### (\d+)\. ", h2_section(skill_text, "Steps"), flags=re.MULTILINE
-    )
-    markers = {
-        "other-tool": "other-tool check",
-        "write": "Write each test type the selected profile lists",
-    }
-    return {
-        gate: int(number)
-        for number, body in zip(parts[1::2], parts[2::2], strict=True)
-        for gate, marker in markers.items()
-        if marker in body
-    }
-
-
-def skill_with(old: str, new: str) -> str:
-    text = read(SKILL_DIR / "SKILL.md")
-    assert old in text
-    return text.replace(old, new)
-
-
 # --- live check on a non-production endpoint --------------------------------
-
-
-def run_command(command: str, cwd: Path) -> subprocess.CompletedProcess:
-    """Run `command` with no endpoint variable in the environment."""
-    env = {"PATH": f"{cwd}{os.pathsep}/usr/bin{os.pathsep}/bin"}
-    return subprocess.run(
-        ["bash", "-c", command],
-        env=env,
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
-    )
 
 
 @pytest.fixture
@@ -409,38 +351,12 @@ def needs_bash():
 # --- writes only generated and allowed files --------------------------------
 
 
-def allow_flags(files: dict[str, str]) -> list[str]:
-    """The flags of `tree verify` for the files that a run writes: a directory of
-    generated files is a generated root, and any other file is allowed by name."""
-    flags = ["--allow", AUDIT_LOG]
-    for rel in files:
-        parent = Path(rel).parent.as_posix()
-        if parent != "." and headerable(rel):
-            flags += ["--generated-root", parent]
-        else:
-            flags += ["--allow", rel]
-    return flags
-
-
 #: One type for each shape of `tree verify` allow flags: a generated root, a file
 #: allowed by name, and no generated file. The failing files do not depend on the
 #: type, so more types would repeat these cases.
-ALLOW_SHAPES = {
-    "Consumer request validation",
-    "Breaking-change diff",
-    "Provider conformance",
-}
 
 
 # --- no AI Copilot ----------------------------------------------------------
-
-
-def copilot_problems(texts: dict[str, str]) -> list[str]:
-    return [
-        f"{name}: names AI Copilot"
-        for name, text in texts.items()
-        if COPILOT.search(text)
-    ]
 
 
 # --- seen to fail once before it is reported passing ------------------------
@@ -528,7 +444,7 @@ SEEN_FAIL_VIOLATIONS = {
         "undocumented-field: no expected failing check",
     ),
     "Provider fuzzing": (
-        tool_stacks_with("Defect: `81 generated", "Other: `81 generated"),
+        tool_stacks_with("Defect: `85 generated", "Other: `85 generated"),
         "spring-boot schemathesis: no run of the planted defect",
     ),
     "Consumer request validation": (

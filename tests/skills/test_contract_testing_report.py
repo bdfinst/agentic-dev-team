@@ -1295,18 +1295,3 @@ def test_the_stamp_command_rejects_a_template_without_exactly_one_placeholder(
     path = tmp_path / "t.py"
     path.write_text("body\n", encoding="utf-8")
     assert main(["stamp", str(path), "--comment", template]) == 2
-
-
-# --- the spec patch and the write boundary -------------------------------------
-
-SEEDED_SPEC = Path(__file__).parent / "fixtures" / "contract_testing" / "spec-patch"
-SPEC = "openapi.json"
-SEEDED_TEXT = (SEEDED_SPEC / SPEC).read_text(encoding="utf-8")
-
-
-@pytest.fixture
-def spec_repo(repo):
-    (repo / SPEC).write_text(SEEDED_TEXT, encoding="utf-8")
-    git(repo, "add", "-A")
-    git(repo, "commit", "-q", "-m", "spec")
-    return repo

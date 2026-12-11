@@ -603,6 +603,54 @@ def test_baseline_copy_that_is_another_name_of_the_working_spec_exits_2(
     assert "working spec" in stderr
 
 
+def test_baseline_copy_that_is_a_symbolic_link_exits_2(
+    two_holders_and_a_newer_gap, tmp_path
+):
+    repo = two_holders_and_a_newer_gap
+    target = tmp_path / "victim.txt"
+    target.write_text("keep")
+    link = tmp_path / "baseline.json"
+    link.symlink_to(target)
+
+    code, report, stderr = run_script(repo, "--baseline-out", str(link))
+
+    assert (code, report) == (2, None)
+    assert "symbolic link" in stderr
+    assert target.read_text() == "keep"
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        pytest.param('oasdiff breaking "<baseline-spec>" <spec>', id="double"),
+        pytest.param("oasdiff breaking <baseline-spec> '<spec>'", id="single"),
+    ],
+)
+def test_diff_command_that_quotes_a_placeholder_exits_2(
+    two_holders_and_a_newer_gap, template
+):
+    repo = two_holders_and_a_newer_gap
+
+    done = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--repo",
+            str(repo),
+            "--spec",
+            SPEC,
+            "--diff-command",
+            template,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "quote" in done.stderr
+
+
 def test_every_status_of_the_script_is_a_row_of_the_documented_baseline_table():
     doc = (
         CONTRACT_TESTING_SCRIPTS_DIR.parent / "references" / "rest" / "diff-tests.md"

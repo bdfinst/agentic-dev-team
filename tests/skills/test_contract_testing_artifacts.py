@@ -10,7 +10,6 @@ import pytest
 from skill_doc_helpers import PLUGIN_ROOT, all_fenced_blocks, h2_section, table_rows
 
 SKILL_DIR = PLUGIN_ROOT / "skills" / "contract-testing"
-SKILL_FILE = SKILL_DIR / "SKILL.md"
 ARTIFACTS_FILE = SKILL_DIR / "references" / "contract-artifacts.md"
 
 EXPECTED_RUNNER_BY_API = {

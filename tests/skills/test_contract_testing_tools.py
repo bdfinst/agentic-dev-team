@@ -277,7 +277,6 @@ SUGGESTED, ALTERNATIVE = "suggested", "alternative"
 VERIFIED, UNVERIFIED = "verified", "unverified"
 CODE_SPAN = re.compile(r"`([^`]+)`")
 USE_INSTEAD = re.compile(r"\bUse (\S+)$")
-PIN_VERSION = re.compile(r"\d+\.\d+\.\d+")
 
 
 def rest_test_types() -> list[str]:

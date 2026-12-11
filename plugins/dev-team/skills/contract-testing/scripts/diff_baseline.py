@@ -82,6 +82,7 @@ BASELINE_PLACEHOLDER = "<baseline-spec>"
 SPEC_PLACEHOLDER = "<spec>"
 #: Two or more dotted numbers with an optional `v`. ASCII digits only.
 VERSION = re.compile(r"v?([0-9]+(?:\.[0-9]+)+)")
+QUOTES = ("'", '"', "`")
 PLACEHOLDER = re.compile(
     "|".join(re.escape(text) for text in (BASELINE_PLACEHOLDER, SPEC_PLACEHOLDER))
 )
@@ -244,6 +245,20 @@ def _fill(template: str, spec_word: str, baseline_word: str | None) -> str:
     return PLACEHOLDER.sub(lambda m: words[m.group(0)] or m.group(0), template)
 
 
+def _check_template(template: str) -> None:
+    """Raises `ValueError` when a placeholder of `template` sits next to a quote.
+    The fill quotes each value, so a quoted placeholder would let a value close
+    the quote that the template opened."""
+    for match in PLACEHOLDER.finditer(template):
+        before = template[match.start() - 1 : match.start()]
+        after = template[match.end() : match.end() + 1]
+        if before in QUOTES or after in QUOTES:
+            raise ValueError(
+                f"{match.group(0)} sits next to a quote in the diff command; "
+                "write the placeholder bare, as the fill quotes the value"
+            )
+
+
 def _quote(*values: str) -> list[str]:
     """Each value as one shell word. Raises `ValueError` for an unsafe value."""
     for value in values:
@@ -303,6 +318,10 @@ def _check_inputs(
     ):
         _check_path_value(name, value)
     working_spec = posixpath.normpath(posixpath.join(repo, spec))
+    if os.path.islink(baseline_out):
+        raise ValueError(
+            f"{baseline_out!a}: --baseline-out is a symbolic link; name a real file"
+        )
     if _is_same_file(baseline_out, working_spec):
         raise ValueError(f"{baseline_out!a}: --baseline-out is the working spec")
     return spec, baseline_out, working_spec
@@ -403,6 +422,7 @@ def resolve(
 ) -> dict:
     """The report of one run. Raises `ValueError` for a usage fault."""
     spec, baseline_out, working_spec = _check_inputs(repo, spec, override, baseline_out)
+    _check_template(diff_command)
     tags = [tag for tag in _git(repo, "tag", "--list").split("\n") if tag]
     _check_repo_root(repo)
     shallow = _git(repo, "rev-parse", "--is-shallow-repository").strip() == "true"

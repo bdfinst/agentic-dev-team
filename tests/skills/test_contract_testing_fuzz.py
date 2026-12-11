@@ -8,28 +8,14 @@ the seed once.
 
 from __future__ import annotations
 
-import json
-
-from skill_doc_helpers import PLUGIN_ROOT, REPO_ROOT, h2_section, table_rows
+from skill_doc_helpers import PLUGIN_ROOT, h2_section, table_rows
 
 SKILL_DIR = PLUGIN_ROOT / "skills" / "contract-testing"
 FUZZ_DOC = SKILL_DIR / "references" / "rest" / "fuzz-tests.md"
 TOOL_STACKS = SKILL_DIR / "references" / "tool-stacks.md"
-FIXTURES = (
-    REPO_ROOT / "tests" / "skills" / "fixtures" / "contract_testing" / "rest-fuzz"
-)
-SECURED_SPEC = "orders.json"
-OPEN_SPEC = "orders-open.json"
-SEED = 42
-OTHER_SEED = 43
-FUZZ_TIMEOUT_SECONDS = 180
 
 # The rows of the scenario outline: the defect, the stub mode that has it, and
 # the one check that must fail.
-
-
-def load(name: str) -> dict:
-    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
 # --- fixtures and the stub -------------------------------------------------
@@ -40,8 +26,6 @@ def load(name: str) -> dict:
 
 # An oracle that does not share code with the evaluator: the full message. The
 # valid values around the bound under test come from the seed, so they are patterns.
-SKU_VALUE = r"[a-z]{2,19}"
-QUANTITY_VALUE = r"(?:[2-9]|[1-9][0-9])"
 
 
 # --- a compliant provider passes -----------------------------------------
@@ -56,38 +40,12 @@ QUANTITY_VALUE = r"(?:[2-9]|[1-9][0-9])"
 # --- each check can fail ---------------------------------------------------
 
 
-def never_fires(_probe, _status) -> bool:
-    return False
-
-
-def always_fires(_probe, _status) -> bool:
-    return True
-
-
-def sends_nothing(_doc, _headers, _rng):
-    return iter(())
-
-
 # --- one seed gives one set of requests ------------------------------------
 
 
 # --- the documented checks, kinds, and commands ----------------------------
 
 DOC_TEXT = FUZZ_DOC.read_text(encoding="utf-8")
-
-
-def documented_checks() -> dict[str, dict[str, str]]:
-    return {
-        row["Check"].strip("`"): {key: value.strip("`") for key, value in row.items()}
-        for row in table_rows(h2_section(DOC_TEXT, "Checks"))
-    }
-
-
-def documented_kinds() -> set[str]:
-    return {
-        row["Kind"].strip("`")
-        for row in table_rows(h2_section(DOC_TEXT, "Malformed requests"))
-    }
 
 
 def fuzzing_rows() -> dict[str, tuple[str, str]]:

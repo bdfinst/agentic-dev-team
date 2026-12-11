@@ -270,7 +270,6 @@ def test_a_role_limits_the_printed_test_types_to_that_role():
 # a transcript, so a helper that is wrong the same way as its transcripts still
 # fails here.
 
-SPECTRAL_NPM = "`npm install --save-exact @stoplight/spectral-cli@6.17.1`"
 OASDIFF_GO = "`go install github.com/oasdiff/oasdiff@v1.42.0`"
 PRISM_NPM = "`npm install --save-exact @stoplight/prism-cli@5.16.0`"
 DREDD_NPM = "`npm install --save-exact dredd@14.1.0`"
@@ -500,7 +499,6 @@ def test_the_skill_profile_section_links_to_the_procedure():
 
 CHOICE_TRANSCRIPTS = TRANSCRIPTS / "choice"
 CHOICE_TEXT = h2_section(PROCEDURE_FILE.read_text(encoding="utf-8"), "Choice")
-INSTALL_PREFIX = "- "
 
 
 def fixed_line(name: str) -> str:

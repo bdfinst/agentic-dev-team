@@ -8,42 +8,14 @@ not fail on the tool's exit code.
 
 from __future__ import annotations
 
-import json
 import re
 
 from skill_doc_helpers import section_outside_code, table_rows
 from test_contract_testing_diff import (
     DOC_TEXT,
-    FIXTURES,
 )
-
-CONSUMER = FIXTURES / "consumer"
-PINNED = "pinned.json"
-DELETE_ORDER = "DELETE /orders/{id}"
-
-OPERATION_REMOVED = "latest-removes-an-operation.json"
-PATH_REMOVED = "latest-removes-a-path.json"
-PARAMETER_REMOVED = "latest-removes-a-parameter.json"
-CALLS_DELETE = "calls-delete-order.json"
-CALLS_EXPAND = "calls-get-order-with-expand.json"
-CALLS_NO_EXPAND = "calls-get-order-without-expand.json"
-
-
-def load(name: str) -> dict | list:
-    return json.loads((CONSUMER / name).read_text(encoding="utf-8"))
-
 
 # Independent oracles: the full message, written out, for two outcomes.
-USED_OPERATION_MESSAGE = (
-    "operation-removed #/paths/~1orders~1{id}/delete "
-    "Operation `DELETE /orders/{id}` was removed. "
-    "Fix: stop calling DELETE /orders/{id}, or ask the provider to restore it."
-)
-USED_PARAMETER_MESSAGE = (
-    "parameter-removed #/paths/~1orders~1{id}/get "
-    "Parameter `expand` (query) was removed. "
-    "Fix: stop sending expand, or ask the provider to restore it."
-)
 
 
 # The call list is what decides the verdict.

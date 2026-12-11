@@ -1,6 +1,6 @@
 # Microcks-only profile
 
-The profile for every artifact type: REST, AsyncAPI, gRPC, GraphQL, and SOAP. Each section holds step text that moved from [SKILL.md](../../SKILL.md#steps) with no change. The step points to its section.
+The profile for every artifact type except REST: AsyncAPI, GraphQL, gRPC, and SOAP. Each section holds step text that moved from [SKILL.md](../../SKILL.md#steps) with no change. The step points to its section.
 
 ## Preflight tools
 

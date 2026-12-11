@@ -55,10 +55,8 @@ LOCATION = re.compile(r"  (#/\S*)")
 FIX = re.compile(r"  Fix: (.+)")
 WROTE_NO_TEST = re.compile(r"The skill wrote no test\. The spec breaks (\d+) rules\.")
 NEXT = re.compile(r'Next: /contract-testing "([^"]*)" --component "([^"]*)"')
-INVOCATION = re.compile(r'\$ /contract-testing "([^"]*)" --component "([^"]*)".*')
 GENERATION_STEP = re.compile(r"\[[567][ \]]")
 STATUS_ROW = re.compile(r"\s*\|")
-PORCELAIN = "  git status --porcelain:"
 STOP_RESULT = f"{RESULT_PREFIX}blocked"
 
 
@@ -86,16 +84,6 @@ def documented_hints() -> dict[str, list[str]]:
     ]
     hints["request-schemas-stay-open"].append(without_reason)
     return hints
-
-
-def hint_cell(rule: str, hint: str) -> str:
-    """The documented hint that `hint` is a form of. A cell may hold `<name>`
-    for a field name, so it is matched as a pattern."""
-    for cell in documented_hints()[rule]:
-        pattern = r"\S+".join(re.escape(part) for part in cell.split("<name>"))
-        if re.fullmatch(pattern, hint):
-            return cell
-    raise AssertionError(f"{rule}: no documented hint matches {hint!r}")
 
 
 class Group(NamedTuple):
@@ -206,10 +194,6 @@ def test_the_stop_example_in_the_report_reference_passes_the_same_shape_rules():
     assert stop_problems(example) == []
 
 
-def load_fixture(name: str) -> dict:
-    return json.loads((FIXTURES / "rest-lint" / name).read_text(encoding="utf-8"))
-
-
 # --- independent oracles: literals counted by hand ---------------------------
 #
 # Each value is counted from rest-lint/many-violations.json and the tables of
@@ -314,15 +298,6 @@ def group_span(lines: list[str], rule: str) -> slice:
     return slice(start, end)
 
 
-def without_group(rule: str):
-    def edit(text: str) -> str:
-        lines = lines_of(text)
-        del lines[group_span(lines, rule)]
-        return joined(lines)
-
-    return edit
-
-
 def group_moved_first(rule: str):
     def edit(text: str) -> str:
         lines = lines_of(text)
@@ -346,34 +321,6 @@ def appended_before_result(*extra: str):
 GENERATED_TEST = "src/test/java/example/orders/OrderContractTest.java"
 
 # The checks that read a transcript against the spec only a run shows.
-RUN_BAD = {
-    "a group left out": (
-        without_group("operations-list-error-responses"),
-        "groups are",
-    ),
-    "a wrong count in a group": (
-        replacing("response-schemas-closed (3)", "response-schemas-closed (2)"),
-        "groups are",
-    ),
-    "a location left out": (
-        without_line("  #/components/schemas/Order/properties/note"),
-        "groups are",
-    ),
-    "a rerun command for another component": (
-        replacing(
-            'Next: /contract-testing "<tmp>" --component "orders"',
-            'Next: /contract-testing "<tmp>" --component "billing"',
-        ),
-        "rerun command is not the invocation",
-    ),
-    "a generated test file left in the tree": (
-        replacing(
-            "git status --porcelain: (clean)",
-            f"git status --porcelain: ?? {GENERATED_TEST}",
-        ),
-        "tree is not clean",
-    ),
-}
 # The checks that read a transcript alone.
 SHAPE_BAD = {
     "a fix hint left out": (

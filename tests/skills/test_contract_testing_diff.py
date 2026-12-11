@@ -8,12 +8,10 @@ per-stack commands agree with the tool-stacks table.
 
 from __future__ import annotations
 
-import json
 import re
 
 from skill_doc_helpers import (
     PLUGIN_ROOT,
-    REPO_ROOT,
     h2_section,
     section_outside_code,
     table_rows,
@@ -22,120 +20,10 @@ from skill_doc_helpers import (
 SKILL_DIR = PLUGIN_ROOT / "skills" / "contract-testing"
 DIFF_DOC = SKILL_DIR / "references" / "rest" / "diff-tests.md"
 TOOL_STACKS = SKILL_DIR / "references" / "tool-stacks.md"
-FIXTURES = (
-    REPO_ROOT / "tests" / "skills" / "fixtures" / "contract_testing" / "rest-diff"
-)
-DIFF_TIMEOUT_SECONDS = 120
 
-BASELINE = "baseline.json"
-ORDER = "#/components/schemas/Order"
-NEW_ORDER = "#/components/schemas/NewOrder"
-QUANTITY = f"{NEW_ORDER}/properties/quantity"
-GET_ORDER = "#/paths/~1orders~1{id}/get"
-
-# Each breaking fixture: the one class it breaks, the location of the finding,
-# and the name of the changed thing.
-BREAKING = {
-    "removes-a-response-field.json": ("field-removed", ORDER, "sku"),
-    "removes-an-optional-response-field.json": ("field-removed", ORDER, "note"),
-    "removes-a-request-field.json": ("field-removed", NEW_ORDER, "reference"),
-    "removes-an-operation.json": (
-        "operation-removed",
-        "#/paths/~1orders~1{id}/delete",
-        "DELETE /orders/{id}",
-    ),
-    "removes-a-parameter.json": ("parameter-removed", GET_ORDER, "expand"),
-    "removes-a-status-code.json": (
-        "status-code-removed",
-        f"{GET_ORDER}/responses",
-        "404",
-    ),
-    "removes-a-response-enum-value.json": (
-        "response-enum-value-removed",
-        f"{ORDER}/properties/status",
-        "cancelled",
-    ),
-    "narrows-a-type.json": ("type-changed", QUANTITY, "quantity"),
-    "narrows-to-a-lower-maximum.json": ("maximum-lowered", QUANTITY, "quantity"),
-    "narrows-to-a-higher-minimum.json": ("minimum-raised", QUANTITY, "quantity"),
-    "makes-an-optional-field-required.json": (
-        "optional-field-made-required",
-        NEW_ORDER,
-        "giftMessage",
-    ),
-    "adds-a-required-request-field.json": (
-        "required-field-added",
-        NEW_ORDER,
-        "currency",
-    ),
-}
-ADDITIVE_FIXTURE = "adds-an-optional-field.json"
-ADDED_FIELD = "trackingUrl"
-
-# The rows of the scenario outline, and the fixtures that stand for each row.
-OUTLINE_ROWS = {
-    "removes a field": [
-        "removes-a-response-field.json",
-        "removes-an-optional-response-field.json",
-        "removes-a-request-field.json",
-    ],
-    "removes an operation": ["removes-an-operation.json"],
-    "removes a parameter": ["removes-a-parameter.json"],
-    "removes a status code": ["removes-a-status-code.json"],
-    "removes a response enum value": ["removes-a-response-enum-value.json"],
-    "narrows a type": [
-        "narrows-a-type.json",
-        "narrows-to-a-lower-maximum.json",
-        "narrows-to-a-higher-minimum.json",
-        "makes-an-optional-field-required.json",
-    ],
-    "adds a required request field": ["adds-a-required-request-field.json"],
-}
-
-
-def load(name: str) -> dict:
-    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
-
-
-def test_every_outline_row_is_backed_by_fixtures_and_every_fixture_by_a_row():
-    rows = [name for names in OUTLINE_ROWS.values() for name in names]
-    assert sorted(rows) == sorted(BREAKING)
-
-
-# An oracle that does not share code with the evaluator: the full message.
-LITERAL_MESSAGES = {
-    "removes-an-operation.json": (
-        "operation-removed #/paths/~1orders~1{id}/delete "
-        "Operation `DELETE /orders/{id}` was removed. "
-        "Fix: restore DELETE /orders/{id}, or publish the removal as a new API version."
-    ),
-    "narrows-to-a-lower-maximum.json": (
-        "maximum-lowered #/components/schemas/NewOrder/properties/quantity "
-        "Maximum of `quantity` was lowered from 1000 to 500. "
-        "Fix: restore the previous maximum of quantity."
-    ),
-    "adds-a-required-request-field.json": (
-        "required-field-added #/components/schemas/NewOrder "
-        "Required request field `currency` was added. "
-        "Fix: remove currency from the required list."
-    ),
-}
-
-
-# The documented classes and hints.
 
 DOC_TEXT = DIFF_DOC.read_text(encoding="utf-8")
 FENCE = re.compile(r'^```(\w+) title="([^"]+)"\n(.*?)^```$', re.MULTILINE | re.DOTALL)
-
-
-def documented_classes() -> dict[str, str]:
-    """Each documented class and its fix hint. The additive class has no hint."""
-    rows = [
-        *table_rows(h2_section(DOC_TEXT, "Breaking changes")),
-        *table_rows(h2_section(DOC_TEXT, "Narrowed types")),
-        *table_rows(h2_section(DOC_TEXT, "Additive changes")),
-    ]
-    return {row["Class"].strip("`"): row.get("Fix hint", "").strip("`") for row in rows}
 
 
 # The documented commands and the tool-stacks table.
@@ -200,20 +88,19 @@ def test_the_severity_file_raises_each_check_it_names_to_err():
     assert documented == {line[0] for line in lines}
 
 
-# The severity file is what makes these classes fail: without it, the tool's
-# default levels let them pass.
-NEEDS_SEVERITY_FILE = [
-    "removes-a-parameter.json",
-    "removes-a-request-field.json",
-    "removes-an-optional-response-field.json",
-    "removes-a-response-enum-value.json",
-    "removes-a-status-code.json",
-]
+# The classes that the tool's default levels let pass, so the severity file
+# must raise them.
+NEEDS_SEVERITY_FILE = {
+    "field-removed",
+    "parameter-removed",
+    "response-enum-value-removed",
+    "status-code-removed",
+}
 
 
 def test_every_class_that_needs_the_severity_file_is_listed_in_the_documented_table():
     rows = severity_rows()
     assert len(rows) == len(severity_file().strip().splitlines())
-    assert {BREAKING[f][0] for f in NEEDS_SEVERITY_FILE} == {
+    assert NEEDS_SEVERITY_FILE == {
         re.sub(r"\s*\(.*\)", "", row["Class it gates"]).strip("`") for row in rows
     }

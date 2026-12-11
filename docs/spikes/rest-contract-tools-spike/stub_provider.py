@@ -39,15 +39,20 @@ def is_integer(value):
 
 def make_handler(mode):
     class Handler(BaseHTTPRequestHandler):
-        def _send(self, status, payload):
+        def _send(self, status, payload, headers=()):
             body = json.dumps(payload).encode()
             self.send_response(status)
+            for name, value in headers:
+                self.send_header(name, value)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
 
         def do_GET(self):
+            if self.path == ORDERS_PATH:
+                self._method_not_allowed()
+                return
             if not self.path.startswith(ORDERS_PREFIX):
                 self._send(404, error_body("not_found", "No such path."))
                 return
@@ -58,13 +63,16 @@ def make_handler(mode):
             self._send(200, order_body(order_id, "widget", 2, mode))
 
         def do_POST(self):
+            if self.path.startswith(ORDERS_PREFIX):
+                self._method_not_allowed()
+                return
             if self.path != ORDERS_PATH:
                 self._send(404, error_body("not_found", "No such path."))
                 return
-            length = int(self.headers.get("Content-Length", "0"))
             try:
+                length = int(self.headers.get("Content-Length", "0"))
                 order = json.loads(self.rfile.read(length) or b"{}")
-            except (json.JSONDecodeError, UnicodeDecodeError):
+            except (ValueError, UnicodeDecodeError):
                 self._send(400, error_body("invalid_request", "Body is not JSON."))
                 return
             quantity = order.get("quantity") if isinstance(order, dict) else None
@@ -94,6 +102,20 @@ def make_handler(mode):
                 )
                 return
             self._send(201, order_body("o-1", sku, quantity, mode))
+
+        def _method_not_allowed(self):
+            allowed = "POST" if self.path == ORDERS_PATH else "GET"
+            self._send(
+                405,
+                error_body("method_not_allowed", "Method not allowed."),
+                headers=(("Allow", allowed),),
+            )
+
+        def __getattr__(self, name):
+            # Every other method, including ones the server does not know.
+            if name.startswith("do_"):
+                return self._method_not_allowed
+            raise AttributeError(name)
 
         def log_message(self, *_args):
             pass

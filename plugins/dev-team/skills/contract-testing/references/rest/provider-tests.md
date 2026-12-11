@@ -126,7 +126,7 @@ Two options of the command decide what the run sends:
 - `--phases examples` is required. It sends the examples of the spec and no generated request. The fuzzing test type owns the generated requests, and its [command](fuzz-tests.md#commands) names the other phases.
 - `--generation-database none` keeps the tool from writing a cache into the working directory.
 
-The tool sends each example, including the extra-field example, and judges each answer with every check that it has (`--checks all`). It reports a defect by a signal code. The Tool signal column of the [checks](#checks) names the code of each check. The real-tool test run executes the `node` command above against the version that [tool-stacks](../tool-stacks.md) pins and asserts each signal code, so a new pin is not trusted until that run passes.
+The tool sends each example, including the extra-field example, and judges each answer with every check that it has (`--checks all`). It reports a defect by a signal code. The Tool signal column of the [checks](#checks) names the code of each check.
 
 ## Mutations
 
