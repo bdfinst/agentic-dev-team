@@ -1022,6 +1022,8 @@ _AUTOSHIP_REF_EXEMPT_FILES = frozenset(
         # Append-only audit log and a recorded measurement: history, not live refs.
         ".claude/metrics/config-changelog.jsonl",
         ".dev-team-reports/baselines/benefit-pbt-mutants-killed.json",
+        # Measured seconds per test file, keyed by path: it lists the test below.
+        "scripts/pytest-durations.json",
         # The test that pins the removal, so it names what must stay absent.
         "tests/repo/test_no_autoship_refs.py",
     }
