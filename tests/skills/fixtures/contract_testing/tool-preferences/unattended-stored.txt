@@ -1,0 +1,27 @@
+given roles: provider
+stack: node
+tool stack: node
+mode: unattended
+flags: none
+preference file: {"version": 1, "stack": "node", "choices": {"Spec lint": "redocly"}}
+
+$ command -v spectral -> /usr/local/bin/spectral
+$ command -v redocly -> /usr/local/bin/redocly
+$ command -v oasdiff -> not found
+$ command -v schemathesis -> not found
+$ command -v dredd -> not found
+
+| Test type | Tool | Pin | Mark |
+| --- | --- | --- | --- |
+| Spec lint | redocly | 2.89.0 | verified |
+| Breaking-change diff | oasdiff | 1.42.0 | verified |
+| Provider conformance | schemathesis | 4.35.3 | verified |
+| Provider fuzzing | schemathesis | 4.35.3 | verified |
+
+- oasdiff: `go install github.com/oasdiff/oasdiff@v1.42.0`
+- schemathesis: `uv pip install schemathesis==4.35.3`
+
+tool source: Spec lint: redocly (stored)
+tool source: Breaking-change diff: oasdiff (suggested)
+tool source: Provider conformance: schemathesis (suggested)
+tool source: Provider fuzzing: schemathesis (suggested)

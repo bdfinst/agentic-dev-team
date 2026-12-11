@@ -1,0 +1,22 @@
+given roles: provider
+stack: node
+tool stack: node
+mode: interactive
+flags: none
+preference file: {"version": 1, "stack": "node", "note": [1], "choices": {"Spec lint": "redocly", "Breaking-change diff": "oasdiff", "Provider conformance": "schemathesis", "Provider fuzzing": "schemathesis"}}
+
+$ command -v redocly -> not found
+$ command -v oasdiff -> /usr/local/bin/oasdiff
+$ command -v schemathesis -> not found
+
+| Test type | Tool | Pin | Mark |
+| --- | --- | --- | --- |
+| Spec lint | redocly | 2.89.0 | verified |
+| Breaking-change diff | oasdiff | 1.42.0 | verified |
+| Provider conformance | schemathesis | 4.35.3 | verified |
+| Provider fuzzing | schemathesis | 4.35.3 | verified |
+
+- redocly: `npm install --save-exact @redocly/cli@2.89.0`
+- schemathesis: `uv pip install schemathesis==4.35.3`
+
+Reusing tool choices from .claude/contract-testing-preferences.json. Add --choose-tools to choose again.
