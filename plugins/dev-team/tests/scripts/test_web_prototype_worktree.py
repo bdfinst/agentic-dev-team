@@ -654,3 +654,26 @@ class TestFileNamesWithControlCharacters:
         message = refused(repo, "remove", "login")
 
         assert message.splitlines()[1].strip() == '"a\\nb.txt"'
+
+
+class TestIgnoredFilesInsideATrackedBuildDirectory:
+    def test_count_while_a_wholly_ignored_nested_dependency_dir_does_not(
+        self, repo: Path
+    ):
+        (repo / "build").mkdir()
+        (repo / "build" / "keep.txt").write_text("tracked\n")
+        (repo / ".gitignore").write_text("build/*.keystore\nnode_modules/\n")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-q", "-m", "chore: build dir")
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        (path / "build" / "release.keystore").write_text("key\n")
+        for deps in (path / "node_modules" / "x", path / "pkg" / "node_modules"):
+            deps.mkdir(parents=True)
+            (deps / "a.js").write_text("x\n")
+
+        message = refused(repo, "remove", "login")
+
+        lines = [line.strip() for line in message.splitlines()[1:]]
+        assert lines == ["build/release.keystore"]
+        assert (path / "build" / "release.keystore").exists()

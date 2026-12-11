@@ -34,8 +34,9 @@ A worktree whose directory is gone counts as missing. `create` then clears
 only that worktree's registration, never another's.
 
 `remove` refuses while the worktree has any uncommitted change or any ignored
-file outside the regenerated directories in `REGENERATED_DIRS` (it lists the
-paths: `git worktree remove` would delete an ignored `.env.local` for good), or
+file outside a wholly ignored directory named in `REGENERATED_DIRS`, at any
+depth (it lists the paths: `git worktree remove` would delete an ignored
+`.env.local` for good), or
 while its dev server process still lives. It keeps the branch and prints the
 command that restores the worktree.
 
@@ -76,8 +77,9 @@ NAME_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 #: The longest name: `<repo>-proto-<name>` must fit one 255-byte path segment.
 MAX_NAME_LENGTH = 64
 
-#: Ignored top-level directories that an install or a build makes again, so
-#: `remove` may delete them. Any other ignored path blocks the removal.
+#: Directory names an install or a build fills again, so `remove` may delete
+#: them when the ignore rules ignore the whole directory. Any other ignored
+#: path blocks the removal.
 REGENERATED_DIRS = frozenset(
     {
         ".angular",
@@ -453,8 +455,9 @@ def list_prototypes(repo_dir: Path) -> dict:
 
 def uncommitted_files(path: Path) -> list[str]:
     """Each path `git status` reports in `path`, sorted: modified, staged,
-    deleted, untracked, and ignored alike, except ignored paths under
-    `REGENERATED_DIRS`. An ignored directory is one entry."""
+    deleted, untracked, and ignored files alike. An ignored file is left out
+    only when it lies in a `REGENERATED_DIRS` directory that is ignored as a
+    whole, so `build/release.keystore` in a tracked `build/` still counts."""
     out = git(
         path,
         "status",
@@ -464,19 +467,50 @@ def uncommitted_files(path: Path) -> list[str]:
         "--ignored=traditional",
     ).stdout
     fields = out.split("\0")
-    files: list[str] = []
+    changed: list[str] = []
+    ignored: list[str] = []
     index = 0
     while index < len(fields):
         entry = fields[index]
         index += 1
         if not entry:
             continue
-        name = entry[3:]
-        if not (entry[:2] == "!!" and name.split("/")[0] in REGENERATED_DIRS):
-            files.append(name)
+        (ignored if entry[:2] == "!!" else changed).append(entry[3:])
         if entry[0] in "RC":  # a rename or copy carries its source next
             index += 1
-    return sorted(files)
+    regenerated = _ignored_dirs(path, _regenerated_dirs(ignored))
+    kept = [f for f in ignored if not any(f.startswith(d) for d in regenerated)]
+    return sorted(changed + kept)
+
+
+def _regenerated_dirs(files: list[str]) -> set[str]:
+    """Each directory, with its trailing slash, named in `REGENERATED_DIRS`
+    that holds one of `files`."""
+    found: set[str] = set()
+    for name in files:
+        parts = name.split("/")[:-1]
+        for depth, part in enumerate(parts, start=1):
+            if part in REGENERATED_DIRS:
+                found.add("/".join(parts[:depth]) + "/")
+    return found
+
+
+def _ignored_dirs(path: Path, dirs: set[str]) -> set[str]:
+    """The members of `dirs` that the ignore rules ignore as directories."""
+    if not dirs:
+        return set()
+    result = subprocess.run(
+        ["git", "-C", str(path), "check-ignore", "-z", "--stdin"],
+        input="\0".join(sorted(dirs)) + "\0",
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="surrogateescape",
+        check=False,
+    )
+    if result.returncode not in (0, 1):  # 1: none of them is ignored
+        raise Refused(f"git check-ignore failed: {result.stderr.strip()}")
+    return {d if d.endswith("/") else d + "/" for d in result.stdout.split("\0") if d}
 
 
 def _shown(name: str) -> str:
