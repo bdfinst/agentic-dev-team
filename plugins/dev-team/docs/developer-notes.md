@@ -26,6 +26,7 @@ topic.
 | Model/effort decisions | [`model-effort-decisions.md`](../../../docs/model-effort-decisions.md) | The per-agent model/effort record. Every agent and effort-setting skill needs a row; `/agent-add` appends one ([ADR 0026 amendment](../../../docs/adr/0026-adopt-native-model-effort-agent-frontmatter-retire-the-band-resolver.md#amendment-2026-11-14)). |
 | Adding agents, skills, or hooks | [root `CLAUDE.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/CLAUDE.md) § "Adding agents, skills, or hooks" | Where each artifact type lives and the structural audit to run afterwards. |
 | Code knowledge graphs | [`codegraph-vs-graphify.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/knowledge/codegraph-vs-graphify.md) | When to use CodeGraph vs Graphify, how `/project-init` installs each, and the CLAUDE.md-preservation guard. |
+| REST contract testing | [`rest.md`](../skills/contract-testing/references/profiles/rest.md), [`contract-test-checklist.md`](../knowledge/contract-test-checklist.md) | The `/contract-testing` REST profile: spec lint, breaking-change diff, provider conformance and fuzzing, consumer request validation and tolerance, tool stacks, tool choice and stored preferences, pipeline commands, checklist coverage, and the spec patch. The checklist is the single list of what a suite must cover. |
 | Script conventions | [ADR 0014](../../../docs/adr/0014-python-for-cross-os-scripts.md), [ADR 0015](../../../docs/adr/0015-bash-removal-complete.md), [ADR 0031](../../../docs/adr/0031-raise-shipped-python-floor-to-3-10.md) | Why every shipped script is Python 3.10+ stdlib-only, the completed bash removal, and the floor's move off EOL 3.8. |
 
 ## Hooks
@@ -299,3 +300,18 @@ is the only place that names the Microcks version or an image tag.
 3. Re-run the spike report check, `tests/docs/test_microcks_spike_report.py`,
    and `tests/skills/test_contract_testing_tools.py`. The report must record
    the pinned version.
+
+## Bumping a `/contract-testing` REST tool pin
+
+[`skills/contract-testing/references/tool-stacks.md`](../skills/contract-testing/references/tool-stacks.md)
+is the only place that names the pin of a REST tool. The commands in the REST
+references write `<pin>` and take the value from that file. Never use a `latest`
+tag.
+
+1. Run the tool at the new pin against the clean input and the planted defect,
+   and record the output in the
+   [REST tools spike report](../../../docs/spikes/rest-contract-tools-spike.md).
+2. Edit the `Pin`, `Install`, `Mark`, and `Evidence` cells of every row of that
+   tool, in every stack section, to match the report.
+3. Re-run `tests/docs/test_tool_stacks_match_spike.py` and
+   `tests/skills/test_contract_testing_carried.py`.

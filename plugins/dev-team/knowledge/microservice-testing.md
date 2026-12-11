@@ -1,6 +1,6 @@
 # Microservice Testing Strategy
 
-Reference file for `test-smell-review` and the `test-design-advisor` skill. Distributed systems add failure modes a single-process pyramid doesn't cover: the network between services, and the *agreement* between a service and its consumers. This file covers the layers and the contract-testing discipline that keep independently-deployable services from breaking each other. The checklist stays here; to generate and verify consumer and provider contract tests with Microcks, run `/contract-testing`.
+Reference file for `test-smell-review` and the `test-design-advisor` skill. Distributed systems add failure modes a single-process pyramid doesn't cover: the network between services, and the *agreement* between a service and its consumers. This file covers the layers and the contract-testing discipline that keep independently-deployable services from breaking each other. The checklist is in `contract-test-checklist.md`; to generate and verify consumer and provider contract tests, run `/contract-testing`. Its [REST profile](../skills/contract-testing/references/profiles/rest.md) covers an OpenAPI file.
 
 Source: Martin Fowler / Toby Clemson, "Testing Strategies in a Microservice Architecture" (martinfowler.com/articles/microservice-testing/). Complements `test-pyramid.md`.
 
@@ -67,6 +67,8 @@ Why this beats E2E for integration safety:
 ## Contract test checks
 
 A contract test verifies the interface boundary with doubles, not business logic, database state, or deep journeys.
+
+The [contract test checklist](contract-test-checklist.md) lists what a consumer and a provider contract test suite must consider. The signs below show where a suite drifts from it.
 
 **Business-logic leak signs:**
 

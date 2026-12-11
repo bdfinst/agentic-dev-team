@@ -1,0 +1,8 @@
+extends:
+  - recommended
+rules:
+  operation-4xx-response: error
+  no-invalid-media-type-examples:
+    severity: error
+    allowAdditionalProperties: true
+  security-defined: off
