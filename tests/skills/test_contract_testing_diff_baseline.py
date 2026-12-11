@@ -16,11 +16,11 @@ import sys
 from pathlib import Path
 
 import pytest
+from contract_testing_git_fixture import isolate_git_env
 from skill_doc_helpers import CONTRACT_TESTING_SCRIPTS_DIR, h2_section, table_rows
 
 sys.path.insert(0, str(CONTRACT_TESTING_SCRIPTS_DIR))
 
-import diff_baseline
 from diff_baseline import Selection, Status, select_baseline
 
 SCRIPT = CONTRACT_TESTING_SCRIPTS_DIR / "diff_baseline.py"
@@ -37,6 +37,11 @@ GIT_IDENTITY = {
     "GIT_CONFIG_GLOBAL": os.devnull,
     "GIT_CONFIG_NOSYSTEM": "1",
 }
+
+
+@pytest.fixture(autouse=True)
+def _isolated_git(monkeypatch):
+    isolate_git_env(monkeypatch)
 
 
 def _git(repo: Path, *args: str, when: str = "2026-01-01T00:00:00+0000") -> None:
@@ -187,12 +192,6 @@ def test_highest_version_tag_that_holds_the_spec_is_selected(pairs, expected):
 )
 def test_override_and_empty_outcomes_never_fall_back(pairs, override, expected):
     assert select_baseline(pairs, override) == expected
-
-
-def test_string_ordering_would_pick_v1_9_over_v1_10(monkeypatch):
-    pairs = [("v1.9", True), ("v1.10", True)]
-    monkeypatch.setattr(diff_baseline, "_version_key", lambda tag: (tag,))
-    assert select_baseline(pairs).tag != "v1.10"
 
 
 # --- script, against real git repositories -------------------------------

@@ -1015,9 +1015,7 @@ def test_each_always_allowed_path_is_defined_once_in_the_write_boundary(report_t
     assert [boundary.count(path) for path in always_allowed(report_text)] == [1, 1]
 
 
-def test_the_skill_constraint_names_each_file_the_write_boundary_allows(
-    report_text, skill_text
-):
+def test_the_skill_constraint_names_each_file_the_write_boundary_allows(skill_text):
     constraint = next(
         line for line in skill_text.splitlines() if line.startswith("- Write only")
     )
@@ -1094,9 +1092,7 @@ def test_the_preference_allow_never_lets_a_pipeline_file_through(
     assert ".github/workflows/ci.yml: added during the run" in out
 
 
-def test_a_record_outside_an_ignored_directory_is_not_reported_as_added(
-    repo, tmp_path, capsys
-):
+def test_a_record_outside_an_ignored_directory_is_not_reported_as_added(repo, capsys):
     rec = record_at(repo, repo / "tree-hashes.json")
     assert verify(repo, rec, capsys) == (0, "")
 
@@ -1165,7 +1161,7 @@ def test_a_root_that_is_not_a_git_repo_is_a_fault(tmp_path, monkeypatch, capsys)
     assert "contract_report:" in capsys.readouterr().err
 
 
-def test_a_record_is_never_written_through_a_symbolic_link(repo, tmp_path, capsys):
+def test_a_record_is_never_written_through_a_symbolic_link(repo, tmp_path):
     target = tmp_path / "elsewhere.json"
     link = tmp_path / "link.json"
     link.symlink_to(target)
@@ -1173,7 +1169,7 @@ def test_a_record_is_never_written_through_a_symbolic_link(repo, tmp_path, capsy
     assert not target.exists()
 
 
-def test_a_file_is_never_stamped_through_a_symbolic_link(tmp_path, capsys):
+def test_a_file_is_never_stamped_through_a_symbolic_link(tmp_path):
     target = tmp_path / "real.py"
     target.write_text("body\n", encoding="utf-8")
     link = tmp_path / "link.py"
@@ -1251,7 +1247,7 @@ def test_a_symbolic_link_at_a_guessable_temporary_path_is_never_written_through(
     assert (scratch / "tree-hashes.json").is_file()
 
 
-def test_a_failed_record_write_leaves_no_temporary_file(repo, capsys):
+def test_a_failed_record_write_leaves_no_temporary_file(repo):
     scratch = repo / "target" / "contract-testing-scratch"
     blocker = scratch / "tree-hashes.json"
     blocker.mkdir(parents=True)

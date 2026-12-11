@@ -30,7 +30,6 @@ from __future__ import annotations
 
 import re
 import shlex
-import shutil
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -195,6 +194,13 @@ def floating_problems(name: str, text: str) -> list[str]:
     return problems
 
 
+def test_no_rest_document_names_a_floating_image_or_tag(rest_texts):
+    problems = [
+        p for name, text in rest_texts.items() for p in floating_problems(name, text)
+    ]
+    assert problems == []
+
+
 def test_a_docker_command_that_cannot_be_parsed_fails_the_pin_check():
     problems = floating_problems(
         "doc", "run `docker run --rm 'stoplight/spectral:6.17.1`"
@@ -280,10 +286,6 @@ def rerun_problems(
     return problems
 
 
-def printed_twice_problems(print_section: Callable[[], str]) -> list[str]:
-    return [] if print_section() == print_section() else ["the printed text differs"]
-
-
 @pytest.mark.parametrize(
     "ttype", [t for t in TYPES if t.name not in NO_FILE_TYPES], ids=lambda t: t.name
 )
@@ -324,39 +326,15 @@ def test_a_seeded_bad_rerun_overwrites_a_file_that_has_no_header(rest_texts, tmp
     ]
 
 
-def test_a_printer_that_adds_a_run_id_fails_the_same_command_check():
-    counter = iter(range(10))
-    assert printed_twice_problems(lambda: f"run {next(counter)}") == [
-        "the printed text differs"
-    ]
-
-
 def test_the_types_that_write_no_file_hold_no_titled_block(rest_texts):
     no_file = {t.name for t in TYPES if not written_files(t, rest_texts)}
     assert no_file == NO_FILE_TYPES
 
 
-# --- other contract tool ----------------------------------------------------
-
-
 # --- live check on a non-production endpoint --------------------------------
 
 
-@pytest.fixture
-def needs_bash():
-    if shutil.which("bash") is None:
-        pytest.skip("bash is not installed")
-
-
 # --- writes only generated and allowed files --------------------------------
-
-
-#: One type for each shape of `tree verify` allow flags: a generated root, a file
-#: allowed by name, and no generated file. The failing files do not depend on the
-#: type, so more types would repeat these cases.
-
-
-# --- no AI Copilot ----------------------------------------------------------
 
 
 # --- seen to fail once before it is reported passing ------------------------

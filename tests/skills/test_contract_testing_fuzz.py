@@ -14,33 +14,8 @@ SKILL_DIR = PLUGIN_ROOT / "skills" / "contract-testing"
 FUZZ_DOC = SKILL_DIR / "references" / "rest" / "fuzz-tests.md"
 TOOL_STACKS = SKILL_DIR / "references" / "tool-stacks.md"
 
-# The rows of the scenario outline: the defect, the stub mode that has it, and
-# the one check that must fail.
-
-
-# --- fixtures and the stub -------------------------------------------------
-
 
 # --- a seeded-bad provider fails exactly its check -----------------------
-
-
-# An oracle that does not share code with the evaluator: the full message. The
-# valid values around the bound under test come from the seed, so they are patterns.
-
-
-# --- a compliant provider passes -----------------------------------------
-
-
-# --- a spec with no secured operation skips the credential check ---------
-
-
-# --- the requests that each check sends ------------------------------------
-
-
-# --- each check can fail ---------------------------------------------------
-
-
-# --- one seed gives one set of requests ------------------------------------
 
 
 # --- the documented checks, kinds, and commands ----------------------------

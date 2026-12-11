@@ -109,8 +109,10 @@ def test_the_rerun_command_of_a_stop_names_both_inputs(lines):
 
 def test_a_floating_spec_version_is_never_copied_into_the_rerun_command():
     section = h2_section(CONSUMER_SPEC, "Inputs")
-    names = re.search(r"The names are (.+?)\. A tag", section, re.DOTALL).group(1)
-    floating = set(re.findall(r"`(\w+)`", names))
+    match = re.search(r"The names are (.+?)\. A tag", section, re.DOTALL)
+    assert match, "the Inputs section no longer lists the floating names"
+    floating = set(re.findall(r"`(\w+)`", match.group(1)))
+    assert floating
     for lines in stop_transcripts():
         rerun = next(line for line in lines if line.startswith("Next: "))
         assert not any(f'"{name}"' in rerun for name in floating)
@@ -279,7 +281,9 @@ def run_x2(consumer: str, provider: str) -> int:
     command = x2_command()
     command = command.replace("<consumer spec version>", consumer)
     command = command.replace("<provider spec version>", provider)
-    return subprocess.run(["sh", "-c", command], check=False).returncode
+    return subprocess.run(
+        ["sh", "-c", command], check=False, capture_output=True, timeout=30
+    ).returncode
 
 
 def test_the_x2_command_fails_when_the_two_spec_versions_differ():
@@ -332,7 +336,7 @@ def test_every_variant_is_reported_in_both_documented_outputs():
         for b in fenced_blocks(CONSUMER_TESTS, "text")
         if "variant " in b
     ]
-    assert reported
+    assert len(reported) == 2
     for names in reported:
         assert names == list(variants())
 
@@ -346,7 +350,8 @@ def assertion_rows() -> list[dict[str, str]]:
 
 def test_the_interface_rule_forbids_business_values_example_copies_and_status_codes():
     forbidden = [r["Assertion"] for r in assertion_rows() if r["Allowed"] == "No"]
-    assert len(forbidden) == 3
+    for subject in ("business logic", "example", "status code"):
+        assert any(subject in row for row in forbidden), subject
 
 
 def test_every_consumer_check_judges_what_the_client_sends_or_reads():

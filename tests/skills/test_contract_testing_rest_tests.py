@@ -13,32 +13,8 @@ SKILL_DIR = PLUGIN_ROOT / "skills" / "contract-testing"
 PROVIDER_DOC = SKILL_DIR / "references" / "rest" / "provider-tests.md"
 TOOL_STACKS = SKILL_DIR / "references" / "tool-stacks.md"
 
-# The rows of the scenario outline: the defect, the stub mode that has it, the one
-# check that must fail, and what its message must name.
-
-
-# --- fixtures and the stub -------------------------------------------------
-
 
 # --- a seeded-bad provider fails exactly its check -------------------------
-
-
-# An oracle that does not share code with the evaluator: the full first message.
-
-
-# --- the extra-field request example ----------------------------------------
-
-
-# --- a compliant provider passes -------------------------------------------
-
-
-# --- the examples come from the spec file ----------------------------------
-
-
-# --- each check can fail ---------------------------------------------------
-
-
-# --- what a body must match -------------------------------------------------
 
 
 # --- the documented checks, mutations, reports, and commands -----------------
