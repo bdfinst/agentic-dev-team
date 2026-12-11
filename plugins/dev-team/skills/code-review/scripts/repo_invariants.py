@@ -919,6 +919,38 @@ def check_ledger_filename_single_sourced(changed_files=None) -> list[dict]:
     return []
 
 
+_THIRD_PARTY_TOOL_RULE_FILE = "plugins/dev-team/knowledge/third-party-tool-tests.md"
+_THIRD_PARTY_TOOL_RULE_CONSUMERS = (
+    "plugins/dev-team/agents/qa-engineer.md",
+    "plugins/dev-team/agents/software-engineer.md",
+    "plugins/dev-team/agents/test-review.md",
+    "plugins/dev-team/agents/test-smell-review.md",
+)
+
+
+def check_third_party_tool_rule_linked(changed_files=None) -> list[dict]:
+    """Each consumer of the third-party-tool test rule must link its single
+    source, so none restates the rule or drops it. Corpus-wide: a missing link
+    is a standing gap whether or not this changeset touched the file."""
+    findings = []
+    for rel in _THIRD_PARTY_TOOL_RULE_CONSUMERS:
+        path = _REPO_ROOT / rel
+        if not path.is_file():
+            continue
+        if "knowledge/third-party-tool-tests.md" not in _read_text(path):
+            findings.append(
+                {
+                    "invariant": "third-party-tool-rule-linked",
+                    "file": rel,
+                    "message": (
+                        f"{rel} does not link {_THIRD_PARTY_TOOL_RULE_FILE}. "
+                        "Link the single source instead of restating the rule."
+                    ),
+                }
+            )
+    return findings
+
+
 def _is_marketplace_checkout() -> bool:
     """True only in this repo's own checkout. The check ships in the plugin,
     so downstream it runs from the plugin cache, where `_REPO_ROOT` is not a
@@ -1721,6 +1753,7 @@ CHECKS = [
     check_churn_report_window_key_safe_access,
     check_normative_content_single_sourced,
     check_ledger_filename_single_sourced,
+    check_third_party_tool_rule_linked,
     check_no_bare_stdin_read_in_shipped_scripts,
     check_test_skill_shared_core_in_sync,
     check_detect_bullets_tagged,

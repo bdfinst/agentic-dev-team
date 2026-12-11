@@ -2095,6 +2095,24 @@
       "anchor": "boundaries"
     }
   },
+  "plugins/dev-team/knowledge/third-party-tool-tests.md": {
+    "The rule": {
+      "summary": "Never write a test that checks a third-party tool works.",
+      "anchor": "the-rule"
+    },
+    "What to do instead": {
+      "summary": "Verify the tool with its own native capability:",
+      "anchor": "what-to-do-instead"
+    },
+    "What the team's own tests cover": {
+      "summary": "Test only the code the team owns that calls the tool:",
+      "anchor": "what-the-teams-own-tests-cover"
+    },
+    "Signs a test breaks the rule": {
+      "summary": "A seeded-bad input whose only assertion is that the tool flags it.",
+      "anchor": "signs-a-test-breaks-the-rule"
+    }
+  },
   "plugins/dev-team/knowledge/three-phase-workflow.md": {
     "Phase 1: Research": {
       "summary": "**Goal**: Understand how the system works, identify all relevant files, locate the problem or feature surface area",

@@ -20,6 +20,7 @@ Cites:
 - adversarial-review-protocol
 - oracle-provenance
 - internal-collaborator-doubling
+- third-party-tool-tests
 
 Output JSON: per `${CLAUDE_PLUGIN_ROOT}/knowledge/review-agent-output-contract.md` (Whole-file load: short, canonical schema).
 
@@ -183,6 +184,12 @@ Internal-collaborator doubling (mechanical — never a truth judgment; see
 - A syntactically valid `B2` waiver whose collaborator's own declaring source shows no reference to any ambient-API marker (clock, RNG/GUID, env, hostname, cwd, locale) — flag as error; this is the detector's own evidence-*presence* check, not a judgment about whether the evidence is convincing (that half belongs to `test-smell-review`, and only ever on an already-waived double) [MECHANICAL]
 
 If a static-analysis pre-pass has already surfaced this exact finding (e.g. via `/code-review` step 2b), cite it rather than re-deriving it — do not double-report.
+
+## Third-Party Tool Tests
+
+See `${CLAUDE_PLUGIN_ROOT}/knowledge/third-party-tool-tests.md#the-rule`:
+
+- A test whose subject is a third-party tool working, not the team's code that calls it — flag as error; delete it and verify the tool by its own native capability [JUDGMENT]
 
 ## Tolerated-Deviation Hunt
 

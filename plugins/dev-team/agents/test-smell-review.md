@@ -28,6 +28,7 @@ Cites:
 - microservice-testing
 - adversarial-review-protocol
 - internal-collaborator-doubling
+- third-party-tool-tests
 
 Dispatched only when the changeset touches a test file (#1978). Every smell
 this agent detects — assertion roulette, eager tests, mystery guests, test
@@ -117,6 +118,7 @@ Load on demand by finding type — do not load them all unless the target needs 
 - `${CLAUDE_PLUGIN_ROOT}/knowledge/database-test-patterns.md` — the named remedy for DB-backed Erratic/Slow tests (Database Sandbox, Transaction Rollback / Table Truncation Teardown). Load when the target hits a real database.
 - `${CLAUDE_PLUGIN_ROOT}/knowledge/component-test-patterns.md` — Whole-file load: load when judging where an owned adapter's layering sits (architecture topic, distinct from the doubling rule below); cite its core principle in the finding.
 - `${CLAUDE_PLUGIN_ROOT}/knowledge/internal-collaborator-doubling.md#the-three-blockers-exhaustive` — Load when a double at or below the component layer carries a syntactically valid waiver (an `informational`-verdict finding, not an unwaived one — those are `test-review`'s territory). Judge whether the claimed blocker is actually substantiated by the collaborator's own source, and whether the double sits at the real boundary rather than an internal service merely holding a thin/barely-used out-of-process reference.
+- `${CLAUDE_PLUGIN_ROOT}/knowledge/third-party-tool-tests.md#the-rule` — Load when a test runs a linter, scanner, diff tool, fuzzer, mock server, or similar against seeded input, or compares the tool to a hand-written copy. Report it as a test of the tool; `test-review` owns the error-severity finding.
 - `${CLAUDE_PLUGIN_ROOT}/knowledge/test-stack-profiles/<stack>.md` — stack-specific tool resolution and seam choice (and any references the profile points at). Load on stack match. Detection mirrors `skills/test-design-advisor/SKILL.md:31, 62`: read manifests at the target — `package.json` (refined to react/vue via dependency, or to ssr-htmx when an htmx dep is present alongside `templates/*.html`), `*.csproj` / `*.sln`, `pom.xml` / `build.gradle*`, `go.mod`, `pyproject.toml` / `requirements.txt` — and resolve the profile key. When a finding is stack-specific, cite the matching `${CLAUDE_PLUGIN_ROOT}/knowledge/test-stack-profiles/<stack>.md` (and any reference it points at) by knowledge path in the finding's `message` or `suggestedFix`. When no profile matches, produce stack-agnostic guidance and name the missing profile in the `summary` — never block on it.
 
 ## Skip
