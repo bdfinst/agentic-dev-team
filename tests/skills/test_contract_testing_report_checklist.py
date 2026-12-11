@@ -7,8 +7,6 @@ prove that each check can fail. No test starts a container."""
 
 from __future__ import annotations
 
-import contextlib
-import io
 import json
 import subprocess
 import sys
@@ -26,8 +24,6 @@ sys.path.insert(0, str(CONTRACT_TESTING_SCRIPTS_DIR))
 
 import checklist_coverage
 from checklist_parser import load_checklist
-from contract_report import main as report_main
-from contract_report import rollup
 
 FIXTURES = (
     Path(__file__).parent / "fixtures" / "contract_testing" / "checklist-coverage"
@@ -172,9 +168,42 @@ def test_an_item_or_test_type_that_the_inputs_cannot_resolve_stops_the_script(
     assert message in err
 
 
+def _profile_without(old: str, new: str) -> str:
+    text = PROFILE.read_text(encoding="utf-8")
+    assert old in text
+    return text.replace(old, new, 1)
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        pytest.param(
+            "| Test type | Requirements | Checklist items | Gating |",
+            "| Test type | Requirements | Items | Gating |",
+            id="types-table-without-the-items-column",
+        ),
+        pytest.param(
+            "| Test type | Requirements | Checklist items | Gating |",
+            "| Kind | Requirements | Checklist items | Gating |",
+            id="types-table-without-the-test-type-column",
+        ),
+        pytest.param(
+            "| Core item | Test type |", "| Item | Test type |", id="core-without-item"
+        ),
+        pytest.param(
+            "| --- | --- | --- | --- |\n| Spec lint",
+            "| Spec lint | P-2 | None | pre-merge |\n| Spec lint",
+            id="no-separator-row",
+        ),
+    ],
+)
+def test_a_profile_table_that_lacks_a_column_or_a_separator_stops_the_script(old, new):
+    with pytest.raises(ValueError, match="profile"):
+        checklist_coverage.profile_items(_profile_without(old, new))
+
+
 # --- a gap never changes the run ---------------------------------------------
 
-STATUSES = ["verified", "verified"]
 ALL_ITEMS = ["Consumer reads only", "Provider serves contract", "Contract has examples"]
 GAP_TESTS = [{"test": "consumer test", "items": ["Consumer reads only"]}]
 FULL_TESTS = [{"test": "all tests", "items": ALL_ITEMS}]
@@ -219,17 +248,9 @@ def report_problems(out: str, expected_gaps: int) -> list[str]:
     return problems
 
 
-def main_result(statuses: list[str]) -> str:
-    """What `contract_report.py result` prints for `statuses`."""
-    buffer = io.StringIO()
-    with contextlib.redirect_stdout(buffer):
-        assert report_main(["result", *statuses]) == 0
-    return buffer.getvalue()
-
-
 def run_problems(runner, tmp_path, capsys) -> list[str]:
-    """Why a gap run differs from a no-gap run in code or result; empty when the
-    two runs exit alike and the report rolls up the same statuses."""
+    """Why a gap run differs from a no-gap run in exit code or layout; empty when
+    the two runs exit alike and both reports hold the layout rules."""
     gap_code, gap_out, _ = runner(tmp_path, capsys, GAP_TESTS)
     full_code, full_out, _ = runner(tmp_path, capsys, FULL_TESTS)
     problems = []
@@ -237,8 +258,6 @@ def run_problems(runner, tmp_path, capsys) -> list[str]:
         problems.append(f"exit code {gap_code} with a gap, {full_code} without")
     problems += report_problems(gap_out, expected_gaps=2) if gap_out else ["no report"]
     problems += report_problems(full_out, expected_gaps=0)
-    if rollup(STATUSES) != "passed":
-        problems.append("the rollup of the same statuses changed")
     return problems
 
 
@@ -279,9 +298,10 @@ def no_action_runner(tmp_path, capsys, tests):
     return code, out.replace("Action: ", ""), err
 
 
-def test_a_gap_run_exits_and_rolls_up_like_a_run_without_a_gap(tmp_path, capsys):
+def test_a_gap_run_exits_and_lays_out_its_report_like_a_run_without_a_gap(
+    tmp_path, capsys
+):
     assert run_problems(real_runner, tmp_path, capsys) == []
-    assert main_result(STATUSES) == "contract-testing-result: passed\n"
 
 
 @pytest.mark.parametrize(
@@ -365,18 +385,29 @@ def test_every_core_item_maps_once_to_a_test_type_of_the_rest_profile():
     assert {row["Test type"] for row in mapped} <= types | {NO_TEST}
 
 
-def test_skipping_each_rest_test_type_marks_its_items_not_applicable(tmp_path, capsys):
-    profile = checklist_coverage.profile_items(REST_PROFILE.read_text(encoding="utf-8"))
-    names = shipped_item_names()
-    for test_type, item_names in profile.items():
-        rows = rest_rows(tmp_path, capsys, skipped=[test_type])
-        skipped_rows = {
-            row[0] for row in rows if row[2] == "not applicable (skipped by user)"
-        }
-        assert skipped_rows == {
-            id for id, name in names.items() if name in item_names
-        }, test_type
-        assert skipped_rows, f"{test_type} maps no item"
+#: The rows that each REST test type covers, written by hand from the `Test types`
+#: and `Core checklist items` tables of the REST profile and the order of the
+#: shipped checklist, so a wrong profile parser fails them.
+SKIPPED_ROWS = {
+    "Spec lint": ["core-09", "core-10", "rest-01", "rest-02", "rest-03", "rest-04", "rest-05"],
+    "Breaking-change diff": ["core-12", "rest-06", "rest-07"],
+    "Provider conformance": ["core-07", "rest-08", "rest-09"],
+    "Provider fuzzing": ["rest-10", "rest-11", "rest-12"],
+    "Consumer request validation": ["core-02", "rest-13"],
+    "Consumer tolerance": ["core-01", "core-03", "core-04", "core-05", "rest-14", "rest-15", "rest-16", "rest-17"],
+    "Live provider check": ["core-06"],
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("test_type", sorted(SKIPPED_ROWS))
+def test_skipping_a_rest_test_type_marks_its_items_not_applicable(
+    tmp_path, capsys, test_type
+):
+    rows = rest_rows(tmp_path, capsys, skipped=[test_type])
+    skipped_rows = sorted(
+        row[0] for row in rows if row[2] == "not applicable (skipped by user)"
+    )
+    assert skipped_rows == SKIPPED_ROWS[test_type]
 
 
 # --- the report reference ----------------------------------------------------

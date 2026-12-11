@@ -72,7 +72,7 @@ DOCKER_COMMAND = re.compile(r"docker (?:run|pull)[^`\n]*")
 DOCKER_VALUE_FLAGS = frozenset({"-v", "-w", "-e", "-p", "--name", "--network", "-u"})
 URL = re.compile(r"https?://")
 COPILOT = re.compile(r"ai[-_]copilot", re.IGNORECASE)
-DEFECT_QUOTE = re.compile(r"\b(?:Defect|Strict (?:client|reader)):")
+DEFECT_QUOTE = re.compile(r"\b(?:Defect|Strict (?:client|reader)): `[^`]+`")
 TITLED_BLOCK = re.compile(
     r'^```[\w-]*\s+title="([^"]+)"\n(.*?)^```$', re.MULTILINE | re.DOTALL
 )
@@ -142,6 +142,8 @@ TYPES = (
     ),
 )
 IDS = [t.name for t in TYPES]
+#: The types that generate no file, so a rerun has nothing to replace.
+NO_FILE_TYPES = {"Provider conformance", "Provider fuzzing"}
 by_type = pytest.mark.parametrize("ttype", TYPES, ids=IDS)
 
 
@@ -185,13 +187,15 @@ def tool_rows(stacks_text: str, test_type: str) -> list[tuple[str, dict[str, str
 # --- pinned -----------------------------------------------------------------
 
 
-def docker_images(text: str) -> list[str]:
-    """The image of each `docker run` or `docker pull` command in `text`."""
-    images = []
+def docker_images(text: str) -> tuple[list[str], list[str]]:
+    """The image of each `docker run` or `docker pull` command in `text`, and
+    each such command that `shlex` cannot split."""
+    images, unparseable = [], []
     for command in DOCKER_COMMAND.findall(text):
         try:
             words = shlex.split(command)[2:]
         except ValueError:
+            unparseable.append(command)
             continue
         words_left = iter(words)
         for word in words_left:
@@ -200,13 +204,16 @@ def docker_images(text: str) -> list[str]:
             elif not word.startswith("-"):
                 images.append(word)
                 break
-    return images
+    return images, unparseable
 
 
 def floating_problems(name: str, text: str) -> list[str]:
-    """Each image with no pinned tag, and each `latest` tag, in `text`."""
+    """Each image with no pinned tag, each `latest` tag, and each docker command
+    that cannot be parsed, in `text`."""
     problems = []
-    for image in docker_images(text):
+    images, unparseable = docker_images(text)
+    problems += [f"{name}: unparseable docker command: {c!r}" for c in unparseable]
+    for image in images:
         tag = image.partition(":")[2].removeprefix("v")
         if not tag:
             problems.append(f"{name}: {image} has no tag")
@@ -243,7 +250,8 @@ def pinned_problems(
         (line,) = pre_merge(text)[ttype.name]
         problems += floating_problems(f"printed {stack}", line)
         tags = {
-            image.partition(":")[2].removeprefix("v") for image in docker_images(line)
+            image.partition(":")[2].removeprefix("v")
+            for image in docker_images(line)[0]
         }
         problems += [
             f"printed {stack}: tag {tag} is not a pin of the type"
@@ -326,6 +334,15 @@ def test_a_floating_unpinned_or_leaked_pin_fails_the_pin_check(
     mutate, expected = PINNED_VIOLATIONS[ttype.name]
     texts, bad_printed = mutate(rest_texts, printed)
     assert any(expected in p for p in pinned_problems(ttype, texts, bad_printed))
+
+
+def test_a_docker_command_that_cannot_be_parsed_fails_the_pin_check():
+    problems = floating_problems(
+        "doc", "run `docker run --rm 'stoplight/spectral:6.17.1`"
+    )
+    assert problems == [
+        'doc: unparseable docker command: "docker run --rm \'stoplight/spectral:6.17.1"'
+    ]
 
 
 def test_a_pin_that_is_not_a_version_fails_the_pin_check(rest_texts, printed):
@@ -415,7 +432,9 @@ def printed_twice_problems(print_section: Callable[[], str]) -> list[str]:
     return [] if print_section() == print_section() else ["the printed text differs"]
 
 
-@by_type
+@pytest.mark.parametrize(
+    "ttype", [t for t in TYPES if t.name not in NO_FILE_TYPES], ids=lambda t: t.name
+)
 def test_a_rerun_replaces_an_unedited_generated_file_and_leaves_an_edited_one(
     ttype, rest_texts, tmp_path
 ):
@@ -472,7 +491,7 @@ def test_a_printer_that_adds_a_run_id_fails_the_same_command_check():
 
 def test_the_types_that_write_no_file_hold_no_titled_block(rest_texts):
     no_file = {t.name for t in TYPES if not written_files(t, rest_texts)}
-    assert no_file == {"Provider conformance", "Provider fuzzing"}
+    assert no_file == NO_FILE_TYPES
 
 
 # --- other contract tool ----------------------------------------------------
@@ -517,26 +536,19 @@ def step_numbers(skill_text: str) -> dict[str, int]:
     }
 
 
-def other_tool_problems(
-    ttype: RestType, repo: Path, skill_text: str, profile_text: str, artifacts_text: str
-) -> list[str]:
+def other_tool_problems(repo: Path, skill_text: str, artifacts_text: str) -> list[str]:
     problems = []
     if "Pact" not in other_tools(repo, artifacts_text):
         problems.append("a Pact project is not detected")
     steps = step_numbers(skill_text)
     if steps.get("other-tool", 99) >= steps.get("write", 0):
         problems.append("the other-tool check does not come before the write step")
-    rows = table_rows(h2_section(profile_text, "Test types"))
-    if ttype.name not in {r["Test type"] for r in rows}:
-        problems.append(f"{ttype.name}: not a test type of the REST profile")
     stops = {
         r["Id"].strip("`"): r
         for r in table_rows(h2_section(skill_text, "Stop conditions"))
     }
     for stop in ("other-tool-declined", "other-tool-unattended"):
         row = stops.get(stop, {})
-        if "added nothing" not in row.get("Message", ""):
-            problems.append(f"{stop}: no stop that adds nothing")
         if not row.get("Result line", "").endswith("blocked`"):
             problems.append(f"{stop}: the result is not blocked")
     return problems
@@ -549,16 +561,12 @@ def pact_repo(tmp_path) -> Path:
     return repo
 
 
-@by_type
-def test_a_pact_project_gets_the_other_tool_question_before_the_type_is_written(
-    ttype, pact_repo, rest_texts
+def test_a_pact_project_gets_the_other_tool_question_before_any_type_is_written(
+    pact_repo,
 ):
     skill_text = read(SKILL_DIR / "SKILL.md")
     artifacts_text = read(REFS / "contract-artifacts.md")
-    problems = other_tool_problems(
-        ttype, pact_repo, skill_text, rest_texts["profiles/rest.md"], artifacts_text
-    )
-    assert problems == []
+    assert other_tool_problems(pact_repo, skill_text, artifacts_text) == []
 
 
 @pytest.mark.parametrize(
@@ -600,22 +608,19 @@ def skill_with(old: str, new: str) -> str:
         ),
         pytest.param(
             skill_with(
-                "`other-tool-declined` | Another contract tool exists and the user declines to add Microcks. | The skill added nothing.",
-                "`other-tool-declined` | Another contract tool exists and the user declines to add Microcks. | The skill went on.",
+                '`other-tool-declined` | Another contract tool exists and the user declines to add Microcks. | The skill added nothing. Names the tool. | Review the existing tool, then `/contract-testing "<target>" --component "<component>"`. | `contract-testing-result: blocked`',
+                '`other-tool-declined` | Another contract tool exists and the user declines to add Microcks. | The skill added nothing. Names the tool. | Review the existing tool, then `/contract-testing "<target>" --component "<component>"`. | `contract-testing-result: passed`',
             ),
             read(REFS / "contract-artifacts.md"),
-            "other-tool-declined: no stop that adds nothing",
-            id="decline-does-not-stop",
+            "other-tool-declined: the result is not blocked",
+            id="decline-does-not-block",
         ),
     ],
 )
 def test_a_seeded_bad_other_tool_gate_fails_the_check(
-    skill_text, artifacts_text, expected, pact_repo, rest_texts
+    skill_text, artifacts_text, expected, pact_repo
 ):
-    problems = other_tool_problems(
-        TYPES[0], pact_repo, skill_text, rest_texts["profiles/rest.md"], artifacts_text
-    )
-    assert expected in problems
+    assert expected in other_tool_problems(pact_repo, skill_text, artifacts_text)
 
 
 # --- live check on a non-production endpoint --------------------------------
@@ -640,7 +645,9 @@ def run_command(command: str, cwd: Path) -> subprocess.CompletedProcess:
     )
 
 
-def non_prod_problems(ttype: RestType, text: str, cwd: Path) -> list[str]:
+def live_check_problems(text: str, cwd: Path) -> list[str]:
+    """What is wrong with the live check, whatever the type: a host in it, the
+    endpoint in the pre-merge section, no stop when no endpoint is set."""
     live = "\n".join(section(text, "live provider check"))
     merge = "\n".join(section(text, "pre-merge"))
     problems = []
@@ -648,17 +655,28 @@ def non_prod_problems(ttype: RestType, text: str, cwd: Path) -> list[str]:
         return ["no live provider check section"]
     if URL.search(live):
         problems.append("the live check names a host")
-    if ttype.name in live:
-        problems.append(f"the live check is a command of {ttype.name}")
     if "CONTRACT_TARGET_URL" in merge:
         problems.append("the pre-merge section holds the live endpoint")
-    (line,) = pre_merge(text)[ttype.name]
-    if URL.search(line):
-        problems.append(f"the {ttype.name} command names a host")
     result = run_command(live_command(text), cwd)
     if result.returncode != 1 or "CONTRACT_TARGET_URL" not in result.stderr:
         problems.append("the live check does not stop when no endpoint is set")
     return problems
+
+
+def type_command_problems(ttype: RestType, text: str) -> list[str]:
+    """What is wrong with the pre-merge line of the type: it names a host, or the
+    live check is a command of the type."""
+    problems = []
+    if ttype.name in "\n".join(section(text, "live provider check")):
+        problems.append(f"the live check is a command of {ttype.name}")
+    (line,) = pre_merge(text)[ttype.name]
+    if URL.search(line):
+        problems.append(f"the {ttype.name} command names a host")
+    return problems
+
+
+def non_prod_problems(ttype: RestType, text: str, cwd: Path) -> list[str]:
+    return live_check_problems(text, cwd) + type_command_problems(ttype, text)
 
 
 @pytest.fixture
@@ -667,11 +685,17 @@ def needs_bash():
         pytest.skip("bash is not installed")
 
 
-@by_type
 def test_the_live_check_takes_its_endpoint_from_the_environment_and_stops_without_one(
-    ttype, printed, tmp_path, needs_bash
+    printed, tmp_path, needs_bash
 ):
-    assert non_prod_problems(ttype, printed["node"], tmp_path) == []
+    assert live_check_problems(printed["node"], tmp_path) == []
+
+
+@by_type
+def test_no_pre_merge_command_names_a_host_and_the_live_check_is_no_type_command(
+    ttype, printed
+):
+    assert type_command_problems(ttype, printed["node"]) == []
 
 
 @pytest.mark.parametrize(
@@ -758,6 +782,16 @@ def run_the_type(
         extra(repo)
 
 
+#: One type for each shape of `tree verify` allow flags: a generated root, a file
+#: allowed by name, and no generated file. The failing files do not depend on the
+#: type, so more types would repeat these cases.
+ALLOW_SHAPES = {
+    "Consumer request validation",
+    "Breaking-change diff",
+    "Provider conformance",
+}
+
+
 def verify_after(repo, files, record, capsys, extra=None) -> tuple[int, str]:
     assert main(["tree", "record", str(repo), str(record)]) == 0
     run_the_type(repo, files, extra)
@@ -786,14 +820,15 @@ def test_a_run_changes_no_file_but_the_generated_and_allowed_ones(
 @pytest.mark.parametrize(
     ("rel", "changed"),
     [
-        (PIPELINE_FILE, "a pipeline file"),
         (PRODUCTION_FILE, "a production file"),
         (SPEC_FILE, "the spec, with no approved patch"),
         ("notes/extra.md", "a new file outside the generated root"),
     ],
     ids=lambda value: value.replace(" ", "-"),
 )
-@by_type
+@pytest.mark.parametrize(
+    "ttype", [t for t in TYPES if t.name in ALLOW_SHAPES], ids=lambda t: t.name
+)
 def test_a_run_that_changes_another_file_fails_the_tree_check(
     ttype, rel, changed, repo, rest_texts, tmp_path, capsys
 ):

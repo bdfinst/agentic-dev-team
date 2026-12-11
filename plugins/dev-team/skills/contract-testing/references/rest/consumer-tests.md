@@ -126,7 +126,7 @@ Prism serves the spec as a mock. Start it with `prism mock <spec> -p <port> -h 1
 | `request-breaks-schema` | Status `400`, with the error example that the spec documents for the operation. The spec must document a `400` response. |
 | `request-operation-undefined` | `NO_METHOD_MATCHED_ERROR` for a defined path with another method, and `NO_PATH_MATCHED_ERROR` for an undefined path. |
 
-For the tolerance tests, Prism serves the examples as they stand. Send `Prefer: code=<status>` to serve the documented error example of that status. A variant that changes an example is served by the transport of the test, because no mock serves a body that the spec does not hold.
+For the tolerance tests, Prism serves only the `documented-error` variant: send `Prefer: code=<status>` to serve the documented error example of that status as it stands. The transport of the test serves the other four variants, because each one changes an example and no mock serves a body that the spec does not hold.
 
 ## Mutations
 

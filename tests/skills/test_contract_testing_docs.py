@@ -1,9 +1,9 @@
-"""The docs that list `/contract-testing` link the REST profile and the checklist.
+"""The docs that mention `/contract-testing` link the REST profile and the checklist.
 
-A doc counts as listing them when a markdown link in its text resolves to the
-file. A link in a fenced block, a link to another file, and a web link do not
-count. `docs/skills.md` is not in the list: the generator builds its row from the
-`description` of SKILL.md and writes no other link, so the row cannot carry them.
+A doc under `knowledge/` or `docs/` that mentions `/contract-testing` must link
+both files. A doc counts as linking them when a markdown link in its text resolves
+to the file. A link in a fenced block, a link to another file, and a web link do
+not count. The `EXEMPT` docs mention the skill and do not list it.
 """
 
 from __future__ import annotations
@@ -17,12 +17,23 @@ from skill_doc_helpers import PLUGIN_ROOT
 SKILL_DIR = PLUGIN_ROOT / "skills" / "contract-testing"
 REST_PROFILE = SKILL_DIR / "references" / "profiles" / "rest.md"
 CHECKLIST = PLUGIN_ROOT / "knowledge" / "contract-test-checklist.md"
-LISTING_DOCS = [
-    PLUGIN_ROOT / "knowledge" / "skills-registry.md",
-    PLUGIN_ROOT / "knowledge" / "cd-test-architecture.md",
-    PLUGIN_ROOT / "knowledge" / "microservice-testing.md",
-    PLUGIN_ROOT / "docs" / "developer-notes.md",
-]
+#: Docs that mention the skill and are not a listing of it, with the reason.
+EXEMPT = {
+    # The generator builds its row from the `description` of SKILL.md and writes
+    # no other link, so the row cannot carry them.
+    "skills.md",
+    # The checklist is the file that the listing docs link.
+    "contract-test-checklist.md",
+    # It names the Microcks row of a table and does not list the skill.
+    "virtual-service-libraries.md",
+}
+LISTING_DOCS = sorted(
+    path
+    for folder in ("knowledge", "docs")
+    for path in (PLUGIN_ROOT / folder).glob("*.md")
+    if path.name not in EXEMPT
+    and "/contract-testing" in path.read_text(encoding="utf-8")
+)
 
 FENCED_BLOCK = re.compile(r"^(`{3,}|~{3,}).*?^\1[ \t]*$", re.MULTILINE | re.DOTALL)
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
@@ -37,6 +48,12 @@ def linked_files(text: str, doc: Path) -> set[Path]:
         (doc.parent / target).resolve()
         for target in targets
         if target and "://" not in target
+    }
+
+
+def test_the_docs_that_mention_the_skill_are_found():
+    assert {"skills-registry.md", "developer-notes.md"} <= {
+        doc.name for doc in LISTING_DOCS
     }
 
 

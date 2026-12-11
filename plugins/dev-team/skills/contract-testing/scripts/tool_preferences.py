@@ -28,9 +28,9 @@ and a stack key are plain tokens: a letter or digit first, then letters,
 digits, `.`, `_`, or `-`. A reader ignores any other top-level key, so a later
 writer may add fields.
 
-A file is `unreadable` when it cannot be read as text, is not valid JSON, is
-not an object, has a `version` other than 1, or has a field of the wrong type
-or an unsafe value. A reader never trusts such a file and never changes it. An
+A file is `unreadable` when it cannot be read as text, is not a regular file or
+is larger than 64 KiB, is not valid JSON, is not an object, has a `version`
+other than 1, or has a field of the wrong type or an unsafe value. A reader never trusts such a file and never changes it. An
 absent file is `missing`, which is not a fault. `read` and `resolve` print the
 `status` (`ok`, `missing`, or `unreadable`) and, for `unreadable`, a `reason`.
 `write` refuses to replace an unreadable file and prints `written: false`,
@@ -76,6 +76,7 @@ import argparse
 import json
 import os
 import re
+import stat
 import sys
 import tempfile
 from dataclasses import dataclass, field
@@ -93,6 +94,8 @@ EXIT_FAULT = 2
 STORED_NOT_LISTED = "stored-tool-not-listed"
 #: A tool name or a stack key: nothing that a shell or a pipeline expands.
 TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+#: The size above which a file is unreadable, in bytes.
+MAX_FILE_BYTES = 64 * 1024
 
 
 class Status(str, Enum):
@@ -126,6 +129,19 @@ def _unreadable(reason: str) -> Loaded:
     return Loaded(Status.UNREADABLE, reason)
 
 
+def _validate(stack: object, choices: dict) -> None:
+    """Raises `ValueError` unless `stack` and `choices` are what a file may
+    hold. A reader and a writer both apply it."""
+    if not isinstance(stack, str) or not isinstance(choices, dict):
+        raise ValueError("stack must be a string and choices an object")  # noqa: TRY004
+    check_token(stack, "the stack key")
+    for test_type, tool in choices.items():
+        if not isinstance(tool, str) or not test_type:
+            raise ValueError("every choice must map a test type to a tool name")
+        check_value(test_type)
+        check_token(tool, "a tool")
+
+
 def _parse(text: str) -> Loaded:
     """The stored choices of `text`, or `unreadable` with the reason."""
     try:
@@ -138,15 +154,8 @@ def _parse(text: str) -> Loaded:
     if type(version) is not int or version != SCHEMA_VERSION:
         return _unreadable(f"schema version {version!a} is not {SCHEMA_VERSION}")
     stack, choices = document.get("stack"), document.get("choices")
-    if not isinstance(stack, str) or not isinstance(choices, dict):
-        return _unreadable("stack must be a string and choices an object")
     try:
-        check_token(stack, "the stack key")
-        for test_type, tool in choices.items():
-            if not isinstance(tool, str) or not test_type:
-                raise ValueError("every choice must map a test type to a tool name")
-            check_value(test_type)
-            check_token(tool, "a tool")
+        _validate(stack, choices)
     except ValueError as fault:
         return _unreadable(str(fault))
     return Loaded(Status.OK, None, stack, dict(choices))
@@ -155,7 +164,14 @@ def _parse(text: str) -> Loaded:
 def load(path: str | os.PathLike[str]) -> Loaded:
     """The stored choices at `path`. Only reads: it never changes the file."""
     try:
-        text = Path(path).read_text(encoding="utf-8")
+        status = os.stat(path)
+        if not stat.S_ISREG(status.st_mode):
+            return _unreadable("cannot be read: not a regular file")
+        with open(path, "rb") as handle:
+            data = handle.read(MAX_FILE_BYTES + 1)
+        if len(data) > MAX_FILE_BYTES:
+            return _unreadable(f"cannot be read: larger than {MAX_FILE_BYTES} bytes")
+        text = data.decode("utf-8")
     except FileNotFoundError:
         return Loaded(Status.MISSING)
     except (OSError, UnicodeDecodeError) as fault:
@@ -173,10 +189,7 @@ def save(
     and leaves the file as it is when it is unreadable and `replace_unreadable`
     is false. Raises `ValueError` for a value that is not safe, and `OSError`
     when the file cannot be written."""
-    check_token(stack, "the stack key")
-    for test_type, tool in choices.items():
-        check_value(test_type)
-        check_token(tool, "a tool")
+    _validate(stack, choices)
     if load(path).status is Status.UNREADABLE and not replace_unreadable:
         return False
     target = Path(path)

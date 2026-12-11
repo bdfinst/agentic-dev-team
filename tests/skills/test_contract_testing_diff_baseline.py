@@ -26,6 +26,7 @@ from diff_baseline import Selection, Status, select_baseline
 SCRIPT = CONTRACT_TESTING_SCRIPTS_DIR / "diff_baseline.py"
 SPEC = "openapi.json"
 DIFF_TEMPLATE = "oasdiff breaking <baseline-spec> <spec> --fail-on ERR"
+BASELINE_WORD = "<baseline-spec>"
 VALID_SPEC = '{"openapi": "3.0.3", "info": {"title": "%s"}}'
 
 GIT_IDENTITY = {
@@ -528,6 +529,75 @@ def test_baseline_copy_that_would_overwrite_the_working_spec_exits_2(
     code, report, stderr = run_script(
         repo, "--baseline-out", f"{repo}/docs/../openapi.json"
     )
+
+    assert (code, report) == (2, None)
+    assert "working spec" in stderr
+
+
+def _run_flags(repo: Path, *flags: str) -> subprocess.CompletedProcess[str]:
+    """The script run in `repo` with `flags` as given, so `--spec=-x` stays one
+    argument that argparse cannot take for an option."""
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--diff-command", DIFF_TEMPLATE, *flags],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=repo,
+    )
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        pytest.param(["--spec=--help"], id="spec"),
+        pytest.param(["--spec=openapi.json", "--baseline-out=--help"], id="out"),
+        pytest.param(["--spec=openapi.json", "--repo=-r"], id="repo"),
+    ],
+)
+def test_path_that_begins_with_a_dash_would_be_an_option_of_the_diff_tool(
+    two_holders_and_a_newer_gap, flags
+):
+    done = _run_flags(two_holders_and_a_newer_gap, *flags)
+
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "begins with" in done.stderr
+
+
+@pytest.mark.parametrize("spec", ["", ".", "a/.."])
+def test_spec_path_that_is_the_repository_itself_exits_2(
+    two_holders_and_a_newer_gap, spec
+):
+    done = _run_flags(two_holders_and_a_newer_gap, f"--spec={spec}")
+
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "file inside the repository" in done.stderr
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        pytest.param([f"--spec=;id;{BASELINE_WORD}"], id="spec-holds-baseline"),
+        pytest.param(["--baseline-out=x<spec>y"], id="out-holds-spec"),
+    ],
+)
+def test_value_that_holds_a_placeholder_cannot_break_the_quoting(
+    two_holders_and_a_newer_gap, flags
+):
+    done = _run_flags(two_holders_and_a_newer_gap, "--spec=openapi.json", *flags)
+
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "placeholder" in done.stderr
+
+
+def test_baseline_copy_that_is_another_name_of_the_working_spec_exits_2(
+    two_holders_and_a_newer_gap, tmp_path
+):
+    repo = two_holders_and_a_newer_gap
+    alias = tmp_path / "alias.json"
+    (repo / SPEC).write_text(VALID_SPEC % "working")
+    os.link(repo / SPEC, alias)
+
+    code, report, stderr = run_script(repo, "--baseline-out", str(alias))
 
     assert (code, report) == (2, None)
     assert "working spec" in stderr

@@ -18,12 +18,14 @@ do not either.
 from __future__ import annotations
 
 import json
+import math
 import random
 import string
 from collections.abc import Callable, Iterator
 from typing import Any, NamedTuple
 
 from contract_testing_lint_evaluator import _operations, _resolve, pointer
+from contract_testing_openapi_text import path_segment, query_string
 
 MALFORMED = "malformed-request-server-error"
 BOUNDARY = "boundary-request-rejected"
@@ -157,6 +159,24 @@ def _interior(
     return fallback
 
 
+def _interior_number(schema: dict, rng: random.Random) -> int | float:
+    """A value of a `number` or `integer` schema, away from its bounds when it has
+    two. A `number` with a fractional bound gets a float inside the bounds; an
+    `integer` gets a whole number inside them."""
+    low, high = schema.get("minimum"), schema.get("maximum")
+    if schema.get("type") == "integer":
+        low = None if low is None else math.ceil(low)
+        high = None if high is None else math.floor(high)
+        return _interior(low, high, 1, rng)
+    if (
+        low is not None
+        and high is not None
+        and not (isinstance(low, int) and isinstance(high, int))
+    ):
+        return low + (high - low) * rng.uniform(0.25, 0.75)
+    return _interior(low, high, 1, rng)
+
+
 def _valid_value(schema: dict, rng: random.Random) -> Any:
     """A value that follows `schema`, away from its bounds when it has two, and
     drawn from `rng`."""
@@ -166,7 +186,7 @@ def _valid_value(schema: dict, rng: random.Random) -> Any:
         return schema["example"]
     kind = schema.get("type")
     if kind in ("integer", "number"):
-        return _interior(schema.get("minimum"), schema.get("maximum"), 1, rng)
+        return _interior_number(schema, rng)
     if kind == "string":
         length = _interior(schema.get("minLength"), schema.get("maxLength"), 1, rng)
         return "".join(rng.choices(string.ascii_lowercase, k=max(length, 1)))
@@ -243,14 +263,14 @@ def _operations_of(doc: dict, rng: random.Random) -> Iterator[_Operation]:
         for parameter in parameters:
             if parameter.get("in") == "path":
                 value = _valid_value(parameter.get("schema", {}), rng)
-                path = path.replace("{" + parameter["name"] + "}", str(value))
-        queries = [
-            f"{parameter['name']}={_valid_value(parameter.get('schema', {}), rng)}"
+                path = path.replace("{" + parameter["name"] + "}", path_segment(value))
+        queries = {
+            parameter["name"]: _valid_value(parameter.get("schema", {}), rng)
             for parameter in parameters
             if parameter.get("in") == "query" and parameter.get("required")
-        ]
+        }
         if queries:
-            path += "?" + "&".join(queries)
+            path += "?" + query_string(queries)
         yield _Operation(
             method.upper(),
             url,

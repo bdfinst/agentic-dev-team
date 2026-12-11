@@ -46,7 +46,7 @@ Every cell must hold text. A row with an empty cell or an invalid side is an err
 
 ## REST
 
-The REST section extends the Core section. It follows Postel's law: be conservative in what you send and liberal in what you accept. A provider keeps its responses closed and its requests open. A consumer tolerates additive change in responses. Items run in test-type order: spec lint, breaking-change diff, provider conformance, provider fuzzing, consumer request validation, consumer tolerance, then cross-cutting checks.
+The REST section extends the Core section. It follows Postel's law: be conservative in what you send and liberal in what you accept. A provider keeps its responses closed and its requests open. A consumer tolerates additive change in responses. Items are grouped by test type, whichever side they test, in this order: spec lint, breaking-change diff (the provider diff and the consumer diff), provider conformance, provider fuzzing, consumer request validation, consumer tolerance, then cross-cutting checks.
 
 | Name | Side | Evidence | Requirements |
 | --- | --- | --- | --- |

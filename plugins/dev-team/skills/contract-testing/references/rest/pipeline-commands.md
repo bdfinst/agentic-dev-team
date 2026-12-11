@@ -47,7 +47,7 @@ Take the command of each type from the source in this table.
 | `<seed>` | The seed of the fuzzing run, [42](fuzz-tests.md#seed) unless the user named another. |
 | `<file>`, `<name>`, `<dir>` | The path, the test name, and the directory of the generated consumer test of the type, with `./` before the directory. |
 
-Pass every filled value through the [quote command](../pipeline-commands.md#quoting) and insert its output as it is. Add no quote around a placeholder. Leave `<base-url>` as written: the person who runs the command supplies it. A value that the quote command rejects stops the printing, as that section says.
+Pass every filled value through the [quote command](../pipeline-commands.md#quoting) and insert its output as it is. A path value that begins with `-` is read as an option by the tool, so write `./` before it. Add no quote around a placeholder. Leave `<base-url>` as written: the person who runs the command supplies it. A value that the quote command rejects stops the printing, as that section says.
 
 ### Lint commands
 

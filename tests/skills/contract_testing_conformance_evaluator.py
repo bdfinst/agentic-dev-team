@@ -16,7 +16,6 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Iterator
 from typing import Any, NamedTuple
-from urllib.parse import quote, urlencode
 
 from contract_testing_lint_evaluator import (
     _exception_reason,
@@ -24,6 +23,7 @@ from contract_testing_lint_evaluator import (
     _resolve,
     pointer,
 )
+from contract_testing_openapi_text import path_segment, query_string
 
 BODY_MISMATCH = "response-body-mismatch"
 STATUS_UNDOCUMENTED = "status-code-undocumented"
@@ -234,12 +234,12 @@ def cases(doc: dict) -> Iterator[Case]:
                 value = entry["values"][index % len(entry["values"])]
                 if parameter["in"] == "path":
                     path = path.replace(
-                        "{" + parameter["name"] + "}", quote(str(value), safe="")
+                        "{" + parameter["name"] + "}", path_segment(value)
                     )
                 else:
                     query[parameter["name"]] = value
             if query:
-                path += "?" + urlencode(query)
+                path += "?" + query_string(query)
             body = bodies[index % len(bodies)] if bodies else None
             headers = (("Accept", JSON),)
             raw = None

@@ -1,26 +1,22 @@
-"""The REST consumer tests of the contract-testing skill.
+"""The reference consumer evaluator of the REST consumer tests of the
+contract-testing skill (`references/rest/consumer-tests.md`).
 
-`references/rest/consumer-tests.md` defines two request checks and five tolerance
-checks. These tests show that:
+These tests show that:
 
-- a reference evaluator fails each seeded-bad client on exactly its own check, and
-  its message names the break or the variant;
+- the evaluator fails each seeded-bad client on exactly its own check, and its
+  message names the break or the variant;
 - a compliant client passes, with a non-zero count of operations and five variant
   results;
 - each check can fail: a validator that never fires or always fires, a run with no
   calls or no variants, and a client that loses fields on a variant, make the
   matching test fail;
-- the variants are built from the examples in the spec file, the provider
-  conformance run and the consumer run read the same file, and no consumer test
-  file repeats the body of an example;
-- the generated consumer test asserts the interface only: no business value and no
-  status code; and
-- the documented checks, variants, mutation rows, report examples, and tools match
-  the evaluator, the client modes, and the tool-stacks table, and the real request
-  validation tool agrees with the evaluator.
+- the evaluator makes one call for each example, with a fallback, says when no call
+  reaches the operation of a variant, and judges a request by the request schema
+  and by the method and path template of its operation.
 
-The real-tool tests skip when the tool is absent and `CI` is unset. With `CI` set
-and the tool absent, they fail.
+The documented checks, mutation rows, report examples, and tools are in
+`test_contract_testing_rest_consumer_tools.py`. The shared examples and the
+interface-only rule are in `test_contract_testing_rest_consumer_examples.py`.
 """
 
 from __future__ import annotations

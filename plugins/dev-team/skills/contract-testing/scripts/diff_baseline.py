@@ -52,9 +52,10 @@ Exit 0 when the status is `selected`, `override`, `none-contain-spec`,
 `no-version-tag`, or `tags-unavailable`. Exit 1 for the other statuses: the run stops and prints no
 diff command. Exit 2 means a usage fault, with nothing on stdout: a value that
 holds a control character or text that a pipeline expands (the rules of
-pipeline_commands.py), a spec path outside the repository, a `--baseline-out`
-that is the working spec, or a directory that is not the root of a git
-repository. The parse check reads JSON text. For a YAML spec it
+pipeline_commands.py), a `--repo`, `--spec`, or `--baseline-out` that begins with
+`-` or holds `<` or `>`, a spec path outside the repository or the repository
+itself, a `--baseline-out` that is the working spec under any name, or a
+directory that is not the root of a git repository. The parse check reads JSON text. For a YAML spec it
 checks only that the text is not empty, because a YAML parser is not part of the
 standard library.
 """
@@ -80,6 +81,9 @@ BASELINE_PLACEHOLDER = "<baseline-spec>"
 SPEC_PLACEHOLDER = "<spec>"
 #: Two or more dotted numbers with an optional `v`. ASCII digits only.
 VERSION = re.compile(r"v?([0-9]+(?:\.[0-9]+)+)")
+PLACEHOLDER = re.compile(
+    "|".join(re.escape(text) for text in (BASELINE_PLACEHOLDER, SPEC_PLACEHOLDER))
+)
 
 
 class Status(str, Enum):
@@ -211,11 +215,36 @@ def _check_spec_path(spec: str) -> str:
     """`spec` in its normal form. Raises `ValueError` for a path that is not a
     file inside the repository."""
     normal = posixpath.normpath(spec)
-    if posixpath.isabs(spec) or ".." in normal.split("/") or spec.endswith("/"):
+    if (
+        posixpath.isabs(spec)
+        or ".." in normal.split("/")
+        or spec.endswith("/")
+        or normal == "."
+    ):
         raise ValueError(
             f"{spec!a}: the spec path must be a file inside the repository"
         )
     return normal
+
+
+def _check_path_value(name: str, value: str) -> None:
+    """Raises `ValueError` for a path that the diff tool would read as an
+    option, or that holds text that a placeholder fill could take for a
+    placeholder."""
+    if value.startswith("-"):
+        raise ValueError(
+            f"{value!a}: {name} begins with `-`, so the tool reads it as an option"
+        )
+    if "<" in value or ">" in value:
+        raise ValueError(f"{value!a}: {name} holds `<` or `>`, as a placeholder does")
+
+
+def _fill(template: str, spec_word: str, baseline_word: str | None) -> str:
+    """`template` with each placeholder replaced in one pass, so a filled value
+    is never read as a placeholder. `<baseline-spec>` stays when
+    `baseline_word` is `None`."""
+    words = {SPEC_PLACEHOLDER: spec_word, BASELINE_PLACEHOLDER: baseline_word}
+    return PLACEHOLDER.sub(lambda m: words[m.group(0)] or m.group(0), template)
 
 
 def _quote(*values: str) -> list[str]:
@@ -223,6 +252,16 @@ def _quote(*values: str) -> list[str]:
     for value in values:
         check_value(value)
     return [shlex.quote(value) for value in values]
+
+
+def _is_same_file(path: str, other: str) -> bool:
+    """Whether `path` and `other` name one file, through a link, a hard link, or
+    a case-insensitive file system."""
+    if os.path.realpath(path) == os.path.realpath(other):
+        return True
+    return (
+        os.path.exists(path) and os.path.exists(other) and os.path.samefile(path, other)
+    )
 
 
 def _report(status: Status, tag: str | None, message: str, **extra: str | None) -> dict:
@@ -263,15 +302,21 @@ def resolve(
     baseline_out = baseline_out or f"baseline-{posixpath.basename(spec)}"
     values = [repo, spec, baseline_out] + ([override] if override is not None else [])
     _quote(*values)
+    for name, value in (
+        ("--repo", repo),
+        ("--spec", spec),
+        ("--baseline-out", baseline_out),
+    ):
+        _check_path_value(name, value)
     working_spec = posixpath.normpath(posixpath.join(repo, spec))
-    if os.path.realpath(baseline_out) == os.path.realpath(working_spec):
+    if _is_same_file(baseline_out, working_spec):
         raise ValueError(f"{baseline_out!a}: --baseline-out is the working spec")
     tags = [tag for tag in _git(repo, "tag", "--list").split("\n") if tag]
     _check_repo_root(repo)
     shallow = _git(repo, "rev-parse", "--is-shallow-repository").strip() == "true"
     chosen = select_baseline(_holds_spec(repo, tags, spec), override)
     (spec_word,) = _quote(working_spec)
-    placeholder_command = diff_command.replace(SPEC_PLACEHOLDER, spec_word)
+    placeholder_command = _fill(diff_command, spec_word, None)
     fetch = None if tags else _fetch_command(repo, shallow)
     match chosen.status:
         case Status.OVERRIDE_NOT_FOUND:
@@ -335,7 +380,7 @@ def resolve(
         f"the baseline is tag {tag_word}",
         baselineSpec=baseline_out,
         extractCommand=extract,
-        diffCommand=placeholder_command.replace(BASELINE_PLACEHOLDER, out_word),
+        diffCommand=_fill(diff_command, spec_word, out_word),
     )
 
 

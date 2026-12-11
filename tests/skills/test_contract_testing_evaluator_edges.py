@@ -8,12 +8,15 @@ set, an external or percent-encoded `$ref`, and the way JSON values print.
 
 from __future__ import annotations
 
+import json
 import os
+import random
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+from contract_testing_conformance_evaluator import cases
 from contract_testing_diff_evaluator import (
     consumer_report,
     field_removed,
@@ -22,6 +25,7 @@ from contract_testing_diff_evaluator import (
     response_enum_value_removed,
     type_changed,
 )
+from contract_testing_fuzz_evaluator import boundary_probes, credential_probes
 from contract_testing_lint_evaluator import (
     honored_exceptions,
     operation_bodies_have_examples,
@@ -366,3 +370,100 @@ def test_a_percent_encoded_ref_is_followed_by_the_diff():
     )
 
     assert [c.name for c in field_removed(baseline, spec)] == ["sku"]
+
+
+# --- request evaluators: how a parameter value prints in a URL -----------
+
+#: A path value that holds `/` and `&`, a query value that holds `&` and `=`, and
+#: a boolean query value: OpenAPI writes the boolean as `true`.
+ITEMS_PATH = "/items/{id}"
+HOSTILE_ID = "a/b&c"
+HOSTILE_QUERY = "x&y=z"
+ENCODED_URL = "/items/a%2Fb%26c?flag=true&q=x%26y%3Dz"
+
+
+def items_doc() -> dict:
+    parameters = [
+        {"name": "id", "in": "path", "required": True, "example": HOSTILE_ID},
+        {"name": "flag", "in": "query", "required": True, "example": True},
+        {"name": "q", "in": "query", "required": True, "example": HOSTILE_QUERY},
+    ]
+    return {
+        "openapi": "3.0.3",
+        "security": [{"key": []}],
+        "paths": {ITEMS_PATH: {"get": {"parameters": parameters, "responses": {}}}},
+        "components": {
+            "securitySchemes": {"key": {"type": "apiKey", "in": "header", "name": "K"}}
+        },
+    }
+
+
+def test_the_conformance_request_prints_a_boolean_as_json_and_escapes_the_url():
+    (case,) = cases(items_doc())
+
+    assert case.request.path == ENCODED_URL
+
+
+def test_the_fuzz_request_prints_a_boolean_as_json_and_escapes_the_url():
+    schema_doc = items_doc()
+    for parameter in schema_doc["paths"][ITEMS_PATH]["get"]["parameters"]:
+        parameter["schema"] = {
+            "type": "boolean" if parameter["name"] == "flag" else "string",
+            "example": parameter.pop("example"),
+        }
+
+    first, *_ = credential_probes(schema_doc, (), random.Random(0))
+
+    assert first.request.path == ENCODED_URL
+
+
+def test_a_number_with_fractional_bounds_gets_a_value_inside_them():
+    doc = {
+        "openapi": "3.0.3",
+        "paths": {
+            "/prices": {
+                "post": {
+                    "requestBody": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "rate": {
+                                            "type": "number",
+                                            "minimum": 0.1,
+                                            "maximum": 0.9,
+                                        },
+                                        "count": {
+                                            "type": "integer",
+                                            "minimum": 0.5,
+                                            "maximum": 3.2,
+                                        },
+                                        "other": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 5,
+                                        },
+                                    },
+                                }
+                            }
+                        }
+                    },
+                    "responses": {},
+                }
+            }
+        },
+    }
+
+    bodies = [
+        json.loads(probe.request.body)
+        for seed in range(20)
+        for probe in boundary_probes(doc, (), random.Random(seed))
+        if probe.kind == "boundary:other"
+    ]
+
+    assert bodies
+    assert all(0.1 < body["rate"] < 0.9 for body in bodies)
+    assert all(
+        type(body["count"]) is int and 0.5 <= body["count"] <= 3.2 for body in bodies
+    )

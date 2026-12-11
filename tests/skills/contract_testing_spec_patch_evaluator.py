@@ -101,8 +101,9 @@ def _example(doc: dict, schema: dict) -> Any:
 
 
 def _front(node: dict, key: str, value: Any) -> None:
-    """Insert `key` as the first key of `node`, so no existing line changes."""
-    rest = list(node.items())
+    """Set `key` as the first key of `node`. A key that the node does not hold
+    yet changes no existing line; a key that it holds is replaced."""
+    rest = [(name, held) for name, held in node.items() if name != key]
     node.clear()
     node[key] = value
     node.update(rest)

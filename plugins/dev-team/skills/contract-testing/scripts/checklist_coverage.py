@@ -27,7 +27,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from checklist_parser import DEFAULT_CHECKLIST, ChecklistError, Item, load_checklist
+from checklist_parser import (
+    DEFAULT_CHECKLIST,
+    ChecklistError,
+    Item,
+    is_separator_row,
+    load_checklist,
+    split_cells,
+)
 
 CORE = "Core"
 ROLES = ("consumer", "provider")
@@ -68,16 +75,19 @@ def profile_items(text: str) -> dict[str, set[str]]:
     one that maps no item.
     """
     mapping: dict[str, set[str]] = {}
-    for row in _table(text, "Test types"):
-        links = _LINK_TEXT.findall(row.get("checklist items", ""))
+    for row in _table(text, "Test types", ("test type", "checklist items")):
+        links = _LINK_TEXT.findall(row["checklist items"])
         mapping.setdefault(row["test type"], set()).update(links)
-    for row in _table(text, "Core checklist items"):
+    for row in _table(text, "Core checklist items", ("core item", "test type")):
         if row["test type"] != NO_GENERATED_TEST:
             mapping.setdefault(row["test type"], set()).add(row["core item"])
     return mapping
 
 
-def _table(text: str, heading: str) -> list[dict[str, str]]:
+def _table(text: str, heading: str, required: tuple[str, ...]) -> list[dict[str, str]]:
+    """The rows of the table under `## heading`, by lower-case column name.
+    Raises `ValueError` for a missing section, a missing required column, a
+    second line that is not a separator row, or a row of the wrong width."""
     start = re.search(rf"^## {re.escape(heading)}$", text, re.MULTILINE)
     if not start:
         raise ValueError(f"profile has no '{heading}' section")
@@ -89,18 +99,18 @@ def _table(text: str, heading: str) -> list[dict[str, str]]:
     ]
     if len(lines) < 3:
         raise ValueError(f"profile section '{heading}' has no table rows")
-    header = [cell.lower() for cell in _cells(lines[0])]
+    header = [cell.lower() for cell in split_cells(lines[0])]
+    if missing := [column for column in required if column not in header]:
+        raise ValueError(f"profile section '{heading}' has no column {missing}")
+    if not is_separator_row(lines[1]):
+        raise ValueError(f"profile section '{heading}': no separator row")
     rows = []
     for line in lines[2:]:
-        cells = _cells(line)
+        cells = split_cells(line)
         if len(cells) != len(header):
             raise ValueError(f"profile section '{heading}': bad row {line!r}")
         rows.append(dict(zip(header, cells, strict=True)))
     return rows
-
-
-def _cells(line: str) -> list[str]:
-    return [cell.strip() for cell in line.strip("|").split("|")]
 
 
 def coverage_rows(

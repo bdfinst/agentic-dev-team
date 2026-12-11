@@ -90,7 +90,7 @@ def _tables(text: str):
         if not in_fence and line.lstrip().startswith("|"):
             table.append(line.strip())
             continue
-        if not in_fence and "|" in line and (table or _is_separator_row(line)):
+        if not in_fence and "|" in line and (table or is_separator_row(line)):
             raise ChecklistError(
                 f"table line without a leading pipe in section {section!r}: "
                 f"{line.strip()!r}"
@@ -106,12 +106,12 @@ def _tables(text: str):
         raise ChecklistError("code fence is never closed")
 
 
-def _is_separator_row(line: str) -> bool:
-    cells = _cells(line)
+def is_separator_row(line: str) -> bool:
+    cells = split_cells(line)
     return len(cells) > 1 and all(_SEPARATOR_CELL.match(cell) for cell in cells)
 
 
-def _cells(row: str) -> list[str]:
+def split_cells(row: str) -> list[str]:
     return [cell.strip() for cell in row.strip().strip("|").split("|")]
 
 
@@ -119,16 +119,16 @@ def _items(section: str, table: list[str]):
     where = f"section {section!r}" if section else "a table before any H2 section"
     if len(table) < 2:
         raise ChecklistError(f"{where}: table has no header separator or rows")
-    header = [cell.lower() for cell in _cells(table[0])]
+    header = [cell.lower() for cell in split_cells(table[0])]
     allowed = REQUIRED_COLUMNS + OPTIONAL_COLUMNS
     missing = [col for col in REQUIRED_COLUMNS if col not in header]
     unknown = [col for col in header if col not in allowed]
     if missing or unknown or len(set(header)) != len(header):
         raise ChecklistError(
             f"{where}: columns must be Name, Side, Evidence and optionally "
-            f"Requirements; got {_cells(table[0])}"
+            f"Requirements; got {split_cells(table[0])}"
         )
-    separator = _cells(table[1])
+    separator = split_cells(table[1])
     if len(separator) != len(header) or not all(
         _SEPARATOR_CELL.match(cell) for cell in separator
     ):
@@ -139,7 +139,7 @@ def _items(section: str, table: list[str]):
     if not rows:
         raise ChecklistError(f"{where}: table has no items")
     for number, row in enumerate(rows, start=1):
-        cells = _cells(row)
+        cells = split_cells(row)
         label = f"item {cells[0]!r}" if cells and cells[0] else f"row {number}"
         if len(cells) != len(header):
             raise ChecklistError(

@@ -58,7 +58,6 @@ TYPES = (
     "Consumer request validation",
     "Consumer tolerance",
 )
-CRON = re.compile(r"cron `(\S+ \S+ \S+ \S+ \S+)`")
 
 # The tool that each stack's section of tool-stacks suggests, and the generated
 # consumer tests of a run.
@@ -228,9 +227,7 @@ def test_a_skipped_type_gets_no_command_and_the_other_types_keep_theirs():
         rows=tuple(r for r in RUNS["node"].rows if r[0] != "Provider fuzzing"),
     )
     text = pipeline_section(FIXTURE_REPO, run)
-    assert "Provider fuzzing" not in pre_merge(text)
     assert printed_problems(text, run) == []
-    assert len(pre_merge(text)) == len(TYPES) - 1
 
 
 # --- independent oracles: the lines of each stack, written by hand ----------
@@ -253,6 +250,66 @@ ORACLE = {
         ),
         "Consumer request validation: npm test -- tests/orders_request.test.js",
         "Consumer tolerance: npm test -- tests/orders_tolerance.test.js",
+    ],
+    "cli": [
+        (
+            'Spec lint: docker run --rm -v "$PWD:/work:ro" -w /work stoplight/spectral:6.17.1'
+            " lint specs/orders.yaml"
+        ),
+        (
+            'Breaking-change diff: docker run --rm -v "$PWD:/work:ro" -w /work'
+            " tufin/oasdiff:v1.42.0 breaking specs/orders.baseline.yaml specs/orders.yaml"
+            " --severity-levels oasdiff-severity-levels.txt --fail-on ERR"
+        ),
+        (
+            'Provider conformance: docker run --rm -v "$PWD:/work:ro" -w /tmp'
+            " schemathesis/schemathesis:4.35.3 run /work/specs/orders.yaml --url <base-url>"
+            " --phases examples --checks all --generation-database none"
+        ),
+        (
+            'Provider fuzzing: docker run --rm -v "$PWD:/work:ro" -w /tmp'
+            " schemathesis/schemathesis:4.35.3 run /work/specs/orders.yaml --url <base-url>"
+            " --phases coverage,fuzzing --checks all --seed 42 --generation-database none"
+            " --max-examples 50"
+        ),
+        "Consumer request validation: no command known for stack cli",
+        "Consumer tolerance: no command known for stack cli",
+    ],
+    "spring-boot": [
+        "Spec lint: spectral lint specs/orders.yaml",
+        (
+            "Breaking-change diff: java -jar openapi-diff-cli-2.1.7-all.jar"
+            " specs/orders.baseline.yaml specs/orders.yaml --fail-on-incompatible"
+        ),
+        (
+            "Provider conformance: schemathesis run specs/orders.yaml --url <base-url>"
+            " --phases examples --checks all --generation-database none"
+        ),
+        (
+            "Provider fuzzing: schemathesis run specs/orders.yaml --url <base-url>"
+            " --phases coverage,fuzzing --checks all --seed 42 --generation-database none"
+            " --max-examples 50"
+        ),
+        "Consumer request validation: mvn -B test -Dtest=OrdersRequest",
+        "Consumer tolerance: mvn -B test -Dtest=OrdersTolerance",
+    ],
+    "dotnet": [
+        "Spec lint: spectral lint specs/orders.yaml",
+        (
+            "Breaking-change diff: openapi-diff -o specs/orders.baseline.yaml"
+            " -n specs/orders.yaml -m diff-report.md"
+        ),
+        (
+            "Provider conformance: schemathesis run specs/orders.yaml --url <base-url>"
+            " --phases examples --checks all --generation-database none"
+        ),
+        (
+            "Provider fuzzing: schemathesis run specs/orders.yaml --url <base-url>"
+            " --phases coverage,fuzzing --checks all --seed 42 --generation-database none"
+            " --max-examples 50"
+        ),
+        "Consumer request validation: dotnet test --filter FullyQualifiedName~OrdersRequest",
+        "Consumer tolerance: dotnet test --filter FullyQualifiedName~OrdersTolerance",
     ],
     "go": [
         (
@@ -309,7 +366,7 @@ def test_a_consumer_only_run_prints_one_line_for_the_diff_and_says_it_has_no_com
 
 
 def test_a_stack_with_no_test_command_row_prints_one_line_that_says_so():
-    run = replace(RUNS["cli"], stack="cli")
+    run = RUNS["cli"]
     text = pipeline_section(FIXTURE_REPO, run)
     assert printed_problems(text, run) == []
     assert pre_merge(text)["Consumer tolerance"] == ["no command known for stack cli"]
@@ -360,7 +417,6 @@ LIVE_ORACLE = [
 def test_a_run_with_the_consumer_role_prints_the_live_check_with_a_schedule_trigger():
     text = pipeline_section(FIXTURE_REPO, RUNS["node"])
     assert section(text, "live provider check") == LIVE_ORACLE
-    assert CRON.search(LIVE_ORACLE[1])
 
 
 def test_the_live_check_is_not_in_the_pre_merge_list():

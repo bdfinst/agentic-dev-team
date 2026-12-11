@@ -239,6 +239,58 @@ def test_a_directory_in_the_way_is_unreadable_and_a_replace_fails_with_exit_1(
     assert path.is_dir()
 
 
+@pytest.mark.parametrize(
+    "choices",
+    [
+        pytest.param({"": "spectral"}, id="empty test type"),
+        pytest.param({LINT: 3}, id="tool not text"),
+    ],
+)
+def test_a_save_refuses_a_choice_set_that_a_load_would_call_unreadable(
+    tmp_path, choices
+):
+    path = tmp_path / "prefs.json"
+
+    with pytest.raises(ValueError):
+        save(path, "node", choices)
+
+    assert not path.exists()
+
+
+def _fifo(tmp_path: Path) -> Path:
+    path = tmp_path / "prefs.json"
+    os.mkfifo(path)
+    return path
+
+
+def _oversized(tmp_path: Path) -> Path:
+    return planted(
+        tmp_path,
+        b" " * (64 * 1024 + 1) + b'{"version": 1, "stack": "node", "choices": {}}',
+    )
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs POSIX special files")
+@pytest.mark.parametrize("make", [_fifo, _oversized])
+def test_a_file_that_is_not_a_small_regular_file_is_unreadable_and_never_waited_on(
+    tmp_path, make
+):
+    path = make(tmp_path)
+
+    done = subprocess.run(
+        [sys.executable, str(SCRIPT), "read", "--file", str(path)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+
+    assert (done.returncode, json.loads(done.stdout)["preferences"]["status"]) == (
+        1,
+        "unreadable",
+    )
+
+
 # --- the precedence rule ---------------------------------------------------
 
 #: stored, detected, suggested -> chosen, source: the Gherkin examples.

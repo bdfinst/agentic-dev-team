@@ -91,7 +91,7 @@ The script reads each tag as `refs/tags/<tag>`, so a tag name never means a bran
 | `--baseline` names a tag that does not hold the spec | `override-lacks-spec` | The run stops. The script prints no command. |
 | The baseline spec cannot be parsed | `baseline-unparsable` | The run stops. The script prints the cause and the next command, which shows the baseline spec. It prints no diff command. The check reads JSON text. For a YAML spec it checks only that the text is not empty. |
 
-A status of `override-not-found`, `override-lacks-spec`, or `baseline-unparsable` gives exit code 1. A usage fault gives exit code 2 and prints nothing on standard output: an unsafe value, a spec path outside the repository, a `--repo` that is not the repository root, or a `--baseline-out` that is the working spec. Every other status gives exit code 0.
+A status of `override-not-found`, `override-lacks-spec`, or `baseline-unparsable` gives exit code 1. A usage fault gives exit code 2 and prints nothing on standard output: an unsafe value, a `--repo`, `--spec`, or `--baseline-out` that begins with `-` or holds `<` or `>`, a spec path outside the repository or the repository itself, a `--repo` that is not the repository root, or a `--baseline-out` that is the working spec under any name. Every other status gives exit code 0.
 
 The paths in the printed commands start with `--repo` as given. For the `cli` stack, whose container mounts only the current directory, pass `--repo` as a path relative to that directory.
 

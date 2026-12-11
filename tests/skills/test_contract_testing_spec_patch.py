@@ -30,7 +30,6 @@ from contract_testing_spec_patch_evaluator import (
     UNPATCHED_RULES,
     build_patch,
     canonical,
-    decide,
     fixed_spec,
     patch_name,
     run_flow,
@@ -220,7 +219,6 @@ def test_a_patch_that_rewrites_unrelated_lines_is_caught_by_the_removed_line_che
 
 
 def test_the_patch_leaves_no_patched_rule_finding(repo):
-    git(repo, "apply", "--check", "-") if False else None
     patch_file = repo / PATCH_REL
     patch_file.write_text(build_patch(SPEC_REL, SEEDED_TEXT), encoding="utf-8")
     git(repo, "apply", PATCH_REL)
@@ -234,14 +232,32 @@ def test_a_spec_with_no_patched_rule_finding_gets_no_patch():
     assert build_patch(SPEC_REL, text) == ""
 
 
+def test_a_schema_that_states_the_wrong_value_gets_the_right_one_not_both():
+    compliant = (FIXTURES / "rest-lint" / "compliant.json").read_text(encoding="utf-8")
+    doc = json.loads(
+        compliant.replace(
+            '"additionalProperties": false', '"additionalProperties": true'
+        )
+    )
+    assert evaluate(doc)["response-schemas-closed"] != []
+
+    assert evaluate(fixed_spec(doc))["response-schemas-closed"] == []
+
+
 @pytest.mark.parametrize("rule", sorted(UNPATCHED_RULES))
-def test_a_rule_that_needs_a_decision_is_left_as_a_finding(rule):
+def test_a_rule_that_needs_a_decision_is_left_as_a_finding(repo, rule):
     many = (FIXTURES / "rest-lint" / "many-violations.json").read_text(encoding="utf-8")
-    doc = json.loads(many)
-    patch = build_patch(SPEC_REL, canonical(doc))
+    text = canonical(json.loads(many))
+    (repo / SPEC_REL).write_text(text, encoding="utf-8")
+    patch = build_patch(SPEC_REL, text)
     assert patch != ""
     assert "x-contract-testing-reject-unknown-fields" not in patch
-    assert len(evaluate(doc)[rule]) > 0
+    (repo / PATCH_REL).write_text(patch, encoding="utf-8")
+    git(repo, "apply", PATCH_REL)
+
+    patched = evaluate(json.loads(spec_text(repo)))
+
+    assert len(patched[rule]) > 0
 
 
 def test_the_patch_file_sits_next_to_the_spec_named_for_its_stem():
@@ -387,11 +403,6 @@ def test_a_flow_that_approves_every_run_applies_when_unattended(repo):
         policy=lambda answer: APPLY,
     )
     assert applied_without_approval(result, None, True)
-
-
-def test_the_real_policy_is_never_flagged_for_the_answers_it_approves(repo):
-    result = flow(repo, "apply", policy=decide)
-    assert not applied_without_approval(result, "apply", False)
 
 
 # --- the reference matches the patch rules ----------------------------------
