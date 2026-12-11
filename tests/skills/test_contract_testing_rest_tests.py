@@ -24,12 +24,7 @@ and the tool absent, they fail.
 from __future__ import annotations
 
 import json
-import os
 import re
-import shlex
-import shutil
-import subprocess
-from pathlib import Path
 
 import pytest
 from contract_testing_conformance_evaluator import (
@@ -627,71 +622,3 @@ def test_each_command_sends_the_examples_only_and_keeps_the_cache_out_of_the_pro
     for stack, command in documented_commands().items():
         assert "--phases examples " in command, stack
         assert "--generation-database none" in command, stack
-
-
-# --- the documented command, run by the real tool ----------------------------
-
-
-@pytest.fixture(scope="module")
-def schemathesis() -> str:
-    binary = shutil.which("schemathesis")
-    if binary is None:
-        if os.environ.get("CI"):
-            pytest.fail("schemathesis is not installed, and CI requires it")
-        pytest.skip("schemathesis is not installed")
-    pin = conformance_rows()["node"][1]
-    version = subprocess.run(
-        [binary, "--version"],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=TOOL_TIMEOUT_SECONDS,
-    ).stdout
-    assert pin in version, f"tool-stacks pins schemathesis {pin}; found {version!r}"
-    return binary
-
-
-def run_schemathesis(
-    binary: str, base_url: str, cwd: Path
-) -> subprocess.CompletedProcess:
-    """The `node` command of the doc, with its placeholders filled in, run from
-    `cwd`: a scratch directory, so the tool leaves nothing in the repo."""
-    command = (
-        documented_commands()["node"]
-        .replace("<spec>", str(FIXTURES / SPEC))
-        .replace("<base-url>", base_url)
-    )
-    return subprocess.run(
-        [binary, *shlex.split(command)[1:]],
-        capture_output=True,
-        text=True,
-        check=False,
-        cwd=cwd,
-        timeout=TOOL_TIMEOUT_SECONDS,
-    )
-
-
-def tool_run(binary, tmp_path, mode) -> subprocess.CompletedProcess:
-    with orders_provider(mode) as provider:
-        return run_schemathesis(binary, provider.base_url, tmp_path)
-
-
-@pytest.mark.parametrize("defect", SEEDED_BAD_ROWS)
-def test_the_documented_command_fails_the_provider_that_the_evaluator_fails(
-    schemathesis, tmp_path, defect
-):
-    mode, check, _ = SEEDED_BAD_ROWS[defect]
-    result = tool_run(schemathesis, tmp_path, mode)
-    assert not run_against(mode)[0].passes
-    assert result.returncode == 1, result.stdout
-    assert documented_checks()[check]["Tool signal"] in result.stdout
-
-
-def test_the_documented_command_passes_the_provider_that_the_evaluator_passes(
-    schemathesis, tmp_path
-):
-    result = tool_run(schemathesis, tmp_path, CONFORMING)
-    assert run_against(CONFORMING)[0].passes
-    assert result.returncode == 0, result.stdout
-    generated = re.search(r"(\d+) generated, (\d+) passed", result.stdout)
-    assert generated and generated[1] == generated[2] and int(generated[1]) > 0

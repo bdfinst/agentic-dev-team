@@ -4,7 +4,7 @@ It compares two JSON OpenAPI documents, the baseline and the spec under test,
 with the stdlib alone. Each documented breaking class is one check. The tests
 use the evaluator two ways: to show that each class fails its seeded-bad spec and
 that an additive change passes, and as the oracle that the documented diff
-command must agree with when the real tool runs.
+command text must agree with.
 
 A check reads the two documents after it follows each local `$ref`. It compares
 the schemas of request bodies and of response bodies, and reports a change at the

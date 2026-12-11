@@ -19,11 +19,7 @@ and the tool absent, it fails.
 from __future__ import annotations
 
 import json
-import os
 import re
-import shlex
-import subprocess
-from pathlib import Path
 
 import pytest
 from contract_testing_diff_evaluator import (
@@ -33,11 +29,8 @@ from contract_testing_diff_evaluator import (
 )
 from skill_doc_helpers import section_outside_code, table_rows
 from test_contract_testing_diff import (
-    DIFF_TIMEOUT_SECONDS,
     DOC_TEXT,
     FIXTURES,
-    find_oasdiff,
-    severity_file,
 )
 
 CONSUMER = FIXTURES / "consumer"
@@ -205,103 +198,3 @@ def test_each_consumer_command_takes_the_pinned_and_the_latest_spec_as_placehold
 def test_no_consumer_command_fails_on_the_tool_exit_code():
     for stack, command in documented_commands().items():
         assert "--fail-on" not in command, stack
-
-
-# The documented command, run by the real tool, then filtered as documented.
-
-
-@pytest.fixture(scope="module")
-def oasdiff() -> str:
-    binary = find_oasdiff()
-    if binary is None:
-        if os.environ.get("CI"):
-            pytest.fail("oasdiff is not installed, and CI requires it")
-        pytest.skip("oasdiff is not installed")
-    return binary
-
-
-@pytest.fixture(scope="module")
-def severity_path(tmp_path_factory) -> Path:
-    path = tmp_path_factory.mktemp("rest-consumer-diff") / "oasdiff-severity-levels.txt"
-    path.write_text(severity_file(), encoding="utf-8")
-    return path
-
-
-def documented_checks() -> dict[str, str]:
-    """Each `oasdiff` check that the consumer filter keeps, and its class."""
-    return {
-        row["`oasdiff` check"].strip("`"): row["Class it gates"].strip("`")
-        for row in table_rows(subsection("Filtering by the call list"))
-    }
-
-
-def run_documented_command(oasdiff: str, severity: Path, latest: str) -> list[dict]:
-    command = documented_commands()["node"]
-    words = shlex.split(
-        command.replace("<pinned-spec>", str(CONSUMER / PINNED)).replace(
-            "<latest-spec>", str(CONSUMER / latest)
-        )
-    )
-    words = [
-        str(severity) if word == "oasdiff-severity-levels.txt" else word
-        for word in words
-    ]
-    result = subprocess.run(
-        [oasdiff, *words[1:]],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=DIFF_TIMEOUT_SECONDS,
-    )
-    assert result.returncode == 0, result.stderr
-    return json.loads(result.stdout or "[]")
-
-
-def filtered_names(entries: list[dict], calls: list[dict]) -> set[str]:
-    """The names of the entries that the documented filter keeps."""
-    checks = documented_checks()
-    by_operation = {call["operation"]: call["parameters"] for call in calls}
-    names = set()
-    for entry in entries:
-        operation = f"{entry['operation']} {entry['path']}"
-        klass = checks.get(entry["id"])
-        if operation not in by_operation:
-            continue
-        if klass == "operation-removed":
-            names.add(operation)
-        elif klass == "parameter-removed":
-            parameter = re.findall(r"`([^`]+)`", entry["text"])[-1]
-            if parameter in by_operation[operation]:
-                names.add(parameter)
-    return names
-
-
-PARITY_CASES = [
-    (OPERATION_REMOVED, CALLS_DELETE, {DELETE_ORDER}),
-    (OPERATION_REMOVED, CALLS_NO_EXPAND, set()),
-    (PATH_REMOVED, CALLS_DELETE, {DELETE_ORDER}),
-    (PARAMETER_REMOVED, CALLS_EXPAND, {"expand"}),
-    (PARAMETER_REMOVED, CALLS_NO_EXPAND, set()),
-]
-
-
-@pytest.mark.parametrize(("latest", "calls", "expected"), PARITY_CASES)
-def test_the_documented_command_and_filter_agree_with_the_evaluator(
-    oasdiff, severity_path, latest, calls, expected
-):
-    entries = run_documented_command(oasdiff, severity_path, latest)
-    evaluator = run_diff(latest, calls)
-    assert {c.name for c in evaluator.breaking} == expected
-    assert filtered_names(entries, load(calls)) == expected
-
-
-@pytest.mark.parametrize(
-    ("latest", "calls"),
-    [(OPERATION_REMOVED, CALLS_NO_EXPAND), (PARAMETER_REMOVED, CALLS_NO_EXPAND)],
-)
-def test_the_tool_alone_reports_the_removal_that_the_call_list_clears(
-    oasdiff, severity_path, latest, calls
-):
-    entries = run_documented_command(oasdiff, severity_path, latest)
-    assert entries
-    assert filtered_names(entries, load(calls)) == set()

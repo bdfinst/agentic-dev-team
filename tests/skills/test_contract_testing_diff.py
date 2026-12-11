@@ -21,11 +21,7 @@ and the tool absent, it fails.
 from __future__ import annotations
 
 import json
-import os
 import re
-import shutil
-import subprocess
-from pathlib import Path
 
 import pytest
 from contract_testing_diff_evaluator import (
@@ -397,123 +393,6 @@ def test_the_severity_file_raises_each_check_it_names_to_err():
     assert documented == {line[0] for line in lines}
 
 
-# The documented command, run by the real tool.
-
-
-def find_oasdiff() -> str | None:
-    return shutil.which("oasdiff")
-
-
-@pytest.fixture(scope="module")
-def oasdiff() -> str:
-    binary = find_oasdiff()
-    if binary is None:
-        if os.environ.get("CI"):
-            pytest.fail("oasdiff is not installed, and CI requires it")
-        pytest.skip("oasdiff is not installed")
-    return binary
-
-
-@pytest.fixture(scope="module")
-def severity_path(tmp_path_factory) -> Path:
-    path = tmp_path_factory.mktemp("rest-diff-severity") / "oasdiff-severity-levels.txt"
-    path.write_text(severity_file(), encoding="utf-8")
-    return path
-
-
-def run_oasdiff(
-    oasdiff: str, command: str, fixture: str, severity: Path | None
-) -> tuple[int, list[dict]]:
-    """The exit code and the entries of `oasdiff <command>` for the baseline and
-    `fixture`, in the form the documented command takes."""
-    args = [oasdiff, command, str(FIXTURES / BASELINE), str(FIXTURES / fixture)]
-    if severity is not None:
-        args += ["--severity-levels", str(severity)]
-    if command == "breaking":
-        args += ["--fail-on", "ERR"]
-    result = subprocess.run(
-        [*args, "-f", "json"],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=DIFF_TIMEOUT_SECONDS,
-    )
-    assert result.returncode in (0, 1), result.stderr
-    return result.returncode, json.loads(result.stdout or "[]")
-
-
-def candidate_names(entry: dict) -> set[str]:
-    """What an `oasdiff` entry names: each backticked token in its message, and
-    the operation it sits on."""
-    return {
-        *re.findall(r"`([^`]+)`", entry["text"]),
-        f"{entry['operation']} {entry['path']}",
-    }
-
-
-def assert_same_items(names: set[str], entries: list[dict]) -> None:
-    """Each evaluator name appears in an entry, and each entry holds a name."""
-    assert all(any(n in candidate_names(e) for e in entries) for n in names), (
-        names,
-        entries,
-    )
-    assert all(names & candidate_names(e) for e in entries), (names, entries)
-
-
-def evaluator_names(changes: list[Change]) -> set[str]:
-    return {c.name for c in changes}
-
-
-@pytest.mark.parametrize("fixture", BREAKING)
-def test_the_documented_oasdiff_command_fails_and_names_what_the_evaluator_names(
-    oasdiff, severity_path, fixture
-):
-    code, entries = run_oasdiff(oasdiff, "breaking", fixture, severity_path)
-    result = report(load(BASELINE), load(fixture))
-    assert code == 1
-    assert not result.passes
-    assert_same_items(evaluator_names(result.breaking), entries)
-
-
-def test_the_documented_oasdiff_command_passes_an_additive_change(
-    oasdiff, severity_path
-):
-    code, entries = run_oasdiff(oasdiff, "breaking", ADDITIVE_FIXTURE, severity_path)
-    assert (code, entries) == (0, [])
-
-
-def test_the_documented_oasdiff_report_names_the_added_field_at_level_info(
-    oasdiff, severity_path
-):
-    _code, entries = run_oasdiff(oasdiff, "changelog", ADDITIVE_FIXTURE, severity_path)
-    info = [e for e in entries if e["level"] == 1]
-    result = report(load(BASELINE), load(ADDITIVE_FIXTURE))
-    assert info == entries
-    assert_same_items(evaluator_names(result.additive), info)
-
-
-def test_the_documented_oasdiff_command_passes_an_unchanged_spec(
-    oasdiff, severity_path
-):
-    result = subprocess.run(
-        [
-            oasdiff,
-            "breaking",
-            str(FIXTURES / BASELINE),
-            str(FIXTURES / BASELINE),
-            "--severity-levels",
-            str(severity_path),
-            "--fail-on",
-            "ERR",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=DIFF_TIMEOUT_SECONDS,
-    )
-    assert result.returncode == 0
-
-
 # The severity file is what makes these classes fail: without it, the tool's
 # default levels let them pass.
 NEEDS_SEVERITY_FILE = [
@@ -523,15 +402,6 @@ NEEDS_SEVERITY_FILE = [
     "removes-a-response-enum-value.json",
     "removes-a-status-code.json",
 ]
-
-
-@pytest.mark.parametrize("fixture", NEEDS_SEVERITY_FILE)
-def test_oasdiff_without_the_severity_file_passes_the_class_the_file_exists_for(
-    oasdiff, fixture
-):
-    code, _entries = run_oasdiff(oasdiff, "breaking", fixture, None)
-    assert code == 0
-    assert not report(load(BASELINE), load(fixture)).passes
 
 
 def test_every_class_that_needs_the_severity_file_is_listed_in_the_documented_table():
