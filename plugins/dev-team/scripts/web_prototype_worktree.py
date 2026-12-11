@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Worktree helper for the /web-prototype skill.
 
-A prototype lives on a `proto/<name>` branch in its own git worktree at
+A prototype lives on a prototype branch (`PROTO_PREFIX` + name, from
+`hooks/lib/proto_branch.py`) in its own git worktree at
 `../<repo>-proto-<name>`, a sibling of the main checkout, so a developer keeps
 working in the main checkout meanwhile. This script never switches the branch
 of, or writes to, any existing checkout, and never fetches.
@@ -21,7 +22,7 @@ prints usage on stdout instead. POSIX only; Windows exits 1 with "not supported
 yet" before it reads anything. A name has at most 64 characters.
 
 `status` and `create` report one of these states:
-    new      no `proto/<name>` branch; `create` adds the branch and worktree
+    new      no prototype branch; `create` adds the branch and worktree
     resume   the branch exists; `worktree` is `present`, or `missing` when
              `create` will add one for it; `install` is the dev-server
              script's install marker: complete, incomplete, or not run
@@ -166,7 +167,7 @@ class Worktree:
 
     @property
     def prototype(self) -> str | None:
-        """The prototype name when this worktree holds a `proto/` branch."""
+        """The prototype name when this worktree holds a prototype branch."""
         if self.branch and self.branch.startswith(PROTO_PREFIX):
             return self.branch.removeprefix(PROTO_PREFIX)
         return None
@@ -429,7 +430,7 @@ def status(repo_dir: Path, name: str) -> dict:
 
 def _ref_clash(repo: Path, branch: str) -> str | None:
     """Why git cannot create `branch`, or None: an existing branch that is a
-    prefix of its name (`proto`) or lies under it (`proto/<name>/x`)."""
+    prefix of its name or lies under it (the branch name plus `/x`)."""
     parts = branch.split("/")
     for depth in range(1, len(parts)):
         prefix = "/".join(parts[:depth])
@@ -473,7 +474,7 @@ def _blocked_message(target: Path) -> str:
 
 
 def create(repo_dir: Path, name: str) -> dict:
-    """Add the worktree for prototype `name`: a new `proto/<name>` branch from
+    """Add the worktree for prototype `name`: a new prototype branch from
     the local default branch, or a worktree for the existing branch."""
     report = status(repo_dir, name)
     if report["state"] == "blocked":
@@ -542,7 +543,7 @@ def where(repo_dir: Path) -> dict:
 
 
 def list_prototypes(repo_dir: Path) -> dict:
-    """Every linked worktree that holds a `proto/` branch."""
+    """Every linked worktree that holds a prototype branch."""
     repo = load_repo(repo_dir)
     return {
         "main": str(repo.main.path),

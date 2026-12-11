@@ -21,6 +21,7 @@ SCRIPTS_DIR = Path(__file__).parent.parent.parent / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 # importlib import mode does not put this directory on sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 
 import web_prototype_server as wps
 import web_prototype_worktree as wpw
@@ -28,6 +29,7 @@ from git_fixtures import commit as _commit
 from git_fixtures import git as _git
 from git_fixtures import init as _init
 from git_fixtures import isolate_git
+from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 
 SCRIPT = SCRIPTS_DIR / "web_prototype_worktree.py"
 
@@ -935,7 +937,7 @@ def _start_rebase(worktree: Path) -> None:
         cwd=worktree,
         capture_output=True,
         text=True,
-        env=dict(os.environ),
+        env=hermetic_git_env(),
         check=False,
     )
     assert result.returncode != 0, "the rebase should stop at the exec"
