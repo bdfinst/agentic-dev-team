@@ -12,12 +12,16 @@
 - each check can fail: a check broken to never fire, to always fire, to send
   nothing, or to skip a bound makes the matching test fail;
 - the documented checks, hints, kinds, and command match the evaluator and the
-  tool-stacks table; and
+  tool-stacks table;
+- one seed gives one set of requests and another seed gives another, for the
+  evaluator, and a test fails when the evaluator ignores the seed, or draws from a
+  seed of its own; and
 - the documented command, run by the real fuzz tool against the same stub on the
-  same fixtures, passes and fails the same providers as the evaluator.
+  same fixtures, passes and fails the same providers as the evaluator, and two runs
+  with one seed give one count of requests and one verdict.
 
-Two runs with one seed giving one result is not tested here: the run does not fix
-the seed yet.
+The real tool's request set is not compared across seeds: the tool may send the
+same number of requests for two seeds, and what it sends is its own to choose.
 
 The real-tool tests skip when the tool is absent and `CI` is unset. With `CI` set
 and the tool absent, they fail.
@@ -27,12 +31,14 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import re
 import shlex
 import shutil
 import subprocess
 from pathlib import Path
 
+import contract_testing_fuzz_evaluator
 import pytest
 from contract_testing_fuzz_evaluator import (
     BOUNDARY,
@@ -42,6 +48,7 @@ from contract_testing_fuzz_evaluator import (
     MALFORMED,
     NOT_APPLICABLE,
     Probe,
+    Request,
     boundary_probes,
     malformed_probes,
     replay_command,
@@ -51,8 +58,10 @@ from contract_testing_fuzz_stub import (
     CONFORMING,
     CREDENTIAL_HEADER,
     MODES,
+    QUANTITY_RANGE,
     REJECTS_QUANTITY_AT_DOCUMENTED_MAXIMUM,
     SERVER_ERROR_ON_MALFORMED_REQUEST,
+    SKU_LENGTH,
     UNDOCUMENTED_STATUS_FOR_BAD_CREDENTIALS,
     VALID_CREDENTIAL,
     orders_provider,
@@ -69,6 +78,7 @@ FIXTURES = (
 SECURED_SPEC = "orders.json"
 OPEN_SPEC = "orders-open.json"
 SEED = 42
+OTHER_SEED = 43
 CREDENTIALS_HEADERS = ((CREDENTIAL_HEADER, VALID_CREDENTIAL),)
 FUZZ_TIMEOUT_SECONDS = 180
 
@@ -166,25 +176,29 @@ def test_the_failure_report_ends_with_the_count_the_seed_and_the_replay_command(
     ]
 
 
-# An oracle that does not share code with the evaluator: the full message.
+# An oracle that does not share code with the evaluator: the full message. The
+# valid values around the bound under test come from the seed, so they are patterns.
+SKU_VALUE = r"[a-z]{2,19}"
+QUANTITY_VALUE = r"(?:[2-9]|[1-9][0-9])"
 LITERAL_FIRST_FINDINGS = {
     SERVER_ERROR_ON_MALFORMED_REQUEST: (
         "malformed-request-server-error #/paths/~1orders/post "
-        "Request `POST /orders` with body `{not json` returned status `500`. "
-        "Fix: return a 4xx status for a malformed request, not a 5xx status."
+        r"Request `POST /orders` with body `\{not json` returned status `500`\. "
+        r"Fix: return a 4xx status for a malformed request, not a 5xx status\."
     ),
     REJECTS_QUANTITY_AT_DOCUMENTED_MAXIMUM: (
         "boundary-request-rejected #/paths/~1orders/post "
-        'Request `POST /orders` with body `{"sku": "aaaaaaaaaa", "quantity": 100}` '
-        "returned status `400`. "
-        "Fix: accept a request whose value is at a documented minimum or maximum."
+        rf'Request `POST /orders` with body `\{{"sku": "{SKU_VALUE}", "quantity": 100\}}` '
+        r"returned status `400`\. "
+        r"Fix: accept a request whose value is at a documented minimum or maximum\."
     ),
     UNDOCUMENTED_STATUS_FOR_BAD_CREDENTIALS: (
         "credential-status-undocumented #/paths/~1orders/post "
-        'Request `POST /orders` with body `{"sku": "aaaaaaaaaa", "quantity": 50}` '
-        "and no credentials returned status `403`. "
-        "Fix: return a status that the operation documents "
-        "for missing or invalid credentials."
+        rf'Request `POST /orders` with body `\{{"sku": "{SKU_VALUE}", '
+        rf'"quantity": {QUANTITY_VALUE}\}}` '
+        r"and no credentials returned status `403`\. "
+        r"Fix: return a status that the operation documents "
+        r"for missing or invalid credentials\."
     ),
 }
 
@@ -192,7 +206,7 @@ LITERAL_FIRST_FINDINGS = {
 @pytest.mark.parametrize("mode", LITERAL_FIRST_FINDINGS)
 def test_a_failure_reads_exactly_as_the_literal_oracle_says(mode):
     result, _ = run_against(mode)
-    assert result.lines()[0] == LITERAL_FIRST_FINDINGS[mode]
+    assert re.fullmatch(LITERAL_FIRST_FINDINGS[mode], result.lines()[0])
 
 
 def test_the_boundary_check_finds_one_finding_for_the_one_rejected_bound():
@@ -262,8 +276,9 @@ def test_an_operation_that_sets_an_empty_requirement_is_not_secured():
 # --- the requests that each check sends ------------------------------------
 
 
-def probes(generate) -> list[Probe]:
-    return list(generate(load(SECURED_SPEC), CREDENTIALS_HEADERS))
+def probes(generate, seed: int = SEED) -> list[Probe]:
+    rng = contract_testing_fuzz_evaluator.rng_for(seed, "test")
+    return list(generate(load(SECURED_SPEC), CREDENTIALS_HEADERS, rng))
 
 
 def test_the_malformed_requests_cover_each_documented_kind_for_the_orders_spec():
@@ -289,8 +304,11 @@ def test_a_boundary_request_keeps_its_other_fields_off_their_bounds():
     for probe in probes(boundary_probes):
         body = json.loads(probe.request.body)
         field = probe.kind.split(":")[1]
-        other = "quantity" if field == "sku" else "sku"
-        assert body[other] in (50, "a" * 10)
+        if field == "sku":
+            assert QUANTITY_RANGE[0] < body["quantity"] < QUANTITY_RANGE[1]
+        else:
+            assert re.fullmatch("[a-z]+", body["sku"])
+            assert SKU_LENGTH[0] < len(body["sku"]) < SKU_LENGTH[1]
 
 
 # --- each check can fail ---------------------------------------------------
@@ -304,14 +322,14 @@ def always_fires(_probe, _status) -> bool:
     return True
 
 
-def sends_nothing(_doc, _headers):
+def sends_nothing(_doc, _headers, _rng):
     return iter(())
 
 
-def skips_the_maximum(doc, headers):
+def skips_the_maximum(doc, headers, rng):
     return (
         p
-        for p in boundary_probes(doc, headers)
+        for p in boundary_probes(doc, headers, rng)
         if '"quantity": 100' not in p.request.body
     )
 
@@ -359,6 +377,73 @@ def test_a_boundary_check_that_skips_the_maximum_fails_its_seeded_bad_test():
             BOUNDARY,
             mutate(BOUNDARY, probes=skips_the_maximum),
         )
+
+
+# --- one seed gives one set of requests ------------------------------------
+
+
+def requests_of(seed: int, *, spec: str = SECURED_SPEC) -> list[Request]:
+    """Each request that the evaluator sends for `seed`, in order, with a send
+    function that records and answers `200`."""
+    sent: list[Request] = []
+    run(
+        load(spec),
+        lambda request: sent.append(request) or 200,
+        seed,
+        CREDENTIALS_HEADERS,
+    )
+    return sent
+
+
+def assert_the_seed_decides_the_request_set():
+    first, again = requests_of(SEED), requests_of(SEED)
+    assert first, "a run that sends nothing has tested nothing"
+    assert first == again
+    assert set(requests_of(OTHER_SEED)) != set(first)
+
+
+def test_two_runs_with_one_seed_send_one_non_empty_set_and_another_seed_another():
+    assert_the_seed_decides_the_request_set()
+
+
+@pytest.mark.parametrize(
+    "mode", [CONFORMING, *(mode for mode, _ in DEFECT_ROWS.values())]
+)
+def test_the_verdict_of_a_stub_does_not_depend_on_the_seed(mode):
+    def verdict(seed):
+        with orders_provider(mode) as provider:
+            result = run(
+                load(SECURED_SPEC), sender(provider.base_url), seed, CREDENTIALS_HEADERS
+            )
+        return (
+            result.passes,
+            sorted({f.check for f in result.findings}),
+            result.requests,
+        )
+
+    assert verdict(SEED) == verdict(OTHER_SEED)
+
+
+def test_an_evaluator_that_ignores_the_seed_fails_the_different_seed_test(monkeypatch):
+    monkeypatch.setattr(
+        contract_testing_fuzz_evaluator,
+        "rng_for",
+        lambda _seed, _check: random.Random(0),
+    )
+    with pytest.raises(AssertionError):
+        assert_the_seed_decides_the_request_set()
+
+
+def test_an_evaluator_that_draws_from_a_seed_of_its_own_fails_the_same_seed_test(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        contract_testing_fuzz_evaluator,
+        "rng_for",
+        lambda _seed, _check: random.Random(),
+    )
+    with pytest.raises(AssertionError):
+        assert_the_seed_decides_the_request_set()
 
 
 # --- the documented checks, kinds, and commands ----------------------------
@@ -433,6 +518,14 @@ def test_the_evaluators_replay_command_is_the_documented_command_of_the_local_st
         assert documented_commands()[stack] == FUZZ_COMMAND
 
 
+def test_each_command_passes_the_seed_once_and_derandomizes_without_the_deterministic_mode():
+    for stack, command in documented_commands().items():
+        assert command.count("--seed <seed>") == 1, stack
+        assert command.count("--seed") == 1, stack
+        assert "--generation-database none" in command, stack
+        assert "--generation-deterministic" not in command, stack
+
+
 def test_the_replay_command_holds_the_seed_and_no_other_placeholder_of_the_seed():
     command = replay_command(SEED)
     assert "--seed 42 " in command
@@ -473,6 +566,7 @@ def run_schemathesis(
     spec: str = SECURED_SPEC,
     credential: bool = True,
     phases: str | None = None,
+    seed: int = SEED,
 ) -> subprocess.CompletedProcess:
     """The `node` command of the doc, with its placeholders filled in, run from
     `cwd`: a scratch directory, so the tool leaves nothing in the repo."""
@@ -480,7 +574,7 @@ def run_schemathesis(
         documented_commands()["node"]
         .replace("<spec>", str(FIXTURES / spec))
         .replace("<base-url>", base_url)
-        .replace("<seed>", str(SEED))
+        .replace("<seed>", str(seed))
     )
     arguments = shlex.split(command)[1:]
     if phases is not None:
@@ -503,6 +597,39 @@ def run_schemathesis(
 def tool_run(binary, tmp_path, mode, **options) -> subprocess.CompletedProcess:
     with orders_provider(mode, secured=options.get("credential", True)) as provider:
         return run_schemathesis(binary, provider.base_url, tmp_path, **options)
+
+
+GENERATED = re.compile(r"\d+ generated[^\n]*")
+
+
+def counted_tool_run(binary, tmp_path, mode, seed):
+    """One run of the tool, and the multiset of requests that the provider got."""
+    with orders_provider(mode) as provider:
+        result = run_schemathesis(binary, provider.base_url, tmp_path, seed=seed)
+        return result, sorted(provider.received)
+
+
+@pytest.mark.parametrize("mode", [CONFORMING, SERVER_ERROR_ON_MALFORMED_REQUEST])
+def test_two_runs_of_the_tool_with_one_seed_give_one_count_and_one_verdict(
+    schemathesis, tmp_path, mode
+):
+    first, first_received = counted_tool_run(schemathesis, tmp_path, mode, SEED)
+    again, again_received = counted_tool_run(schemathesis, tmp_path, mode, SEED)
+    assert first_received, "a run that sends nothing has tested nothing"
+    assert first_received == again_received
+    assert first.returncode == again.returncode
+    assert GENERATED.search(first.stdout)[0] == GENERATED.search(again.stdout)[0]
+    assert f"Seed: {SEED}" in first.stdout
+    assert f"Seed: {SEED}" in again.stdout
+
+
+def test_a_run_of_the_tool_with_another_seed_prints_that_seed_and_keeps_the_verdict(
+    schemathesis, tmp_path
+):
+    result, received = counted_tool_run(schemathesis, tmp_path, CONFORMING, OTHER_SEED)
+    assert received
+    assert result.returncode == 0, result.stdout
+    assert f"Seed: {OTHER_SEED}" in result.stdout
 
 
 @pytest.mark.parametrize("defect", DEFECT_ROWS)

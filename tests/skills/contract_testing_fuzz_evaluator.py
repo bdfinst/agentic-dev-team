@@ -1,21 +1,25 @@
 """A reference evaluator for the checks in `references/rest/fuzz-tests.md`.
 
-It reads a JSON OpenAPI document, builds the requests of each check without
-randomness, sends each one through a `send` function, and judges the status that
-comes back. The tests use it two ways: to show that each check fails its
+It reads a JSON OpenAPI document, builds the requests of each check from a seed,
+sends each one through a `send` function, and judges the status that comes back. The tests use it two ways: to show that each check fails its
 seeded-bad provider, and as the oracle that the real fuzz tool must agree with.
 
 The three checks are one `CheckSpec` each. A `CheckSpec` holds the requests it
 sends (`probes`) and the rule that fails one answer (`fails`), so a test can
 replace either one and see a test fail.
 
-The seed is a field of the run and of its report. The requests do not depend on
-it yet.
+The seed drives the one source of randomness, a `random.Random` for each check
+(`rng_for`). It chooses the valid values that a request holds outside the bound or
+the fault that the request tests. One seed gives one set of requests; another seed
+gives another. The bound and the fault never depend on the seed, so the findings
+do not either.
 """
 
 from __future__ import annotations
 
 import json
+import random
+import string
 from collections.abc import Callable, Iterator
 from typing import Any, NamedTuple
 
@@ -78,7 +82,9 @@ class CheckSpec(NamedTuple):
     name: str
     requirement: str
     hint: str
-    probes: Callable[[dict, tuple[tuple[str, str], ...]], Iterator[Probe]]
+    probes: Callable[
+        [dict, tuple[tuple[str, str], ...], random.Random], Iterator[Probe]
+    ]
     fails: Callable[[Probe, int], bool]
 
 
@@ -109,6 +115,12 @@ def replay_command(seed: int) -> str:
     return FUZZ_COMMAND.replace("<seed>", str(seed))
 
 
+def rng_for(seed: int, check: str) -> random.Random:
+    """The generator of one check. Each check has its own, so a check's requests
+    do not change when another check is added or left out."""
+    return random.Random(f"{seed}:{check}")
+
+
 # --- reading the spec ----------------------------------------------------
 
 
@@ -131,9 +143,13 @@ def _properties(doc: dict, schema: dict) -> dict[str, dict]:
     }
 
 
-def _interior(low: int | None, high: int | None, fallback: int) -> int:
+def _interior(
+    low: int | None, high: int | None, fallback: int, rng: random.Random
+) -> int:
     if low is not None and high is not None:
-        return (low + high) // 2
+        if high - low < 2:
+            return (low + high) // 2
+        return rng.randint(low + 1, high - 1)
     if low is not None:
         return low
     if high is not None:
@@ -141,18 +157,19 @@ def _interior(low: int | None, high: int | None, fallback: int) -> int:
     return fallback
 
 
-def _valid_value(schema: dict) -> Any:
-    """A value that follows `schema`, away from its bounds when it has two."""
+def _valid_value(schema: dict, rng: random.Random) -> Any:
+    """A value that follows `schema`, away from its bounds when it has two, and
+    drawn from `rng`."""
     if "enum" in schema:
         return schema["enum"][0]
     if "example" in schema:
         return schema["example"]
     kind = schema.get("type")
     if kind in ("integer", "number"):
-        return _interior(schema.get("minimum"), schema.get("maximum"), 1)
+        return _interior(schema.get("minimum"), schema.get("maximum"), 1, rng)
     if kind == "string":
-        length = _interior(schema.get("minLength"), schema.get("maxLength"), 1)
-        return "a" * max(length, 1)
+        length = _interior(schema.get("minLength"), schema.get("maxLength"), 1, rng)
+        return "".join(rng.choices(string.ascii_lowercase, k=max(length, 1)))
     if kind == "boolean":
         return True
     if kind == "array":
@@ -160,8 +177,10 @@ def _valid_value(schema: dict) -> Any:
     return {}
 
 
-def _valid_body(doc: dict, schema: dict) -> dict:
-    return {name: _valid_value(prop) for name, prop in _properties(doc, schema).items()}
+def _valid_body(doc: dict, schema: dict, rng: random.Random) -> dict:
+    return {
+        name: _valid_value(prop, rng) for name, prop in _properties(doc, schema).items()
+    }
 
 
 def _documented(operation: dict) -> tuple[str, ...]:
@@ -215,7 +234,7 @@ class _Operation(NamedTuple):
         return Request(self.method, self.path, headers, raw_body)
 
 
-def _operations_of(doc: dict) -> Iterator[_Operation]:
+def _operations_of(doc: dict, rng: random.Random) -> Iterator[_Operation]:
     for (_, url, method), operation in _operations(doc):
         path = url
         parameters = [
@@ -223,10 +242,10 @@ def _operations_of(doc: dict) -> Iterator[_Operation]:
         ]
         for parameter in parameters:
             if parameter.get("in") == "path":
-                value = _valid_value(parameter.get("schema", {}))
+                value = _valid_value(parameter.get("schema", {}), rng)
                 path = path.replace("{" + parameter["name"] + "}", str(value))
         queries = [
-            f"{parameter['name']}={_valid_value(parameter.get('schema', {}))}"
+            f"{parameter['name']}={_valid_value(parameter.get('schema', {}), rng)}"
             for parameter in parameters
             if parameter.get("in") == "query" and parameter.get("required")
         ]
@@ -262,9 +281,11 @@ def _wrong_type_value(schema: dict) -> Any:
     return "not-a-number" if schema.get("type") in ("integer", "number") else 123
 
 
-def _malformed_bodies(doc: dict, schema: dict) -> Iterator[tuple[str, dict]]:
+def _malformed_bodies(
+    doc: dict, schema: dict, rng: random.Random
+) -> Iterator[tuple[str, dict]]:
     """Each kind of malformed request body, as the arguments of `Request`."""
-    valid = _valid_body(doc, schema)
+    valid = _valid_body(doc, schema, rng)
     yield "not-json", {"raw_body": "{not json"}
     yield "not-an-object", {"raw_body": "[]"}
     for name in schema.get("required", []):
@@ -287,22 +308,24 @@ def _malformed_bodies(doc: dict, schema: dict) -> Iterator[tuple[str, dict]]:
 
 
 def malformed_probes(
-    doc: dict, headers: tuple[tuple[str, str], ...]
+    doc: dict, headers: tuple[tuple[str, str], ...], rng: random.Random
 ) -> Iterator[Probe]:
-    for op in _operations_of(doc):
+    for op in _operations_of(doc, rng):
         schema = op.body_schema()
         if schema is None:
             continue
-        for kind, arguments in _malformed_bodies(doc, schema):
+        for kind, arguments in _malformed_bodies(doc, schema, rng):
             yield _probe(op, op.request(headers, **arguments), kind)
 
 
-def boundary_probes(doc: dict, headers: tuple[tuple[str, str], ...]) -> Iterator[Probe]:
-    for op in _operations_of(doc):
+def boundary_probes(
+    doc: dict, headers: tuple[tuple[str, str], ...], rng: random.Random
+) -> Iterator[Probe]:
+    for op in _operations_of(doc, rng):
         schema = op.body_schema()
         if schema is None:
             continue
-        valid = _valid_body(doc, schema)
+        valid = _valid_body(doc, schema, rng)
         for name, prop in _properties(doc, schema).items():
             values = []
             if prop.get("type") in ("integer", "number"):
@@ -322,13 +345,13 @@ def boundary_probes(doc: dict, headers: tuple[tuple[str, str], ...]) -> Iterator
 
 
 def credential_probes(
-    doc: dict, headers: tuple[tuple[str, str], ...]
+    doc: dict, headers: tuple[tuple[str, str], ...], rng: random.Random
 ) -> Iterator[Probe]:
-    for op in _operations_of(doc):
+    for op in _operations_of(doc, rng):
         if not _is_secured(doc, op.operation):
             continue
         schema = op.body_schema()
-        body = _valid_body(doc, schema) if schema is not None else None
+        body = _valid_body(doc, schema, rng) if schema is not None else None
         yield _probe(op, op.request((), body), "missing-credentials", "no")
         invalid = tuple(
             (name, INVALID_CREDENTIAL)
@@ -381,7 +404,10 @@ CHECKS: dict[str, CheckSpec] = {
 
 
 def has_secured_operation(doc: dict) -> bool:
-    return any(_is_secured(doc, op.operation) for op in _operations_of(doc))
+    rng = random.Random(
+        0
+    )  # the values are not read, only the security of each operation
+    return any(_is_secured(doc, op.operation) for op in _operations_of(doc, rng))
 
 
 def run(
@@ -392,12 +418,13 @@ def run(
     checks: dict[str, CheckSpec] | None = None,
 ) -> FuzzRun:
     """Send the requests of each check and judge each answer. `credentials` are the
-    headers of a valid credential: the malformed and boundary requests carry them."""
+    headers of a valid credential: the malformed and boundary requests carry them.
+    The requests come from `seed`: one seed, one set of requests."""
     checks = CHECKS if checks is None else checks
     sent = 0
     findings = []
     for check in checks.values():
-        for probe in check.probes(doc, credentials):
+        for probe in check.probes(doc, credentials, rng_for(seed, check.name)):
             status = send(probe.request)
             sent += 1
             if check.fails(probe, status):

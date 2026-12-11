@@ -76,7 +76,7 @@ The [failure shape](../profiles/rest.md#failure-shape) of the profile applies: t
 After the findings, the report prints the count of requests that the run sent, the seed, and a replay command.
 
 ```text
-boundary-request-rejected #/paths/~1orders/post Request `POST /orders` with body `{"sku": "aaaaaaaaaa", "quantity": 100}` returned status `400`. Fix: accept a request whose value is at a documented minimum or maximum.
+boundary-request-rejected #/paths/~1orders/post Request `POST /orders` with body `{"sku": "sstqjppxrrgtrwwsmkh", "quantity": 100}` returned status `400`. Fix: accept a request whose value is at a documented minimum or maximum.
 requests: 18
 seed: 42
 replay: schemathesis run <spec> --url <base-url> --phases coverage,fuzzing --checks all --seed 42 --generation-database none --max-examples 50
@@ -93,7 +93,14 @@ A run with no request has tested nothing. Treat a count of zero as a failure of 
 
 ## Seed
 
-The report holds the seed of the run, and the replay command is the command below with `<seed>` set to that seed. This page does not say how the run chooses the seed or whether two runs with one seed give one result. The command keeps `<seed>` as a placeholder until it does.
+The run uses one fixed seed. The same seed, spec, and provider give the same requests and the same verdict, so the merge gate does not pass on one run and fail on the next. Another seed gives other requests, and can find a defect that the first seed misses.
+
+- The default seed is `42`. A user may name another integer.
+- The report prints the seed in its `seed:` line, and the replay command holds it. The command in the pipeline of the project holds it too, as a literal value. A rerun reads the seed from that command and keeps it. The skill picks a new seed only when the user asks for one.
+- The run passes the seed to the tool with `--seed <seed>`, and `--generation-database none` of the [command](#commands) keeps a stored example of an earlier run out of the requests, so that the seed alone decides them.
+- The tool has a second mode, `--generation-deterministic`. Do not use it. The mode ignores the seed and prints `Seed: not used in the deterministic mode`, so the report would hold no seed to replay.
+
+The bound or the fault that a request tests does not depend on the seed. The seed chooses the other values of the request.
 
 ## Commands
 
@@ -108,11 +115,12 @@ The suggested fuzzing tool for each stack, and its pin, is in [tool-stacks](../t
 
 For a spec with a secured operation, add `-H '<credential-header>'` to the command. The `cli` command runs in a container, so `<base-url>` must name an address that the container reaches. `localhost` inside the container is not the host machine.
 
-Three options of the command decide what the run checks:
+Two options of the command decide what the run checks:
 
 - `--phases coverage,fuzzing` is required. The `coverage` phase sends the values at a bound and the requests with no credentials. The `fuzzing` phase alone sends neither, so with `--phases fuzzing` the run passes a provider that rejects a boundary request or answers missing credentials with an undocumented status.
 - `--generation-database none` keeps the tool from writing a cache into the working directory and from replaying an earlier run's failures.
-- `--seed <seed>` is the seed of the [seed](#seed) section. The tool prints it as `Seed: <seed>`.
+
+The [seed](#seed) section says what the seed option does. The tool prints the seed as `Seed: <seed>`.
 
 ## Limits
 
