@@ -189,6 +189,14 @@ def _through_barrels(file: str, name: str, reader: Reader) -> str:
     seen = {file}
     for _ in range(_MAX_BARREL_HOPS):
         text = reader.read(file) or ""
+        lazy = _lazy_binding(text, name)
+        if lazy is not None:  # `export const X = lazy(() => import("./X"))`
+            target = resolve_import(file, lazy, reader)
+            if target is None or target in seen:
+                return file
+            seen.add(target)
+            file = target
+            continue
         if _declares(text, name):
             return file
         target = None

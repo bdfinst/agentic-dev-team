@@ -1950,3 +1950,22 @@ class TestLazyComponentBindings:
         screens = {s["route"]: s["file"] for s in report_for(files)["screens"]}
 
         assert screens["/orders/:id"] == "src/views/Order.vue"
+
+    def test_a_lazy_binding_exported_from_another_module_resolves(self):
+        files = {
+            "src/App.tsx": (
+                'import { Route, Routes } from "react-router-dom";\n'
+                'import { Orders } from "./pages/lazy";\n'
+                'export default () => <Routes><Route path="/orders" '
+                "element={<Orders />} /></Routes>;\n"
+            ),
+            "src/pages/lazy.ts": (
+                'import { lazy } from "react";\n'
+                'export const Orders = lazy(() => import("./Orders"));\n'
+            ),
+            "src/pages/Orders.tsx": "export default () => <p>x</p>;\n",
+        }
+
+        screens = report_for(files)["screens"]
+
+        assert screens == [{"route": "/orders", "file": "src/pages/Orders.tsx"}]
