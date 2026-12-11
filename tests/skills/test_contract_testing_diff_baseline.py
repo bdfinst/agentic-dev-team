@@ -212,7 +212,7 @@ def test_baseline_is_the_highest_version_tag_holding_the_spec(
     )
     out = tmp_path / "out"
     out.mkdir()
-    subprocess.run(report["extractCommand"], shell=True, cwd=out, check=True)
+    subprocess.run(["sh", "-c", report["extractCommand"]], cwd=out, check=True)
     assert (out / "baseline-openapi.json").read_text() == VALID_SPEC % "one-one"
 
 
@@ -490,7 +490,7 @@ def test_tag_that_begins_with_a_dash_is_never_an_option(tmp_path):
     assert (code, report["status"]) == (0, "override"), stderr
     out = tmp_path / "out"
     out.mkdir()
-    subprocess.run(report["extractCommand"], shell=True, cwd=out, check=True)
+    subprocess.run(["sh", "-c", report["extractCommand"]], cwd=out, check=True)
     assert (out / "baseline-openapi.json").read_text() == VALID_SPEC % "a"
 
 
