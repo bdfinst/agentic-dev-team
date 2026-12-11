@@ -25,6 +25,7 @@ EXPECTED_ARGUMENTS = {
     "--stack",
     "--yes",
     "--unattended",
+    "--choose-tools",
     "--include-writes",
 }
 RETIRED_FLAG = "--approved"
