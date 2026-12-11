@@ -652,7 +652,6 @@
  "tests/scripts/test_mutation_report_mutmut.py": 0.0,
  "tests/scripts/test_mutation_safety_gate.py": 0.0,
  "tests/scripts/test_mutmut_run.py": 0.1,
- "tests/scripts/test_no_ceiling_event_consumers.py": 10.5,
  "tests/scripts/test_npm_lock_current.py": 0.2,
  "tests/scripts/test_orchestrator.py": 1.0,
  "tests/scripts/test_orchestrator_cli.py": 2.6,
