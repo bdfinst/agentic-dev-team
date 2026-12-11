@@ -61,7 +61,7 @@ Microcks AI Copilot is off by default. The Microcks property `ai-copilot.enabled
 
 | Tool | Detect signal |
 | --- | --- |
-| Pact | Dependency `au.com.dius.pact`, `@pact-foundation/pact`, `pact-python`, `PactNet`, or `github.com/pact-foundation/pact-go`; files matching `pacts/*.json` |
+| Pact | Dependency `au.com.dius.pact`, `@pact-foundation/pact`, `pact-python`, `PactNet`, or `github.com/pact-foundation/pact-go`; files matching `pacts/*.json` or `*.pact.json` |
 | Spring Cloud Contract | Dependency `spring-cloud-starter-contract-verifier`; plugin `spring-cloud-contract-maven-plugin` or `org.springframework.cloud.contract`; a `contracts/` directory under `src/test/resources/` |
 | Specmatic | File `specmatic.json`, `specmatic.yaml`, or `specmatic.yml`; dependency `io.specmatic` or `specmatic` |
 
