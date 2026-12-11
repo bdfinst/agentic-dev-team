@@ -30,10 +30,15 @@ yet" before it reads anything. A name has at most 64 characters.
              gone, or another branch's name keeps git from creating it;
              `reason` names the directory or branch and what to do
 
-A worktree whose directory is gone counts as missing. `create` then clears
+A worktree that a rebase or bisect detached counts as on the branch it left;
+`status`, `create`, and `where` then add `in_progress` (rebase or bisect), and
+`remove` refuses until it ends. A worktree whose directory is gone counts as
+missing. `create` then clears
 only that worktree's registration, never another's.
 
-`remove` refuses while the worktree has any uncommitted change or any ignored
+`remove` holds the dev-server script's worktree lock while it checks and
+removes, so it refuses while a start, stop, find, or install runs there. It
+refuses while the worktree has any uncommitted change or any ignored
 file outside a wholly ignored directory named in `REGENERATED_DIRS`, at any
 depth (it lists the paths: `git worktree remove` would delete an ignored
 `.env.local` for good), or
@@ -51,6 +56,7 @@ Stdlib-only. See docs/python-hook-contract.md.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import re
 import shlex
@@ -150,6 +156,7 @@ class Worktree:
     bare: bool = False
     prunable: bool = False  # registered, but its directory is gone
     locked: bool = False
+    operation: str | None = None  # a rebase or bisect that detached `branch`
 
     @property
     def missing(self) -> bool:
@@ -196,12 +203,50 @@ def parse_worktree_list(text: str, separator: str) -> list[Worktree]:
 
 
 def worktrees(repo: Path) -> list[Worktree]:
-    """Every worktree of the repository; the main worktree comes first."""
+    """Every worktree of the repository; the main worktree comes first. A
+    worktree detached by a rebase or bisect counts as on the branch it left."""
     result = git(repo, "worktree", "list", "--porcelain", "-z", check=False)
     if result.returncode == 0:
-        return parse_worktree_list(result.stdout, "\0")
-    result = git(repo, "worktree", "list", "--porcelain")
-    return parse_worktree_list(result.stdout, "\n")
+        found = parse_worktree_list(result.stdout, "\0")
+    else:
+        result = git(repo, "worktree", "list", "--porcelain")
+        found = parse_worktree_list(result.stdout, "\n")
+    return [_with_operation(w) for w in found]
+
+
+def _with_operation(worktree: Worktree) -> Worktree:
+    if worktree.branch or worktree.bare or worktree.missing:
+        return worktree
+    branch, operation = operation_branch(worktree.path)
+    return dataclasses.replace(worktree, branch=branch, operation=operation)
+
+
+#: Where a rebase records the branch it detached, under a worktree's git dir.
+_REBASE_HEAD_NAMES = ("rebase-merge/head-name", "rebase-apply/head-name")
+
+
+def operation_branch(path: Path) -> tuple[str | None, str | None]:
+    """The branch a rebase or bisect in `path` detached, and which operation;
+    (None, None) when none runs."""
+    result = git(path, "rev-parse", "--git-dir", check=False)
+    if result.returncode != 0:
+        return None, None
+    git_dir = (path / result.stdout.strip()).resolve()
+    for name in _REBASE_HEAD_NAMES:
+        head = _read_line(git_dir / name)
+        if head and head.startswith(HEADS):
+            return head.removeprefix(HEADS), "rebase"
+    start = _read_line(git_dir / "BISECT_START")
+    if start and branch_exists(path, start.removeprefix(HEADS)):
+        return start.removeprefix(HEADS), "bisect"
+    return None, None
+
+
+def _read_line(file: Path) -> str | None:
+    try:
+        return file.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
 
 
 @dataclass(frozen=True)
@@ -327,6 +372,7 @@ def status(repo_dir: Path, name: str) -> dict:
             "state": "resume",
             "worktree": "present",
             "install": install_status(holder.path),
+            **({"in_progress": holder.operation} if holder.operation else {}),
         }
     occupant = _occupant(repo, target, holder)
     if occupant:
@@ -365,8 +411,15 @@ def _occupant(repo: Repo, target: Path, stale: Worktree | None) -> str | None:
     if stale is not None and _same_path(stale.path, target):
         free = not (target.exists() or target.is_symlink())
         return None if free else _blocked_message(target)
-    if target.exists() or target.is_symlink() or repo.at(target) is not None:
+    if target.exists() or target.is_symlink():
         return _blocked_message(target)
+    registered = repo.at(target)
+    if registered is not None:
+        return (
+            f"{target} is still registered as the worktree of "
+            f"{registered.branch or 'a detached HEAD'}, though it is gone; run "
+            f"git worktree prune, or run start with another name"
+        )
     return None
 
 
@@ -429,7 +482,12 @@ def where(repo_dir: Path) -> dict:
     top = Path(git(repo_dir, "rev-parse", "--show-toplevel").stdout.strip())
     head = git(repo_dir, "symbolic-ref", "--quiet", "HEAD", check=False)
     branch = head.stdout.strip().removeprefix(HEADS) if head.returncode == 0 else None
+    operation = None
+    if branch is None:
+        branch, operation = operation_branch(repo_dir)
     report = {"path": str(top), "branch": branch}
+    if operation:
+        report["in_progress"] = operation
     if git_dir == common_dir:
         return {**report, "kind": "main"}
     if branch and branch.startswith(PROTO_PREFIX):
@@ -507,13 +565,29 @@ def remove(repo_dir: Path, name: str) -> dict:
     holder = repo.holding(branch)
     if holder is None or holder is repo.main or holder.missing:
         raise Refused(f"no worktree holds {branch}")
+    if holder.operation:
+        raise Refused(
+            f"a {holder.operation} is in progress in {holder.path}; finish or "
+            "abort it first"
+        )
+    where = server.paths(holder.path)
+    with server.worktree_lock(where):
+        return _remove_locked(repo, holder, name, where)
+
+
+def _remove_locked(
+    repo: Repo, holder: Worktree, name: str, where: server.Paths
+) -> dict:
+    """The checks and the removal, under the dev-server script's worktree
+    lock, so no start, stop, find, or install runs in between."""
+    branch = PROTO_PREFIX + name
     dirty = uncommitted_files(holder.path)
     if dirty:
         raise Refused(
             f"{holder.path} has uncommitted changes or ignored files; commit, "
             "move, or delete them first:\n" + "\n".join(f"  {_shown(f)}" for f in dirty)
         )
-    found, _state = server.find_server(server.paths(holder.path), server.Runtime())
+    found, _state = server.find_server(where, server.Runtime())
     if found is not server.ServerStatus.NOT_RUNNING:
         raise Refused(
             f"a dev server process still lives in {holder.path} ({found.value}); "

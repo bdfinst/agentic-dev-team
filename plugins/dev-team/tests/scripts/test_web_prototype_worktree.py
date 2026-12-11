@@ -924,3 +924,85 @@ class TestCorrectnessReviewFindings:
         _git(path, "add", "-N", "moved.txt")
 
         assert message_lines(refused(repo, "remove", "login")) == ["moved.txt"]
+
+
+def _start_rebase(worktree: Path) -> None:
+    """Leave `worktree` detached by a rebase stopped at an `exec false`, with a
+    clean tree."""
+    _commit(worktree, "page.txt", "proto: page")
+    result = subprocess.run(
+        ["git", "rebase", "--force-rebase", "--exec", "false", "HEAD~1"],
+        cwd=worktree,
+        capture_output=True,
+        text=True,
+        env=dict(os.environ),
+        check=False,
+    )
+    assert result.returncode != 0, "the rebase should stop at the exec"
+    assert _git(worktree, "status", "--porcelain") == ""
+
+
+class TestRoundTwoReviewFindings:
+    def test_remove_waits_for_no_one_holding_the_server_lock(self, repo: Path):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+
+        with wps.worktree_lock(wps.paths(path)):
+            message = refused(repo, "remove", "login")
+
+        assert "another start, stop, find, or install is running" in message
+        assert path.exists()
+        ok(repo, "remove", "login")
+
+    def test_a_rebase_in_a_prototype_worktree_keeps_it_the_prototype(self, repo: Path):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        _start_rebase(path)
+
+        status = ok(repo, "status", "login")
+        assert (status["state"], status["path"], status["in_progress"]) == (
+            "resume",
+            str(path),
+            "rebase",
+        )
+        assert [p["name"] for p in ok(repo, "list")["prototypes"]] == ["login"]
+        here = ok(path, "where")
+        assert (here["kind"], here["name"], here["in_progress"]) == (
+            "prototype",
+            "login",
+            "rebase",
+        )
+        assert "a rebase is in progress" in refused(repo, "remove", "login")
+        assert path.exists()
+
+    def test_a_bisect_in_a_prototype_worktree_keeps_it_the_prototype(self, repo: Path):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        for index in range(3):
+            _commit(path, f"p{index}.txt", f"proto: {index}")
+        _git(path, "bisect", "start", "HEAD", "HEAD~3")
+
+        here = ok(path, "where")
+
+        assert (here["kind"], here["in_progress"]) == ("prototype", "bisect")
+        assert "a bisect is in progress" in refused(repo, "remove", "login")
+
+    def test_a_rebase_of_the_branch_in_the_main_checkout_is_blocked(self, repo: Path):
+        _git(repo, "switch", "-q", "-c", "proto/login")
+        _start_rebase(repo)
+
+        report = ok(repo, "status", "login")
+
+        assert report["state"] == "blocked"
+        assert "main checkout" in report["reason"]
+
+    def test_a_gone_registration_of_another_branch_names_prune(self, repo: Path):
+        path = target(repo, "login")
+        _git(repo, "worktree", "add", "-q", "-b", "issue-12", str(path))
+        shutil.rmtree(path)
+
+        report = ok(repo, "status", "login")
+
+        assert report["state"] == "blocked"
+        assert "git worktree prune" in report["reason"]
+        assert "issue-12" in report["reason"]
