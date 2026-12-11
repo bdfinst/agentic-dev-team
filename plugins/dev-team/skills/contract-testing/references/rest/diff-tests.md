@@ -45,6 +45,7 @@ A change that adds an optional field passes. The report lists it with the class 
 | Class | Reported when | Names |
 | --- | --- | --- |
 | `additive` | A request body or a response body has a new field that its `required` list does not name. | The field |
+| `tolerated` | `oasdiff` reports a change of level `info` that is not a new optional field, such as a response bound that narrows. | The `oasdiff` text of the entry |
 
 ## Failure message
 
@@ -52,7 +53,7 @@ Each finding is one message with three parts, in this order.
 
 1. The class.
 2. The location in the spec: a JSON pointer into the OpenAPI file, such as `#/components/schemas/Order`. For a removal, the location is where the item sat in the baseline. Write `/` inside a path or a name as `~1`.
-3. The problem, then one fix hint, in the form `<problem> Fix: <hint>`. The problem names the changed field, operation, parameter, status code, or enum value in backticks. An `additive` line has no hint.
+3. The problem, then one fix hint, in the form `<problem> Fix: <hint>`. The problem names the changed field, operation, parameter, status code, or enum value in backticks. An `additive` line and a `tolerated` line have no hint.
 
 The [failure shape](../profiles/rest.md#failure-shape) of the profile applies: the class is what failed, the location is where in the spec, and the hint is the one next step.
 
@@ -61,9 +62,10 @@ Examples:
 ```text
 field-removed #/components/schemas/Order Field `sku` was removed. Fix: restore sku, or publish the removal as a new API version.
 additive #/components/schemas/Order Optional field `trackingUrl` was added.
+tolerated #/components/schemas/Order The response `maximum` of `total` was lowered.
 ```
 
-The report prints each finding of a breaking class under the heading `breaking`, and each `additive` line under the heading `additive`. A run with no breaking finding passes.
+The report prints each finding of a breaking class under the heading `breaking`, each `additive` line under the heading `additive`, and each `tolerated` line under the heading `tolerated`. A run with no breaking finding passes.
 
 ## Baseline
 
