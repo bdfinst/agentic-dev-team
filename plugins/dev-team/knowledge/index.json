@@ -3393,7 +3393,7 @@
       "anchor": "audit-trail"
     },
     "Constraints": {
-      "summary": "Write only test code, test configuration, test dependencies, contract artifacts, and the audit entry.",
+      "summary": "Write only test code, test configuration, test dependencies, contract artifacts, the audit entry, and the tool preferences file `.claude/contract-testing-preferences.json`.",
       "anchor": "constraints"
     },
     "Final line": {

@@ -11,7 +11,7 @@ Print the report in this order. Print every section, even when it is empty, and 
 | Order | Section | Content |
 | --- | --- | --- |
 | 1 | Verdict | One line: the result value and the count of tests for each status. |
-| 2 | Status table | One row for each generated test: the file, the operation, the status, and the cause line or failing check. |
+| 2 | Status table | One row for each generated test: the file, the operation, the status, and the cause line or failing check. Directly under the table, the `tool source` lines that [tool-preferences](tool-preferences.md#what-the-run-prints) says an unattended run prints. |
 | 3 | Coverage | The covered operations first. Then each uncovered operation or unsupported artifact with a reason from the [reason list](#coverage). |
 | 4 | Orphans and drafts | Each [orphan](#reruns) and each `unapproved` draft, with its path. |
 | 5 | Edited, not updated | Each generated file that you skipped because a person edited it. |
@@ -79,14 +79,21 @@ A write operation with a generated test is covered. The scheduled command can le
 
 ## Write boundary
 
-The skill writes test code, test configuration, test dependencies, and contract artifacts. It writes the audit entry too. It changes nothing else.
+The skill writes test code, test configuration, test dependencies, and contract artifacts. It also writes the two files in the table below. It changes nothing else.
+
+| Always-allowed file | Written by |
+| --- | --- |
+| `.claude/metrics/config-changelog.jsonl` | The audit entry of each human gate. |
+| `.claude/contract-testing-preferences.json` | The [store](rest/tool-choice.md#store) step of the tool choice, which [tool-preferences](tool-preferences.md) describes. |
+
+Pass `--allow <path>` for each always-allowed file to every `tree verify`. The tool choice normally writes the preference file before the tree is recorded, so the record holds it and it stays unchanged. `--allow` also covers a write after the record. No other file under `.claude` is allowed.
 
 1. Resolve every write path, and write only a path that stays inside the target repo root. Never write through a symbolic link.
 2. Name the scratch directory `contract-testing-scratch`, and create it inside an ignored build-tree directory, as [run-rules](run-rules.md#scratch-directory) says. Put the hash record at `<scratch root>/tree-hashes.json`.
 3. At the start of the Write step, look for the scratch root of an interrupted run. If it exists, read its record before anything else.
-4. Verify that record: `contract_report.py tree verify "<target>" "<record>" --interrupted --allow .claude/metrics/config-changelog.jsonl`. The roles gate of this run has already appended to the audit log, so the check must allow it. The interrupted run can also have changed a file that cannot carry a header, so add `--allow <path>` for each such file that the project holds, as step 6 says. Add `--generated-root <dir>` for each directory that the interrupted run wrote generated files into. When nothing changed, it prints `previous run interrupted: tree verified unchanged`. Remove the scratch root after the check, as write-boundary item 7 says.
+4. Verify that record: `contract_report.py tree verify "<target>" "<record>" --interrupted`, with `--allow` for each always-allowed file. The roles gate of this run has already appended to the audit log, and the tool choice of this run can have stored the preference file, so the check must allow both. The interrupted run can also have changed a file that cannot carry a header, so add `--allow <path>` for each such file that the project holds, as step 6 says. Add `--generated-root <dir>` for each directory that the interrupted run wrote generated files into. When nothing changed, it prints `previous run interrupted: tree verified unchanged`. Remove the scratch root after the check, as write-boundary item 7 says.
 5. Create the scratch root, and record every tracked or non-ignored file: `contract_report.py tree record "<target>" "<record>"`. The record lists the files that `git ls-files -co --exclude-standard` names.
-6. At the Report step, run `contract_report.py tree verify "<target>" "<record>"`. Add `--allow <path>` for the audit log, `.claude/metrics/config-changelog.jsonl`, and for each file that the Write step changed and that cannot carry a [header](#generated-file-header): a test dependency file, a test configuration file, or a contract artifact. Add `--generated-root <dir>` for each directory that the Write step wrote generated files into. Then remove the scratch root, as write-boundary item 7 says.
+6. At the Report step, run `contract_report.py tree verify "<target>" "<record>"`. Add `--allow <path>` for each always-allowed file, and for each file that the Write step changed and that cannot carry a [header](#generated-file-header): a test dependency file, a test configuration file, or a contract artifact. Add `--generated-root <dir>` for each directory that the Write step wrote generated files into. Then remove the scratch root, as write-boundary item 7 says.
 7. Remove the scratch root with `contract_report.py scratch remove "<target>" "<scratch root>"`. It refuses a path that is not a real `contract-testing-scratch` directory inside the repo that git ignores.
 
 The check skips each new or changed file whose [header](#generated-file-header) matches its body, because the skill generated it, but only under a `--generated-root` directory. A `--generated-root` of the whole repo, or one that is or sits under `.github`, `.circleci`, `.buildkite`, or `.gitlab`, is a fault. The check never skips a hand-written or edited file, even when that file now carries a header. It never skips a pipeline file, whatever its header says and even when `--allow` names it: `.github/workflows/`, `.github/actions/`, `.circleci/`, `.buildkite/`, `.gitlab-ci.yml`, `Jenkinsfile`, `azure-pipelines.yml`, `azure-pipelines.yaml`, `bitbucket-pipelines.yml`, `.travis.yml`, and `.drone.yml`.

@@ -39,6 +39,7 @@ from contract_report import (
     stamp,
     state,
 )
+from tool_preferences import PREFERENCES_PATH
 
 SKILL_DIR = PLUGIN_ROOT / "skills" / "contract-testing"
 SKILL_FILE = SKILL_DIR / "SKILL.md"
@@ -978,6 +979,113 @@ def test_an_allowed_path_may_be_spelled_with_a_dot_prefix_or_absolute(
     (repo / "src" / "Service.java").write_text("class S {}\n", encoding="utf-8")
     spelled = allow("./pipeline.yml", str(repo / "src" / "Service.java"))
     assert verify(repo, record, capsys, *spelled) == (0, "")
+
+
+# --- the always-allowed files of the write boundary --------------------------
+
+AUDIT_LOG = ".claude/metrics/config-changelog.jsonl"
+
+
+def always_allowed(report_text: str) -> list[str]:
+    """The paths of the Write boundary table, as the skill passes them to `--allow`."""
+    rows = table_rows(h2_section(report_text, "Write boundary"))
+    return [row["Always-allowed file"].strip("`") for row in rows]
+
+
+def touch(repo: Path, name: str, text: str = "{}\n") -> None:
+    path = repo / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def test_the_write_boundary_table_lists_the_audit_log_and_the_preference_file(
+    report_text,
+):
+    assert always_allowed(report_text) == [AUDIT_LOG, PREFERENCES_PATH]
+
+
+def test_each_always_allowed_path_is_defined_once_in_the_write_boundary(report_text):
+    boundary = h2_section(report_text, "Write boundary")
+    assert [boundary.count(path) for path in always_allowed(report_text)] == [1, 1]
+
+
+def test_the_skill_constraint_names_each_file_the_write_boundary_allows(
+    report_text, skill_text
+):
+    constraint = next(
+        line for line in skill_text.splitlines() if line.startswith("- Write only")
+    )
+    assert PREFERENCES_PATH in constraint
+    assert "audit entry" in constraint
+
+
+@pytest.mark.parametrize("written", ["before the record", "after the record"])
+def test_the_preference_file_passes_the_check_with_the_allow_in_either_order(
+    repo, capsys, report_text, written
+):
+    if written == "before the record":
+        touch(repo, PREFERENCES_PATH, '{"version": 1}\n')
+    rec = record_at(repo)
+    touch(repo, PREFERENCES_PATH, '{"version": 1, "stack": "node"}\n')
+    touch(repo, AUDIT_LOG)
+    code, out = verify(repo, rec, capsys, *allow(*always_allowed(report_text)))
+    assert (code, out) == (0, "")
+
+
+def test_the_preference_file_written_before_the_record_needs_no_allow_if_unchanged(
+    repo, capsys
+):
+    touch(repo, PREFERENCES_PATH)
+    rec = record_at(repo)
+    assert verify(repo, rec, capsys) == (0, "")
+
+
+def test_a_new_preference_file_is_a_hard_error_without_the_allow(repo, record, capsys):
+    touch(repo, PREFERENCES_PATH)
+    code, out = verify(repo, record, capsys, *allow(AUDIT_LOG))
+    assert code == 1
+    assert f"{PREFERENCES_PATH}: added during the run" in out
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        ".claude/other.json",
+        ".claude/contract-testing-preferences.json.bak",
+        "contract-testing-preferences.json",
+        ".claude/settings.json",
+    ],
+)
+def test_any_other_new_file_fails_even_with_every_always_allowed_path(
+    repo, record, capsys, report_text, other
+):
+    touch(repo, PREFERENCES_PATH)
+    touch(repo, other)
+    code, out = verify(repo, record, capsys, *allow(*always_allowed(report_text)))
+    assert code == 1
+    assert out.splitlines() == [
+        f"hard error: {other}: added during the run. Remove it: rm -- {other}"
+    ]
+
+
+def test_an_allow_list_without_the_preference_row_fails_the_check(
+    repo, record, capsys, report_text
+):
+    touch(repo, PREFERENCES_PATH)
+    seeded = [path for path in always_allowed(report_text) if path != PREFERENCES_PATH]
+    code, out = verify(repo, record, capsys, *allow(*seeded))
+    assert code == 1
+    assert PREFERENCES_PATH in out
+
+
+def test_the_preference_allow_never_lets_a_pipeline_file_through(
+    repo, record, capsys, report_text
+):
+    touch(repo, PREFERENCES_PATH)
+    touch(repo, ".github/workflows/ci.yml", "steps: []\n")
+    code, out = verify(repo, record, capsys, *allow(*always_allowed(report_text)))
+    assert code == 1
+    assert ".github/workflows/ci.yml: added during the run" in out
 
 
 def test_a_record_outside_an_ignored_directory_is_not_reported_as_added(

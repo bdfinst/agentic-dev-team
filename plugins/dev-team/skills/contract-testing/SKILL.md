@@ -139,7 +139,7 @@ Each human gate (roles, artifact or draft approval, other-tool) and each `--yes`
 
 ## Constraints
 
-- Write only test code, test configuration, test dependencies, contract artifacts, and the audit entry. Never change production code or pipeline files.
+- Write only test code, test configuration, test dependencies, contract artifacts, the audit entry, and the tool preferences file `.claude/contract-testing-preferences.json`. Never change production code or pipeline files.
 - Publish every Microcks port on loopback only: `docker run -p 127.0.0.1:<host>:<container>`, or a loopback host binding in Testcontainers.
 - Quote the target and the component in every printed command.
 - Never enable Microcks AI Copilot. [contract-artifacts](references/contract-artifacts.md#ai-copilot) names the setting.
