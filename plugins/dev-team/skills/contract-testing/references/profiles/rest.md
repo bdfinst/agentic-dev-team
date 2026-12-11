@@ -36,6 +36,10 @@ These checks are not test types. The run prints them as recommended pipeline che
 | --- | --- | --- | --- |
 | Spec governance | X-1, X-2, X-3 | [Spec changes only through pull requests](../../../../knowledge/contract-test-checklist.md); [Consumer double and provider test use the same spec version](../../../../knowledge/contract-test-checklist.md); [Both sides read examples from the spec](../../../../knowledge/contract-test-checklist.md) | recommended |
 
+## Pipeline commands
+
+The run prints one pre-merge command for each gating test type, the scheduled live provider check, and the recommended checks, as [pipeline-commands](../rest/pipeline-commands.md) says. It edits no pipeline file.
+
 ## Gating
 
 - A `pre-merge` test type blocks the merge when it fails.
