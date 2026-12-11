@@ -1,6 +1,6 @@
 ---
 name: contract-testing
-description: "Write consumer and provider contract tests. REST gets spec lint, diff, conformance, fuzz and tolerance tests; other protocols use Microcks in a pinned container. Use when: \"add contract tests\", \"test this API against its contract\", \"set up Microcks\"."
+description: "Write consumer and provider contract tests: a REST suite, or Microcks for other protocols. Use when: \"add contract tests\", \"test this API against its contract\", \"set up Microcks\"."
 role: worker
 user-invocable: true
 argument-hint: "[<target>] [--component <name>] [--stack <id>] [--yes] [--unattended] [--choose-tools] [--provider-spec <path|url>] [--spec-version <v>] [--include-writes <op,...>]"
