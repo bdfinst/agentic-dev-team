@@ -1011,12 +1011,16 @@ class TestRoundTwoReviewFindings:
 
 
 class TestRoundThreeReviewFindings:
+    @pytest.mark.parametrize("relative", [False, True], ids=["absolute", "relative"])
     @pytest.mark.parametrize("operation", ["rebase", "bisect"])
     def test_a_gone_worktree_mid_operation_is_resumed_at_the_target(
-        self, repo: Path, tmp_path: Path, operation: str
+        self, repo: Path, tmp_path: Path, operation: str, relative: bool
     ):
+        if relative and not _git_at_least(2, 48):
+            pytest.skip("git before 2.48 has no worktree.useRelativePaths")
         elsewhere = tmp_path / "elsewhere"
-        _git(repo, "worktree", "add", "-q", "-b", "proto/x", str(elsewhere))
+        config = ["-c", f"worktree.useRelativePaths={str(relative).lower()}"]
+        _git(repo, *config, "worktree", "add", "-q", "-b", "proto/x", str(elsewhere))
         if operation == "rebase":
             _start_rebase(elsewhere)
         else:
@@ -1026,7 +1030,11 @@ class TestRoundThreeReviewFindings:
         shutil.rmtree(elsewhere)
 
         status = ok(repo, "status", "x")
-        assert (status["state"], status["worktree"]) == ("resume", "missing")
+        assert (status["state"], status["worktree"], status["in_progress"]) == (
+            "resume",
+            "missing",
+            operation,
+        )
 
         created = ok(repo, "create", "x")
 

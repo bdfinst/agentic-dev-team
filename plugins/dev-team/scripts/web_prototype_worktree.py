@@ -242,7 +242,8 @@ def _resolved(path: Path) -> Path:
 
 def _admin_dirs(repo: Path) -> dict[Path, Path]:
     """Each linked worktree's path -> its admin dir `<common>/worktrees/<id>`,
-    read from the `gitdir` file git keeps there, which names `<path>/.git`."""
+    read from the `gitdir` file git keeps there, which names `<path>/.git`,
+    absolute or (with `worktree.useRelativePaths`) relative to the admin dir."""
     result = git(repo, "rev-parse", "--git-common-dir", check=False)
     if result.returncode != 0:
         return {}
@@ -255,7 +256,7 @@ def _admin_dirs(repo: Path) -> dict[Path, Path]:
     for admin in admins:
         pointer = _read_line(admin / "gitdir")
         if pointer:
-            found[_resolved(Path(pointer).parent)] = admin
+            found[_resolved((admin / pointer).parent)] = admin
     return found
 
 
@@ -421,7 +422,14 @@ def status(repo_dir: Path, name: str) -> dict:
     if occupant:
         return {**report, "state": "blocked", "reason": occupant}
     if branch_exists(repo_dir, branch):
-        return {**report, "state": "resume", "worktree": "missing"}
+        stale = holder.operation if holder is not None else None
+        return {
+            **report,
+            "state": "resume",
+            "worktree": "missing",
+            # create discards an unfinished operation with the registration
+            **({"in_progress": stale} if stale else {}),
+        }
     clash = _ref_clash(repo_dir, branch)
     if clash:
         return {**report, "state": "blocked", "reason": clash}
