@@ -2,6 +2,8 @@
 
 The rules of the consumer test types of the [REST profile](../profiles/rest.md#test-types): consumer request validation and consumer tolerance. The run reads the provider's OpenAPI file and drives the consumer's own client code. The request test fails when the client sends a request that breaks the spec. The tolerance test fails when the client rejects a response variant that the spec allows. Together they cover requirements C-1, C-3, C-4, C-5, and C-6.
 
+A consumer run needs the provider's published spec and a pinned version first, as [consumer-spec](consumer-spec.md) says.
+
 The checklist items are in the [contract test checklist](../../../../knowledge/contract-test-checklist.md). The Microcks consumer rules, in the [consumer tests](../consumer-tests.md) file one level up, are a different test type. This file does not replace them.
 
 ## Request tests

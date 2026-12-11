@@ -24,6 +24,10 @@ The [lint rules](../rest/lint-rules.md) define each spec lint rule. They read th
 
 The rule `request-schemas-stay-open` covers P-6 in the lint. A closed request schema fails it unless the spec records the [reject-unknown-fields exception](../rest/lint-rules.md#strict-request-exception) with a reason on that schema. The exception covers that rule only: every other rule still applies. The run lists each [honored exception](../rest/lint-rules.md#honored-exceptions) with its schema name and its reason. A finding of severity `error` stops the run before step 5 writes a file, as the [lint-failure stop](../report-and-rerun.md#lint-failure-stop) says.
 
+## Consumer spec
+
+A consumer run needs the provider's published spec and a pinned version of it, as [consumer-spec](../rest/consumer-spec.md) says. When either is missing, the run stops before it writes a file, as the [consumer-spec stop](../rest/consumer-spec.md#consumer-spec-stop) says.
+
 ## Recommended checks
 
 These checks are not test types. The run prints them as recommended pipeline checks and never generates a test for them.
