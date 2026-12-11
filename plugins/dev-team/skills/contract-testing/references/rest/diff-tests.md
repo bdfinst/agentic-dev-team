@@ -112,7 +112,7 @@ Every stack runs `oasdiff`. Run the report with the same files and the same seve
 oasdiff changelog <baseline-spec> <spec> --severity-levels oasdiff-severity-levels.txt
 ```
 
-Print each entry of level `info` as an `additive` line. The `cli`, `spring-boot`, and `dotnet` stacks run the same two commands through the same image.
+Print each entry of level `info` whose change adds an optional field as an `additive` line. Print each other entry of level `info` as `tolerated`, with the `oasdiff` text of the entry; it does not fail the diff. The `cli`, `spring-boot`, and `dotnet` stacks run the same two commands through the same image.
 
 ### Severity configuration for oasdiff
 

@@ -113,7 +113,7 @@ The suggested fuzzing tool for each stack, and its pin, is in [tool-stacks](../t
 | `dotnet` | `schemathesis run <spec> --url <base-url> --phases coverage,fuzzing --checks all --seed <seed> --generation-database none --max-examples 50` |
 | `cli` | `docker run --rm -v "$PWD:/work:ro" -w /tmp schemathesis/schemathesis:<pin> run /work/<spec> --url <base-url> --phases coverage,fuzzing --checks all --seed <seed> --generation-database none --max-examples 50` |
 
-For a spec with a secured operation, add `-H '<credential-header>'` to the command. The `cli` command runs in a container, so `<base-url>` must name an address that the container reaches. `localhost` inside the container is not the host machine.
+For a spec with a secured operation, add `-H` and the value of `<credential-header>` to the command, quoted once by the shell. The `cli` command runs in a container, so `<base-url>` must name an address that the container reaches. `localhost` inside the container is not the host machine.
 
 Two options of the command decide what the run checks:
 
@@ -124,7 +124,5 @@ The [seed](#seed) section says what the seed option does. The tool prints the se
 
 ## Limits
 
-- The reference checks above read OpenAPI 3.0 request bodies as JSON. They compare `properties` and `required`. They do not follow `allOf`, `oneOf`, `anyOf`, or a `$ref` that points outside the file.
-- The reference credential check reads the headers of an `apiKey` scheme in a header, and the `Authorization` header of an `http`, `oauth2`, or `openIdConnect` scheme. It sends no credential in a query string or a cookie.
-- The `credential-status-undocumented` check does not ask whether the provider rejects the credential. A provider that answers a missing credential with a documented `2xx` status passes it.
-- The tool checks more than the three checks. It also reports a wrong response schema, a wrong answer to a method that the spec does not list, and a wrong `Allow` header. Each of these fails the run.
+- The tool, not this skill, judges each response. A provider that answers a missing credential with a documented `2xx` status passes the credential check.
+- The tool also reports a wrong response schema, a wrong answer to a method that the spec does not list, and a wrong `Allow` header. Each of these fails the run.

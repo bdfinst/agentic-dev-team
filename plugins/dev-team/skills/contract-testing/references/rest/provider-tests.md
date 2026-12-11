@@ -147,7 +147,6 @@ A mutation shows that a test can fail. This section is the one source of the mut
 
 ## Limits
 
-- The reference checks above read a JSON body. They read `type`, `nullable`, `enum`, `properties`, `required`, `additionalProperties: false`, and `items`. They do not follow `allOf`, `oneOf`, `anyOf`, or a `$ref` that points outside the file.
 - A request carries no credential. A spec with a secured operation needs the credential header added to the command, as the fuzz [command](fuzz-tests.md#commands) says.
-- The reference checks judge the status by the spec, not by the example. They do not ask whether a documented status is the right one for the request. A provider that answers a valid request with a documented `400` status passes `status-code-undocumented`.
-- The tool checks more than the four checks. Each check that it fails also fails the run.
+- The tool judges the status by the spec, not by the example. A provider that answers a valid request with a documented `400` status passes the status check.
+- Each tool check that fails also fails the run.
