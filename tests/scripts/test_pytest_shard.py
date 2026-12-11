@@ -106,3 +106,75 @@ def test_real_suite_shards_partition_what_pytest_would_collect():
 
 def test_ci_local_shards_only_through_this_script():
     assert "scripts/pytest_shard.py" in CI_LOCAL
+
+
+# -- balancing by measured seconds -------------------------------------------
+
+
+def _durations_file(tree: Path, seconds: dict[str, float]) -> Path:
+    import json
+
+    path = tree / "durations.json"
+    path.write_text(json.dumps(seconds))
+    return path
+
+
+def _timed_shard(tree: Path, spec: str, durations: Path) -> set[str]:
+    result = _run(
+        "--shard",
+        spec,
+        "a",
+        "b",
+        "--ignore",
+        "b/test_skip.py",
+        "--durations",
+        str(durations),
+        cwd=tree,
+    )
+    assert result.returncode == 0, result.stderr
+    return set(result.stdout.split())
+
+
+def test_a_small_but_slow_file_gets_a_shard_to_itself(tree):
+    slow_small = _durations_file(
+        tree, {"b/test_tiny.py": 900.0, "a/test_big.py": 1.0, "a/test_mid.py": 1.0}
+    )
+
+    assert _timed_shard(tree, "1/3", slow_small) == {"b/test_tiny.py"}
+
+
+def test_a_file_without_a_measurement_weighs_its_size_at_the_measured_rate(tree):
+    # test_big (900 bytes) measured at 90s makes 0.1s per byte, so the
+    # unmeasured test_mid (500 bytes) weighs 50s and outranks test_small.
+    measured = _durations_file(tree, {"a/test_big.py": 90.0})
+
+    assert _timed_shard(tree, "2/3", measured) == {"a/test_mid.py"}
+
+
+@pytest.mark.parametrize("content", ["[1, 2]", '{"a/test_big.py": "slow"}', "{"])
+def test_a_malformed_durations_file_exits_2(tree, content):
+    bad = tree / "bad.json"
+    bad.write_text(content)
+
+    result = _run("--shard", "1/2", "a", "--durations", str(bad), cwd=tree)
+
+    assert result.returncode == 2
+
+
+def test_the_committed_durations_split_into_shards_within_15_percent_of_the_mean(
+    monkeypatch,
+):
+    """Balance by the recorded seconds. It does not catch a new slow file, which
+    the durations file does not list yet: regenerate it when shard times drift."""
+    monkeypatch.chdir(REPO)
+    sys.path.insert(0, str(REPO / "scripts"))
+    import pytest_shard
+
+    durations = pytest_shard.load_durations(pytest_shard.DURATIONS_FILE)
+    assert durations, "scripts/pytest-durations.json is missing or empty"
+    files = [Path(name) for name in durations if Path(name).is_file()]
+
+    shards = pytest_shard.assign(files, 4, durations)
+
+    loads = [sum(durations[f.as_posix()] for f in shard) for shard in shards]
+    assert max(loads) <= 1.15 * (sum(loads) / 4), loads

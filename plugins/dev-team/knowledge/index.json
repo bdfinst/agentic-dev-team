@@ -4635,7 +4635,7 @@
       "anchor": "item-5-feedback-learning-harness-audit-combined-run"
     },
     "Item 6 — `/handoff` rename verification": {
-      "summary": "Covered permanently by",
+      "summary": "Search the shipped plugin for the old `context-summarization` skill name,",
       "anchor": "item-6-handoff-rename-verification"
     },
     "Output format": {
