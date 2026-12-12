@@ -45,7 +45,7 @@ isolated entities. These three thresholds are UNCALIBRATED first guesses, not
 measured values; revise them once real prototypes have been graduated.
 
 Exit 0 on success, exit 2 on a git or I/O error (message on stderr, nothing on
-stdout). Stdlib only (ADR 0014/0015).
+stdout). Stdlib only (ADR 0014/0015); needs git 2.28 or later (`--no-relative`).
 
 Usage: `web_prototype_inventory.py [--repo DIR] [--base REF] [--scope]`. With
 `--scope` it prints only the stack, the counts, and the scope check.
@@ -566,8 +566,15 @@ def _add_stack_findings(
 
 
 # Plain text diffs whatever the user's config or attributes say: no external diff
-# tool, no textconv filter, no "Binary files differ" for a `-diff` or `binary` path.
-_DIFF_FLAGS = ("--no-ext-diff", "--no-textconv", "--text", "--no-color")
+# tool, no textconv filter, no "Binary files differ" for a `-diff` or `binary` path,
+# and paths from the repository root even under `diff.relative`.
+_DIFF_FLAGS = (
+    "--no-ext-diff",
+    "--no-textconv",
+    "--text",
+    "--no-color",
+    "--no-relative",
+)
 
 
 class GitError(Exception):
@@ -588,19 +595,20 @@ class GitReader:
             result = subprocess.run(
                 ["git", "-C", self._repo, "-c", "core.quotepath=off", *args],
                 capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
                 check=False,
             )
         except OSError as exc:
             raise GitError(str(exc)) from exc
+        # Decoded by hand: text mode would turn a lone "\r" into a line break.
         if result.returncode != 0:
-            raise GitError(result.stderr.strip() or f"git {args[0]} failed")
-        return result.stdout
+            message = result.stderr.decode("utf-8", "replace").strip()
+            raise GitError(message or f"git {args[0]} failed")
+        return result.stdout.decode("utf-8", "replace")
 
-    def default_base(self) -> str:
-        """The default branch: what `origin/HEAD` names, else local `main`, else `master`."""
+    def default_base(self) -> tuple[str, str]:
+        """The default branch as `(full ref, short name)`: what `origin/HEAD`
+        names, else local `main`, else `master`. Git gets the full ref, so a tag
+        `main` or a local branch `origin/main` cannot stand in for it."""
         self._git("rev-parse", "--git-dir")  # surfaces git's own "not a repository"
         try:
             head = self._git(
@@ -615,7 +623,7 @@ class GitReader:
                 self._git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
             except GitError:
                 continue
-            return ref.removeprefix("refs/heads/").removeprefix("refs/remotes/")
+            return ref, ref.removeprefix("refs/heads/").removeprefix("refs/remotes/")
         raise GitError(
             "no default branch: origin/HEAD, main, and master all fail to resolve"
         )
@@ -739,8 +747,10 @@ def main(argv: list[str] | None = None, *, platform: str | None = None) -> int:
 
     reader = GitReader(args.repo)
     try:
-        base = reader.default_base() if args.base is None else args.base
-        commit = reader.verify_base(base)
+        ref, base = (
+            reader.default_base() if args.base is None else (args.base, args.base)
+        )
+        commit = reader.verify_base(ref)
         report = build_report(commit, reader.changed(commit), reader).to_dict()
         report["base"] = base  # report the name the caller gave
     except GitError as exc:

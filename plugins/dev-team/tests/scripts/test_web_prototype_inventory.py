@@ -300,6 +300,22 @@ class TestEmptyDiff:
 
         assert report["base"] == "main"
 
+    def test_a_tag_named_like_the_default_branch_is_not_the_base(self, tmp_path):
+        repo = make_repo(tmp_path, {"a.txt": "x\n"})
+        git(repo, "tag", "main", "HEAD")
+
+        report = inventory(repo)
+
+        assert (report["base"], report["files_changed"]) == ("main", 1)
+
+    def test_a_local_branch_named_like_origin_head_is_not_the_base(self, tmp_path):
+        repo = self._clone_with_upstream_ahead(tmp_path)
+        git(repo, "branch", "origin/main", "HEAD")
+
+        report = inventory(repo)
+
+        assert (report["base"], report["unclassified"]) == ("origin/main", ["a.txt"])
+
     def test_default_branch_falls_back_to_master(self, tmp_path):
         repo = make_repo(tmp_path, {"a.txt": "x\n"}, default="master")
 
@@ -351,6 +367,21 @@ class TestGitFailure:
         assert result.returncode == 2
         assert result.stdout == ""
         assert "not a git repository" in result.stderr
+
+
+class TestGitMissing:
+    def test_no_git_on_path_exits_2_with_a_message(self, tmp_path):
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--repo", str(tmp_path)],
+            capture_output=True,
+            text=True,
+            check=False,
+            env={**os.environ, "PATH": str(tmp_path / "empty")},
+        )
+
+        assert (result.returncode, result.stdout) == (2, "")
+        assert result.stderr.startswith(PREFIX)
+        assert result.stderr.count("\n") == 1
 
 
 class TestARefNamedLikeAnOption:
@@ -1375,8 +1406,11 @@ class TestRunFromASubdirectory:
 
         from_root = inventory(repo)
         from_app = inventory(repo / "web")
+        git(repo, "config", "diff.relative", "true")
+        from_app_relative = inventory(repo / "web")
 
         assert from_app == from_root
+        assert from_app_relative == from_root
         assert [r["path"] for r in from_root["routes"]] == ["/", "/login"]
         assert [e["name"] for e in from_root["entities"]] == ["Order"]
 
@@ -1439,6 +1473,12 @@ class TestDiffRenderingSettings:
             pytest.param(("diff.external", "false"), None, id="external-diff"),
             pytest.param(None, "*.ts -diff\n", id="no-diff-attribute"),
             pytest.param(None, "*.ts binary\n", id="binary-attribute"),
+            pytest.param(("color.ui", "always"), None, id="color-always"),
+            pytest.param(
+                ("diff.upper.textconv", "tr a-z A-Z"),
+                "*.ts diff=upper\n",
+                id="textconv",
+            ),
         ],
     )
     def test_the_users_diff_settings_do_not_change_the_report(
@@ -2052,7 +2092,7 @@ class TestWindows:
 
 
 class TestDiffLinesWithLineLikeCharacters:
-    @pytest.mark.parametrize("char", ["\x0c", "\x1c", "\u2028", "\x85"])
+    @pytest.mark.parametrize("char", ["\r", "\x0c", "\x1c", "\u2028", "\x85"])
     def test_a_line_holding_one_stays_one_line(self, tmp_path: Path, char: str):
         line = f"const a = 'x{char}y';"
         repo = make_repo(tmp_path, {"src/a.ts": line + "\n"})
