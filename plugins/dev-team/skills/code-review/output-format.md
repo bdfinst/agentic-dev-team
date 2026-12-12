@@ -58,6 +58,9 @@
   "dispatchFailures": [
     {"agentName": "arch-review", "attempts": 2, "error": "Tool result missing due to internal error", "shape": null, "extraction": null}
   ],
+  "escalations": [
+    {"agentName": "arch-review", "signals": ["gate-failed-twice"], "startTier": "haiku", "dispatchTier": "sonnet"}
+  ],
   "ledgerSkipped": [
     {"lens": "doc-review", "file": "src/api/handler.ts", "verdict": {"lens": "doc-review", "file_path": "src/api/handler.ts", "ts": "2026-03-01T11:58:00Z", "file_content_hash": "9f2c...", "outcome": "pass", "plugin_version": "1.42.0"}}
   ],
@@ -90,6 +93,28 @@ retry — the lens never actually ran. `attempts: 0` marks a lens whose pre-disp
 and from `status: "fail"` (agent ran and found error-severity issues). A
 non-empty `dispatchFailures` list is never omitted because the rest of the
 panel returned cleanly.
+
+`escalations` (always present, empty array when no tier signal fired): one entry
+per dispatch that ran above its frontmatter tier, kept from step 6 of
+[`knowledge/tier-dispatch-protocol.md`](../../knowledge/tier-dispatch-protocol.md).
+`agentName` names the dispatched agent. `signals` lists the ids of the signals
+`decide` printed. `startTier` is the frontmatter tier and `dispatchTier` is the
+tier the dispatch ran at; the two always differ. A dispatch that ran at its
+frontmatter tier has no entry. An escalation is a cost fact, not a finding: it
+never changes `overall`.
+
+Two `decide` exits (same file, "Exit codes of `decide`") add a report note
+instead of an `escalations` entry:
+
+- **Exit 2** (an input is unreadable or malformed): the dispatch ran at the
+  frontmatter tier. Append the sentence `tier-decision-unavailable: <agent>
+  dispatched at its frontmatter tier.` to `summary`, one sentence per agent.
+  There is no separate field, the same as the focus-list note below.
+- **Exit 3** (no tier window holds the input): the agent was never dispatched,
+  so it is a coverage gap. Add a `dispatchFailures` entry with
+  `"attempts": 0` and `"error": "tier-window-exceeded: input size <N>"`, where
+  `<N>` is the size from the `stop:` line `decide` printed. The non-empty
+  `dispatchFailures` forces `overall: "fail"`, so the gap never reads as a pass.
 
 `ledgerSkipped` (issue #2167, always present, empty array when none): one
 `{"lens", "file", "verdict"}` entry per `(lens, file)` pair
@@ -235,7 +260,8 @@ reads these back for the final report.
   "findings": [
     {"severity": "warning", "confidence": "medium", "agent": "structure-review", "file": "src/auth/login.ts", "line": 42, "message": "..."}
   ],
-  "dispatchFailures": []
+  "dispatchFailures": [],
+  "escalations": []
 }
 ```
 
@@ -244,6 +270,10 @@ reads these back for the final report.
   slice's own unrecovered dispatch failures — same shape as the legacy path's
   field (below). `scripts/consolidate.py` concatenates every slice's list into
   the consolidated aggregate's own `dispatchFailures` field (see below).
+- `escalations` (always present, empty array when none): this slice's own tier
+  escalations, same shape as the legacy path's field (above).
+  `scripts/consolidate.py` concatenates every slice's list into the
+  consolidated aggregate's own `escalations` field.
 - `panel` lists the agents that **actually ran** for this slice — a reduced-panel
   (declarative) slice lists only `correctness-review` and `structure-review`, so
   a reader can tell "fewer findings" from "fewer reviewers ran".
@@ -319,6 +349,9 @@ severity = the single highest enum).
   "dispatchFailures": [
     {"agentName": "arch-review", "attempts": 2, "error": "Tool result missing due to internal error", "shape": null, "extraction": null}
   ],
+  "escalations": [
+    {"agentName": "arch-review", "signals": ["gate-failed-twice"], "startTier": "haiku", "dispatchTier": "sonnet"}
+  ],
   "summary": "WARN across 24 slices — 0 errors, 5 warnings, 3 suggestions; 1 recurring theme(s)."
 }
 ```
@@ -342,6 +375,11 @@ severity = the single highest enum).
   aggregate's `dispatchFailures` above; consolidation only concatenates, it
   does not re-shape. A non-empty list is never omitted because the rest of
   the run returned cleanly.
+- `escalations` (always present, empty array when none): the concatenation of
+  every slice's own `escalations` entries (per-slice schema above). Same shape
+  and same `agentName`/`signals`/`startTier`/`dispatchTier` fields as the legacy
+  aggregate's `escalations` above; consolidation only concatenates, it does not
+  re-shape.
 - **A non-empty `dispatchFailures` forces `overall: "fail"`**, unconditionally,
   after the totals-based `overall` computation above — the same
   unconditional-override rule as the legacy aggregate, so a lens that never
@@ -450,6 +488,7 @@ Loop stopped after 5 iterations. 2 issues remain:
 
 Overall: WARN after 2 fix iterations (N agents passed, N warned, N failed)
 Total issues found: N | Auto-fixed: N | Human review required: N
+Escalations: arch-review (gate-failed-twice) haiku -> sonnet; security-review (large-change, prior-failure) sonnet -> opus
 
 ## Dispatch Failures
 
@@ -460,6 +499,14 @@ Total issues found: N | Auto-fixed: N | Human review required: N
 Gate NOT written: 1 lens never ran and its retry also failed. Re-run
 /code-review to retry the missing lens(es).
 ```
+
+The `Escalations:` line is present only when `escalations` is non-empty. It
+lists each entry as `<agentName> (<signals, comma-separated>) <startTier> ->
+<dispatchTier>`, separated by `;`. Omit it on a run with no escalation. A `decide`
+exit 2 prints one `Note: tier-decision-unavailable: <agent> dispatched at its
+frontmatter tier.` line per agent below it. A `decide` exit 3 prints as a row in
+the **Dispatch Failures** table, whose `Error` cell reads `tier-window-exceeded:
+input size <N>`.
 
 The **Dispatch Failures** section is present only when `dispatchFailures` is
 non-empty (issue #1752) — omit it entirely on a clean run, but never omit it

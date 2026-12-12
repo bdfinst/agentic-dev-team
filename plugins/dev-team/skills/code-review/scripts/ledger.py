@@ -190,6 +190,7 @@ def write_section(
     panel: list[str],
     root: str,
     dispatch_failures: list | None = None,
+    escalations: list | None = None,
 ) -> Path:
     """Persist a reviewed slice's findings and mark it done in the ledger.
 
@@ -198,7 +199,9 @@ def write_section(
     reduced-panel slice from a full one). ``dispatch_failures`` is an optional
     list of unrecovered per-slice dispatch failures (empty when omitted) —
     ``pending_slices`` treats a non-empty list as still-pending on
-    ``--resume``. Returns the artifact path.
+    ``--resume``. ``escalations`` is the slice's tier escalations (empty when
+    omitted); it is a cost record and never marks the slice pending. Returns
+    the artifact path.
     """
     artifact = {
         "schema": SECTION_SCHEMA,
@@ -208,6 +211,7 @@ def write_section(
         "panel": list(panel),
         "findings": list(findings),
         "dispatchFailures": list(dispatch_failures or []),
+        "escalations": list(escalations or []),
     }
     path = section_path(root, slice_record["id"])
     _atomic_write_json(path, artifact)
@@ -247,6 +251,11 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="dispatch failures JSON list (file or inline); omit for none",
     )
+    p_ws.add_argument(
+        "--escalations",
+        default=None,
+        help="tier escalations JSON list (file or inline); omit for none",
+    )
 
     p_pending = sub.add_parser("pending", help="list slices still needing review")
     p_pending.add_argument("--root", default=".")
@@ -276,6 +285,9 @@ def main(argv: list[str] | None = None) -> int:
                 _load_json_arg(args.dispatch_failures)
                 if args.dispatch_failures
                 else None
+            ),
+            escalations=(
+                _load_json_arg(args.escalations) if args.escalations else None
             ),
         )
         print(f"Section written: {path}")

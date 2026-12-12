@@ -130,6 +130,11 @@ For each slice, once its panel's waves (per the section above) return:
    entries (`output-format.md`): `{"agentName": "<name>", "attempts": 2,
    "error": "<message>", "shape": "<shape or null>", "extraction": "<extraction
    or null>"}` — never a different key for the agent name.
+   Pass `--escalations` with the slice's tier escalations, accumulated the same
+   way across all its waves: `{"agentName": "<name>", "signals": ["<id>"],
+   "startTier": "<tier>", "dispatchTier": "<tier>"}` per dispatch that ran
+   above its frontmatter tier (`output-format.md`). Omit the flag when none
+   did. A slice's escalations never make it pending on `--resume`.
 4. **Emit the boundary event for each unrecovered failure**: at the same
    moment step 3 records the failure, emit the `dispatch-failure` boundary
    event (Slice 1's shared CLI), bound to the `subject_hash` in effect for

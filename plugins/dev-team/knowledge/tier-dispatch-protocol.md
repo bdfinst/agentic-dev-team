@@ -32,7 +32,7 @@ Run the script as `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/escalate_tier.py" <sub
    ```
 
    The result is `pass` when the reply is contract-valid and `fail` when it is invalid or missing.
-6. **Keep the decision.** When `dispatch` differs from `start`, keep `start`, `dispatch`, and `signals` for the report. The report names every escalation.
+6. **Keep the decision.** When `dispatch` differs from `start`, keep `start`, `dispatch`, and `signals` for the report. The report names every escalation as an `escalations` entry ([`output-format.md`](../skills/code-review/output-format.md)).
 
 The flag `DEV_TEAM_TIER_ESCALATION` is read by the script only. With the flag off, `decide` prints `dispatch` equal to `start`, so this path is the same with the flag on or off.
 
@@ -41,8 +41,8 @@ The flag `DEV_TEAM_TIER_ESCALATION` is read by the script only. With the flag of
 | Exit | Meaning | Action |
 | --- | --- | --- |
 | 0 | Tier chosen | Dispatch as in step 4. |
-| 2 | An input is unreadable or malformed. No row is written. | Dispatch at the frontmatter tier with no `model`. Report `tier-decision-unavailable`. Skip `record-outcome` for this dispatch. |
-| 3 | No tier window holds the input | Do not dispatch. Report the input size, from the `stop:` line on stderr. |
+| 2 | An input is unreadable or malformed. No row is written. | Dispatch at the frontmatter tier with no `model`. Report `tier-decision-unavailable` (`output-format.md`). Skip `record-outcome` for this dispatch. |
+| 3 | No tier window holds the input | Do not dispatch. Report the input size, from the `stop:` line on stderr, as a `dispatchFailures` entry (`output-format.md`). |
 
 Treat exit 1 of `decide` or `collect` (an OS error) as exit 2. A `collect` that exits 2 means `decide` has no evidence: handle it as exit 2.
 

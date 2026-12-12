@@ -115,6 +115,62 @@ def test_write_section_cli_persists_dispatch_failures(tmp_path):
     ]
 
 
+def test_write_section_escalations_default_empty_and_never_pend_a_slice(tmp_path):
+    ledger.init_ledger(_slices(), cap=50, root=str(tmp_path))
+    path = ledger.write_section(
+        _slices()[0], [], panel=["correctness-review"], root=str(tmp_path)
+    )
+    assert json.loads(path.read_text())["escalations"] == []
+
+    escalation = {
+        "agentName": "arch-review",
+        "signals": ["gate-failed-twice"],
+        "startTier": "haiku",
+        "dispatchTier": "sonnet",
+    }
+    ledger.write_section(
+        _slices()[1],
+        [],
+        panel=["correctness-review"],
+        root=str(tmp_path),
+        escalations=[escalation],
+    )
+    artifact = json.loads(ledger.section_path(str(tmp_path), "0002").read_text())
+    assert artifact["escalations"] == [escalation]
+    assert ledger.pending_slices(_slices(), str(tmp_path)) == []
+
+
+def test_write_section_cli_persists_escalations(tmp_path):
+    root = str(tmp_path)
+    ledger.init_ledger(_slices(), cap=50, root=root)
+    escalations = [
+        {
+            "agentName": "arch-review",
+            "signals": ["gate-failed-twice"],
+            "startTier": "haiku",
+            "dispatchTier": "sonnet",
+        }
+    ]
+    rc = ledger.main(
+        [
+            "write-section",
+            "--root",
+            root,
+            "--slice",
+            json.dumps(_slices()[0]),
+            "--findings",
+            "[]",
+            "--panel",
+            "correctness-review",
+            "--escalations",
+            json.dumps(escalations),
+        ]
+    )
+    assert rc == 0
+    artifact = json.loads(ledger.section_path(root, "0001").read_text())
+    assert artifact["escalations"] == escalations
+
+
 def test_write_section_cli_without_dispatch_failures_writes_empty_list(tmp_path):
     root = str(tmp_path)
     ledger.init_ledger(_slices(), cap=50, root=root)

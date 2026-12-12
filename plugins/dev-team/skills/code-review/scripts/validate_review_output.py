@@ -270,6 +270,40 @@ def _validate_schema(parsed) -> str | None:
     return None
 
 
+def validate_escalations(aggregate) -> list[str]:
+    """Check the ``escalations`` array of an aggregated ``--json`` object.
+
+    The key is always present (an empty list when no tier signal fired). Each
+    entry names the reviewing ``agentName``, the ``signals`` that fired (a
+    non-empty list of ids), and both tiers: ``startTier`` (the frontmatter
+    tier) and ``dispatchTier`` (the tier the dispatch ran at).
+
+    Returns one error string per violation; ``[]`` when the array is valid.
+    """
+    if not isinstance(aggregate, dict) or "escalations" not in aggregate:
+        return ["escalations key missing"]
+    entries = aggregate["escalations"]
+    if not isinstance(entries, list):
+        return ["escalations is not an array"]
+    errors: list[str] = []
+    for i, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            errors.append(f"escalations[{i}] is not an object")
+            continue
+        for field in ("agentName", "startTier", "dispatchTier"):
+            value = entry.get(field)
+            if not isinstance(value, str) or not value:
+                errors.append(f"escalations[{i}].{field} missing or not a string")
+        signals = entry.get("signals")
+        if not (
+            isinstance(signals, list)
+            and signals
+            and all(isinstance(sig, str) and sig for sig in signals)
+        ):
+            errors.append(f"escalations[{i}].signals missing or not a list of ids")
+    return errors
+
+
 def _success(shape: str) -> dict:
     return {"valid": True, "shape": shape, "extraction": shape, "error": None}
 

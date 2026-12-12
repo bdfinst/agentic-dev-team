@@ -334,6 +334,36 @@ def test_malformed_dispatch_failures_key_treated_as_empty_never_raises():
     assert result["overall"] == "pass"
 
 
+def test_no_escalations_yields_empty_aggregate_list():
+    """No section carries escalations -> the key is still present, as []."""
+    result = consolidate.consolidate([_section("0001", [])])
+    assert result["escalations"] == []
+
+
+def test_escalations_concat_across_sections_without_changing_overall():
+    """Entries from every section concatenate, and an escalation is a cost
+    record: it never forces overall away from "pass"."""
+    first = {
+        "agentName": "arch-review",
+        "signals": ["gate-failed-twice"],
+        "startTier": "haiku",
+        "dispatchTier": "sonnet",
+    }
+    second = {**first, "agentName": "security-review", "startTier": "sonnet"}
+    sections = [_section("0001", []), _section("0002", [])]
+    sections[0]["escalations"] = [first]
+    sections[1]["escalations"] = [second]
+    result = consolidate.consolidate(sections)
+    assert result["escalations"] == [first, second]
+    assert result["overall"] == "pass"
+
+
+def test_malformed_escalations_key_treated_as_empty_never_raises():
+    sections = [_section("0001", [])]
+    sections[0]["escalations"] = "not-a-list"
+    assert consolidate.consolidate(sections)["escalations"] == []
+
+
 def test_normalized_findings_feed_consolidate_end_to_end():
     """The normalize→section→consolidate path an orchestrator would follow."""
     agent_a = {
