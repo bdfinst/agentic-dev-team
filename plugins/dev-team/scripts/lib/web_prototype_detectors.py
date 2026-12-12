@@ -73,8 +73,7 @@ _IMPORT_ANY = re.compile(
 
 def as_route_path(raw: str) -> str:
     """`login` and `/login/` both become `/login`; the empty path is `/`."""
-    path = "/" + raw.strip().strip("/")
-    return path
+    return "/" + raw.strip().strip("/")
 
 
 def resolve_import(from_file: str, spec: str, reader: Reader) -> str | None:
@@ -239,11 +238,12 @@ def _screen_file(
 ) -> str | None:
     """Resolve a route's component, named (through the file's imports and any
     re-exporting barrels) or imported inline."""
-    if name:
-        text = reader.read(defined_in) or ""
-        spec = _imports_by_name(text).get(name) or _lazy_binding(text, name)
-    resolved = resolve_import(defined_in, spec, reader) if spec else None
-    return _through_barrels(resolved, name, reader) if resolved and name else resolved
+    if not name:
+        return resolve_import(defined_in, spec, reader) if spec else None
+    text = reader.read(defined_in) or ""
+    named_spec = _imports_by_name(text).get(name) or _lazy_binding(text, name)
+    resolved = resolve_import(defined_in, named_spec, reader) if named_spec else None
+    return _through_barrels(resolved, name, reader) if resolved else None
 
 
 def _read_scripts(
@@ -378,16 +378,16 @@ def _jsx_route_nodes(text: str) -> list[_RouteNode]:
         parent = open_tags[-1] if open_tags else None
         if parent is not None:
             nodes[parent].has_children = True
+        lazy = _RR_LAZY.search(attrs)
         nodes.append(
             _RouteNode(
-                found.group(1) if found else None,
-                bool(re.search(r"\bindex\b", attrs)),
-                component,
-                parent,
+                raw=found.group(1) if found else None,
+                index=bool(re.search(r"\bindex\b", attrs)),
+                component=component,
+                parent=parent,
+                lazy=lazy.group(1) if lazy else None,
             )
         )
-        lazy = _RR_LAZY.search(attrs)
-        nodes[-1].lazy = lazy.group(1) if lazy else None
         if not attrs.rstrip().endswith("/"):
             open_tags.append(len(nodes) - 1)
     return nodes
@@ -498,12 +498,12 @@ def _object_route_nodes(text: str) -> list[_RouteNode]:
         nearest.append(len(nodes))
         nodes.append(
             _RouteNode(
-                found.group(1) if found else None,
-                index,
-                component,
-                parent_node,
-                bool(_RR_CHILDREN.search(own)),
-                lazy.group(1) if (lazy := _RR_LAZY.search(own)) else None,
+                raw=found.group(1) if found else None,
+                index=index,
+                component=component,
+                parent=parent_node,
+                has_children=bool(_RR_CHILDREN.search(own)),
+                lazy=lazy.group(1) if (lazy := _RR_LAZY.search(own)) else None,
             )
         )
     return nodes

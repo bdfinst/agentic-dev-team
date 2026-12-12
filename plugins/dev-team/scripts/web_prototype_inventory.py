@@ -66,7 +66,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, NamedTuple, Protocol
 
 # Bare sibling imports, as `feature_record.py` does: `scripts/lib` is not a package.
 _LIB = str(Path(__file__).resolve().parent / "lib")
@@ -260,7 +260,9 @@ def _bounded_row(
         window = [
             c for k in range(j + least, min(j + most, width) + 1) if (c := after[k])
         ]
-        here[j] = (min(window)[0] + 1, min(window)[1]) if window else None
+        if window:
+            catch_alls, dynamics = min(window)
+            here[j] = (catch_alls + 1, dynamics)
     return here
 
 
@@ -331,6 +333,13 @@ def _clusters(
     return sorted(groups.values())
 
 
+class _Entity(NamedTuple):
+    name: str
+    kind: str  # "type" or "fixture"
+    file: str  # where it is declared
+    users: set[str]  # the files that use it
+
+
 def _entities(
     base: str,
     paths: list[str],
@@ -340,7 +349,7 @@ def _entities(
     closures: Mapping[str, set[str]],
     ui_files: set[str],
     reader: InventoryReader,
-) -> list[tuple[str, str, str, set[str]]]:
+) -> list[_Entity]:
     """(name, kind, file, user files) for each entity the prototype added.
 
     A file uses an entity when its text names it and its import closure reaches
@@ -350,7 +359,7 @@ def _entities(
     def reaches(user: str, target: str) -> bool:
         return any(target in raw_imports[c] for c in closures[user])
 
-    found: list[tuple[str, str, str, set[str]]] = []
+    found: list[_Entity] = []
     for path in paths:
         if path.endswith(".json"):
             found.extend(_fixture_entity(path, new_files, sources, reaches))
@@ -364,7 +373,7 @@ def _fixture_entity(
     new_files: set[str],
     sources: Mapping[str, str],
     reaches: Callable[[str, str], bool],
-) -> list[tuple[str, str, str, set[str]]]:
+) -> list[_Entity]:
     """The fixture a new JSON data file is, if it is one."""
     if path not in new_files or _is_tooling_json(path) or _TEST_FILE.search(path):
         return []
@@ -374,7 +383,7 @@ def _fixture_entity(
         if reaches(f, path) or posixpath.basename(path) in text
     }
     stem = posixpath.basename(path)[: -len(".json")]
-    return [(stem, "fixture", path, users)]
+    return [_Entity(stem, "fixture", path, users)]
 
 
 def _type_entities(
@@ -384,7 +393,7 @@ def _type_entities(
     reaches: Callable[[str, str], bool],
     ui_files: set[str],
     reader: InventoryReader,
-) -> list[tuple[str, str, str, set[str]]]:
+) -> list[_Entity]:
     """Each exported type the prototype declared in `path`: added, not an
     edit of an existing type, and not inside a comment."""
     edited = _exported_types(reader.removed_lines(base, path))
@@ -404,7 +413,7 @@ def _type_entities(
         users = {f for f, words in readers.items() if name in words}
         if own[name] > 1:
             users.add(path)  # a screen or component that uses its own type
-        found.append((name, "type", path, users))
+        found.append(_Entity(name, "type", path, users))
     return found
 
 
@@ -500,27 +509,72 @@ def _add_stack_findings(
 ) -> None:
     """Fill `report`'s routes, screens, flows, components, entities, and
     clusters from what the detected frameworks declare."""
+    routes = _merged_routes(detections)
+    ordered = [routes[p] for p in sorted(routes)]
+    screen_files = {r.file for r in ordered if r.file}
+    routing_files = screen_files | {r.defined_in for r in ordered}
+
+    source_paths = {p for p in paths if p.endswith(_SOURCE_SUFFIXES)} | screen_files
+    sources = {p: reader.read(p) or "" for p in sorted(source_paths)}
+    all_imports = {
+        p: detectors.imported_files(p, t, reader) for p, t in sources.items()
+    }
+    changed_imports = {p: i & sources.keys() for p, i in all_imports.items()}
+    frameworks = [fw for fw, _ in detections]
+    links = {p: detectors.extract_links(frameworks, t) for p, t in sources.items()}
+
+    # A screen or router file does not own what another such file reaches.
+    closures = {p: _closure(p, changed_imports, routing_files - {p}) for p in sources}
+    reach = {r.path: closures[r.file] for r in ordered if r.file}
+    flows = _flows(reach, links, routes)
+    components = _components(paths, routing_files, reach)
+    component_files = {c["file"] for c in components}
+    entities = _entity_records(
+        _entities(
+            base,
+            paths,
+            {c.path for c in changed if c.is_new},
+            sources,
+            all_imports,
+            closures,
+            screen_files | component_files,
+            reader,
+        ),
+        component_files,
+        reach,
+    )
+
+    classified = routing_files | component_files | {e["file"] for e in entities}
+    report.stack = [fw.name for fw in frameworks]
+    report.routes = [
+        {"path": r.path, "file": r.file, "defined_in": r.defined_in} for r in ordered
+    ]
+    report.screens = [{"route": r.path, "file": r.file} for r in ordered]
+    report.flows = [{"from": a, "to": b} for a, b in sorted(flows)]
+    report.components = components
+    report.entities = entities
+    report.clusters = _clusters(routes, flows)
+    report.unclassified = sorted(set(report.unclassified) - classified)
+
+
+def _merged_routes(
+    detections: list[tuple[detectors.Framework, list[Route]]],
+) -> dict[str, Route]:
+    """Every detected route by path; the first framework to declare a path wins."""
     routes: dict[str, Route] = {}
     for _, found in detections:
         for route in found:
             routes.setdefault(route.path, route)
-    ordered = [routes[p] for p in sorted(routes)]
-    screen_files = {r.file for r in ordered if r.file}
+    return routes
 
-    names = {p for p in paths if p.endswith(_SOURCE_SUFFIXES)} | screen_files
-    sources = {p: reader.read(p) or "" for p in sorted(names)}
-    raw_imports = {
-        p: detectors.imported_files(p, t, reader) for p, t in sources.items()
-    }
-    imports = {p: i & sources.keys() for p, i in raw_imports.items()}
-    frameworks = [fw for fw, _ in detections]
-    links = {p: detectors.extract_links(frameworks, t) for p, t in sources.items()}
 
-    defining = {r.defined_in for r in ordered}
-    stop = screen_files | defining
-    closures = {p: _closure(p, imports, stop - {p}) for p in sources}
-    reach = {r.path: closures[r.file] for r in ordered if r.file}
-    flows = {
+def _flows(
+    reach: Mapping[str, set[str]],
+    links: Mapping[str, list[str]],
+    routes: Mapping[str, Route],
+) -> set[tuple[str, str]]:
+    """(from route, to route) for each link a screen's files make to another route."""
+    return {
         (route, destination)
         for route, files in reach.items()
         for path in files
@@ -528,53 +582,52 @@ def _add_stack_findings(
         if (destination := match_route(target, routes)) and destination != route
     }
 
-    components = [
+
+def _components(
+    paths: list[str], routing_files: set[str], reach: Mapping[str, set[str]]
+) -> list[dict[str, Any]]:
+    """Each changed UI file that is neither a screen, a router, a test, nor a
+    framework special file, with the routes that reach it; sorted by file."""
+    return [
         {
             "name": posixpath.basename(p).split(".")[0],
             "file": p,
             "used_by": sorted(r for r, files in reach.items() if p in files),
         }
-        for p in paths
+        for p in sorted(paths)
         if p.endswith(_COMPONENT_SUFFIXES)
         and not _TEST_FILE.search(p)
         and not _NOT_COMPONENT.search(p)
-        and p not in screen_files | defining
+        and p not in routing_files
     ]
-    component_files = {c["file"] for c in components}
 
-    ui_files = screen_files | component_files
-    entities = []
-    new_files = {c.path for c in changed if c.is_new}
-    for name, kind, file, users in _entities(
-        base, paths, new_files, sources, raw_imports, closures, ui_files, reader
-    ):
-        if kind == "type" and file in component_files and users <= {file}:
-            continue  # local to one component, like ButtonProps
-        used_by = sorted(r for r, files in reach.items() if files & users)
-        entities.append(
+
+def _entity_records(
+    found: list[_Entity],
+    component_files: set[str],
+    reach: Mapping[str, set[str]],
+) -> list[dict[str, Any]]:
+    """The report's entity entries, sorted by name and file. A type only its
+    own component uses (like `ButtonProps`) is no entity."""
+    records = []
+    for entity in found:
+        if (
+            entity.kind == "type"
+            and entity.file in component_files
+            and entity.users <= {entity.file}
+        ):
+            continue
+        used_by = sorted(r for r, files in reach.items() if files & entity.users)
+        records.append(
             {
-                "name": name,
-                "kind": kind,
-                "file": file,
+                "name": entity.name,
+                "kind": entity.kind,
+                "file": entity.file,
                 "used_by": used_by,
                 "isolated": not used_by,
             }
         )
-    entities.sort(key=lambda e: (e["name"], e["file"]))
-
-    classified = (
-        screen_files | defining | component_files | {e["file"] for e in entities}
-    )
-    report.stack = [fw.name for fw in frameworks]
-    report.routes = [
-        {"path": r.path, "file": r.file, "defined_in": r.defined_in} for r in ordered
-    ]
-    report.screens = [{"route": r.path, "file": r.file} for r in ordered]
-    report.flows = [{"from": a, "to": b} for a, b in sorted(flows)]
-    report.components = sorted(components, key=lambda c: c["file"])
-    report.entities = entities
-    report.clusters = _clusters(routes, flows)
-    report.unclassified = sorted(set(report.unclassified) - classified)
+    return sorted(records, key=lambda e: (e["name"], e["file"]))
 
 
 # Plain text diffs whatever the user's config or attributes say: no external diff
@@ -587,6 +640,11 @@ _DIFF_FLAGS = (
     "--no-color",
     "--no-relative",
 )
+
+
+def _nul_fields(output: str) -> list[str]:
+    """The fields of `-z` output, without the empty one after the last NUL."""
+    return [field for field in output.split("\0") if field]
 
 
 class GitError(Exception):
@@ -653,7 +711,7 @@ class GitReader:
 
     def changed(self, base: str) -> list[ChangedFile]:
         span = f"{base}...HEAD"
-        out = self._git(
+        numstat = self._git(
             "diff",
             *_DIFF_FLAGS,
             "--numstat",
@@ -663,8 +721,7 @@ class GitReader:
             span,
         )
         created = set(
-            filter(
-                None,
+            _nul_fields(
                 self._git(
                     "diff",
                     *_DIFF_FLAGS,
@@ -674,11 +731,11 @@ class GitReader:
                     "-z",
                     "--end-of-options",
                     span,
-                ).split("\0"),
+                )
             )
         )
         changed = []
-        for record in filter(None, out.split("\0")):
+        for record in _nul_fields(numstat):
             added, deleted, path = record.split("\t", 2)
             # Binary files report "-" for both counts.
             changed.append(
@@ -727,7 +784,7 @@ class GitReader:
             listing = self._git(
                 "ls-tree", "-r", "--full-tree", "--name-only", "-z", "HEAD"
             )
-            self._tracked = set(filter(None, listing.split("\0")))
+            self._tracked = set(_nul_fields(listing))
         return path in self._tracked
 
     def read(self, path: str) -> str | None:
