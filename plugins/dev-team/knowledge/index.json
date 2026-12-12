@@ -2173,6 +2173,24 @@
       "anchor": "phase-transitions"
     }
   },
+  "plugins/dev-team/knowledge/tier-dispatch-protocol.md": {
+    "One dispatch": {
+      "summary": "1.",
+      "anchor": "one-dispatch"
+    },
+    "Exit codes of `decide`": {
+      "summary": "| Exit | Meaning | Action |",
+      "anchor": "exit-codes-of-decide"
+    },
+    "Retry after a validator failure": {
+      "summary": "A retry follows a first dispatch that failed `validate_review_output.py`.",
+      "anchor": "retry-after-a-validator-failure"
+    },
+    "Verification under `--deep`": {
+      "summary": "**Second check.** When a verifier returns a valid REFUTED verdict, save `{\"verdict\": \"REFUTED\", \"tier\": \"<dispatch of that verifier>\", \"final\": false}` as a file.",
+      "anchor": "verification-under-deep"
+    }
+  },
   "plugins/dev-team/knowledge/value-patterns.md": {
     "The four value sources": {
       "summary": "| Pattern | What it is | Use when | Risk if misused |",

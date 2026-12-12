@@ -1,0 +1,63 @@
+# Tier dispatch protocol
+
+Read this file at every `/code-review` dispatch site that points here. The agent's frontmatter `model:` is the starting tier. `escalate_tier.py` can raise it. You pass the tier the script prints and never choose a tier yourself. Decision record: [ADR 0026, amendment 2026-12-12](../../../docs/adr/0026-adopt-native-model-effort-agent-frontmatter-retire-the-band-resolver.md).
+
+Run the script as `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/escalate_tier.py" <subcommand>`.
+
+## One dispatch
+
+1. **Run ID.** Once per review run, run `start-run`. Save the ID it prints. A later Bash call does not keep shell variables, so write the ID into each command.
+2. **Collect.** Before each dispatch, run `collect` to write the evidence directory:
+
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/escalate_tier.py" collect --out <evidence-dir> --base <base> [--input-file <file>]... [--copy <name>=<path>]...
+   ```
+
+   - `<evidence-dir>` is `.claude/metrics/tier-evidence/<run-id>/<label>`. Use a new directory for each dispatch, so one dispatch never reads the evidence of another. `<label>` is the agent name, plus `-retry` or `-second-check` for a later dispatch of the same agent, plus the issue id for a verifier.
+   - `<base>` is the diff base of the review: `HEAD` for auto-scope, `--path`, and `--all`; `<ref>...HEAD` for `--since <ref>`.
+   - Pass each file of the agent's File scope as `--input-file`. `collect` writes the total size to `input.size`.
+   - `collect` writes `numstat.txt` itself. `--copy` copies a file you saved into the directory under the name `decide` reads: `validator.exit`, `verdict.json`, or `outputs/<n>.json`.
+3. **Decide.**
+
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/escalate_tier.py" decide --run-id <run-id> --agent <agent> --skill code-review --task-type <agent>:code-review --dispatch-kind review --scope-file <file>... --evidence-dir <evidence-dir> [--failed-attempt-tier <tier>]
+   ```
+
+   It prints one JSON object: `start` (the frontmatter tier), `dispatch` (the tier to use), `escalatable`, `escalation` (`on` or `off`), `signals` (the signals that applied), and `dispatch_key`. Pass `--failed-attempt-tier` only on a retry, and only when `escalatable` is `true`. Its value is the `dispatch` of the attempt that failed.
+4. **Dispatch.** Add the line `Tier dispatch key: <dispatch_key>` to the dispatch prompt, next to the scope marker. Make the Agent call with `model: <dispatch tier>` only when `dispatch` differs from `start`. When they are equal, pass no `model` and the frontmatter applies. The `<dispatch tier>` is the printed `dispatch` value, never a tier name you wrote.
+5. **Record the outcome.**
+
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/escalate_tier.py" record-outcome --run-id <run-id> --task-type <agent>:code-review --tier <dispatch tier> --result <pass|fail>
+   ```
+
+   The result is `pass` when the reply is contract-valid and `fail` when it is invalid or missing.
+6. **Keep the decision.** When `dispatch` differs from `start`, keep `start`, `dispatch`, and `signals` for the report. The report names every escalation.
+
+The flag `DEV_TEAM_TIER_ESCALATION` is read by the script only. With the flag off, `decide` prints `dispatch` equal to `start`, so this path is the same with the flag on or off.
+
+## Exit codes of `decide`
+
+| Exit | Meaning | Action |
+| --- | --- | --- |
+| 0 | Tier chosen | Dispatch as in step 4. |
+| 2 | An input is unreadable or malformed. No row is written. | Dispatch at the frontmatter tier with no `model`. Report `tier-decision-unavailable`. Skip `record-outcome` for this dispatch. |
+| 3 | No tier window holds the input | Do not dispatch. Report the input size, from the `stop:` line on stderr. |
+
+Treat exit 1 of `decide` or `collect` (an OS error) as exit 2. A `collect` that exits 2 means `decide` has no evidence: handle it as exit 2.
+
+## Retry after a validator failure
+
+A retry follows a first dispatch that failed `validate_review_output.py`.
+
+1. Save the validator exit status to a file right after the validator call: `printf '%s' "$?" > <exit-file>`.
+2. Run `collect` with `--copy validator.exit=<exit-file>` into a new evidence directory.
+3. Run `decide` with `--failed-attempt-tier <dispatch of the first attempt>`. Exit status 1 fires `schema-invalid`, and the printed `dispatch` is one tier above the failed attempt.
+4. Dispatch the retry at the printed `dispatch`, with the prompt, context payload, and file scope of the first call.
+
+When no reply came, no `validator.exit` exists, no signal fires, and the retry runs at the tier of the failed attempt. `validate_verdict.py` always exits 0, so a verifier retry follows the same rule: no signal, same tier.
+
+## Verification under `--deep`
+
+- **Second check.** When a verifier returns a valid REFUTED verdict, save `{"verdict": "REFUTED", "tier": "<dispatch of that verifier>", "final": false}` as a file. Run `collect` with `--copy verdict.json=<file>`, then `decide` for `finding-verifier`. Run the second check only when the printed `signals` list holds `refuted`. Dispatch it at the printed `dispatch`, one tier above the first verifier. The second verdict replaces the first and stands. The report lists the first verdict as superseded. Save the second verdict with `"final": true`.
+- **Disagreement.** When two reviewer replies cover the same scope, save each as `{"tier": "<dispatch of that reviewer>", "issues": [...]}` with `--copy outputs/<n>.json=<file>` before `decide` for the verifier. When the printed `signals` list holds `disagreement`, the `dispatch` is one tier above the higher reviewer. Dispatch the verifier at that tier.

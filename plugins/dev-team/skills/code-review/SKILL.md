@@ -32,7 +32,7 @@ produced it — is better. (The deterministic static-analysis pre-pass below is
 a different, complementary axis: mechanical findings cleared before the
 semantic panel runs, not a metric competing with it.)
 
-Role: orchestrator. Route work to review agents; do not review code yourself. Pass each agent's `model:`/`effort:` frontmatter as declared when dispatching — the harness resolves both fields natively before dispatch, per Model/Effort Resolution in `agents/orchestrator.md` (ADR 0026).
+Role: orchestrator. Route work to review agents; do not review code yourself.
 
 Output templates and JSON schemas: [`output-format.md`](output-format.md). Example report: [`examples/sample-report.md`](examples/sample-report.md).
 
@@ -42,7 +42,7 @@ Output templates and JSON schemas: [`output-format.md`](output-format.md). Examp
 
 1. **Do not review code yourself.** Delegate all semantic analysis to review agents.
 2. **Minimize context per agent.** Pass only what each agent's `Context needs` field requires.
-3. **Route to the right model.** Each agent's `model:`/`effort:` frontmatter declares its model alias and reasoning effort; the harness resolves both fields natively before dispatch, per `agents/orchestrator.md` → Model/Effort Resolution (ADR 0026). Do not override the frontmatter value.
+3. **Route to the right model.** The frontmatter `model:` is the starting tier, and `escalate_tier.py` can raise it: see the [ADR 0026 amendment (2026-12-12)](../../../../docs/adr/0026-adopt-native-model-effort-agent-frontmatter-retire-the-band-resolver.md#amendment-2026-12-12). Every dispatch site follows [`tier-dispatch-protocol.md`](../../knowledge/tier-dispatch-protocol.md). Never choose a tier yourself.
 4. **Run deterministic gates first.** Lint, type-check, secret scan are cheaper than AI. Stop if they fail.
 5. **Return structured results.** Aggregate agent JSON; do not add your own findings.
 6. **Be concise.** Tables and JSON, no preambles, no filler.
@@ -53,7 +53,7 @@ Arguments: $ARGUMENTS
 
 | Flag | Behavior |
 | --- | --- |
-| `--agent <name>` | Run only the named agent (delegates to `/review-agent`) |
+| `--agent <name>` | Run only the named agent (delegates to `/review-agent`). Tier dispatch exempt: `/review-agent` runs the agent at its frontmatter tier. |
 | `--since <ref>` | Review files changed since the ref — see step 1 for the exact command (the `-c diff.relative=false -c core.quotePath=false` overrides there are load-bearing, not cosmetic) |
 | `--path <dir>` | Review only files in this directory |
 | `--all` | Force full-repository review even when uncommitted changes exist |
@@ -605,7 +605,7 @@ Prints `{"included": bool, "reason": ..., "detail": ..., "prompt": ...}`. When `
   - `full-file` → complete files
   - `project-structure` → full files + directory tree + the changed-file list (path + change type — `A`/`M`/`D`/`R`/`C`) computed in step 3 via `changed_file_list.py`, for diff-scoped runs (auto-scope or `--since`). Omit the changed-file list for `--path`/`--all`/full-repository scope — there is no diff to describe. Every `project-structure` agent (`arch-review`, `doc-review`, `domain-review`) has no Bash grant and must never invoke `git` itself to "see what changed" — that call is denied and surfaces as a spurious error (#1734); this payload is what makes that unnecessary.
   - When reviewing full repository (clean auto-scope, `--all`, or `--path`), always pass full files.
-- **Model**: pass each agent's declared `model:`/`effort:` frontmatter. The harness resolves both fields natively before dispatch, per `agents/orchestrator.md` → Model/Effort Resolution (ADR 0026).
+- **Model**: Tier dispatch: [tier-dispatch-protocol.md](../../knowledge/tier-dispatch-protocol.md). Pass `model: <dispatch tier>` only when `decide` prints a tier that differs from the frontmatter tier. The harness resolves `effort:` natively.
 - **Static analysis context**: if step 2b produced findings, inject into every agent's prompt using the format in `skills/static-analysis-integration/SKILL.md`: "These issues were detected by static analysis. Do not re-report them. Focus on semantic concerns."
 - **Per-agent output**: the shared contract in [`knowledge/review-agent-output-contract.md`](../../knowledge/review-agent-output-contract.md), wrapped with `agentName`/`modelTier` (full aggregation shape in `output-format.md`).
 
@@ -629,7 +629,7 @@ sh "$CLAUDE_PLUGIN_ROOT/hooks/py.sh" "$CLAUDE_PLUGIN_ROOT/skills/code-review/scr
 
 Both flags are required — pass an empty string (`--returned ""`) when no agent in the wave returned a contract-valid result (the whole-wave-loss case #1752 exists for). Prints `{"missing": [...]}` — every name it returns is a **dispatch failure**: a call that came back as `[Tool result missing due to internal error]`, with no `agentId`, or with output that doesn't parse against the contract per the deterministic check above, so it never produced a contract-valid return. Distinct from `skip` (agent had nothing to review this run — [`review-agent-output-contract.md`](../../knowledge/review-agent-output-contract.md#status-values)) and from `fail` (agent ran and found errors); it means the lens never actually ran.
 
-1. Retry each failed agent **exactly once**, individually — same prompt, model, context payload, and file scope as the original call, dispatched on its own (not re-batched with the rest of that wave).
+1. Retry each failed agent **exactly once**, individually — same prompt, context payload, and file scope as the original call, dispatched on its own (not re-batched with the rest of that wave). Tier dispatch: [tier-dispatch-protocol.md](../../knowledge/tier-dispatch-protocol.md), "Retry after a validator failure".
 2. Run the retry's raw output through `validate_review_output.py` the same way as the first attempt above before deciding it succeeded. If it comes back valid, use its result and continue as normal — this never shows up as a failure in the final report. A recovered dispatch — one that fails once but succeeds on its single retry — never reaches the dispatch-failure emission point in step 3 below: no `dispatch-failure` boundary event is ever emitted for it.
 3. If the retry also fails contract validation, do **not** proceed as if that lens's coverage were complete:
    - Carry it into step 5's aggregation as a `dispatchFailures` entry (`{agentName, attempts: 2, error, shape, extraction}`), using the retry attempt's `validate_review_output.py` `shape`/`extraction`/`error` when the retry returned unparseable output — the same specific reason already logged to `contract-failures.jsonl` — or the transport error text (`"Tool result missing due to internal error"`, etc.) in `error` with `shape`/`extraction` both `null` when it never returned at all. The `dispatchFailures` key itself is always present in `--json` output (an empty array when there are none, per `output-format.md`); the prose report's `## Dispatch Failures` section renders only when the array is non-empty, and is never omitted in that case because "the rest of the panel passed."
@@ -821,6 +821,8 @@ while actionable_issues > 0 AND iteration ≤ MAX_ITERATIONS:
        agent's verification tier with `python3
        "$CLAUDE_PLUGIN_ROOT/scripts/verify_tier.py" --agent <name>`. Full
        contract: [`knowledge/verification-mode.md`](../../knowledge/verification-mode.md).
+       Tier dispatch exempt: the verification tier comes from the agent's
+       declared `Verify-model`, not from escalation.
        Carry forward statuses of agents that passed.
     5. Re-aggregate. Reclassify remaining issues. With `--deep`, pass the new
        aggregate through step 5d with `--prior-refuted` set to the previous
@@ -951,7 +953,7 @@ python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/closing_pass.py" \
   --fix-delta-files "<files the cumulative fix touched>"
 ```
 
-It prints `{"agents", "scope", "escape_hatch", "reason", "topped_up"}`. Dispatch exactly the `agents` it returns, and record them with `dispatch_purpose: "closing"` (#1624) so the cost effect is measurable.
+It prints `{"agents", "scope", "escape_hatch", "reason", "topped_up"}`. Dispatch exactly the `agents` it returns, and record them with `dispatch_purpose: "closing"` (#1624) so the cost effect is measurable. Tier dispatch: [tier-dispatch-protocol.md](../../knowledge/tier-dispatch-protocol.md).
 
 - **Composition**: every agent whose findings were fixed during the loop (each verifies its own fixes at the final hash), plus — only if that set has fewer than 1 distinct agent — a cheap-first top-up from the resolver's eligible roster until 1 distinct registered agent has dispatched at the final hash.
 - **What it does not do**: the closing pass verifies fixes; it does not open the PR gate. The gate requires a recent dispatch of every lens `required_roster.py` computes for the committed branch diff, which a `--since <base>` review (`/pr`'s path) provides. The threat model #1461 closed (self-certification without dispatch) is untouched: these are genuine dispatches carrying real review authority over the only content that changed since full-panel coverage.
