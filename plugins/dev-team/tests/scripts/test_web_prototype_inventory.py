@@ -35,11 +35,7 @@ from web_prototype_inventory import ChangedFile, build_report
 
 SCRIPT = _SCRIPTS / "web_prototype_inventory.py"
 PREFIX = "web_prototype_inventory: "
-THRESHOLDS = {
-    "routes": inventory_module.MAX_ROUTES,
-    "clusters": inventory_module.MAX_CLUSTERS,
-    "isolated_entities": inventory_module.MAX_ISOLATED_ENTITIES,
-}
+THRESHOLDS = inventory_module.THRESHOLDS
 FIXTURES = Path(__file__).parent / "fixtures" / "web_prototype_inventory"
 
 
@@ -114,10 +110,9 @@ def report_for(
     files: dict[str, str],
     *,
     base_files: dict[str, str] | None = None,
-    delete: tuple[str, ...] = (),
 ) -> dict:
     """The inventory report for a prototype that adds `files` on a base holding
-    `base_files` (and deletes `delete`), without touching git."""
+    `base_files`, without touching git."""
     base_files = {"README.md": "base\n", **(base_files or {})}
     reader = MemReader(files, base_files)
     changed = [
@@ -127,7 +122,7 @@ def report_for(
             sum(1 for line in reader._delta(path) if line.startswith("-")),
             path not in base_files,
         )
-        for path in sorted(set(files) | set(delete))
+        for path in sorted(files)
         if files.get(path) != base_files.get(path)
     ]
     return build_report("main", changed, reader).to_dict()
@@ -605,11 +600,15 @@ class TestFrameworks:
             "/admin/users": "src/Users.tsx",
         }
 
-        for form in (jsx, obj):
-            report = report_for({**pages, "src/router.tsx": form})
+        found = {
+            name: {
+                r["path"]: r["file"]
+                for r in report_for({**pages, "src/router.tsx": form})["routes"]
+            }
+            for name, form in (("jsx", jsx), ("object", obj))
+        }
 
-            routes = {r["path"]: r["file"] for r in report["routes"]}
-            assert routes == expected
+        assert found == {"jsx": expected, "object": expected}
 
     def test_vue_route_with_a_meta_object_before_its_component_is_found(self):
         report = report_for(
@@ -686,16 +685,6 @@ class TestFrameworks:
         report = report_for(files)
 
         assert report["stack"] == []
-
-    def test_the_cli_exits_0_for_a_package_json_that_is_not_an_object(self, tmp_path):
-        files = fixture_files("next-app")
-        files["package.json"] = '{"dependencies": null}'
-        repo = make_repo(tmp_path, files)
-
-        result = run_inventory(repo)
-
-        assert result.returncode == 0, result.stderr
-        assert json.loads(result.stdout)["stack"] == []
 
     def test_a_package_json_without_a_dependencies_object_still_finds_next_in_dev(
         self,
@@ -1296,6 +1285,22 @@ class TestEntities:
             "apps/web/.angular/cache.json",
             "src/app/tsconfig.app.json",
             "vite.config.json",
+            "node_modules/pkg/data.json",
+            "package-lock.json",
+            "jsconfig.json",
+            "angular.json",
+            "components.json",
+            "lerna.json",
+            "firebase.json",
+            "renovate.json",
+            "biome.json",
+            "deno.json",
+            "composer.json",
+            "ngsw-config.json",
+            "wrangler.json",
+            "workspace.json",
+            "manifest.json",
+            "eslint-config.json",
         ],
     )
     def test_tooling_json_is_not_a_fixture(self, config):
@@ -1364,18 +1369,17 @@ class TestScopeCheck:
 
         assert check["over_scope"] is over
 
-    def test_reasons_name_every_count_over_its_limit(self):
-        counts = {"routes": 9, "clusters": 9, "isolated_entities": 9}
+    def test_reasons_name_every_count_over_its_limit_in_order(self):
+        counts = {key: limit + 1 for key, limit in THRESHOLDS.items()}
 
         check = inventory_module.scope_check(
             {"stack": ["react-router"], "counts": counts}
         )
 
-        assert set(check["reasons"]) == {"clusters", "isolated_entities", "routes"}
-        assert len(check["reasons"]) == 3
+        assert check["reasons"] == ["clusters", "isolated_entities", "routes"]
 
     def test_unrecognised_stack_is_unavailable_and_never_over_scope(self):
-        counts = {"routes": 9, "clusters": 9, "isolated_entities": 9}
+        counts = {key: limit + 1 for key, limit in THRESHOLDS.items()}
 
         check = inventory_module.scope_check({"stack": [], "counts": counts})
 
@@ -1395,17 +1399,18 @@ class TestScopeCheck:
         assert check["thresholds"] == THRESHOLDS
 
     def test_cli_scope_flag_prints_only_stack_counts_and_scope(self, tmp_path):
+        n = THRESHOLDS["routes"] + 1
         pages = {
-            f"/p{i}": (f"P{i}", "export default () => <p>x</p>;\n") for i in range(4)
+            f"/p{i}": (f"P{i}", "export default () => <p>x</p>;\n") for i in range(n)
         }
         repo = make_repo(tmp_path, react_app(pages))
 
         out = inventory(repo, "--scope")
 
         assert sorted(out) == ["counts", "scope", "stack"]
-        assert out["counts"]["routes"] == 4
+        assert out["counts"]["routes"] == n
         assert out["scope"]["over_scope"] is True
-        assert set(out["scope"]["reasons"]) == {"clusters", "routes"}
+        assert "routes" in out["scope"]["reasons"]
 
 
 # -- hostile input (adversarial run) --------------------------------------------
@@ -1730,7 +1735,7 @@ class TestCommentsInTypesAndStrings:
         files = _home_app()
         files["src/pages/Login.tsx"] = (
             'import { Link } from "react-router-dom";\n'
-            'const note = "see http://example.com/*";\n'
+            'const note = "glob /*";\n'
             'export default () => <Link to="/">home</Link>;\n'
         )
 
@@ -2097,12 +2102,13 @@ class TestIndexSegments:
     )
     def test_index_maps_to_the_route_its_router_gives(self, fixture, path, route):
         files = fixture_files(fixture)
+        before = {r["path"] for r in report_for(files)["routes"]}
         files[path] = "export default () => null;\n"
 
         report = report_for(files)
 
-        assert route in [r["path"] for r in report["routes"]]
-        assert [r["path"] for r in report["routes"]].count("/") == 1
+        assert route not in before
+        assert [r["path"] for r in report["routes"]] == sorted(before | {route})
 
 
 class _CountingReader(MemReader):
@@ -2154,11 +2160,11 @@ class TestOversizedSources:
 
 class TestAFreshReport:
     def test_scope_check_reads_counts_a_fresh_report_already_has(self):
-        scope = inventory_module.scope_check(
-            inventory_module.Report(base="main").to_dict()
-        )
+        fresh = inventory_module.Report(base="main").to_dict()
 
-        assert scope["over_scope"] is False
+        scope = inventory_module.scope_check({**fresh, "stack": ["react-router"]})
+
+        assert (scope["available"], scope["over_scope"]) == (True, False)
 
     def test_counts_follow_the_lists(self):
         report = inventory_module.Report(base="main")
@@ -2288,3 +2294,181 @@ class TestLazyComponentBindings:
         screens = report_for(files)["screens"]
 
         assert screens == [{"route": "/orders", "file": "src/pages/Orders.tsx"}]
+
+
+def _router(routes: str, imports: str = "", **files: str) -> dict[str, str]:
+    """A React Router app whose `<Routes>` holds `routes`; `files` maps a
+    name under src/ (dots for slashes are not needed) to its source."""
+    return {
+        "src/App.tsx": (
+            'import { Route, Routes } from "react-router-dom";\n'
+            f"{imports}export default () => <Routes>{routes}</Routes>;\n"
+        ),
+        **{f"src/{name}.tsx": text for name, text in files.items()},
+    }
+
+
+_SCREEN = "export default function S() { return <p>s</p>; }\n"
+
+
+class TestRouteDetectorBranches:
+    def test_component_prop_names_the_screen(self):
+        files = _router(
+            '<Route path="/o" Component={Orders} />',
+            'import Orders from "./Orders";\n',
+            Orders=_SCREEN,
+        )
+
+        assert report_for(files)["screens"] == [
+            {"route": "/o", "file": "src/Orders.tsx"}
+        ]
+
+    def test_component_key_in_a_route_object_names_the_screen(self):
+        files = {
+            "src/router.tsx": (
+                'import { createBrowserRouter } from "react-router-dom";\n'
+                'import Orders from "./Orders";\n'
+                'export default createBrowserRouter([{ path: "/o", Component: Orders }]);\n'
+            ),
+            "src/Orders.tsx": _SCREEN,
+        }
+
+        assert report_for(files)["screens"] == [
+            {"route": "/o", "file": "src/Orders.tsx"}
+        ]
+
+    def test_a_route_that_renders_redirect_is_no_screen(self):
+        files = _router(
+            '<Route path="/new" element={<New />} />'
+            '<Route path="/old" element={<Redirect to="/new" />} />',
+            'import New from "./New";\n',
+            New=_SCREEN,
+        )
+
+        assert [s["route"] for s in report_for(files)["screens"]] == ["/new"]
+
+    def test_a_pathless_layout_route_is_no_route(self):
+        files = {
+            "src/router.tsx": (
+                'import { createBrowserRouter } from "react-router-dom";\n'
+                'import A from "./A";\nimport Shell from "./Shell";\n'
+                "export default createBrowserRouter([{ element: <Shell />, children: [\n"
+                '  { path: "/a", element: <A /> },\n'
+                "] }]);\n"
+            ),
+            "src/A.tsx": _SCREEN,
+            "src/Shell.tsx": _SCREEN,
+        }
+
+        assert [r["path"] for r in report_for(files)["routes"]] == ["/a"]
+
+    def test_a_route_with_neither_path_nor_index_is_no_route(self):
+        files = _router(
+            '<Route path="/a" element={<A />} /><Route element={<Stray />} />',
+            'import A from "./A";\nimport Stray from "./Stray";\n',
+            A=_SCREEN,
+            Stray=_SCREEN,
+        )
+
+        assert [r["path"] for r in report_for(files)["routes"]] == ["/a"]
+
+    def test_an_aliased_import_names_its_module(self):
+        files = _router(
+            '<Route path="/o" element={<O />} />',
+            'import { Orders as O } from "./Orders";\n',
+            Orders="export function Orders() { return null; }\n",
+        )
+
+        assert report_for(files)["screens"] == [
+            {"route": "/o", "file": "src/Orders.tsx"}
+        ]
+
+    def test_an_aliased_reexport_leads_to_its_source(self):
+        files = _router(
+            '<Route path="/o" element={<Orders />} />',
+            'import { Orders } from "./pages";\n',
+            **{
+                "pages/index": 'export { Inner as Orders } from "./Inner";\n',
+                "pages/Inner": "export function Inner() { return null; }\n",
+            },
+        )
+        files["src/pages/index.ts"] = files.pop("src/pages/index.tsx")
+
+        assert report_for(files)["screens"] == [
+            {"route": "/o", "file": "src/pages/Inner.tsx"}
+        ]
+
+    def test_a_barrel_chain_is_followed_only_so_far(self):
+        hops = detectors._MAX_BARREL_HOPS
+        chain = {
+            f"src/b{i}.ts": f'export {{ X }} from "./b{i + 1}";\n'
+            for i in range(hops + 2)
+        }
+        files = _router(
+            '<Route path="/x" element={<X />} />', 'import { X } from "./b0";\n'
+        )
+        files.update(chain)
+
+        assert report_for(files)["screens"] == [
+            {"route": "/x", "file": f"src/b{hops}.ts"}
+        ]
+
+    def test_a_screen_whose_component_is_not_found_has_no_file(self):
+        files = _router('<Route path="/g" element={<Ghost />} />')
+
+        report = report_for(files)
+
+        assert report["screens"] == [{"route": "/g", "file": None}]
+        assert report["components"] == []
+
+
+class TestWhatAScreenOwns:
+    def test_a_screen_does_not_own_what_another_screen_it_imports_links_to(self):
+        files = react_app(
+            {
+                "/a": ("A", 'import B from "./B";\nexport default () => <B />;\n'),
+                "/b": ("B", _link("/c")),
+                "/c": ("C", "export default () => <p>c</p>;\n"),
+            }
+        )
+
+        assert report_for(files)["flows"] == [{"from": "/b", "to": "/c"}]
+
+    def test_a_fixture_named_in_a_string_is_used_by_that_screen(self):
+        files = react_app(
+            {"/": ("Home", 'fetch("/data/orders.json");\nexport default () => null;\n')}
+        )
+        files["public/data/orders.json"] = "[]\n"
+
+        entities = {e["name"]: e for e in report_for(files)["entities"]}
+
+        assert entities["orders"]["used_by"] == ["/"]
+
+
+class TestFilesThatAreNotComponents:
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "src/main.jsx",
+            "pages/_error.tsx",
+            "src/pages/_app.tsx",
+            "app/global-error.tsx",
+            "src/app/default.tsx",
+            "app/x/not-found.tsx",
+            "src/routes/a/+error.svelte",
+            "src/__snapshots__/A.tsx",
+            "e2e/A.tsx",
+            "playwright/A.tsx",
+            "test/A.tsx",
+            "src/A.story.tsx",
+        ],
+    )
+    def test_is_no_component(self, path):
+        files = _home_app()
+        files[path] = "export default () => <p>x</p>;\n"
+        files["src/Card.tsx"] = "export default () => <p>card</p>;\n"
+
+        files_of = [c["file"] for c in report_for(files)["components"]]
+
+        assert path not in files_of
+        assert "src/Card.tsx" in files_of

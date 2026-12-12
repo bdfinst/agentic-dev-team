@@ -83,6 +83,11 @@ EXIT_ERROR = 2
 MAX_ROUTES = 3
 MAX_CLUSTERS = 2
 MAX_ISOLATED_ENTITIES = 2
+THRESHOLDS = {
+    "routes": MAX_ROUTES,
+    "clusters": MAX_CLUSTERS,
+    "isolated_entities": MAX_ISOLATED_ENTITIES,
+}
 
 _SOURCE_SUFFIXES = (".tsx", ".ts", ".jsx", ".js", ".mjs", ".vue", ".svelte", ".html")
 _TYPE_SUFFIXES = (".ts", ".tsx", ".vue", ".svelte")
@@ -177,11 +182,7 @@ def scope_check(report: Mapping[str, Any]) -> dict[str, object]:
     itself unavailable and never over scope.
     """
     counts = report["counts"]
-    limits = {
-        "routes": MAX_ROUTES,
-        "clusters": MAX_CLUSTERS,
-        "isolated_entities": MAX_ISOLATED_ENTITIES,
-    }
+    limits = dict(THRESHOLDS)
     available = bool(report["stack"])
     reasons = sorted(k for k, limit in limits.items() if counts[k] > limit)
     return {
