@@ -884,6 +884,36 @@ LINK_FORMS = [
         id="angular-navigate-extras-are-not-segments",
     ),
     pytest.param(
+        "angular-routes",
+        "this.router.navigate(['/', 'orders']);",
+        ["/orders"],
+        id="angular-navigate-array-starting-at-the-root",
+    ),
+    pytest.param(
+        "angular-routes",
+        "<a [routerLink]=\"['/', 'orders', order.id]\">x</a>",
+        ["/orders/${}"],
+        id="angular-link-array-starting-at-the-root",
+    ),
+    pytest.param(
+        "angular-routes",
+        "this.router.navigate(['/', id]);",
+        ["/${}"],
+        id="angular-navigate-array-root-then-a-param",
+    ),
+    pytest.param(
+        "angular-routes",
+        "this.router.navigate(['/']);",
+        ["/"],
+        id="angular-navigate-array-root-alone",
+    ),
+    pytest.param(
+        "angular-routes",
+        "this.router.navigate(['/a/', 'b']);",
+        ["/a/b"],
+        id="angular-navigate-array-trailing-slash-then-a-segment",
+    ),
+    pytest.param(
         "react-router",
         'navigate("/orders/" + id);',
         ["/orders/${}"],

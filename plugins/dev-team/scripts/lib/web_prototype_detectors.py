@@ -699,10 +699,11 @@ def _link_target(match: re.Match[str], text: str) -> str:
     pos = match.end()
     while found := term.match(text, pos):
         literal = found.group(1)
-        if literal is None:
-            target += f"/{_PLACEHOLDER}" if array else _PLACEHOLDER
+        part = _PLACEHOLDER if literal is None else literal
+        if array:  # elements are path segments: one slash between each
+            target = f"{target.rstrip('/')}/{part.strip('/')}"
         else:
-            target += f"/{literal.strip('/')}" if array else literal
+            target += part
         pos = found.end()
     return target
 
