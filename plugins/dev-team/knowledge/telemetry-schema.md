@@ -701,6 +701,23 @@ are re-measured every convergence iteration.
 
 ---
 
+## `model-tiers.jsonl`
+
+Model-tier escalation log (`scripts/lib/tier_log.py` owns the schema; the kind
+of a row is derived from its exact key set). Three row kinds:
+
+| Kind | Writer | Keys |
+|---|---|---|
+| decision | `scripts/escalate_tier.py decide` | `ts`, `run_id`, `task_type`, `dispatch_key`, `agent`, `start`, `dispatch`, `failed_attempt_tier`, `escalatable`, `escalation`, `outcome`, `signals`, `signal_errors` |
+| outcome | `scripts/escalate_tier.py record-outcome` | `ts`, `run_id`, `task_type`, `tier`, `result` |
+| recorder | `hooks/tier_dispatch_recorder.py` (`SubagentStop`) | `dispatch_key`, `failed_calls`, `edits_by_file`, `no_change_turns` |
+
+The recorder reads the dispatch key from a line `Tier dispatch key: <key>` in
+the dispatch prompt (the subagent's first turn). A dispatch without that line
+writes no row. Counts only: no tool output or file content is recorded, and
+`edits_by_file` holds file paths. Consent: unconditional (local file, never
+leaves the machine).
+
 ## Benefit-measurement streams (#2201)
 
 **Added by #2201** (epic #2200, slice 0). Observational JSONL streams that

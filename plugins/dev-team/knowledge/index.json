@@ -1726,6 +1726,10 @@
       "summary": "Per-scenario roll-up correlating a `/gherkin-derive`-discovered surface with",
       "anchor": "gherkin-derive-effectivenessjsonl"
     },
+    "`model-tiers.jsonl`": {
+      "summary": "Model-tier escalation log (`scripts/lib/tier_log.py` owns the schema; the kind",
+      "anchor": "model-tiersjsonl"
+    },
     "Benefit-measurement streams (#2201)": {
       "summary": "**Added by #2201** (epic #2200, slice 0).",
       "anchor": "benefit-measurement-streams-2201"
