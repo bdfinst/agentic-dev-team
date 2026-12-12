@@ -4,8 +4,9 @@
 A prototype lives on a prototype branch (`PROTO_PREFIX` + name, from
 `hooks/lib/proto_branch.py`) in its own git worktree at
 `../<repo>-proto-<name>`, a sibling of the main checkout, so a developer keeps
-working in the main checkout meanwhile. This script never switches the branch
-of, or writes to, any existing checkout, and never fetches.
+working in the main checkout meanwhile. This script never fetches and never
+switches the branch of an existing checkout. Only `remove` deletes one: a
+clean prototype worktree, never the main checkout.
 
 Usage:
     web_prototype_worktree.py status <name> [--repo DIR]
@@ -24,22 +25,27 @@ yet" before it reads anything. A name has at most 64 characters.
 `status` and `create` report one of these states:
     new      no prototype branch; `create` adds the branch and worktree
     resume   the branch exists; `worktree` is `present`, or `missing` when
-             `create` will add one for it; `install` is the dev-server
-             script's install marker: complete, incomplete, or not run
+             `create` will add one for it; when present, `install` is the
+             dev-server script's install marker: complete, incomplete, or
+             not run
     blocked  the target directory holds something else, the branch is
              checked out in the main checkout, its worktree is locked but
-             gone, or another branch's name keeps git from creating it;
+             gone, its gone worktree's directory is back (git worktree
+             prune clears that), or another branch's name keeps git from
+             creating it;
              `reason` names the directory or branch and what to do
 
 A worktree that a rebase or bisect detached counts as on the branch it left;
 `status`, `create`, and `where` then add `in_progress` (rebase or bisect), and
 `remove` refuses until it ends. A worktree whose directory is gone counts as
 missing. `create` then clears only that worktree's registration, never
-another's; when the worktree was mid-operation, that drops the operation's
-state, and `create` reports it as `discarded` (rebase or bisect).
+another's, under the same lock `remove` takes; when the worktree was
+mid-operation, that drops the operation's state, and `create` reports it as
+`discarded` (rebase or bisect).
 
 `remove` holds the dev-server script's worktree lock while it checks and
 removes, so it refuses while a start, stop, find, or install runs there. It
+lists at most `MAX_LISTED_FILES` paths, then a count. It
 refuses while the worktree has any uncommitted change or any ignored
 file outside a wholly ignored directory named in `REGENERATED_DIRS`, at any
 depth (it lists the paths: `git worktree remove` would delete an ignored
@@ -50,7 +56,8 @@ command that restores the worktree.
 Limits: a bare main repository is not supported. Git older than 2.36 lacks
 `worktree list -z`; the script then reads the newline form, which cannot hold a
 path that contains a newline. A worktree with initialized submodules cannot be
-removed: git refuses, and the script relays its message.
+removed: git refuses, and the script relays its message. Each git command
+times out after `GIT_TIMEOUT_S` seconds.
 
 Stdlib-only. See docs/python-hook-contract.md.
 """
