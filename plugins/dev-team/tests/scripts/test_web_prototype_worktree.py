@@ -103,6 +103,29 @@ def _git_at_least(major: int, minor: int) -> bool:
     return tuple(int(part) for part in found.split(".")[:2]) >= (major, minor)
 
 
+def _start_rebase(worktree: Path) -> None:
+    """Leave `worktree` detached by a rebase stopped at an `exec false`, with a
+    clean tree."""
+    _commit(worktree, "page.txt", "proto: page")
+    result = subprocess.run(
+        ["git", "rebase", "--force-rebase", "--exec", "false", "HEAD~1"],
+        cwd=worktree,
+        capture_output=True,
+        text=True,
+        env=hermetic_git_env(),
+        check=False,
+    )
+    assert result.returncode != 0, "the rebase should stop at the exec"
+    assert _git(worktree, "status", "--porcelain") == ""
+
+
+def _start_bisect(worktree: Path) -> None:
+    """Leave `worktree` detached by a bisect over three new commits."""
+    for index in range(3):
+        _commit(worktree, f"p{index}.txt", f"proto: {index}")
+    _git(worktree, "bisect", "start", "HEAD", "HEAD~3")
+
+
 # --- create --------------------------------------------------------------------
 
 
@@ -252,27 +275,27 @@ class TestNameValidation:
             ("-a", '"a"'),
             ("a--b", '"a-b"'),
             ("a-", '"a"'),
-            ("", None),
-            ("--", None),
             ("x/y", '"x-y"'),
             ("../evil", '"evil"'),
         ],
     )
-    def test_refused_names_create_nothing(
-        self, repo: Path, name: str, suggestion: str | None
+    def test_a_refused_name_suggests_one_and_creates_nothing(
+        self, repo: Path, name: str, suggestion: str
     ):
-        message = (
-            refused(repo, "create", "--", name)
-            if name.startswith("-")
-            else refused(repo, "create", name)
-        )
+        message = refused(repo, "create", "--", name)
+
         assert "invalid prototype name" in message
-        if suggestion:
-            assert f"try {suggestion}" in message
-        else:
-            assert "; try " not in message
+        assert f"try {suggestion}" in message
         assert branches(repo) == ["main"]
         assert sorted(p.name for p in repo.parent.iterdir()) == ["app"]
+
+    @pytest.mark.parametrize("name", ["", "--"])
+    def test_a_name_with_nothing_to_keep_suggests_nothing(self, repo: Path, name: str):
+        message = refused(repo, "create", "--", name)
+
+        assert "invalid prototype name" in message
+        assert "; try " not in message
+        assert branches(repo) == ["main"]
 
     @pytest.mark.parametrize("command", ["status", "remove"])
     def test_other_commands_refuse_bad_names_too(self, repo: Path, command: str):
@@ -314,7 +337,41 @@ def _write_install_marker(worktree: Path, state: str) -> None:
     """Record an install result the way the dev-server script does."""
     where = wps.paths(worktree)
     where.state_dir.mkdir(parents=True, exist_ok=True)
-    wps._set_install_state(where, worktree, wps.InstallState(state))
+    wps.set_install_state(where, worktree, wps.InstallState(state))
+
+
+def _occupy_with_a_dir(repo: Path, path: Path) -> None:
+    path.mkdir()
+    (path / "notes.txt").write_text("mine\n")
+
+
+def _occupy_with_a_file(repo: Path, path: Path) -> None:
+    path.write_text("mine\n")
+
+
+def _occupy_with_an_empty_dir(repo: Path, path: Path) -> None:
+    path.mkdir()
+
+
+def _occupy_with_another_worktree(repo: Path, path: Path) -> None:
+    _git(repo, "worktree", "add", "-q", "-b", "issue-12", str(path))
+
+
+def _occupy_with_a_dangling_symlink(repo: Path, path: Path) -> None:
+    path.symlink_to(path.parent / "nowhere")
+
+
+def _snapshot(path: Path) -> object:
+    """What is at `path`: a link target, a file's text, or a directory's
+    entries with their text (`.git` left out)."""
+    if path.is_symlink():
+        return ("link", os.readlink(path))
+    if path.is_file():
+        return ("file", path.read_text())
+    return (
+        "dir",
+        sorted((p.name, p.read_text()) for p in path.iterdir() if p.name != ".git"),
+    )
 
 
 class TestResumeStates:
@@ -389,22 +446,21 @@ class TestResumeStates:
         assert not target(repo, "login").exists()
 
     @pytest.mark.parametrize(
-        "occupant", ["dir", "file", "empty-dir", "other-worktree", "dangling-symlink"]
+        "occupy",
+        [
+            _occupy_with_a_dir,
+            _occupy_with_a_file,
+            _occupy_with_an_empty_dir,
+            _occupy_with_another_worktree,
+            _occupy_with_a_dangling_symlink,
+        ],
+        ids=lambda f: f.__name__.removeprefix("_occupy_with_"),
     )
-    def test_target_directory_holds_something_else(self, repo: Path, occupant: str):
+    def test_target_directory_holds_something_else(self, repo: Path, occupy):
         path = target(repo, "login")
-        if occupant == "dir":
-            path.mkdir()
-            (path / "notes.txt").write_text("mine\n")
-        elif occupant == "file":
-            path.write_text("mine\n")
-        elif occupant == "empty-dir":
-            path.mkdir()
-        elif occupant == "dangling-symlink":
-            path.symlink_to(path.parent / "nowhere")
-        else:
-            _git(repo, "worktree", "add", "-q", "-b", "issue-12", str(path))
+        occupy(repo, path)
         before = worktree_list(repo)
+        contents = _snapshot(path)
 
         report = ok(repo, "status", "login")
         assert report["state"] == "blocked"
@@ -415,12 +471,7 @@ class TestResumeStates:
         assert "run create with another name" in message
         assert "proto/login" not in branches(repo)
         assert worktree_list(repo) == before
-        if occupant == "dir":
-            assert (path / "notes.txt").read_text() == "mine\n"
-        elif occupant == "file":
-            assert path.read_text() == "mine\n"
-        elif occupant == "dangling-symlink":
-            assert path.is_symlink()
+        assert _snapshot(path) == contents
 
     def test_existing_branch_with_occupied_target_is_blocked(self, repo: Path):
         _git(repo, "branch", "proto/login")
@@ -439,6 +490,27 @@ class TestResumeStates:
         assert "main checkout" in refused(repo, "create", "login")
         assert not target(repo, "login").exists()
         assert _git(repo, "branch", "--show-current") == "proto/login"
+
+    def test_a_dangling_symlink_over_a_stale_registration_is_blocked(self, repo: Path):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        shutil.rmtree(path)
+        path.symlink_to(path.parent / "nowhere")
+
+        assert ok(repo, "status", "login")["state"] == "blocked"
+        assert str(path) in refused(repo, "create", "login")
+        assert path.is_symlink()
+
+    def test_a_gone_registration_of_another_branch_names_prune(self, repo: Path):
+        path = target(repo, "login")
+        _git(repo, "worktree", "add", "-q", "-b", "issue-12", str(path))
+        shutil.rmtree(path)
+
+        report = ok(repo, "status", "login")
+
+        assert report["state"] == "blocked"
+        assert "git worktree prune" in report["reason"]
+        assert "issue-12" in report["reason"]
 
 
 def _nothing(repo: Path) -> None:
@@ -766,6 +838,22 @@ def _write_server_state(worktree: Path, state: dict) -> None:
     where.state.write_text(json.dumps(state), encoding="utf-8")
 
 
+def _wait_until(condition, what: str, *, tries: int = 100) -> None:
+    for _ in range(tries):
+        if condition():
+            return
+        time.sleep(0.1)
+    raise AssertionError(f"gave up waiting for {what}")
+
+
+def _reaped_pid() -> int:
+    """The pid of a child that has exited and been reaped: no process this
+    user can see has it, short of the pid being reused at once."""
+    child = subprocess.Popen([sys.executable, "-c", "pass"])
+    child.wait()
+    return child.pid
+
+
 def _start_epoch(pid: int) -> int:
     for _ in range(50):
         epoch = wps.process_start_epoch(pid)
@@ -808,7 +896,7 @@ class TestSafeRemoval:
     @pytest.mark.parametrize(
         "state",
         [
-            {"pid": 999_999, "port": 1, "url": "http://127.0.0.1:1"},  # no start time
+            {"pid": _reaped_pid(), "port": 1, "url": "http://127.0.0.1:1"},
             {
                 "pid": os.getpid(),
                 "port": 1,
@@ -891,10 +979,7 @@ class TestSafeRemoval:
         )
         url = f"http://127.0.0.1:{port}"
         try:
-            for _ in range(100):
-                if wps.http_answers(url):
-                    break
-                time.sleep(0.1)
+            _wait_until(lambda: wps.http_answers(url), f"{url} to answer")
             _write_server_state(
                 path,
                 {
@@ -913,6 +998,17 @@ class TestSafeRemoval:
             os.killpg(server.pid, signal.SIGKILL)
             server.wait()
 
+    def test_remove_is_refused_while_the_server_lock_is_held(self, repo: Path):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+
+        with wps.worktree_lock(wps.paths(path)):
+            message = refused(repo, "remove", "login")
+
+        assert "another start, stop, find, or install is running" in message
+        assert path.exists()
+        ok(repo, "remove", "login")
+
 
 class TestDirtyRemovalIsRefused:
     def test_lists_modified_and_untracked_files(self, repo: Path):
@@ -929,19 +1025,21 @@ class TestDirtyRemovalIsRefused:
         assert path.exists()
         assert (path / "seed.txt").read_text() == "changed\n"
 
-    @pytest.mark.parametrize("change", ["deleted", "staged-new"])
-    def test_deleted_and_staged_files_count(self, repo: Path, change: str):
+    def test_a_deleted_file_counts(self, repo: Path):
         ok(repo, "create", "login")
         path = target(repo, "login")
-        if change == "deleted":
-            (path / "seed.txt").unlink()
-            expected = ["seed.txt"]
-        else:
-            (path / "new.txt").write_text("new\n")
-            _git(path, "add", "new.txt")
-            expected = ["new.txt"]
+        (path / "seed.txt").unlink()
 
-        assert message_lines(refused(repo, "remove", "login")) == expected
+        assert message_lines(refused(repo, "remove", "login")) == ["seed.txt"]
+        assert path.exists()
+
+    def test_a_staged_new_file_counts(self, repo: Path):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        (path / "new.txt").write_text("new\n")
+        _git(path, "add", "new.txt")
+
+        assert message_lines(refused(repo, "remove", "login")) == ["new.txt"]
         assert path.exists()
 
     def test_staged_and_renamed_files_count(self, repo: Path):
@@ -980,8 +1078,28 @@ class TestDirtyRemovalIsRefused:
 
         assert lines == [f"f{n:02}.txt" for n in range(wpw.MAX_LISTED_FILES)]
 
+    def test_a_wholly_ignored_directory_is_listed_once(self, repo: Path):
+        (repo / ".gitignore").write_text("secrets\n")
+        _git(repo, "add", ".gitignore")
+        _git(repo, "commit", "-q", "-m", "chore: ignore")
+        ok(repo, "create", "login")
+        deep = target(repo, "login") / "secrets" / "deep"
+        deep.mkdir(parents=True)
+        for index in range(3):
+            (deep / f"k{index}").write_text("s\n")
 
-# --- adversarial findings -------------------------------------------------------
+        assert message_lines(refused(repo, "remove", "login")) == ["secrets/"]
+
+    def test_a_rename_in_the_working_tree_lists_its_new_path(self, repo: Path):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        (path / "seed.txt").rename(path / "moved.txt")
+        _git(path, "add", "-N", "moved.txt")
+
+        assert message_lines(refused(repo, "remove", "login")) == ["moved.txt"]
+
+
+# --- more create and remove cases ------------------------------------------------
 
 
 class TestCreateLeavesOtherWorktreesAlone:
@@ -1124,65 +1242,9 @@ class TestIgnoredFilesInsideATrackedBuildDirectory:
         assert (path / "build" / "release.keystore").exists()
 
 
-class TestCorrectnessReviewFindings:
-    def test_a_wholly_ignored_directory_is_listed_once(self, repo: Path):
-        (repo / ".gitignore").write_text("secrets\n")
-        _git(repo, "add", ".gitignore")
-        _git(repo, "commit", "-q", "-m", "chore: ignore")
-        ok(repo, "create", "login")
-        deep = target(repo, "login") / "secrets" / "deep"
-        deep.mkdir(parents=True)
-        for index in range(3):
-            (deep / f"k{index}").write_text("s\n")
-
-        assert message_lines(refused(repo, "remove", "login")) == ["secrets/"]
-
-    def test_a_dangling_symlink_over_a_stale_registration_is_blocked(self, repo: Path):
-        ok(repo, "create", "login")
-        path = target(repo, "login")
-        shutil.rmtree(path)
-        path.symlink_to(path.parent / "nowhere")
-
-        assert ok(repo, "status", "login")["state"] == "blocked"
-        assert str(path) in refused(repo, "create", "login")
-        assert path.is_symlink()
-
-    def test_a_rename_in_the_working_tree_lists_its_new_path(self, repo: Path):
-        ok(repo, "create", "login")
-        path = target(repo, "login")
-        (path / "seed.txt").rename(path / "moved.txt")
-        _git(path, "add", "-N", "moved.txt")
-
-        assert message_lines(refused(repo, "remove", "login")) == ["moved.txt"]
-
-
-def _start_rebase(worktree: Path) -> None:
-    """Leave `worktree` detached by a rebase stopped at an `exec false`, with a
-    clean tree."""
-    _commit(worktree, "page.txt", "proto: page")
-    result = subprocess.run(
-        ["git", "rebase", "--force-rebase", "--exec", "false", "HEAD~1"],
-        cwd=worktree,
-        capture_output=True,
-        text=True,
-        env=hermetic_git_env(),
-        check=False,
-    )
-    assert result.returncode != 0, "the rebase should stop at the exec"
-    assert _git(worktree, "status", "--porcelain") == ""
-
-
-class TestRoundTwoReviewFindings:
-    def test_remove_is_refused_while_the_server_lock_is_held(self, repo: Path):
-        ok(repo, "create", "login")
-        path = target(repo, "login")
-
-        with wps.worktree_lock(wps.paths(path)):
-            message = refused(repo, "remove", "login")
-
-        assert "another start, stop, find, or install is running" in message
-        assert path.exists()
-        ok(repo, "remove", "login")
+class TestOperationsInProgress:
+    """A rebase or bisect detaches HEAD; the worktree still counts as on the
+    branch it left."""
 
     def test_a_rebase_in_a_prototype_worktree_keeps_it_the_prototype(self, repo: Path):
         ok(repo, "create", "login")
@@ -1208,9 +1270,7 @@ class TestRoundTwoReviewFindings:
     def test_a_bisect_in_a_prototype_worktree_keeps_it_the_prototype(self, repo: Path):
         ok(repo, "create", "login")
         path = target(repo, "login")
-        for index in range(3):
-            _commit(path, f"p{index}.txt", f"proto: {index}")
-        _git(path, "bisect", "start", "HEAD", "HEAD~3")
+        _start_bisect(path)
 
         here = ok(path, "where")
 
@@ -1226,35 +1286,32 @@ class TestRoundTwoReviewFindings:
         assert report["state"] == "blocked"
         assert "main checkout" in report["reason"]
 
-    def test_a_gone_registration_of_another_branch_names_prune(self, repo: Path):
-        path = target(repo, "login")
-        _git(repo, "worktree", "add", "-q", "-b", "issue-12", str(path))
-        shutil.rmtree(path)
-
-        report = ok(repo, "status", "login")
-
-        assert report["state"] == "blocked"
-        assert "git worktree prune" in report["reason"]
-        assert "issue-12" in report["reason"]
-
-
-class TestRoundThreeReviewFindings:
-    @pytest.mark.parametrize("relative", [False, True], ids=["absolute", "relative"])
-    @pytest.mark.parametrize("operation", ["rebase", "bisect"])
+    @pytest.mark.parametrize(
+        "relative",
+        [
+            False,
+            pytest.param(
+                True,
+                marks=pytest.mark.skipif(
+                    not _git_at_least(2, 48),
+                    reason="git before 2.48 has no worktree.useRelativePaths",
+                ),
+            ),
+        ],
+        ids=["absolute", "relative"],
+    )
+    @pytest.mark.parametrize(
+        ("operation", "start"),
+        [("rebase", _start_rebase), ("bisect", _start_bisect)],
+        ids=["rebase", "bisect"],
+    )
     def test_a_gone_worktree_mid_operation_is_resumed_at_the_target(
-        self, repo: Path, tmp_path: Path, operation: str, relative: bool
+        self, repo: Path, tmp_path: Path, operation: str, start, relative: bool
     ):
-        if relative and not _git_at_least(2, 48):
-            pytest.skip("git before 2.48 has no worktree.useRelativePaths")
         elsewhere = tmp_path / "elsewhere"
         config = ["-c", f"worktree.useRelativePaths={str(relative).lower()}"]
         _git(repo, *config, "worktree", "add", "-q", "-b", "proto/x", str(elsewhere))
-        if operation == "rebase":
-            _start_rebase(elsewhere)
-        else:
-            for index in range(3):
-                _commit(elsewhere, f"p{index}.txt", f"proto: {index}")
-            _git(elsewhere, "bisect", "start", "HEAD", "HEAD~3")
+        start(elsewhere)
         shutil.rmtree(elsewhere)
 
         status = ok(repo, "status", "x")
@@ -1271,3 +1328,52 @@ class TestRoundThreeReviewFindings:
         assert "in_progress" not in ok(repo, "status", "x")
         assert created["path"] == str(target(repo, "x"))
         assert _git(target(repo, "x"), "branch", "--show-current") == "proto/x"
+
+
+def _git_wrapper(tmp_path: Path, monkeypatch, case: str) -> None:
+    """Put a `git` first on PATH that runs the real one, except for the
+    commands `case` (a shell case pattern and action) catches first."""
+    real = shutil.which("git")
+    assert real
+    bin_dir = tmp_path / "wrapper-bin"
+    bin_dir.mkdir()
+    wrapper = bin_dir / "git"
+    wrapper.write_text(f'#!/bin/sh\ncase " $* " in\n{case}\nesac\nexec "{real}" "$@"\n')
+    wrapper.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+
+
+class TestGitWithoutNulSeparatedWorktreeList:
+    """git before 2.36 has no `worktree list -z`; the newline form is read."""
+
+    def test_list_and_status_read_the_newline_form(
+        self, repo: Path, tmp_path: Path, monkeypatch
+    ):
+        spaced = tmp_path / "my proto"
+        _git(repo, "worktree", "add", "-q", "-b", "proto/login", str(spaced))
+        _git_wrapper(
+            tmp_path,
+            monkeypatch,
+            """  *" worktree list --porcelain -z "*) echo "unknown switch" >&2; exit 129;;""",
+        )
+
+        listed = ok(repo, "list")["prototypes"]
+
+        assert listed == [
+            {"name": "login", "path": str(spaced), "branch": "proto/login"}
+        ]
+        assert ok(repo, "status", "login")["path"] == str(spaced)
+
+
+class TestGitRefusesTheRemoval:
+    def test_gits_message_is_relayed_and_the_worktree_stays(self, repo: Path):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        _git(repo, "worktree", "lock", "--reason", "kept", str(path))
+
+        message = refused(repo, "remove", "login")
+
+        assert message.startswith("web-prototype worktree: git worktree failed: ")
+        assert "locked" in message
+        assert path.is_dir()
+        assert "proto/login" in branches(repo)

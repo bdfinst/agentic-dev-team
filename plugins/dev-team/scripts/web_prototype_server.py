@@ -1179,7 +1179,7 @@ def install_state(where: Paths, repo: Path) -> InstallState | None:
     return state
 
 
-def _set_install_state(where: Paths, repo: Path, state: InstallState) -> None:
+def set_install_state(where: Paths, repo: Path, state: InstallState) -> None:
     _write_atomic(
         where.install_marker, f"{state.value}\n{_lockfile_fingerprint(repo)}\n"
     )
@@ -1210,10 +1210,10 @@ def _install_locked(
 ) -> int:
     command = detect(DiskFiles(repo)).install_command
     if command is None:
-        _set_install_state(where, repo, InstallState.COMPLETE)
+        set_install_state(where, repo, InstallState.COMPLETE)
         print("nothing to install: no lockfile found", file=out)
         return EXIT_OK
-    _set_install_state(where, repo, InstallState.INCOMPLETE)
+    set_install_state(where, repo, InstallState.INCOMPLETE)
     print(f"installing dependencies: {command}", file=out, flush=True)
     code, output = rt.run_install(command, repo)
     if code != 0:
@@ -1224,7 +1224,7 @@ def _install_locked(
         )
         print("\n".join(output.splitlines()[-LOG_TAIL_LINES:]), file=err)
         return EXIT_FAILED
-    _set_install_state(where, repo, InstallState.COMPLETE)
+    set_install_state(where, repo, InstallState.COMPLETE)
     print("dependencies installed", file=out)
     return EXIT_OK
 
