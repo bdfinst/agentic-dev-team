@@ -1,4 +1,4 @@
-"""Unit tests for scripts/web_prototype_inventory.py (epic #2555, slice 6).
+"""Unit tests for scripts/web_prototype_inventory.py.
 
 Behavioural. Tests that exercise the git layer (exit codes, stderr, default
 branch, deleted files, the CLI flags) and one test per framework fixture run the
@@ -34,6 +34,12 @@ from git_fixtures import git, init, isolate_git
 from web_prototype_inventory import ChangedFile, build_report
 
 SCRIPT = _SCRIPTS / "web_prototype_inventory.py"
+PREFIX = "web_prototype_inventory: "
+THRESHOLDS = {
+    "routes": inventory_module.MAX_ROUTES,
+    "clusters": inventory_module.MAX_CLUSTERS,
+    "isolated_entities": inventory_module.MAX_ISOLATED_ENTITIES,
+}
 FIXTURES = Path(__file__).parent / "fixtures" / "web_prototype_inventory"
 
 
@@ -251,7 +257,7 @@ class TestEmptyDiff:
                 "available": False,
                 "over_scope": False,
                 "reasons": [],
-                "thresholds": {"routes": 3, "clusters": 2, "isolated_entities": 2},
+                "thresholds": THRESHOLDS,
             },
         }
 
@@ -311,7 +317,8 @@ class TestGitFailure:
 
         assert result.returncode == 2
         assert result.stdout == ""
-        assert result.stderr.strip()
+        assert result.stderr.startswith(f"{PREFIX}invalid base ref 'no-such-ref': ")
+        assert result.stderr.count("\n") == 1
 
     @pytest.mark.parametrize("base", ["--output=pwned", "-x", "--stat"])
     def test_a_base_that_looks_like_a_git_option_is_rejected(self, tmp_path, base):
@@ -321,7 +328,7 @@ class TestGitFailure:
 
         assert result.returncode == 2
         assert result.stdout == ""
-        assert result.stderr.strip()
+        assert result.stderr.startswith(f"{PREFIX}invalid base ref {base!r}: ")
         assert not any(repo.glob("pwned*"))
 
     def test_no_default_branch_exits_2(self, tmp_path):
@@ -331,7 +338,10 @@ class TestGitFailure:
 
         assert result.returncode == 2
         assert result.stdout == ""
-        assert result.stderr.strip()
+        assert result.stderr == (
+            f"{PREFIX}no default branch: origin/HEAD, main, and master all fail"
+            " to resolve\n"
+        )
 
     def test_a_directory_that_is_not_a_repository_reports_gits_own_error(
         self, tmp_path
@@ -1284,18 +1294,16 @@ class TestEntities:
 
 class TestScopeCheck:
     @pytest.mark.parametrize(
-        ("routes", "clusters", "isolated", "over"),
+        ("over_by", "over"),
         [
-            pytest.param(3, 2, 2, False, id="at-every-limit"),
-            pytest.param(4, 1, 0, True, id="routes"),
-            pytest.param(1, 3, 0, True, id="clusters"),
-            pytest.param(1, 1, 3, True, id="isolated-entities"),
+            pytest.param({}, False, id="at-every-limit"),
+            pytest.param({"routes": 1}, True, id="routes"),
+            pytest.param({"clusters": 1}, True, id="clusters"),
+            pytest.param({"isolated_entities": 1}, True, id="isolated-entities"),
         ],
     )
-    def test_over_scope_only_when_a_count_is_strictly_greater(
-        self, routes, clusters, isolated, over
-    ):
-        counts = {"routes": routes, "clusters": clusters, "isolated_entities": isolated}
+    def test_over_scope_only_when_a_count_is_strictly_greater(self, over_by, over):
+        counts = {key: limit + over_by.get(key, 0) for key, limit in THRESHOLDS.items()}
 
         check = inventory_module.scope_check(
             {"stack": ["react-router"], "counts": counts}
@@ -1324,16 +1332,14 @@ class TestScopeCheck:
             [],
         )
 
-    def test_thresholds_are_published_in_the_result(self):
-        counts = {"routes": 0, "clusters": 0, "isolated_entities": 0}
+    @pytest.mark.parametrize("key", sorted(THRESHOLDS))
+    def test_one_count_past_its_limit_is_the_only_reason(self, key):
+        counts = {**THRESHOLDS, key: THRESHOLDS[key] + 1}
 
         check = inventory_module.scope_check({"stack": ["x"], "counts": counts})
 
-        assert check["thresholds"] == {
-            "routes": 3,
-            "clusters": 2,
-            "isolated_entities": 2,
-        }
+        assert (check["over_scope"], check["reasons"]) == (True, [key])
+        assert check["thresholds"] == THRESHOLDS
 
     def test_cli_scope_flag_prints_only_stack_counts_and_scope(self, tmp_path):
         pages = {
@@ -1753,6 +1759,38 @@ class TestWhatARouteRenders:
             {"route": "/orders", "file": "src/pages/Orders.tsx"},
         ]
         assert report["flows"] == [{"from": "/orders", "to": "/"}]
+
+    def test_a_barrel_cycle_ends_at_the_last_file_it_reached(self):
+        files = {
+            "src/App.tsx": (
+                'import { Route, Routes } from "react-router-dom";\n'
+                'import { Orders } from "./pages";\n'
+                "export default () => <Routes>"
+                '<Route path="/orders" element={<Orders />} /></Routes>;\n'
+            ),
+            "src/pages/index.ts": 'export { Orders } from "./more";\n',
+            "src/pages/more.ts": 'export { Orders } from "./index";\n',
+        }
+
+        report = report_for(files)
+
+        assert report["screens"] == [{"route": "/orders", "file": "src/pages/more.ts"}]
+
+
+class TestTwoFrameworksInOnePrototype:
+    def test_routes_merge_and_the_first_framework_wins_a_shared_path(self):
+        files = {**fixture_files("next-app"), **fixture_files("next-pages")}
+
+        report = report_for(files)
+
+        app = {r["path"]: r for r in report_for(fixture_files("next-app"))["routes"]}
+        pages = report_for(fixture_files("next-pages"))["routes"]
+        assert report["stack"] == ["next-app", "next-pages"]
+        assert set(app) & {r["path"] for r in pages}  # the fixtures share paths
+        assert report["routes"] == sorted(
+            [*app.values(), *(r for r in pages if r["path"] not in app)],
+            key=lambda r: r["path"],
+        )
 
 
 class TestTestDataIsNotAnEntity:
