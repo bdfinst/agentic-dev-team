@@ -945,7 +945,7 @@ def _start_rebase(worktree: Path) -> None:
 
 
 class TestRoundTwoReviewFindings:
-    def test_remove_waits_for_no_one_holding_the_server_lock(self, repo: Path):
+    def test_remove_is_refused_while_the_server_lock_is_held(self, repo: Path):
         ok(repo, "create", "login")
         path = target(repo, "login")
 
