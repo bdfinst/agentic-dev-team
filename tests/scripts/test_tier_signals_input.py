@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -20,9 +21,9 @@ from tier_signals import contract, input_signals
 
 RUN_ID = "run-1"
 TASK_TYPE = "worker:code-review"
-PRIOR_FAILURES = input_signals.PRIOR_FAILURES
-DAY = input_signals.SECONDS_PER_DAY
-WINDOW = input_signals.PRIOR_WINDOW_DAYS * DAY
+DAY = 86400
+WINDOW = 7 * DAY
+PRIOR_FAILURES = 2
 NOW = 10_000_000.0
 SONNET_USABLE = input_signals.usable_chars("sonnet")
 OPUS_USABLE = input_signals.usable_chars("opus")
@@ -80,13 +81,9 @@ def fired_ids(done: subprocess.CompletedProcess[str]) -> list[str]:
     return [s["id"] for s in json.loads(done.stdout)["signals"]]
 
 
-def test_window_constants_are_pinned() -> None:
-    # Retuning a window or the ratio must update the plan (tier escalation slice) and this test.
-    assert (
-        input_signals.USABLE_FRACTION_PERCENT,
-        input_signals.CHARS_PER_TOKEN,
-        input_signals.TIER_WINDOW_TOKENS,
-    ) == (40, 4, {"haiku": 200_000, "sonnet": 200_000, "opus": 1_000_000})
+def test_usable_window_is_forty_percent_of_the_window_in_chars() -> None:
+    assert input_signals.usable_chars("sonnet") == 320_000
+    assert input_signals.usable_chars("opus") == 1_600_000
 
 
 def test_input_at_the_start_tier_window_does_not_fire(tmp_path: Path) -> None:
@@ -153,7 +150,9 @@ def test_opus_agent_over_its_window_stops(tmp_path: Path) -> None:
 def test_full_model_id_agent_is_never_changed(tmp_path: Path) -> None:
     done = run_decide(tmp_path, input_size=OPUS_USABLE + 1, model="claude-sonnet-5-5")
     assert done.returncode == 0, done.stderr
-    assert json.loads(done.stdout)["escalatable"] is False
+    out = json.loads(done.stdout)
+    assert out["escalatable"] is False
+    assert out["dispatch"] == "claude-sonnet-5-5"
 
 
 def test_signal_result_shapes(tmp_path: Path) -> None:
@@ -209,10 +208,6 @@ def prior_failure_fires(tmp_path: Path, rows: list[dict]) -> bool:
     return input_signals.prior_failure(ctx) is not None
 
 
-def test_thresholds_for_history_are_pinned() -> None:
-    assert (PRIOR_FAILURES, input_signals.PRIOR_WINDOW_DAYS) == (2, 7)
-
-
 @pytest.mark.parametrize(
     ("count", "fires"), [(PRIOR_FAILURES - 1, False), (PRIOR_FAILURES, True)]
 )
@@ -228,8 +223,8 @@ def test_failure_on_the_window_edge_counts(tmp_path: Path) -> None:
     assert prior_failure_fires(tmp_path, rows) is True
 
 
-def test_failures_one_day_past_the_edge_lapse(tmp_path: Path) -> None:
-    rows = [outcome_row(NOW - WINDOW - DAY)] * PRIOR_FAILURES
+def test_failures_one_second_past_the_edge_lapse(tmp_path: Path) -> None:
+    rows = [outcome_row(NOW - WINDOW - 1)] * PRIOR_FAILURES
     assert prior_failure_fires(tmp_path, rows) is False
 
 
@@ -243,18 +238,51 @@ def test_failures_of_another_task_type_do_not_count(tmp_path: Path) -> None:
     assert prior_failure_fires(tmp_path, rows) is False
 
 
-def test_passing_outcomes_do_not_count_or_cancel(tmp_path: Path) -> None:
+def test_passing_outcomes_do_not_count(tmp_path: Path) -> None:
+    passes = [outcome_row(NOW - 1, result="pass")] * 5
+    assert prior_failure_fires(tmp_path, passes) is False
+
+
+def test_passing_outcomes_do_not_cancel_failures(tmp_path: Path) -> None:
     fails = [outcome_row(NOW - 1)] * PRIOR_FAILURES
     passes = [outcome_row(NOW - 1, result="pass")] * 5
     assert prior_failure_fires(tmp_path, passes + fails) is True
-    assert prior_failure_fires(tmp_path / "x", passes) is False
+
+
+def test_rows_with_a_non_numeric_timestamp_are_ignored(tmp_path: Path) -> None:
+    rows = [outcome_row("yesterday")] * PRIOR_FAILURES
+    assert prior_failure_fires(tmp_path, rows) is False
+
+
+def test_prior_failure_result_shape(tmp_path: Path) -> None:
+    for n in range(PRIOR_FAILURES):
+        tier_log.append_row(tmp_path, outcome_row(NOW - n))
+    ctx = contract.Ctx(
+        "worker",
+        "s",
+        TASK_TYPE,
+        "review",
+        (),
+        RUN_ID,
+        "sonnet",
+        None,
+        tmp_path,
+        lambda: NOW,
+        tmp_path,
+    )
+    result = input_signals.prior_failure(ctx)
+    assert (result.kind, result.base, result.tier) == ("step", "start", None)
+
+
+def test_haiku_start_overflows_straight_to_opus(tmp_path: Path) -> None:
+    done = run_decide(tmp_path, input_size=SONNET_USABLE + 1, model="haiku")
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout)["dispatch"] == "opus"
 
 
 def test_prior_failure_raises_one_tier_through_decide(tmp_path: Path) -> None:
     root = tmp_path / "repo"
     root.mkdir()
-    import time
-
     for n in range(PRIOR_FAILURES):
         tier_log.append_row(root, outcome_row(time.time() - n))
     done = run_decide(tmp_path)

@@ -6,7 +6,8 @@ signal does not fire.
 
 `prior-failure` counts `fail` outcome rows (written by `record-outcome`) in the
 tier log for this task type at the start tier, inside the last
-`PRIOR_WINDOW_DAYS` days (the boundary day is inclusive), using `ctx.clock`.
+`PRIOR_WINDOW_DAYS * 86400` seconds (a row exactly that old counts), using
+`ctx.clock`. Failures from the current run count too.
 """
 
 from __future__ import annotations
@@ -17,10 +18,9 @@ import tier_ladder
 import tier_log
 from tier_signals import contract
 
-# Window facts come from the `context-loading-protocol` skill: a 200K window,
-# or 1M on a 1M-window model, with context kept under 40% of the window. The
-# repo records no per-alias window, so haiku and sonnet take the 200K window
-# and opus the 1M window; correct this table when an alias's window differs.
+# The 40% ceiling comes from the `context-loading-protocol` skill, which names
+# 200K and 1M windows. The repo records no per-alias window, so the table below
+# is an assumption (haiku and sonnet 200K, opus 1M); correct it when an alias differs.
 USABLE_FRACTION_PERCENT = 40
 CHARS_PER_TOKEN = 4
 TIER_WINDOW_TOKENS = {
