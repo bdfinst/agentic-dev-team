@@ -1,0 +1,62 @@
+"""plugins/dev-team/scripts/lib/tier_signals/contract.py — signal contract.
+
+A signal module exposes `SIGNALS`, a list of functions `(ctx: Ctx) -> Result | None`.
+A signal returns None when it does not fire.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+KIND_STEP = "step"
+KIND_FLOOR = "floor"
+KIND_FIT = "fit"
+KIND_STOP = "stop"
+KINDS: tuple[str, ...] = (KIND_STEP, KIND_FLOOR, KIND_FIT, KIND_STOP)
+
+BASE_START = "start"
+BASE_FAILED_ATTEMPT = "failed_attempt"
+BASE_VERIFIER = "verifier"
+BASES: tuple[str, ...] = (BASE_START, BASE_FAILED_ATTEMPT, BASE_VERIFIER)
+
+DISPATCH_REVIEW = "review"
+DISPATCH_BUILD = "build"
+DISPATCH_KINDS: tuple[str, ...] = (DISPATCH_REVIEW, DISPATCH_BUILD)
+
+
+@dataclass(frozen=True)
+class Ctx:
+    """What a signal may read about one dispatch."""
+
+    agent: str
+    skill: str
+    task_type: str
+    dispatch_kind: str
+    scope_files: tuple[str, ...]
+    run_id: str
+    start: str
+    failed_attempt_tier: str | None
+    evidence_dir: Path
+    clock: Callable[[], float]
+
+
+@dataclass(frozen=True)
+class Result:
+    """A fired signal. `tier` is set for floor and fit kinds only."""
+
+    id: str
+    kind: str
+    base: str
+    tier: str | None
+    evidence: str
+
+    def __post_init__(self) -> None:
+        if self.kind not in KINDS:
+            raise ValueError(f"unknown result kind: {self.kind!r}")
+        if self.base not in BASES:
+            raise ValueError(f"unknown result base: {self.base!r}")
+
+
+Signal = Callable[[Ctx], Result | None]
