@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -16,10 +17,14 @@ SCRIPT = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "escalate_tier.py"
 LIB = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "lib"
 sys.path.insert(0, str(LIB))
 
-from tier_signals import change_signals
+from tier_signals import change_signals, contract
 
 FILES_N = change_signals.FILES_N
 LINES_N = change_signals.LINES_N
+CHURN_N = change_signals.CHURN_N
+FIX_N = change_signals.FIX_N
+WINDOW_DAYS = change_signals.WINDOW_DAYS
+DAY = 86400
 RUN_ID = "run-1"
 
 
@@ -33,7 +38,13 @@ def numstat(files: int, lines: int, renames: int = 0) -> str:
 
 
 def decide(
-    tmp_path: Path, numstat_text: str | None, dispatch_kind: str = "review"
+    tmp_path: Path,
+    numstat_text: str | None = None,
+    dispatch_kind: str = "review",
+    *,
+    scope_files: tuple[str, ...] = (),
+    risk_text: str | None = None,
+    repo_files: dict[str, str] | None = None,
 ) -> dict:
     agents = tmp_path / "agents"
     evidence = tmp_path / "evidence"
@@ -45,6 +56,12 @@ def decide(
     )
     if numstat_text is not None:
         (evidence / "numstat.txt").write_text(numstat_text, encoding="utf-8")
+    if risk_text is not None:
+        (evidence / "risk.json").write_text(risk_text, encoding="utf-8")
+    for relative, text in (repo_files or {}).items():
+        target = root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k != "DEV_TEAM_TIER_ESCALATION"}
     env["DEV_TEAM_TIER_ESCALATION"] = "on"
     env["DEV_TEAM_AGENTS_DIR"] = str(agents)
@@ -68,6 +85,7 @@ def decide(
             dispatch_kind,
             "--evidence-dir",
             str(evidence),
+            *[arg for path in scope_files for arg in ("--scope-file", path)],
         ],
         capture_output=True,
         text=True,
@@ -79,8 +97,12 @@ def decide(
     return json.loads(done.stdout)
 
 
-def fired(output: dict) -> bool:
-    return any(s["id"] == "large-change" for s in output["signals"])
+def fired(output: dict, signal_id: str = "large-change") -> bool:
+    return any(s["id"] == signal_id for s in output["signals"])
+
+
+def evidence_of(output: dict, signal_id: str) -> str:
+    return next(s["evidence"] for s in output["signals"] if s["id"] == signal_id)
 
 
 @pytest.mark.parametrize("renames", [0, 5], ids=["plain", "with-renames"])
@@ -123,3 +145,376 @@ def test_large_change_stays_silent_on_missing_or_unparseable_numstat(
 def test_numstat_counts_added_plus_deleted_and_binary_as_a_file_without_lines() -> None:
     text = "3\t4\ta.py\n-\t-\tlogo.png\n0\t0\told/x.py => new/x.py\n"
     assert change_signals.parse_numstat(text) == (3, 7)
+
+
+# --- change-risk: saved get_risk output ---------------------------------------
+
+HOT = CHURN_N + 1
+
+
+def risk_decide(tmp_path: Path, risk: object, scope: tuple[str, ...] = ("src/a.py",)):
+    return decide(tmp_path, risk_text=json.dumps(risk), scope_files=scope)
+
+
+def test_change_risk_fires_on_a_scope_file_above_churn_and_names_it(
+    tmp_path: Path,
+) -> None:
+    risk = {"src/a.py": {"churn": HOT}, "src/unrelated.py": {"churn": 99}}
+    output = risk_decide(tmp_path, risk)
+    assert fired(output, "change-risk")
+    assert "src/a.py" in evidence_of(output, "change-risk")
+    assert "unrelated" not in evidence_of(output, "change-risk")
+    assert output["dispatch"] == "opus"
+
+
+def test_change_risk_ignores_a_hot_file_outside_the_scope(tmp_path: Path) -> None:
+    output = risk_decide(tmp_path, {"src/other.py": {"churn": 99}})
+    assert not fired(output, "change-risk")
+
+
+def test_change_risk_does_not_fire_at_the_churn_limit(tmp_path: Path) -> None:
+    output = risk_decide(tmp_path, {"src/a.py": {"churn": CHURN_N}})
+    assert not fired(output, "change-risk")
+    assert output["dispatch"] == "sonnet"
+
+
+@pytest.mark.parametrize(
+    "risk",
+    [
+        {"src/a.py": HOT},
+        {"src/a.py": {"commits_90d": HOT}},
+        [{"path": "src/a.py", "churn": HOT}],
+        [{"path": "./src/a.py", "commits_90d": HOT}],
+        {"files": [{"path": "src/a.py", "churn": HOT}]},
+        {"files": {"src/a.py": {"churn": HOT}}},
+    ],
+    ids=[
+        "path-to-int",
+        "commits-90d",
+        "list",
+        "dot-slash",
+        "wrapped-list",
+        "wrapped-map",
+    ],
+)
+def test_change_risk_accepts_each_documented_risk_shape(
+    tmp_path: Path, risk: object
+) -> None:
+    assert fired(risk_decide(tmp_path, risk), "change-risk")
+
+
+@pytest.mark.parametrize(
+    "risk_text",
+    ["42", '"text"', "null", '{"src/a.py": "9"}', '{"src/a.py": true}'],
+    ids=["number", "string", "null", "string-count", "bool-count"],
+)
+def test_change_risk_treats_a_wrong_shaped_risk_file_as_no_fire_and_skips_the_fallback(
+    tmp_path: Path, risk_text: str
+) -> None:
+    output = decide(
+        tmp_path,
+        risk_text=risk_text,
+        scope_files=("src/a.py",),
+        repo_files={"CODEOWNERS": "src/ @team\n"},
+    )
+    assert not fired(output, "change-risk")
+    assert output["dispatch"] == "sonnet"
+
+
+@pytest.mark.parametrize("risk_text", ["", "not json"], ids=["empty", "garbage"])
+def test_change_risk_treats_an_unparseable_risk_file_as_no_fire_and_skips_the_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, risk_text: str
+) -> None:
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    (plain / "CODEOWNERS").write_text("src/ @team\n", encoding="utf-8")
+    monkeypatch.chdir(plain)
+    ctx = ctx_for(tmp_path, "src/a.py")
+    (ctx.evidence_dir / "risk.json").write_text(risk_text, encoding="utf-8")
+    assert change_signals.change_risk(ctx) is None
+
+
+def test_change_risk_skips_a_bad_entry_but_keeps_the_good_ones(tmp_path: Path) -> None:
+    risk = [
+        {"churn": 99},
+        {"path": "src/a.py"},
+        "junk",
+        {"path": "src/a.py", "churn": HOT},
+    ]
+    assert fired(risk_decide(tmp_path, risk), "change-risk")
+
+
+def test_change_risk_fires_for_build_dispatches_too(tmp_path: Path) -> None:
+    output = decide(
+        tmp_path,
+        dispatch_kind="build",
+        risk_text=json.dumps({"src/a.py": HOT}),
+        scope_files=("src/a.py",),
+    )
+    assert fired(output, "change-risk")
+
+
+# --- change-risk: CODEOWNERS fallback through the CLI --------------------------
+
+
+@pytest.mark.parametrize(
+    ("relative", "text", "scope", "fires"),
+    [
+        ("CODEOWNERS", "src/ @team\n", "src/a.py", True),
+        (".github/CODEOWNERS", "src/ @team\n", "src/a.py", True),
+        ("docs/CODEOWNERS", "src/ @team\n", "src/a.py", True),
+        (".github/CODEOWNERS", "* @team\n", "src/a.py", False),
+        (".github/CODEOWNERS", "/* @team\n", "src/a.py", False),
+        (".github/CODEOWNERS", "* @team\n/other/ @x\n", "src/a.py", False),
+        (".github/CODEOWNERS", "* @team\nsrc/ @x\n", "src/a.py", True),
+        (".github/CODEOWNERS", "src/\n", "src/a.py", False),
+        (".github/CODEOWNERS", "# src/ @team\n", "src/a.py", False),
+    ],
+    ids=[
+        "root",
+        "dot-github",
+        "docs",
+        "catch-all",
+        "root-glob-catch-all",
+        "catch-all-plus-unrelated",
+        "catch-all-plus-specific",
+        "pattern-without-owner",
+        "commented-out",
+    ],
+)
+def test_change_risk_fallback_counts_only_non_catch_all_codeowners_matches(
+    tmp_path: Path, relative: str, text: str, scope: str, fires: bool
+) -> None:
+    output = decide(tmp_path, scope_files=(scope,), repo_files={relative: text})
+    assert fired(output, "change-risk") is fires
+    assert output["dispatch"] == ("opus" if fires else "sonnet")
+
+
+def test_change_risk_does_not_fire_without_codeowners_or_git_and_exits_zero(
+    tmp_path: Path,
+) -> None:
+    output = decide(tmp_path, scope_files=("src/a.py",))
+    assert not fired(output, "change-risk")
+    assert output["dispatch"] == "sonnet"
+
+
+def test_change_risk_without_scope_files_does_not_fire(tmp_path: Path) -> None:
+    output = decide(tmp_path, repo_files={"CODEOWNERS": "src/ @team\n"})
+    assert not fired(output, "change-risk")
+
+
+# --- change-risk: git log fallback with an injected clock ----------------------
+
+NOW = 1_800_000_000.0  # fixed clock; commits are dated relative to it
+
+
+def git(repo: Path, *args: str, when: float | None = None) -> None:
+    env = {
+        **os.environ,
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_SYSTEM": os.devnull,
+    }
+    if when is not None:
+        stamp = f"{int(when)} +0000"
+        env["GIT_AUTHOR_DATE"] = env["GIT_COMMITTER_DATE"] = stamp
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+        cwd=repo,
+        env=env,
+        check=True,
+        capture_output=True,
+    )
+
+
+def commit(repo: Path, path: str, subject: str, when: float) -> None:
+    target = repo / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("a", encoding="utf-8") as handle:
+        handle.write(f"{subject}\n")
+    git(repo, "add", path)
+    git(repo, "commit", "-m", subject, when=when)
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    root = tmp_path / "repo"
+    root.mkdir()
+    git(root, "init", "-q")
+    monkeypatch.chdir(root)
+    return root
+
+
+def ctx_for(tmp_path: Path, *scope: str, clock: Callable[[], float] = lambda: NOW):
+    evidence = tmp_path / "evidence"
+    evidence.mkdir(exist_ok=True)
+    return contract.Ctx(
+        agent="worker",
+        skill="code-review",
+        task_type="worker:code-review",
+        dispatch_kind="review",
+        scope_files=scope,
+        run_id=RUN_ID,
+        start="sonnet",
+        failed_attempt_tier=None,
+        evidence_dir=evidence,
+        clock=clock,
+    )
+
+
+def commits_in_window(
+    repo: Path, path: str, count: int, subject: str = "feat: x"
+) -> None:
+    for n in range(count):
+        commit(repo, path, f"{subject} {n}", NOW - (n + 1) * DAY)
+
+
+def test_git_fallback_fires_when_commits_in_the_window_exceed_churn(
+    repo: Path, tmp_path: Path
+) -> None:
+    commits_in_window(repo, "src/a.py", CHURN_N + 1)
+    result = change_signals.change_risk(ctx_for(tmp_path, "src/a.py"))
+    assert result is not None
+    assert "src/a.py" in result.evidence
+    assert result.kind == contract.KIND_STEP
+    assert result.base == contract.BASE_START
+
+
+def test_git_fallback_does_not_fire_at_the_churn_limit(
+    repo: Path, tmp_path: Path
+) -> None:
+    commits_in_window(repo, "src/a.py", CHURN_N)
+    assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
+
+
+def test_git_fallback_fires_when_fix_commits_exceed_the_fix_limit(
+    repo: Path, tmp_path: Path
+) -> None:
+    commits_in_window(repo, "src/a.py", FIX_N + 1, subject="fix(core): bug")
+    result = change_signals.change_risk(ctx_for(tmp_path, "src/a.py"))
+    assert result is not None
+    assert "fix" in result.evidence
+
+
+def test_git_fallback_does_not_fire_at_the_fix_limit(
+    repo: Path, tmp_path: Path
+) -> None:
+    commits_in_window(repo, "src/a.py", FIX_N, subject="Fix: bug")
+    assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
+
+
+def test_git_fallback_does_not_count_subjects_that_only_start_with_fix_letters(
+    repo: Path, tmp_path: Path
+) -> None:
+    commits_in_window(repo, "src/a.py", FIX_N + 1, subject="fixture: data")
+    assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
+
+
+def test_git_fallback_ignores_commits_older_than_the_window(
+    repo: Path, tmp_path: Path
+) -> None:
+    for n in range(CHURN_N + 1):
+        commit(repo, "src/a.py", f"feat: old {n}", NOW - WINDOW_DAYS * DAY - 3600 - n)
+    assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
+
+
+def test_git_fallback_counts_a_commit_on_the_window_edge(
+    repo: Path, tmp_path: Path
+) -> None:
+    for n in range(CHURN_N + 1):
+        commit(repo, "src/a.py", f"feat: edge {n}", NOW - WINDOW_DAYS * DAY + n)
+    assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is not None
+
+
+def test_git_fallback_measures_the_window_from_the_injected_clock(
+    repo: Path, tmp_path: Path
+) -> None:
+    commits_in_window(repo, "src/a.py", CHURN_N + 1)
+    later = lambda: NOW + (WINDOW_DAYS + 1) * DAY
+    assert (
+        change_signals.change_risk(ctx_for(tmp_path, "src/a.py", clock=later)) is None
+    )
+
+
+def test_git_fallback_counts_only_the_scope_files(repo: Path, tmp_path: Path) -> None:
+    commits_in_window(repo, "src/busy.py", CHURN_N + 1)
+    commit(repo, "src/quiet.py", "feat: once", NOW - DAY)
+    assert change_signals.change_risk(ctx_for(tmp_path, "src/quiet.py")) is None
+
+
+def test_git_fallback_is_skipped_when_a_risk_file_exists(
+    repo: Path, tmp_path: Path
+) -> None:
+    commits_in_window(repo, "src/a.py", CHURN_N + 1)
+    ctx = ctx_for(tmp_path, "src/a.py")
+    (ctx.evidence_dir / "risk.json").write_text('{"src/a.py": 1}', encoding="utf-8")
+    assert change_signals.change_risk(ctx) is None
+
+
+def test_codeowners_fallback_fires_in_a_git_repo_without_history(
+    repo: Path, tmp_path: Path
+) -> None:
+    (repo / "CODEOWNERS").write_text("src/ @team\n", encoding="utf-8")
+    result = change_signals.change_risk(ctx_for(tmp_path, "src/a.py"))
+    assert result is not None
+    assert "CODEOWNERS" in result.evidence
+
+
+def test_change_risk_fallback_in_a_non_git_directory_does_not_fire(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    monkeypatch.chdir(plain)
+    assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
+
+
+# --- codeowners_match -----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("pattern", "path", "expected"),
+    [
+        ("*.py", "a.py", True),
+        ("*.py", "src/deep/a.py", True),
+        ("*.py", "a.js", False),
+        ("a.py", "src/a.py", True),
+        ("/a.py", "a.py", True),
+        ("/a.py", "src/a.py", False),
+        ("src/", "src/a.py", True),
+        ("src/", "src/deep/a.py", True),
+        ("src/", "lib/src/a.py", True),
+        ("/src/", "lib/src/a.py", False),
+        ("src/", "src", False),
+        ("src", "src/a.py", True),
+        ("src/*.py", "src/a.py", True),
+        ("src/*.py", "src/sub/a.py", False),
+        ("src/*.py", "lib/src/a.py", False),
+        ("docs/**", "docs/a/b.md", True),
+        ("docs/**", "docs", False),
+        ("**/auth/**", "src/auth/login.py", True),
+        ("**/auth/**", "auth/login.py", True),
+        ("**/auth/**", "src/authz/login.py", False),
+        ("src/**/a.py", "src/a.py", True),
+        ("src/**/a.py", "src/x/y/a.py", True),
+        ("?.py", "a.py", True),
+        ("?.py", "ab.py", False),
+        ("*", "src/a.py", True),
+        ("a.b", "axb", False),
+        ("", "a.py", False),
+        ("/", "a.py", False),
+    ],
+)
+def test_codeowners_match_follows_gitignore_style_globs(
+    pattern: str, path: str, expected: bool
+) -> None:
+    assert change_signals.codeowners_match([pattern], path) is expected
+
+
+def test_codeowners_match_is_true_when_any_pattern_matches() -> None:
+    assert change_signals.codeowners_match(["lib/", "src/"], "src/a.py")
+    assert not change_signals.codeowners_match(["lib/", "docs/"], "src/a.py")
+    assert not change_signals.codeowners_match([], "src/a.py")
+
+
+def test_codeowners_match_ignores_a_leading_dot_slash_on_the_path() -> None:
+    assert change_signals.codeowners_match(["/src/"], "./src/a.py")
