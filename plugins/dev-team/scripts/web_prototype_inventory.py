@@ -357,16 +357,30 @@ def _entities(
     return found
 
 
+#: The longest file the inventory reads, in characters. A longer one (a
+#: bundle, generated data) is treated as unreadable and never lexed.
+MAX_SOURCE_CHARS = 1_000_000
+
+
 class _Uncommented:
     """`reader` with comments removed from source files, so commented-out code
-    declares no route, link, import, type, or use."""
+    declares no route, link, import, type, or use. Each file is read and lexed
+    once per report; one over `MAX_SOURCE_CHARS` reads as None."""
 
     def __init__(self, reader: InventoryReader) -> None:
         self._reader = reader
+        self._texts: dict[str, str | None] = {}
 
     def read(self, path: str) -> str | None:
+        if path not in self._texts:
+            self._texts[path] = self._read(path)
+        return self._texts[path]
+
+    def _read(self, path: str) -> str | None:
         text = self._reader.read(path)
-        if text is None or not path.endswith(_SOURCE_SUFFIXES):
+        if text is None or len(text) > MAX_SOURCE_CHARS:
+            return None
+        if not path.endswith(_SOURCE_SUFFIXES):
             return text
         return detectors.strip_comments(text)
 

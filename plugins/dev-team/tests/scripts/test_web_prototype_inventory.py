@@ -1940,6 +1940,53 @@ class TestIndexSegments:
         assert [r["path"] for r in report["routes"]].count("/") == 1
 
 
+class _CountingReader(MemReader):
+    def __init__(self, files: dict[str, str], base_files: dict[str, str]) -> None:
+        super().__init__(files, base_files)
+        self.reads: dict[str, int] = {}
+
+    def read(self, path: str) -> str | None:
+        self.reads[path] = self.reads.get(path, 0) + 1
+        return super().read(path)
+
+
+def _changed(files: dict[str, str]) -> list[ChangedFile]:
+    return [ChangedFile(path, 1, 0, True) for path in sorted(files)]
+
+
+class TestEachSourceIsReadOnce:
+    def test_every_file_is_read_and_lexed_once_per_report(self):
+        files = fixture_files("react-router")
+        reader = _CountingReader(files, {"README.md": "base\n"})
+
+        build_report("main", _changed(files), reader)
+
+        assert reader.reads
+        assert max(reader.reads.values()) == 1
+
+
+class TestOversizedSources:
+    def test_a_source_over_the_cap_is_never_lexed(self):
+        files = fixture_files("react-router")
+        assert report_for(files)["routes"]
+        filler = "// x\n" * (inventory_module.MAX_SOURCE_CHARS // 5 + 1)
+        files["src/App.tsx"] = filler + files["src/App.tsx"]
+
+        report = report_for(files)
+
+        assert report["routes"] == []
+        assert "src/App.tsx" in report["unclassified"]
+
+    def test_a_source_at_the_cap_is_read(self):
+        files = fixture_files("react-router")
+        app = files["src/App.tsx"]
+        files["src/App.tsx"] = (
+            " " * (inventory_module.MAX_SOURCE_CHARS - len(app)) + app
+        )
+
+        assert report_for(files)["routes"]
+
+
 class TestImportAliases:
     def test_next_at_alias_without_src_reaches_the_root(self):
         files = _fixture_with(
