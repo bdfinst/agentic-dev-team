@@ -276,7 +276,12 @@ def validate_escalations(aggregate) -> list[str]:
     The key is always present (an empty list when no tier signal fired). Each
     entry names the reviewing ``agentName``, the ``signals`` that fired (a
     non-empty list of ids), and both tiers: ``startTier`` (the frontmatter
-    tier) and ``dispatchTier`` (the tier the dispatch ran at).
+    tier) and ``dispatchTier`` (the tier the dispatch ran at); the two always
+    differ, since a dispatch at its frontmatter tier has no entry.
+
+    This is the schema check for the aggregated ``--json`` object. The legacy
+    aggregate is assembled from SKILL.md prose, so nothing in code produces it;
+    ``consolidate`` output is covered by its own tests and does not call this.
 
     Returns one error string per violation; ``[]`` when the array is valid.
     """
@@ -301,6 +306,9 @@ def validate_escalations(aggregate) -> list[str]:
             and all(isinstance(sig, str) and sig for sig in signals)
         ):
             errors.append(f"escalations[{i}].signals missing or not a list of ids")
+        start, dispatch = entry.get("startTier"), entry.get("dispatchTier")
+        if isinstance(start, str) and start and start == dispatch:
+            errors.append(f"escalations[{i}] startTier equals dispatchTier")
     return errors
 
 

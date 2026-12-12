@@ -340,28 +340,46 @@ def test_no_escalations_yields_empty_aggregate_list():
     assert result["escalations"] == []
 
 
-def test_escalations_concat_across_sections_without_changing_overall():
-    """Entries from every section concatenate, and an escalation is a cost
-    record: it never forces overall away from "pass"."""
-    first = {
-        "agentName": "arch-review",
-        "signals": ["gate-failed-twice"],
-        "startTier": "haiku",
-        "dispatchTier": "sonnet",
-    }
-    second = {**first, "agentName": "security-review", "startTier": "sonnet"}
+_FIRST_ESCALATION = {
+    "agentName": "arch-review",
+    "signals": ["gate-failed-twice"],
+    "startTier": "haiku",
+    "dispatchTier": "sonnet",
+}
+_SECOND_ESCALATION = {
+    **_FIRST_ESCALATION,
+    "agentName": "security-review",
+    "startTier": "sonnet",
+    "dispatchTier": "opus",
+}
+
+
+def test_escalations_concat_across_sections_in_section_order():
     sections = [_section("0001", []), _section("0002", [])]
-    sections[0]["escalations"] = [first]
-    sections[1]["escalations"] = [second]
+    sections[0]["escalations"] = [_FIRST_ESCALATION]
+    sections[1]["escalations"] = [_SECOND_ESCALATION]
     result = consolidate.consolidate(sections)
-    assert result["escalations"] == [first, second]
-    assert result["overall"] == "pass"
+    assert result["escalations"] == [_FIRST_ESCALATION, _SECOND_ESCALATION]
+
+
+def test_escalations_are_a_cost_record_that_never_changes_overall():
+    sections = [_section("0001", [])]
+    sections[0]["escalations"] = [_FIRST_ESCALATION]
+    assert consolidate.consolidate(sections)["overall"] == "pass"
 
 
 def test_malformed_escalations_key_treated_as_empty_never_raises():
     sections = [_section("0001", [])]
     sections[0]["escalations"] = "not-a-list"
     assert consolidate.consolidate(sections)["escalations"] == []
+
+
+def test_malformed_escalations_in_one_section_keep_the_valid_sections_entries():
+    sections = [_section("0001", []), _section("0002", [])]
+    sections[0]["escalations"] = "not-a-list"
+    sections[1]["escalations"] = [_SECOND_ESCALATION]
+    result = consolidate.consolidate(sections)
+    assert result["escalations"] == [_SECOND_ESCALATION]
 
 
 def test_normalized_findings_feed_consolidate_end_to_end():

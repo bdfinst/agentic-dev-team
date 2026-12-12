@@ -112,8 +112,9 @@ instead of an `escalations` entry:
   There is no separate field, the same as the focus-list note below.
 - **Exit 3** (no tier window holds the input): the agent was never dispatched,
   so it is a coverage gap. Add a `dispatchFailures` entry with
-  `"attempts": 0` and `"error": "tier-window-exceeded: input size <N>"`, where
-  `<N>` is the size from the `stop:` line `decide` printed. The non-empty
+  `"attempts": 0`, `"error": "tier-window-exceeded: input size <N>"`,
+  `"shape": null`, and `"extraction": null`, where `<N>` is the size from the
+  `stop:` line `decide` printed. The non-empty
   `dispatchFailures` forces `overall: "fail"`, so the gap never reads as a pass.
 
 `ledgerSkipped` (issue #2167, always present, empty array when none): one

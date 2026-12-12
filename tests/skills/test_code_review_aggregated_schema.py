@@ -13,6 +13,7 @@ import copy
 import json
 import sys
 
+import pytest
 from skill_doc_helpers import PLUGIN_ROOT
 
 CODE_REVIEW_DIR = PLUGIN_ROOT / "skills" / "code-review"
@@ -111,25 +112,75 @@ def test_escalations_key_missing_fails_validation():
     assert validate_escalations(data) == ["escalations key missing"]
 
 
-def test_escalation_entry_names_signals_and_both_tiers():
+def test_escalation_accepts_a_complete_entry():
     assert validate_escalations(_with_escalations([_ESCALATION])) == []
 
 
-def test_escalation_entry_missing_a_tier_field_fails_validation():
-    for field in ("startTier", "dispatchTier"):
-        entry = {k: v for k, v in _ESCALATION.items() if k != field}
-        errors = validate_escalations(_with_escalations([entry]))
-        assert errors == [f"escalations[0].{field} missing or not a string"]
+def test_escalation_accepts_the_entries_documented_in_output_format():
+    documented = [
+        json.loads(line.strip())
+        for line in OUTPUT_FORMAT.splitlines()
+        if line.strip().startswith('{"agentName"') and '"startTier"' in line
+    ]
+    assert len(documented) == 2
+    assert validate_escalations({"escalations": documented}) == []
 
 
-def test_escalation_entry_without_a_signal_fails_validation():
-    for signals in (None, [], [""]):
-        entry = {**_ESCALATION, "signals": signals}
-        errors = validate_escalations(_with_escalations([entry]))
-        assert errors == ["escalations[0].signals missing or not a list of ids"]
+@pytest.mark.parametrize("aggregate", [None, [], "text", 7])
+def test_escalation_non_dict_aggregate_reports_missing_key(aggregate):
+    assert validate_escalations(aggregate) == ["escalations key missing"]
 
 
-def test_escalation_entry_without_agent_name_fails_validation():
-    entry = {k: v for k, v in _ESCALATION.items() if k != "agentName"}
-    errors = validate_escalations(_with_escalations([entry]))
-    assert errors == ["escalations[0].agentName missing or not a string"]
+@pytest.mark.parametrize("entries", [None, {}, "x", 3])
+def test_escalation_non_array_value_fails_validation(entries):
+    assert validate_escalations({"escalations": entries}) == [
+        "escalations is not an array"
+    ]
+
+
+@pytest.mark.parametrize("entry", [None, "arch-review", 5, ["a"]])
+def test_escalation_entry_that_is_not_an_object_fails_validation(entry):
+    assert validate_escalations(_with_escalations([entry])) == [
+        "escalations[0] is not an object"
+    ]
+
+
+@pytest.mark.parametrize("field", ["agentName", "startTier", "dispatchTier"])
+@pytest.mark.parametrize("bad", [None, "", 3, ["haiku"]])
+def test_escalation_string_field_wrong_type_or_empty_fails_validation(field, bad):
+    entry = {**_ESCALATION, field: bad}
+    assert validate_escalations(_with_escalations([entry])) == [
+        f"escalations[0].{field} missing or not a string"
+    ]
+
+
+@pytest.mark.parametrize("field", ["agentName", "startTier", "dispatchTier"])
+def test_escalation_missing_string_field_fails_validation(field):
+    entry = {k: v for k, v in _ESCALATION.items() if k != field}
+    assert validate_escalations(_with_escalations([entry])) == [
+        f"escalations[0].{field} missing or not a string"
+    ]
+
+
+@pytest.mark.parametrize(
+    "signals",
+    [None, [], [""], "gate-failed-twice", ["gate-failed-twice", 2], [None]],
+)
+def test_escalation_signals_not_a_non_empty_list_of_ids_fails_validation(signals):
+    entry = {**_ESCALATION, "signals": signals}
+    assert validate_escalations(_with_escalations([entry])) == [
+        "escalations[0].signals missing or not a list of ids"
+    ]
+
+
+def test_escalation_entry_with_equal_tiers_fails_validation():
+    entry = {**_ESCALATION, "startTier": "sonnet", "dispatchTier": "sonnet"}
+    assert validate_escalations(_with_escalations([entry])) == [
+        "escalations[0] startTier equals dispatchTier"
+    ]
+
+
+def test_escalation_error_names_the_index_of_the_bad_entry():
+    bad = {**_ESCALATION, "dispatchTier": ""}
+    errors = validate_escalations(_with_escalations([_ESCALATION, bad]))
+    assert errors == ["escalations[1].dispatchTier missing or not a string"]

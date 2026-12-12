@@ -276,6 +276,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "write-section":
+        escalations = None
+        if args.escalations:
+            escalations = _load_json_arg(args.escalations)
+            if not isinstance(escalations, list):
+                print(
+                    "--escalations must be a JSON list, "
+                    f"got {type(escalations).__name__}",
+                    file=sys.stderr,
+                )
+                return 2
         path = write_section(
             _load_json_arg(args.slice),
             _load_json_arg(args.findings),
@@ -286,9 +296,7 @@ def main(argv: list[str] | None = None) -> int:
                 if args.dispatch_failures
                 else None
             ),
-            escalations=(
-                _load_json_arg(args.escalations) if args.escalations else None
-            ),
+            escalations=escalations,
         )
         print(f"Section written: {path}")
         return 0
