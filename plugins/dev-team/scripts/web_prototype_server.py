@@ -884,10 +884,7 @@ def peek_state(where: Paths) -> dict | None:
     unreadable, or malformed state file, and for one whose pid could not be a
     server's (0, 1, negative, above pid_t) or whose URL names a port above
     65535."""
-    try:
-        state = json.loads(where.state.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
+    state = _load_state(where)
     pid = state.get("pid") if isinstance(state, dict) else None
     if (
         not isinstance(pid, int)
@@ -900,9 +897,18 @@ def peek_state(where: Paths) -> dict | None:
     return state
 
 
+def _load_state(where: Paths) -> object:
+    try:
+        return json.loads(where.state.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
 def read_state(where: Paths) -> dict | None:
     """The recorded server, or None; a state file `peek_state` rejects is
     discarded."""
+    if not where.state.exists():
+        return None
     state = peek_state(where)
     if state is None:
         where.state.unlink(missing_ok=True)

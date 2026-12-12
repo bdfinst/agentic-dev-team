@@ -172,6 +172,18 @@ def branch_exists(checkout: Path, branch: str) -> bool:
 # --- worktree list -----------------------------------------------------------
 
 
+def prototype_name_of(branch: str | None) -> str | None:
+    """The prototype name a branch carries, or None for any other branch."""
+    if branch and branch.startswith(PROTO_PREFIX):
+        return branch.removeprefix(PROTO_PREFIX)
+    return None
+
+
+def _exists(path: Path) -> bool:
+    """True when anything is at `path`, a dangling symlink included."""
+    return os.path.lexists(path)
+
+
 @dataclass(frozen=True)
 class Worktree:
     path: Path
@@ -190,9 +202,7 @@ class Worktree:
     @property
     def prototype_name(self) -> str | None:
         """The prototype name when this worktree holds a prototype branch."""
-        if self.branch and self.branch.startswith(PROTO_PREFIX):
-            return self.branch.removeprefix(PROTO_PREFIX)
-        return None
+        return prototype_name_of(self.branch)
 
 
 def parse_worktree_list(text: str, separator: str) -> list[Worktree]:
@@ -444,12 +454,12 @@ def _assess(repo: Repo, repo_dir: Path, name: str) -> dict:
             "install": install_status(holder.path),
             **({"in_progress": holder.operation} if holder.operation else {}),
         }
-    occupant = _occupant(repo, target, holder)
-    if occupant:
-        return {**report, "state": State.BLOCKED, "reason": occupant}
-    server_lives = _live_server_of_gone(repo_dir, holder) if holder else None
-    if server_lives:
-        return {**report, "state": State.BLOCKED, "reason": server_lives}
+    occupant_reason = _occupant(repo, target, holder)
+    if occupant_reason:
+        return {**report, "state": State.BLOCKED, "reason": occupant_reason}
+    server_reason = _live_server_of_gone(repo_dir, holder) if holder else None
+    if server_reason:
+        return {**report, "state": State.BLOCKED, "reason": server_reason}
     branch_is_there = branch_exists(repo_dir, branch)
     if holder is not None and not branch_is_there:
         return {
@@ -499,21 +509,21 @@ def _ref_clash(checkout: Path, branch: str) -> str | None:
 
 def _occupant(repo: Repo, target: Path, registration: Worktree | None) -> str | None:
     """Why `target` cannot take the worktree, or None when it is free. A
-    registration registration of the same branch at `target` does not count; one
+    registration of the same branch at `target`, its directory gone, does not count; one
     elsewhere whose directory is back blocks, as git cannot remove it."""
     if (
         registration is not None
         and not _same_path(registration.path, target)
-        and (registration.path.exists() or registration.path.is_symlink())
+        and _exists(registration.path)
     ):
         return (
             f"{registration.path} is registered as the worktree of {registration.branch} but "
             "holds no worktree; run git worktree prune, then create again"
         )
     if registration is not None and _same_path(registration.path, target):
-        free = not (target.exists() or target.is_symlink())
+        free = not _exists(target)
         return None if free else _blocked_message(target)
-    if target.exists() or target.is_symlink():
+    if _exists(target):
         return _blocked_message(target)
     registered = repo.at(target)
     if registered is not None and registered.locked:
@@ -630,6 +640,8 @@ def replace_gone_registration(
     add the worktree at `target`. Removing it drops any rebase or bisect
     state it held, so a failed add says so."""
     branch = registration.branch or ""
+    # Read again: the create lock keeps other creates out, but not a git
+    # worktree prune or move run by hand since create looked.
     now = load_repo(repo_dir).holding(branch)
     if now is None or not _same_path(now.path, registration.path) or not now.missing:
         raise Refused(
@@ -675,12 +687,9 @@ def where(repo_dir: Path) -> dict:
         report["in_progress"] = operation
     if git_dir == common_dir:
         return {**report, "kind": "main"}
-    if branch and branch.startswith(PROTO_PREFIX):
-        return {
-            **report,
-            "kind": "prototype",
-            "name": branch.removeprefix(PROTO_PREFIX),
-        }
+    name = prototype_name_of(branch)
+    if name:
+        return {**report, "kind": "prototype", "name": name}
     return {**report, "kind": "other"}
 
 
@@ -777,15 +786,15 @@ def _removable(repo: Repo, branch: str) -> Worktree:
 
 
 def remove_locked(
-    repo_dir: Path, seen: Worktree, name: str, server_paths: server.Paths
+    repo_dir: Path, found_before_lock: Worktree, name: str, server_paths: server.Paths
 ) -> dict:
     """The checks and the removal, under the dev-server script's worktree
-    lock, so no start, stop, find, or install runs in between. `seen` is the
+    lock, so no start, stop, find, or install runs in between. `found_before_lock` is the
     worktree found before the lock; every check runs again here."""
     branch = PROTO_PREFIX + name
     repo = load_repo(repo_dir)
     holder = _removable(repo, branch)
-    if not _same_path(holder.path, seen.path):
+    if not _same_path(holder.path, found_before_lock.path):
         raise Refused(f"the worktree of {branch} moved while remove ran")
     dirty = uncommitted_files(holder.path)
     if dirty:
@@ -796,7 +805,7 @@ def remove_locked(
             f"{holder.path} has uncommitted changes or ignored files; commit, "
             "move, or delete them first:\n" + "\n".join(listed)
         )
-    found, _state = server.find_server(server_paths, server.Runtime())
+    found, _ = server.find_server(server_paths, server.Runtime())
     if found is not server.ServerStatus.NOT_RUNNING:
         raise Refused(
             f"a dev server process still lives in {holder.path} ({found.value}); "
