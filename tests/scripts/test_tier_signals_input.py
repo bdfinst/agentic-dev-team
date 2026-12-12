@@ -284,7 +284,8 @@ def test_prior_failure_raises_one_tier_through_decide(tmp_path: Path) -> None:
     root = tmp_path / "repo"
     root.mkdir()
     for n in range(PRIOR_FAILURES):
-        tier_log.append_row(root, outcome_row(time.time() - n))
+        earlier_run = {**outcome_row(time.time() - n), "run_id": "earlier-run"}
+        tier_log.append_row(root, earlier_run)
     done = run_decide(tmp_path)
     assert done.returncode == 0, done.stderr
     assert fired_ids(done) == ["prior-failure"]
