@@ -61,7 +61,7 @@ class Framework:
 _SCRIPT_EXTS = (".tsx", ".jsx", ".ts", ".js")
 _RESOLVE_EXTS = (".tsx", ".ts", ".jsx", ".js", ".vue", ".svelte", ".json", ".mjs")
 # A quoted string; the group is its content.
-_S = r"""["'`]([^"'`]+)["'`]"""
+_QUOTED = r"""["'`]([^"'`]+)["'`]"""
 
 _IMPORT_FROM = re.compile(
     r"""\bimport\s+(?:type\s+)?(?:(\w+)\s*,?\s*)?(?:\{([^}]*)\}\s*)?from\s*["']([^"']+)["']"""
@@ -199,24 +199,29 @@ def _through_barrels(file: str, name: str, reader: Reader) -> str:
             continue
         if _declares(text, name):
             return file
-        target = None
-        for names, spec in _REEXPORT.findall(text):
-            for part in filter(None, (n.strip() for n in names.split(","))):
-                if part.split(" as ")[-1].strip() == name:
-                    target = resolve_import(file, spec, reader)
-        if target is None:
-            starred = (
-                resolve_import(file, s, reader) for s in _REEXPORT_ALL.findall(text)
-            )
-            target = next(
-                (t for t in starred if t and _declares(reader.read(t) or "", name)),
-                None,
-            )
+        target = _reexport_target(file, text, name, reader)
         if target is None or target in seen:
             return file
         seen.add(target)
         file = target
     return file
+
+
+def _reexport_target(file: str, text: str, name: str, reader: Reader) -> str | None:
+    """The file `file` re-exports `name` from: a named re-export (the last
+    one wins, as in JavaScript), else the first `export *` source that
+    declares it."""
+    target = None
+    for names, spec in _REEXPORT.findall(text):
+        exported = (n.split(" as ")[-1].strip() for n in names.split(",") if n.strip())
+        if name in exported:
+            target = resolve_import(file, spec, reader)
+    if target is not None:
+        return target
+    starred = (resolve_import(file, s, reader) for s in _REEXPORT_ALL.findall(text))
+    return next(
+        (t for t in starred if t and _declares(reader.read(t) or "", name)), None
+    )
 
 
 def _lazy_binding(text: str, name: str) -> str | None:
@@ -613,12 +618,8 @@ def detect_sveltekit(changed: Sequence[str], reader: Reader) -> list[Route]:
 # -- link forms ----------------------------------------------------------------
 
 
-def _p(pattern: str) -> re.Pattern[str]:
-    return re.compile(pattern)
-
-
-_HREF = _p(
-    rf"\bhref\s*=\s*\{{?\s*{_S}"
+_HREF = re.compile(
+    rf"\bhref\s*=\s*\{{?\s*{_QUOTED}"
 )  # <a href>, Next <Link href>, SvelteKit anchors
 
 FRAMEWORKS = (
@@ -626,35 +627,35 @@ FRAMEWORKS = (
         "react-router",
         detect_react_router,
         "Link|NavLink|Navigate",
-        (_p(rf"\bto\s*=\s*\{{?\s*{_S}"),),
-        (_p(rf"\bnavigate\(\s*{_S}"),),
+        (re.compile(rf"\bto\s*=\s*\{{?\s*{_QUOTED}"),),
+        (re.compile(rf"\bnavigate\(\s*{_QUOTED}"),),
     ),
     Framework(
         "next-app",
         detect_next_app,
         "Link",
         (),
-        (_p(rf"\brouter\.(?:push|replace)\(\s*{_S}"),),
+        (re.compile(rf"\brouter\.(?:push|replace)\(\s*{_QUOTED}"),),
     ),
     Framework(
         "next-pages",
         detect_next_pages,
         "Link",
         (),
-        (_p(rf"\brouter\.(?:push|replace)\(\s*{_S}"),),
+        (re.compile(rf"\brouter\.(?:push|replace)\(\s*{_QUOTED}"),),
     ),
     Framework(
         "vue-router",
         detect_vue_router,
         "router-link|RouterLink",
         (
-            _p(rf"\bto\s*=\s*{_S}"),
-            _p(rf"\bto\s*=\s*\"\s*{_S}"),
-            _p(rf"\bto\s*=\s*\"\s*\{{\s*path\s*:\s*{_S}"),
+            re.compile(rf"\bto\s*=\s*{_QUOTED}"),
+            re.compile(rf"\bto\s*=\s*\"\s*{_QUOTED}"),
+            re.compile(rf"\bto\s*=\s*\"\s*\{{\s*path\s*:\s*{_QUOTED}"),
         ),
         (
-            _p(rf"\brouter\.(?:push|replace)\(\s*{_S}"),
-            _p(rf"\brouter\.(?:push|replace)\(\s*\{{\s*path\s*:\s*{_S}"),
+            re.compile(rf"\brouter\.(?:push|replace)\(\s*{_QUOTED}"),
+            re.compile(rf"\brouter\.(?:push|replace)\(\s*\{{\s*path\s*:\s*{_QUOTED}"),
         ),
     ),
     Framework(
@@ -662,12 +663,12 @@ FRAMEWORKS = (
         detect_angular_routes,
         "a|button",
         (
-            _p(r"""\brouterLink\s*=\s*"(/[^"]*)\""""),
-            _p(rf"\[routerLink\]\s*=\s*\"\s*(?:\[\s*)?{_S}(?P<array>)"),
+            re.compile(r"""\brouterLink\s*=\s*"(/[^"]*)\""""),
+            re.compile(rf"\[routerLink\]\s*=\s*\"\s*(?:\[\s*)?{_QUOTED}(?P<array>)"),
         ),
         (
-            _p(rf"\bnavigate\(\s*\[\s*{_S}(?P<array>)"),
-            _p(rf"\bnavigateByUrl\(\s*{_S}"),
+            re.compile(rf"\bnavigate\(\s*\[\s*{_QUOTED}(?P<array>)"),
+            re.compile(rf"\bnavigateByUrl\(\s*{_QUOTED}"),
         ),
     ),
     Framework(
@@ -675,7 +676,7 @@ FRAMEWORKS = (
         detect_sveltekit,
         "a",
         (),
-        (_p(rf"\bgoto\(\s*{_S}"),),
+        (re.compile(rf"\bgoto\(\s*{_QUOTED}"),),
     ),
 )
 
@@ -688,8 +689,8 @@ def detect_frameworks(
     return [(fw, routes) for fw, routes in found if routes]
 
 
-_CONCAT_TERM = re.compile(rf"\s*\+\s*(?:{_S}|([\w$.]+(?:\([^()]*\))?))")
-_ARRAY_TERM = re.compile(rf"\s*,\s*(?:{_S}|([\w$.]+))")
+_CONCAT_TERM = re.compile(rf"\s*\+\s*(?:{_QUOTED}|([\w$.]+(?:\([^()]*\))?))")
+_ARRAY_TERM = re.compile(rf"\s*,\s*(?:{_QUOTED}|([\w$.]+))")
 _PLACEHOLDER = "${}"  # an expression whose value is unknown; matches a dynamic segment
 
 

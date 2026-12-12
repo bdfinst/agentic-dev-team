@@ -62,7 +62,7 @@ import posixpath
 import re
 import subprocess
 import sys
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -212,7 +212,10 @@ def _catch_all(segment: str) -> tuple[int, int | None] | None:
     return None
 
 
-def _match_cost(parts: list[str], segments: list[str]) -> tuple[int, int] | None:
+_Cost = tuple[int, int]  # (catch-alls used, dynamic segments used)
+
+
+def _match_cost(parts: list[str], segments: list[str]) -> _Cost | None:
     """(catch-alls used, dynamic segments used) when `parts` match `segments`.
 
     Bottom-up over (part, segment) positions, so time is linear in route length
@@ -220,33 +223,56 @@ def _match_cost(parts: list[str], segments: list[str]) -> tuple[int, int] | None
     """
     width = len(segments)
     # after[j]: the cost of matching the parts already handled to segments[j:].
-    after: list[tuple[int, int] | None] = [None] * width + [(0, 0)]
+    after: list[_Cost | None] = [None] * width + [(0, 0)]
     for head in reversed(parts):
-        here: list[tuple[int, int] | None] = [None] * (width + 1)
         span = _catch_all(head)
         if span is not None and span[1] is None:
-            best: tuple[int, int] | None = None  # cheapest after[k] for k >= j + least
-            for j in range(width, -1, -1):
-                k = j + span[0]
-                if k <= width and after[k] is not None:
-                    best = after[k] if best is None else min(best, after[k])
-                here[j] = None if best is None else (best[0] + 1, best[1])
+            after = _unbounded_row(after, span[0])
         elif span is not None:
-            for j in range(width + 1):
-                window = [
-                    c
-                    for k in range(j + span[0], min(j + span[1], width) + 1)
-                    if (c := after[k]) is not None
-                ]
-                here[j] = (min(window)[0] + 1, min(window)[1]) if window else None
+            after = _bounded_row(after, span[0], span[1])
         else:
-            dynamic = _is_dynamic(head)
-            for j in range(width):
-                rest = after[j + 1]
-                if rest is not None and (dynamic or head == segments[j]):
-                    here[j] = (rest[0], rest[1] + dynamic)
-        after = here
+            after = _segment_row(after, head, segments)
     return after[0]
+
+
+def _unbounded_row(after: list[_Cost | None], least: int) -> list[_Cost | None]:
+    """Costs for a catch-all that takes `least` or more segments."""
+    width = len(after) - 1
+    here: list[_Cost | None] = [None] * (width + 1)
+    best: _Cost | None = None  # cheapest after[k] for k >= j + least
+    for j in range(width, -1, -1):
+        k = j + least
+        if k <= width and after[k] is not None:
+            best = after[k] if best is None else min(best, after[k])
+        here[j] = None if best is None else (best[0] + 1, best[1])
+    return here
+
+
+def _bounded_row(
+    after: list[_Cost | None], least: int, most: int
+) -> list[_Cost | None]:
+    """Costs for an optional part that takes `least` to `most` segments."""
+    width = len(after) - 1
+    here: list[_Cost | None] = [None] * (width + 1)
+    for j in range(width + 1):
+        window = [
+            c for k in range(j + least, min(j + most, width) + 1) if (c := after[k])
+        ]
+        here[j] = (min(window)[0] + 1, min(window)[1]) if window else None
+    return here
+
+
+def _segment_row(
+    after: list[_Cost | None], head: str, segments: list[str]
+) -> list[_Cost | None]:
+    """Costs for one static or dynamic part, which takes exactly one segment."""
+    here: list[_Cost | None] = [None] * len(after)
+    dynamic = _is_dynamic(head)
+    for j, segment in enumerate(segments):
+        rest = after[j + 1]
+        if rest is not None and (dynamic or head == segment):
+            here[j] = (rest[0], rest[1] + dynamic)
+    return here
 
 
 def match_route(target: str, route_paths: Iterable[str]) -> str | None:
@@ -325,50 +351,62 @@ def _entities(
     found: list[tuple[str, str, str, set[str]]] = []
     for path in paths:
         if path.endswith(".json"):
-            if (
-                path not in new_files
-                or _is_tooling_json(path)
-                or _TEST_FILE.search(path)
-            ):
-                continue
-            users = {
-                f
-                for f, text in sources.items()
-                if reaches(f, path) or posixpath.basename(path) in text
-            }
-            stem = posixpath.basename(path)[: -len(".json")]
-            found.append((stem, "fixture", path, users))
+            found.extend(_fixture_entity(path, new_files, sources, reaches))
         elif path.endswith(_TYPE_SUFFIXES) and not _TEST_FILE.search(path):
-            removed = {
-                m.group(1)
-                for line in reader.removed_lines(base, path)
-                if (m := _EXPORTED_TYPE.match(line))
-            }
-            live = {
-                m.group(1)
-                for line in _lines(reader.read(path) or "")
-                if (m := _EXPORTED_TYPE.match(line))
-            }
-            for line in reader.added_lines(base, path):
-                declared = _EXPORTED_TYPE.match(line)
-                if not declared or declared.group(1) in removed:
-                    continue  # not a declaration, or an existing type that was edited
-                if declared.group(1) not in live:
-                    continue  # declared inside a comment
-                name = declared.group(1)
-                word = re.compile(rf"(?<![\w$]){re.escape(name)}(?![\w$])")
-                users = {
-                    f
-                    for f, text in sources.items()
-                    if f != path
-                    and not _TEST_FILE.search(f)
-                    and reaches(f, path)
-                    and word.search(text)
-                }
-                if path in ui_files and len(word.findall(sources.get(path, ""))) > 1:
-                    users.add(path)  # a screen or component that uses its own type
-                found.append((name, "type", path, users))
+            found.extend(_type_entities(base, path, sources, reaches, ui_files, reader))
     return found
+
+
+def _fixture_entity(
+    path: str,
+    new_files: set[str],
+    sources: Mapping[str, str],
+    reaches: Callable[[str, str], bool],
+) -> list[tuple[str, str, str, set[str]]]:
+    """The fixture a new JSON data file is, if it is one."""
+    if path not in new_files or _is_tooling_json(path) or _TEST_FILE.search(path):
+        return []
+    users = {
+        f
+        for f, text in sources.items()
+        if reaches(f, path) or posixpath.basename(path) in text
+    }
+    stem = posixpath.basename(path)[: -len(".json")]
+    return [(stem, "fixture", path, users)]
+
+
+def _type_entities(
+    base: str,
+    path: str,
+    sources: Mapping[str, str],
+    reaches: Callable[[str, str], bool],
+    ui_files: set[str],
+    reader: InventoryReader,
+) -> list[tuple[str, str, str, set[str]]]:
+    """Each exported type the prototype declared in `path`: added, not an
+    edit of an existing type, and not inside a comment."""
+    edited = _exported_types(reader.removed_lines(base, path))
+    declared_now = _exported_types(_lines(reader.read(path) or ""))
+    added = _exported_types(reader.added_lines(base, path))
+    found = []
+    for name in sorted((added - edited) & declared_now):
+        word = re.compile(rf"(?<![\w$]){re.escape(name)}(?![\w$])")
+        users = {
+            f
+            for f, text in sources.items()
+            if f != path
+            and not _TEST_FILE.search(f)
+            and reaches(f, path)
+            and word.search(text)
+        }
+        if path in ui_files and len(word.findall(sources.get(path, ""))) > 1:
+            users.add(path)  # a screen or component that uses its own type
+        found.append((name, "type", path, users))
+    return found
+
+
+def _exported_types(lines: Iterable[str]) -> set[str]:
+    return {m.group(1) for line in lines if (m := _EXPORTED_TYPE.match(line))}
 
 
 #: The longest file the inventory reads, in characters. A longer one (a
@@ -432,15 +470,15 @@ def build_report(
     )
 
     # A deleted file is not part of the prototype; it stays unclassified.
-    live = [p for p in paths if reader.exists(p)]
-    detections = detectors.detect_frameworks(live, reader)
+    existing_paths = [p for p in paths if reader.exists(p)]
+    detections = detectors.detect_frameworks(existing_paths, reader)
     if detections:
-        _describe_stack(report, base, changed, live, detections, reader)
+        _add_stack_findings(report, base, changed, existing_paths, detections, reader)
     report.scope = scope_check(report.to_dict())
     return report
 
 
-def _describe_stack(
+def _add_stack_findings(
     report: Report,
     base: str,
     changed: list[ChangedFile],
@@ -448,6 +486,8 @@ def _describe_stack(
     detections: list[tuple[detectors.Framework, list[Route]]],
     reader: InventoryReader,
 ) -> None:
+    """Fill `report`'s routes, screens, flows, components, entities, and
+    clusters from what the detected frameworks declare."""
     routes: dict[str, Route] = {}
     for _, found in detections:
         for route in found:
