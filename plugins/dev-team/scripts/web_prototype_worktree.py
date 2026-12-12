@@ -66,6 +66,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
@@ -126,14 +127,14 @@ GIT_TIMEOUT_S = server.GIT_TIMEOUT_S
 
 
 def git(
-    repo: Path, *args: str, check: bool = True, timeout_s: float = GIT_TIMEOUT_S
+    checkout: Path, *args: str, check: bool = True, timeout_s: float = GIT_TIMEOUT_S
 ) -> subprocess.CompletedProcess:
-    """Run one git command in `repo`. With `check`, a non-zero exit raises
+    """Run one git command in `checkout`. With `check`, a non-zero exit raises
     `Refused` carrying git's own message; a command that runs past
     `timeout_s` always does."""
     try:
         result = subprocess.run(
-            ["git", "-C", str(repo), *args],
+            ["git", "-C", str(checkout), *args],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -149,10 +150,10 @@ def git(
     return result
 
 
-def branch_exists(repo: Path, branch: str) -> bool:
+def branch_exists(checkout: Path, branch: str) -> bool:
     return (
         git(
-            repo, "show-ref", "--verify", "--quiet", HEADS + branch, check=False
+            checkout, "show-ref", "--verify", "--quiet", HEADS + branch, check=False
         ).returncode
         == 0
     )
@@ -177,7 +178,7 @@ class Worktree:
         return self.prunable or not self.path.is_dir()
 
     @property
-    def prototype(self) -> str | None:
+    def prototype_name(self) -> str | None:
         """The prototype name when this worktree holds a prototype branch."""
         if self.branch and self.branch.startswith(PROTO_PREFIX):
             return self.branch.removeprefix(PROTO_PREFIX)
@@ -214,23 +215,23 @@ def parse_worktree_list(text: str, separator: str) -> list[Worktree]:
     return records
 
 
-def worktrees(repo: Path) -> list[Worktree]:
+def worktrees(checkout: Path) -> list[Worktree]:
     """Every worktree of the repository; the main worktree comes first. A
     worktree detached by a rebase or bisect counts as on the branch it left."""
-    result = git(repo, "worktree", "list", "--porcelain", "-z", check=False)
+    result = git(checkout, "worktree", "list", "--porcelain", "-z", check=False)
     if result.returncode == 0:
         found = parse_worktree_list(result.stdout, "\0")
     else:
-        result = git(repo, "worktree", "list", "--porcelain")
+        result = git(checkout, "worktree", "list", "--porcelain")
         found = parse_worktree_list(result.stdout, "\n")
     if not any(w.branch is None and not w.bare for w in found):
         return found
-    admin = _admin_dirs(repo)
-    return [_with_operation(w, admin, repo) for w in found]
+    admin = _admin_dirs(checkout)
+    return [_with_operation(w, admin, checkout) for w in found]
 
 
 def _with_operation(
-    worktree: Worktree, admin: dict[Path, Path], repo: Path
+    worktree: Worktree, admin: dict[Path, Path], checkout: Path
 ) -> Worktree:
     if worktree.branch or worktree.bare:
         return worktree
@@ -238,7 +239,7 @@ def _with_operation(
         git_dir = admin.get(_resolved(worktree.path))
         if git_dir is None:
             return worktree
-        branch, operation = _operation_in(git_dir, repo)
+        branch, operation = _operation_in(git_dir, checkout)
     else:
         branch, operation = operation_branch(worktree.path)
     return dataclasses.replace(worktree, branch=branch, operation=operation)
@@ -251,14 +252,14 @@ def _resolved(path: Path) -> Path:
         return path
 
 
-def _admin_dirs(repo: Path) -> dict[Path, Path]:
+def _admin_dirs(checkout: Path) -> dict[Path, Path]:
     """Each linked worktree's path -> its admin dir `<common>/worktrees/<id>`,
     read from the `gitdir` file git keeps there, which names `<path>/.git`,
     absolute or (with `worktree.useRelativePaths`) relative to the admin dir."""
-    result = git(repo, "rev-parse", "--git-common-dir", check=False)
+    result = git(checkout, "rev-parse", "--git-common-dir", check=False)
     if result.returncode != 0:
         return {}
-    common = (repo / result.stdout.strip()).resolve()
+    common = (checkout / result.stdout.strip()).resolve()
     found: dict[Path, Path] = {}
     try:
         admins = list((common / "worktrees").iterdir())
@@ -284,15 +285,15 @@ def operation_branch(path: Path) -> tuple[str | None, str | None]:
     return _operation_in((path / result.stdout.strip()).resolve(), path)
 
 
-def _operation_in(git_dir: Path, repo: Path) -> tuple[str | None, str | None]:
-    """`operation_branch` for the worktree whose git dir is `git_dir`; `repo`
+def _operation_in(git_dir: Path, checkout: Path) -> tuple[str | None, str | None]:
+    """`operation_branch` for the worktree whose git dir is `git_dir`; `checkout`
     is any checkout of the repository, to check that a branch exists."""
     for name in _REBASE_HEAD_NAMES:
         head = _read_line(git_dir / name)
         if head and head.startswith(HEADS):
             return head.removeprefix(HEADS), "rebase"
     start = _read_line(git_dir / "BISECT_START")
-    if start and branch_exists(repo, start.removeprefix(HEADS)):
+    if start and branch_exists(checkout, start.removeprefix(HEADS)):
         return start.removeprefix(HEADS), "bisect"
     return None, None
 
@@ -333,10 +334,10 @@ def _same_path(a: Path, b: Path) -> bool:
         return a == b
 
 
-def load_repo(repo: Path) -> Repo:
-    if git(repo, "rev-parse", "--git-dir", check=False).returncode != 0:
-        raise Refused(f"not a git repository: {repo}")
-    found = worktrees(repo)
+def load_repo(checkout: Path) -> Repo:
+    if git(checkout, "rev-parse", "--git-dir", check=False).returncode != 0:
+        raise Refused(f"not a git repository: {checkout}")
+    found = worktrees(checkout)
     if not found or found[0].bare:
         raise Refused("a bare main repository is not supported")
     return Repo(main=found[0], all=found)
@@ -372,18 +373,18 @@ def check_name(name: str) -> None:
 # --- status and create -------------------------------------------------------
 
 
-def default_branch(repo: Path) -> str:
+def default_branch(checkout: Path) -> str:
     """The local default branch: the one `origin/HEAD` names, else `main`,
     else `master`. Never fetches."""
     candidates: list[str] = []
     result = git(
-        repo, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD", check=False
+        checkout, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD", check=False
     )
     if result.returncode == 0:
         candidates.append(result.stdout.strip().removeprefix("refs/remotes/origin/"))
     candidates.extend(FALLBACK_DEFAULT_BRANCHES)
     for name in candidates:
-        if branch_exists(repo, name):
+        if branch_exists(checkout, name):
             return name
     raise Refused(
         "no local default branch: tried "
@@ -395,6 +396,14 @@ def default_branch(repo: Path) -> str:
 def install_status(path: Path) -> str:
     state = server.install_state(server.paths(path), path)
     return state.value if state else server.INSTALL_NOT_RUN
+
+
+class State(str, Enum):
+    """What `create` would do; written to JSON as the plain value."""
+
+    NEW = "new"  # make the branch and the worktree
+    RESUME = "resume"  # the branch exists; the worktree is present or is added
+    BLOCKED = "blocked"  # create would refuse, for the report's `reason`
 
 
 def status(repo_dir: Path, name: str) -> dict:
@@ -411,14 +420,14 @@ def _assess(repo: Repo, repo_dir: Path, name: str) -> dict:
     if holder is not None and holder is repo.main:
         return {
             **report,
-            "state": "blocked",
+            "state": State.BLOCKED,
             "reason": f"{branch} is checked out in the main checkout at "
             f"{repo.main.path}; switch that checkout to another branch first",
         }
     if holder is not None and holder.missing and holder.locked:
         return {
             **report,
-            "state": "blocked",
+            "state": State.BLOCKED,
             "reason": f"the worktree of {branch} at {holder.path} is gone but "
             f"locked; run git worktree unlock {shlex.quote(str(holder.path))}, "
             "then create again",
@@ -427,39 +436,39 @@ def _assess(repo: Repo, repo_dir: Path, name: str) -> dict:
         return {
             **report,
             "path": str(holder.path),
-            "state": "resume",
+            "state": State.RESUME,
             "worktree": "present",
             "install": install_status(holder.path),
             **({"in_progress": holder.operation} if holder.operation else {}),
         }
     occupant = _occupant(repo, target, holder)
     if occupant:
-        return {**report, "state": "blocked", "reason": occupant}
+        return {**report, "state": State.BLOCKED, "reason": occupant}
     if branch_exists(repo_dir, branch):
-        stale = holder.operation if holder is not None else None
+        discarded_operation = holder.operation if holder is not None else None
         return {
             **report,
-            "state": "resume",
+            "state": State.RESUME,
             "worktree": "missing",
             # create discards an unfinished operation with the registration
-            **({"in_progress": stale} if stale else {}),
+            **({"in_progress": discarded_operation} if discarded_operation else {}),
         }
     clash = _ref_clash(repo_dir, branch)
     if clash:
-        return {**report, "state": "blocked", "reason": clash}
-    return {**report, "state": "new"}
+        return {**report, "state": State.BLOCKED, "reason": clash}
+    return {**report, "state": State.NEW}
 
 
-def _ref_clash(repo: Path, branch: str) -> str | None:
+def _ref_clash(checkout: Path, branch: str) -> str | None:
     """Why git cannot create `branch`, or None: an existing branch that is a
     prefix of its name or lies under it (the branch name plus `/x`)."""
     parts = branch.split("/")
     for depth in range(1, len(parts)):
         prefix = "/".join(parts[:depth])
-        if branch_exists(repo, prefix):
+        if branch_exists(checkout, prefix):
             return f"branch {prefix} exists, so git cannot create {branch}"
     under = git(
-        repo,
+        checkout,
         "for-each-ref",
         "--count=1",
         "--format=%(refname:short)",
@@ -470,20 +479,20 @@ def _ref_clash(repo: Path, branch: str) -> str | None:
     return None
 
 
-def _occupant(repo: Repo, target: Path, stale: Worktree | None) -> str | None:
+def _occupant(repo: Repo, target: Path, registration: Worktree | None) -> str | None:
     """Why `target` cannot take the worktree, or None when it is free. A
-    stale registration of the same branch at `target` does not count; one
+    registration registration of the same branch at `target` does not count; one
     elsewhere whose directory is back blocks, as git cannot remove it."""
     if (
-        stale is not None
-        and not _same_path(stale.path, target)
-        and (stale.path.exists() or stale.path.is_symlink())
+        registration is not None
+        and not _same_path(registration.path, target)
+        and (registration.path.exists() or registration.path.is_symlink())
     ):
         return (
-            f"{stale.path} is registered as the worktree of {stale.branch} but "
+            f"{registration.path} is registered as the worktree of {registration.branch} but "
             "holds no worktree; run git worktree prune, then create again"
         )
-    if stale is not None and _same_path(stale.path, target):
+    if registration is not None and _same_path(registration.path, target):
         free = not (target.exists() or target.is_symlink())
         return None if free else _blocked_message(target)
     if target.exists() or target.is_symlink():
@@ -511,12 +520,12 @@ def create(repo_dir: Path, name: str) -> dict:
     check_name(name)
     repo = load_repo(repo_dir)
     report = _assess(repo, repo_dir, name)
-    if report["state"] == "blocked":
+    if report["state"] == State.BLOCKED:
         raise Refused(report["reason"])
-    if report["state"] == "resume" and report["worktree"] == "present":
+    if report["state"] == State.RESUME and report["worktree"] == "present":
         return report
     target = Path(report["path"])
-    if report["state"] == "new":
+    if report["state"] == State.NEW:
         base = default_branch(repo_dir)
         git(
             repo_dir,
@@ -610,11 +619,16 @@ def list_prototypes(repo_dir: Path) -> dict:
     return {
         "main": str(repo.main.path),
         "prototypes": [
-            {"name": w.prototype, "path": str(w.path), "branch": w.branch}
+            {"name": w.prototype_name, "path": str(w.path), "branch": w.branch}
             for w in repo.linked
-            if w.prototype and not w.missing
+            if w.prototype_name and not w.missing
         ],
     }
+
+
+#: A porcelain v1 entry is two status codes (XY), a space, then the path.
+_STATUS_CODES_WIDTH = 2
+_STATUS_PATH_OFFSET = _STATUS_CODES_WIDTH + 1
 
 
 def uncommitted_files(path: Path) -> list[str]:
@@ -639,10 +653,10 @@ def uncommitted_files(path: Path) -> list[str]:
         index += 1
         if not entry:
             continue
-        name = entry[3:]
-        if not (entry[:2] == "!!" and _is_regenerated_dir(name)):
+        codes, name = entry[:_STATUS_CODES_WIDTH], entry[_STATUS_PATH_OFFSET:]
+        if not (codes == "!!" and _is_regenerated_dir(name)):
             files.append(name)
-        if "R" in entry[:2] or "C" in entry[:2]:  # its source path comes next
+        if "R" in codes or "C" in codes:  # its source path comes next
             index += 1
     return sorted(files)
 

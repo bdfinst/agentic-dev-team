@@ -207,7 +207,7 @@ SLICE_EXCLUSIONS = {
         "parse shim"
     ),
     "web_prototype_worktree.py": (
-        "stdlib argparse/collections.abc/dataclasses/json/pathlib/re/shlex/"
+        "stdlib argparse/collections.abc/dataclasses/enum/json/pathlib/re/shlex/"
         "subprocess/sys only (plus web_prototype_server and lib/proto_branch); "
         "no floor-sensitive runtime API"
     ),
