@@ -77,6 +77,28 @@ def test_a_blocked_site_refuses_with_its_reason(seed, kind, index):
         make(seed, kind, index)
 
 
+def _balanced(text: str) -> bool:
+    return all(text.count(a) == text.count(b) for a, b in ("()", "[]", "{}"))
+
+
+def test_no_site_was_split_on_an_arrow_inside_its_own_code():
+    """A site's old and new text each keep their brackets balanced.
+
+    The table splits old from new on the first ` => `, so a line of JavaScript
+    that holds an arrow function is cut in the middle of its own code, which
+    leaves unbalanced brackets in both halves.
+    """
+    split_inside_code = [
+        f"{spec.stem}: {kind}: {site.old!r} => {site.new!r}"
+        for spec in a11y.parse_sites(a11y._A11Y_SITES)
+        for kind, sites in spec.sites.items()
+        for site in sites
+        if not site.blocked and not (_balanced(site.old) and _balanced(site.new))
+    ]
+
+    assert split_inside_code == []
+
+
 def test_only_the_declared_sites_are_blocked():
     blocked = {param.values[:3] for param in site_cases(blocked=True)}
 

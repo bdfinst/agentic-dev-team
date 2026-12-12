@@ -295,8 +295,8 @@ _A11Y_SITES = r"""
 @ a11y-reword-copy <p>Pro churn fell to 2.1 percent while Free churn rose to 5.4 percent.</p> => <p>Churn on Pro fell to 2.1 percent while churn on Free rose to 5.4 percent.</p>
 
 ## lv-a11y-confirm-dialog dialog.html
-@ a11y-modal-nontrapping renameBtn.addEventListener("click", () => renameDialog.showModal()); => renameBtn.addEventListener("click", () => renameDialog.show());
-@ a11y-modal-nontrapping deleteBtn.addEventListener("click", () => deleteDialog.showModal()); => deleteBtn.addEventListener("click", () => deleteDialog.show());
+@ a11y-modal-nontrapping renameDialog.showModal() => renameDialog.show()
+@ a11y-modal-nontrapping deleteDialog.showModal() => deleteDialog.show()
 @ a11y-focus-not-returned [lines]
 -       renameDialog.addEventListener("close", () => renameBtn.focus());
 @ a11y-focus-not-returned [lines]

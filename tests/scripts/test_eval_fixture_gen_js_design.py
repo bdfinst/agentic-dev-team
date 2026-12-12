@@ -15,7 +15,7 @@ from collections import Counter
 import ab_harness_path  # noqa: F401  (puts scripts/ and scripts/lib on sys.path)
 import pytest
 from _label_checks import contract_problems, label_problems
-from eval_fixture_coverage import LENS_VALIDATION_PROFILE, coverage
+from eval_fixture_coverage import LENS_VALIDATION_PROFILE, Shortfall, coverage
 from eval_fixture_gen_lib.core import SEEDS, generate, load_tree
 from eval_fixture_gen_lib.mutations_code import js_design
 from lens_validation.case_grading import grading_spec
@@ -87,6 +87,28 @@ def test_a_planted_label_names_a_line_the_edit_changes(stem: str):
         problems += label_problems(seed, tree, target.finding_id)
 
     assert problems == []
+
+
+def bracket_balance(text: str) -> tuple[int, int, int]:
+    return tuple(
+        text.count(open_) - text.count(close) for open_, close in ("()", "[]", "{}")
+    )
+
+
+@pytest.mark.parametrize("stem", ALL_SEEDS)
+def test_a_planted_edit_keeps_the_brackets_of_every_file_balanced_as_in_the_seed(
+    stem: str,
+):
+    """A planted defect is a complete edit, never one cut off mid-construct."""
+    seed = load_tree(FIXTURES / stem)
+    unbalanced = [
+        f"{stem}: {kind} {index}: {name}"
+        for kind, index, _ in planted(stem)
+        for name, text in make(stem, kind, index).tree.items()
+        if name in seed and bracket_balance(text) != bracket_balance(seed[name])
+    ]
+
+    assert unbalanced == []
 
 
 @pytest.mark.parametrize("stem", ALL_SEEDS)
@@ -194,6 +216,9 @@ def test_the_gate_fails_when_one_seed_supplies_every_finding(tmp_path):
         )
     }
 
-    gaps = rows[js_design.JS_FP].gap_lines(LENS_VALIDATION_PROFILE)
-    assert any("seeds has 1, needs 8" in gap for gap in gaps)
-    assert any("lv-fp-inventory-stock supplies" in gap for gap in gaps)
+    row = rows[js_design.JS_FP]
+    need = LENS_VALIDATION_PROFILE.thresholds(js_design.JS_FP)
+    shortfalls = row.shortfalls(LENS_VALIDATION_PROFILE)
+    assert Shortfall("seeds", 1, need.seeds) in shortfalls
+    over = row.seed_share_gaps(LENS_VALIDATION_PROFILE)
+    assert [gap.seed for gap in over] == ["lv-fp-inventory-stock"]

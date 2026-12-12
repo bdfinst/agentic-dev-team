@@ -1,6 +1,6 @@
 {
   "fixture": "lv-ca-invoices-ca-prop-drilling-1",
-  "description": "Generated from lv-ca-invoices: a prop threaded through three components that do not use it at InvoiceBoard.tsx line 13; a correct review reports ca-prop-drilling-InvoiceBoard-line-13.",
+  "description": "Generated from lv-ca-invoices: a prop threaded through three components that do not use it at InvoiceBoard.tsx line 11; a correct review reports ca-prop-drilling-InvoiceBoard-line-11.",
   "applicableAgents": [
     "component-architecture-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "ca-prop-drilling-InvoiceBoard-line-13",
+          "id": "ca-prop-drilling-InvoiceBoard-line-11",
           "anyOf": [
             "prop drilling",
             "prop-drilling",
@@ -38,15 +38,15 @@
             "places": [
               {
                 "file": "InvoiceBoard.tsx",
-                "line": 13
+                "line": 11
               },
               {
                 "file": "InvoiceBoard.tsx",
-                "line": 24
+                "line": 22
               },
               {
                 "file": "InvoiceBoard.tsx",
-                "line": 33
+                "line": 30
               }
             ],
             "within": 5
@@ -59,7 +59,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "ca-prop-drilling:1",
         "seed": "lv-ca-invoices",
-        "note": "Label follows from the mutation: a prop threaded through three components that do not use it at InvoiceBoard.tsx line 13. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/component-architecture-review.md § Detect."
+        "note": "Label follows from the mutation: a prop threaded through three components that do not use it at InvoiceBoard.tsx line 11. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/component-architecture-review.md § Detect."
       }
     }
   }

@@ -114,7 +114,7 @@ def find_assertion_roulette(path: str, files: dict[str, str]) -> list[Change]:
 # --- Eager Test -------------------------------------------------------------------
 
 
-def _mergeable(fn: ast.FunctionDef) -> str | None:
+def _merge_blocker(fn: ast.FunctionDef) -> str | None:
     if fn.args.args or fn.decorator_list:
         return "the test takes a fixture or has a decorator"
     if _is_docstring_first(fn):
@@ -138,7 +138,7 @@ def find_eager_test(path: str, files: dict[str, str]) -> list[Change]:
     for earlier, later in pairwise(tests):
         lines = source.index.lines
         gap = lines[earlier.end_lineno : later.lineno - 1]
-        blocked = _mergeable(earlier) or _mergeable(later)
+        blocked = _merge_blocker(earlier) or _merge_blocker(later)
         if blocked is None and any(text.strip() for text in gap):
             blocked = "something sits between the two tests"
         first_body = later.body[0].lineno
@@ -166,7 +166,7 @@ def find_eager_test(path: str, files: dict[str, str]) -> list[Change]:
 # --- Conditional Test Logic -------------------------------------------------------
 
 
-def _plain_reference(node: ast.expr) -> bool:
+def _is_plain_reference(node: ast.expr) -> bool:
     """A name or attribute chain, which a guard can read without side effects."""
     while isinstance(node, ast.Attribute):
         node = node.value
@@ -181,7 +181,7 @@ def find_conditional_logic(path: str, files: dict[str, str]) -> list[Change]:
             test = stmt.test
             if not (
                 isinstance(test, ast.Compare)
-                and _plain_reference(test.left)
+                and _is_plain_reference(test.left)
                 and stmt.lineno == stmt.end_lineno
             ):
                 continue
@@ -296,7 +296,7 @@ def find_real_sleep(path: str, files: dict[str, str]) -> list[Change]:
 # --- Overspecified Software: checking that a stub was called ---------------------------
 
 
-def _dotted(node: ast.expr) -> str | None:
+def _dotted_name(node: ast.expr) -> str | None:
     parts = []
     while isinstance(node, ast.Attribute):
         parts.append(node.attr)
@@ -314,7 +314,7 @@ def _stub_subjects(fn: ast.FunctionDef) -> list[str]:
             continue
         target = stmt.targets[0]
         if isinstance(target, ast.Attribute) and target.attr == "return_value":
-            name = _dotted(target.value)
+            name = _dotted_name(target.value)
             if name:
                 subjects.append(name)
         elif (

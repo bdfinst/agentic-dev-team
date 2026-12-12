@@ -11,8 +11,9 @@ each other.
 
 Each lens family is a module here that registers its mutations through
 `register_mutation` and its seeds through `register_seed`, and is imported below.
-`comparison` holds the comparison-operator mutations, `surface`, `design`,
-`runtime` and `tests_family` the lens families. The shared edit helpers live in
+`comparison` holds the comparison-operator mutations; `surface`, `design`,
+`runtime`, `tests_family`, `a11y_family`, `js_design`, `reactivity` and `smell`
+are the lens families. The site-table families build on `surface`'s table parser. The shared edit helpers live in
 `_edit` and the site finders in `_sites`.
 """
 

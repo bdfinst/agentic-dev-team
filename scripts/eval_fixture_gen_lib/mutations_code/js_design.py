@@ -7,7 +7,7 @@ refuses any mutant that differs from its seed in more than one hunk, so the
 planted defect is the only difference a lens is graded on.
 
 The seeds are JavaScript, TypeScript and TSX, so nothing here parses Python: a
-site's function is found by reading the line above it, and a site whose old
+site's function is the nearest unindented function, constant or interface declared above it, and a site whose old
 text no longer occurs exactly once in its file (the seed drifted) is blocked
 instead of planting a wrong label.
 
@@ -17,6 +17,7 @@ rewording, that give clean derivatives of the same seeds.
 
 from __future__ import annotations
 
+import difflib
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -166,7 +167,7 @@ DEFECTS = (
 DEFECT_BY_NAME = {defect.name: defect for defect in DEFECTS}
 _TEXT_FIELDS = FINDING_TEXT_FIELDS
 
-_FUNCTION = re.compile(r"(?:function|const|interface)\s+([A-Za-z_$][\w$]*)")
+_DECLARATION = re.compile(r"(?:function|const|interface)\s+([A-Za-z_$][\w$]*)")
 _EXPORTED_COMPONENT = re.compile(r"export function (\w+)\(")
 _ROW_COMPONENT = re.compile(r"^function (\w+Row)\(", re.MULTILINE)
 
@@ -195,9 +196,10 @@ def _site(seed_code: str, row: tuple) -> tuple[str, str, TableSite]:
 
 def enclosing_name(text: str, line: int) -> str:
     """The function, constant or interface whose declaration sits above `line`."""
-    for number in range(line, 0, -1):
-        found = _FUNCTION.search(text.splitlines()[number - 1])
-        if found and not text.splitlines()[number - 1].startswith(" "):
+    lines = text.splitlines()
+    for number in range(min(line, len(lines)), 0, -1):
+        found = _DECLARATION.search(lines[number - 1])
+        if found and not lines[number - 1].startswith(" "):
             return found.group(1)
     return ""
 
@@ -228,6 +230,28 @@ def site_places(
     return ()
 
 
+def labelled_line(text: str, site: TableSite, start: int) -> int:
+    """The seed line the site's edit changes, as a line diff places it.
+
+    An edit that inserts lines is on the line they push down, which a line diff
+    may place before the site's own start when the inserted text begins with
+    lines the seed already has there. The site's start stands when the diff
+    covers it.
+    """
+    changed = text.replace(site.old, site.new, 1)
+    matcher = difflib.SequenceMatcher(
+        None,
+        text.splitlines(keepends=True),
+        changed.splitlines(keepends=True),
+        autojunk=False,
+    )
+    hunks = [op for op in matcher.get_opcodes() if op[0] != "equal"]
+    if len(hunks) != 1:
+        return start
+    _, first, last, _, _ = hunks[0]
+    return start if first < start <= max(last, first + 1) else first + 1
+
+
 def defect_targets(
     defect: Defect,
     path: str,
@@ -236,10 +260,14 @@ def defect_targets(
 ) -> tuple[Target, ...]:
     """One target per site: the finding id names the file and the line of the site."""
     text = texts[path]
-    lines = [_changed_line(text, site) for site in sites]
+    starts = [_changed_line(text, site) for site in sites]
+    lines = [
+        labelled_line(text, site, start)
+        for site, start in zip(sites, starts, strict=True)
+    ]
     ids = finding_ids(defect.name, path, lines)
     targets = []
-    for site, line, finding_id in zip(sites, lines, ids, strict=True):
+    for site, line, start, finding_id in zip(sites, lines, starts, ids, strict=True):
         found = text.count(site.old)
         reason = None
         if found != 1:
@@ -254,7 +282,7 @@ def defect_targets(
                 severities=defect.severities,
                 text_fields=_TEXT_FIELDS,
                 provenance=defect.provenance,
-                names=anchor_names(enclosing_name(text, line)),
+                names=anchor_names(enclosing_name(text, start)),
                 places=site_places(defect, site, texts),
             )
         )
@@ -1124,7 +1152,7 @@ COMPONENT_SEEDS = (
                 "ca-prop-drilling",
                 "OrderBoard.tsx",
                 'function toneFor(status: Status): "warn" | "ok" | "neutral" {',
-                "interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status)",
+                'interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status): "warn" | "ok" | "neutral" {',
             ),
         ),
         (
@@ -1211,7 +1239,7 @@ COMPONENT_SEEDS = (
                 "ca-prop-drilling",
                 "TicketBoard.tsx",
                 'function toneFor(status: Status): "warn" | "ok" | "neutral" {',
-                "interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status)",
+                'interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status): "warn" | "ok" | "neutral" {',
             ),
         ),
         (
@@ -1298,7 +1326,7 @@ COMPONENT_SEEDS = (
                 "ca-prop-drilling",
                 "PatientBoard.tsx",
                 'function toneFor(status: Status): "warn" | "ok" | "neutral" {',
-                "interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status)",
+                'interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status): "warn" | "ok" | "neutral" {',
             ),
         ),
         (
@@ -1385,7 +1413,7 @@ COMPONENT_SEEDS = (
                 "ca-prop-drilling",
                 "ShipmentBoard.tsx",
                 'function toneFor(status: Status): "warn" | "ok" | "neutral" {',
-                "interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status)",
+                'interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status): "warn" | "ok" | "neutral" {',
             ),
         ),
         (
@@ -1472,7 +1500,7 @@ COMPONENT_SEEDS = (
                 "ca-prop-drilling",
                 "ListingBoard.tsx",
                 'function toneFor(status: Status): "warn" | "ok" | "neutral" {',
-                "interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status)",
+                'interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status): "warn" | "ok" | "neutral" {',
             ),
         ),
         (
@@ -1559,7 +1587,7 @@ COMPONENT_SEEDS = (
                 "ca-prop-drilling",
                 "BookingBoard.tsx",
                 'function toneFor(status: Status): "warn" | "ok" | "neutral" {',
-                "interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status)",
+                'interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status): "warn" | "ok" | "neutral" {',
             ),
         ),
         (
@@ -1646,7 +1674,7 @@ COMPONENT_SEEDS = (
                 "ca-prop-drilling",
                 "InvoiceBoard.tsx",
                 'function toneFor(status: Status): "warn" | "ok" | "neutral" {',
-                "interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status)",
+                'interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status): "warn" | "ok" | "neutral" {',
             ),
         ),
         (
@@ -1733,7 +1761,7 @@ COMPONENT_SEEDS = (
                 "ca-prop-drilling",
                 "TaskBoard.tsx",
                 'function toneFor(status: Status): "warn" | "ok" | "neutral" {',
-                "interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status)",
+                'interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status): "warn" | "ok" | "neutral" {',
             ),
         ),
         (

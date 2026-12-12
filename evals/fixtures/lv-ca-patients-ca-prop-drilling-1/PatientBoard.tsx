@@ -30,7 +30,7 @@ function AuditFooter({ viewer }: { viewer: Viewer }) {
   return <p>Reviewed by {viewer.name}</p>;
 }
 
-function toneFor(status: Status)
+function toneFor(status: Status): "warn" | "ok" | "neutral" {
   if (status === "late") return "warn";
   return status === "closed" ? "ok" : "neutral";
 }

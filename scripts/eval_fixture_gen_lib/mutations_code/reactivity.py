@@ -49,7 +49,7 @@ _ERROR = ("error",)
 _ERROR_OR_WARNING = ("error", "warning")
 _WARNING_OR_SUGGESTION = ("warning", "suggestion")
 
-RENAME_IDENTIFIER = {
+RENAME_LOCAL = {
     REACT: "react-rename-local",
     VUE: "vue-rename-local",
     ANGULAR: "ang-rename-local",
@@ -377,8 +377,9 @@ def parse_sites(table: str) -> list[SeedSpec]:
 
 def scope_names(text: str, line: int) -> tuple[str, ...]:
     """The nearest function, component or method declared above `line`."""
-    for number in range(min(line, len(text.splitlines())), 0, -1):
-        found = _SCOPE.match(text.splitlines()[number - 1])
+    lines = text.splitlines()
+    for number in range(min(line, len(lines)), 0, -1):
+        found = _SCOPE.match(lines[number - 1])
         if found:
             name = found.group("fn") or found.group("arrow") or found.group("method")
             if name not in _NOT_A_SCOPE:
@@ -438,7 +439,7 @@ def seed_profile(
         for kind, sites in spec.sites.items()
     }
     if spec.rename:
-        targets[RENAME_IDENTIFIER[lens]] = (_rename_target(spec, text, lens),)
+        targets[RENAME_LOCAL[lens]] = (_rename_target(spec, text, lens),)
     if spec.reword:
         reword = spec.reword
         targets[REWORD[lens]] = (
@@ -456,9 +457,7 @@ def register_lens(lens: str, table: str) -> None:
     for defect in DEFECTS:
         if defect.lens == lens:
             register_mutation(MutationKind(defect.name, "site"))
-    register_mutation(
-        MutationKind(RENAME_IDENTIFIER[lens], "derivative", indexed=False)
-    )
+    register_mutation(MutationKind(RENAME_LOCAL[lens], "derivative", indexed=False))
     register_mutation(MutationKind(REWORD[lens], "derivative", indexed=False))
     for spec in parse_sites(table):
         if (profile := seed_profile(spec, lens)) is not None:

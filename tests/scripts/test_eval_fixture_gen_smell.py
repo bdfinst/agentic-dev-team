@@ -73,6 +73,7 @@ def test_eager_merge_joins_two_tests_into_the_first():
 
     assert "def test_b" not in merged
     assert [fn.name for fn in ast.parse(merged).body] == ["test_a"]
+    assert "y = 2" in merged and "assert y == 2" in merged
 
 
 def test_eager_merge_is_blocked_for_a_test_that_takes_a_fixture():

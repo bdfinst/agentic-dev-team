@@ -67,7 +67,7 @@ Pending review. A lens passes when at least 9 of its 10 cases are ✅.
        const moreMenu = document.getElementById("moreMenu");
  
 -      renameBtn.addEventListener("click", () => renameDialog.showModal());
-+      renameDialog.showModal()); => renameBtn.addEventListener("click", () => renameDialog.show()); => renameDialog.showModal());
++      renameBtn.addEventListener("click", () => renameDialog.show());
        renameDialog.addEventListener("close", () => renameBtn.focus());
  
        deleteBtn.addEventListener("click", () => deleteDialog.showModal());

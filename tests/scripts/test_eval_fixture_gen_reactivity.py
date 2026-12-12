@@ -26,7 +26,7 @@ FIXTURES = REPO_ROOT / "evals" / "fixtures"
 EXPECTED = REPO_ROOT / "evals" / "expected"
 AGENTS = REPO_ROOT / "plugins" / "dev-team" / "agents"
 LENSES = reactivity.LENSES
-CLEAN_KINDS = {*reactivity.RENAME_IDENTIFIER.values(), *reactivity.REWORD.values()}
+CLEAN_KINDS = {*reactivity.RENAME_LOCAL.values(), *reactivity.REWORD.values()}
 SEED_COUNT = 8
 SITE_TABLES = {
     reactivity.REACT: reactivity._REACT_SITES,
@@ -172,7 +172,7 @@ def test_a_reworded_derivative_grades_clean_and_changes_one_comment_line(seed):
 
 @pytest.mark.parametrize("seed", sorted(reactivity_seeds()))
 def test_a_renamed_derivative_grades_clean_and_only_renames_one_identifier(seed):
-    kind = reactivity.RENAME_IDENTIFIER[SEEDS[seed].agent]
+    kind = reactivity.RENAME_LOCAL[SEEDS[seed].agent]
     generated = make(seed, kind)
     code = CODE_FILE[seed]
     rename = SEEDS[seed].targets[kind][0].edits[0]
