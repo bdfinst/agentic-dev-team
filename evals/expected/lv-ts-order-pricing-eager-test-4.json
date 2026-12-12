@@ -1,0 +1,79 @@
+{
+  "fixture": "lv-ts-order-pricing-eager-test-4",
+  "description": "Generated from lv-ts-order-pricing: the test test_zero_quantity_is_rejected merged into test_one_below_bulk_quantity_pays_full_price, so one test checks two behaviors; a correct review reports eager-test-test_pricing-line-53.",
+  "applicableAgents": [
+    "test-smell-review"
+  ],
+  "agents": {
+    "test-smell-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests for test smells, test-double misuse and test-level placement. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "eager-test-test_pricing-line-53",
+          "anyOf": [
+            "eager test",
+            "multiple behaviors",
+            "multiple behaviours",
+            "more than one behavior",
+            "more than one behaviour",
+            "two behaviors",
+            "two behaviours",
+            "several behaviors",
+            "split test",
+            "does too much"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "smell",
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test_one_below_bulk_quantity_pays_full_price",
+              "test_zero_quantity_is_rejected"
+            ],
+            "places": [
+              {
+                "file": "test_pricing.py",
+                "line": 52
+              },
+              {
+                "file": "test_pricing.py",
+                "line": 53
+              },
+              {
+                "file": "test_pricing.py",
+                "line": 50
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "eager-test:4",
+        "seed": "lv-ts-order-pricing",
+        "note": "Label follows from the mutation: the test test_zero_quantity_is_rejected merged into test_one_below_bulk_quantity_pays_full_price, so one test checks two behaviors. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-smell-review.md § Detect (Code smells: Obscure Test, sub-type Eager Test)."
+      }
+    }
+  }
+}

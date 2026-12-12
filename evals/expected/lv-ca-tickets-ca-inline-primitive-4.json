@@ -1,0 +1,64 @@
+{
+  "fixture": "lv-ca-tickets-ca-inline-primitive-4",
+  "description": "Generated from lv-ca-tickets: a shared primitive reimplemented inline at TicketBoard.tsx line 47; a correct review reports ca-inline-primitive-TicketBoard-line-47.",
+  "applicableAgents": [
+    "component-architecture-review"
+  ],
+  "agents": {
+    "component-architecture-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ca-inline-primitive-TicketBoard-line-47",
+          "anyOf": [
+            "inline",
+            "reimplement",
+            "re-implement",
+            "existing",
+            "shared",
+            "primitive",
+            "instead of",
+            "hand-rolled",
+            "duplicat",
+            "reuse"
+          ],
+          "severityAnyOf": [
+            "suggestion",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "TicketBoard.tsx",
+                "line": 47
+              },
+              {
+                "file": "TicketBoard.tsx",
+                "line": 50
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ca-inline-primitive:4",
+        "seed": "lv-ca-tickets",
+        "note": "Label follows from the mutation: a shared primitive reimplemented inline at TicketBoard.tsx line 47. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/component-architecture-review.md § Detect."
+      }
+    }
+  }
+}

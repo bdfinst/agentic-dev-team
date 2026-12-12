@@ -1,0 +1,66 @@
+{
+  "fixture": "lv-ca-listings-ca-prop-drilling-1",
+  "description": "Generated from lv-ca-listings: a prop threaded through three components that do not use it at ListingBoard.tsx line 11; a correct review reports ca-prop-drilling-ListingBoard-line-11.",
+  "applicableAgents": [
+    "component-architecture-review"
+  ],
+  "agents": {
+    "component-architecture-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ca-prop-drilling-ListingBoard-line-11",
+          "anyOf": [
+            "prop drilling",
+            "prop-drilling",
+            "drill",
+            "pass-through",
+            "pass through",
+            "threaded",
+            "context",
+            "intermediate",
+            "children"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "ListingBoard.tsx",
+                "line": 11
+              },
+              {
+                "file": "ListingBoard.tsx",
+                "line": 22
+              },
+              {
+                "file": "ListingBoard.tsx",
+                "line": 30
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ca-prop-drilling:1",
+        "seed": "lv-ca-listings",
+        "note": "Label follows from the mutation: a prop threaded through three components that do not use it at ListingBoard.tsx line 11. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/component-architecture-review.md § Detect."
+      }
+    }
+  }
+}

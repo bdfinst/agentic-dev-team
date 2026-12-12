@@ -1,0 +1,67 @@
+{
+  "fixture": "lv-fp-feed-filters-fp-nondeterministic-1",
+  "description": "Generated from lv-fp-feed-filters: a clock or random read replaces a declared input at filters.mjs line 58; a correct review reports fp-nondeterministic-filters-line-58.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-nondeterministic-filters-line-58",
+          "anyOf": [
+            "date.now",
+            "new date",
+            "math.random",
+            "non-determin",
+            "nondetermin",
+            "impure",
+            "clock",
+            "random",
+            "declared input",
+            "parameter"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "isFresh"
+            ],
+            "places": [
+              {
+                "file": "filters.mjs",
+                "line": 58
+              },
+              {
+                "file": "filters.mjs",
+                "line": 59
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-nondeterministic:1",
+        "seed": "lv-fp-feed-filters",
+        "note": "Label follows from the mutation: a clock or random read replaces a declared input at filters.mjs line 58. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

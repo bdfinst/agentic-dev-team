@@ -1,0 +1,56 @@
+{
+  "fixture": "lv-vue-profile-editor-vue-watch-no-deep-1",
+  "description": "Generated from lv-vue-profile-editor: watch of a ref holding a nested object lacks deep: true at ProfileEditor.vue line 63; a correct review reports vue-watch-no-deep-ProfileEditor-line-63.",
+  "applicableAgents": [
+    "vue-reactivity-review"
+  ],
+  "agents": {
+    "vue-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "vue-watch-no-deep-ProfileEditor-line-63",
+          "anyOf": [
+            "deep",
+            "nested",
+            "miss",
+            "mutation",
+            "not tracked",
+            "not detected"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "ProfileEditor.vue",
+                "line": 63
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vue-watch-no-deep:1",
+        "seed": "lv-vue-profile-editor",
+        "note": "Label follows from the mutation: watch of a ref holding a nested object lacks deep: true at ProfileEditor.vue line 63. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

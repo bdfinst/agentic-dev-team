@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-fp-inventory-stock-fp-array-reverse-1",
+  "description": "Generated from lv-fp-inventory-stock: reverse on an array parameter instead of a copy at inventory.ts line 26; a correct review reports fp-array-reverse-inventory-line-26.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-array-reverse-inventory-line-26",
+          "anyOf": [
+            "reverse",
+            "mutat",
+            "toReversed",
+            "spread",
+            "copy",
+            "in place",
+            "in-place"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "inventory.ts",
+                "line": 26
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-array-reverse:1",
+        "seed": "lv-fp-inventory-stock",
+        "note": "Label follows from the mutation: reverse on an array parameter instead of a copy at inventory.ts line 26. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

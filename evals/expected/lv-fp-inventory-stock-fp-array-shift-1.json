@@ -1,0 +1,62 @@
+{
+  "fixture": "lv-fp-inventory-stock-fp-array-shift-1",
+  "description": "Generated from lv-fp-inventory-stock: shift, pop or unshift on an array parameter at inventory.ts line 34; a correct review reports fp-array-shift-inventory-line-34.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-array-shift-inventory-line-34",
+          "anyOf": [
+            "shift",
+            "pop",
+            "unshift",
+            "mutat",
+            "slice",
+            "spread",
+            "in place",
+            "in-place"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "inventory.ts",
+                "line": 34
+              },
+              {
+                "file": "inventory.ts",
+                "line": 35
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-array-shift:1",
+        "seed": "lv-fp-inventory-stock",
+        "note": "Label follows from the mutation: shift, pop or unshift on an array parameter at inventory.ts line 34. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

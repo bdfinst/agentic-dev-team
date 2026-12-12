@@ -1,0 +1,61 @@
+{
+  "fixture": "lv-ang-order-board-ang-nested-subscribe-1",
+  "description": "Generated from lv-ang-order-board: subscribe inside a subscribe callback instead of switchMap at order-board.component.ts line 65; a correct review reports ang-nested-subscribe-order-board.component-line-65.",
+  "applicableAgents": [
+    "angular-reactivity-review"
+  ],
+  "agents": {
+    "angular-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ang-nested-subscribe-order-board.component-line-65",
+          "anyOf": [
+            "nested",
+            "switchmap",
+            "mergemap",
+            "concatmap",
+            "inside a subscribe",
+            "subscribe callback",
+            "flatten"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "order-board.component.ts",
+                "line": 65
+              },
+              {
+                "file": "order-board.component.ts",
+                "line": 67
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ang-nested-subscribe:1",
+        "seed": "lv-ang-order-board",
+        "note": "Label follows from the mutation: subscribe inside a subscribe callback instead of switchMap at order-board.component.ts line 65. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/angular-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

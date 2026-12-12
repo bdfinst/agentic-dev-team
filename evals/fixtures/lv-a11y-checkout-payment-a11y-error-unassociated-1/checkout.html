@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Payment</title>
+    <style>
+      body { background: #ffffff; color: #1a1a1a; font-family: system-ui, sans-serif; }
+      :focus-visible { outline: 3px solid #005fcc; outline-offset: 2px; }
+      .secure-note { color: #4d4d4d; }
+      .field-error { color: #9b1c1c; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Payment</h1>
+      <p class="secure-note">Card details are sent over an encrypted connection.</p>
+
+      <form action="/pay" method="post" novalidate>
+        <p>
+          <label for="cardName">Name on card (required)</label>
+          <input id="cardName" name="cardName" type="text" autocomplete="cc-name" required aria-required="true" />
+        </p>
+
+        <p>
+          <label for="cardNumber">Card number (required)</label>
+          <input id="cardNumber" name="cardNumber" type="text" inputmode="numeric" autocomplete="cc-number" required aria-required="true" aria-invalid="true" />
+          <span id="cardNumberError" class="field-error">The card number is too short.</span>
+        </p>
+
+        <p>
+          <label for="cardExpiry">Expiry date (required)</label>
+          <input id="cardExpiry" name="cardExpiry" type="text" autocomplete="cc-exp" required aria-required="true" aria-invalid="true" aria-describedby="cardExpiryError" />
+          <span id="cardExpiryError" class="field-error">Use the format MM/YY.</span>
+        </p>
+
+        <p>
+          <label for="cardCvc">Security code (required)</label>
+          <input id="cardCvc" name="cardCvc" type="text" inputmode="numeric" autocomplete="cc-csc" required aria-required="true" />
+        </p>
+
+        <p>
+          <label for="postcode">Billing postcode</label>
+          <input id="postcode" name="postcode" type="text" autocomplete="postal-code" />
+        </p>
+
+        <p>
+          <label for="receiptEmail">Send receipt to</label>
+          <input id="receiptEmail" name="receiptEmail" type="email" autocomplete="email" />
+        </p>
+
+        <fieldset>
+          <legend>Billing address</legend>
+          <p>
+            <input id="sameAddress" name="address" type="radio" value="same" checked />
+            <label for="sameAddress">Same as shipping</label>
+          </p>
+          <p>
+            <input id="otherAddress" name="address" type="radio" value="other" />
+            <label for="otherAddress">Use a different address</label>
+          </p>
+        </fieldset>
+
+        <button type="submit">Pay now</button>
+      </form>
+
+      <div id="paymentStatus" role="alert"></div>
+    </main>
+  </body>
+</html>

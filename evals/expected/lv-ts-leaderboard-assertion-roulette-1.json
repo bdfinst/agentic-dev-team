@@ -1,0 +1,74 @@
+{
+  "fixture": "lv-ts-leaderboard-assertion-roulette-1",
+  "description": "Generated from lv-ts-leaderboard: the messages of the 3 assertions of test_a_saved_board_is_readable at lines 123 to 125 removed, so a failure cannot be told apart; a correct review reports assertion-roulette-test_leaderboard-line-123.",
+  "applicableAgents": [
+    "test-smell-review"
+  ],
+  "agents": {
+    "test-smell-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests for test smells, test-double misuse and test-level placement. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "assertion-roulette-test_leaderboard-line-123",
+          "anyOf": [
+            "assertion roulette",
+            "bare assertion",
+            "without a message",
+            "without message",
+            "no message",
+            "no assertion message",
+            "assertion message",
+            "cannot be localized",
+            "can't be localized",
+            "which assertion"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "smell",
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test_a_saved_board_is_readable"
+            ],
+            "places": [
+              {
+                "file": "test_leaderboard.py",
+                "line": 123
+              },
+              {
+                "file": "test_leaderboard.py",
+                "line": 125
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "assertion-roulette:1",
+        "seed": "lv-ts-leaderboard",
+        "note": "Label follows from the mutation: the messages of the 3 assertions of test_a_saved_board_is_readable at lines 123 to 125 removed, so a failure cannot be told apart. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-smell-review.md § Detect (Code smells: Assertion Roulette)."
+      }
+    }
+  }
+}

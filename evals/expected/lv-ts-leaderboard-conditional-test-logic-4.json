@@ -1,0 +1,72 @@
+{
+  "fixture": "lv-ts-leaderboard-conditional-test-logic-4",
+  "description": "Generated from lv-ts-leaderboard: the assertion of test_score_rows_parse_into_pairs at line 101 wrapped in `if rows is not None`, so it runs only on some inputs; a correct review reports conditional-test-logic-test_leaderboard-line-101.",
+  "applicableAgents": [
+    "test-smell-review"
+  ],
+  "agents": {
+    "test-smell-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests for test smells, test-double misuse and test-level placement. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "conditional-test-logic-test_leaderboard-line-101",
+          "anyOf": [
+            "conditional test logic",
+            "conditional logic",
+            "if statement",
+            "conditionally",
+            "guarded assertion",
+            "may not run",
+            "may be skipped",
+            "branch in the test"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "smell",
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test_score_rows_parse_into_pairs"
+            ],
+            "places": [
+              {
+                "file": "test_leaderboard.py",
+                "line": 101
+              },
+              {
+                "file": "test_leaderboard.py",
+                "line": 102
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "conditional-test-logic:4",
+        "seed": "lv-ts-leaderboard",
+        "note": "Label follows from the mutation: the assertion of test_score_rows_parse_into_pairs at line 101 wrapped in `if rows is not None`, so it runs only on some inputs. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-smell-review.md § Detect (Code smells: Conditional Test Logic)."
+      }
+    }
+  }
+}

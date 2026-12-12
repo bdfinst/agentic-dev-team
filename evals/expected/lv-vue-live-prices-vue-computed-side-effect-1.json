@@ -1,0 +1,56 @@
+{
+  "fixture": "lv-vue-live-prices-vue-computed-side-effect-1",
+  "description": "Generated from lv-vue-live-prices: computed getter performs a side effect at useLivePrices.ts line 42; a correct review reports vue-computed-side-effect-useLivePrices-line-42.",
+  "applicableAgents": [
+    "vue-reactivity-review"
+  ],
+  "agents": {
+    "vue-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "vue-computed-side-effect-useLivePrices-line-42",
+          "anyOf": [
+            "side effect",
+            "side-effect",
+            "pure",
+            "computed",
+            "impure",
+            "unpredictable"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "useLivePrices.ts",
+                "line": 42
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vue-computed-side-effect:1",
+        "seed": "lv-vue-live-prices",
+        "note": "Label follows from the mutation: computed getter performs a side effect at useLivePrices.ts line 42. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

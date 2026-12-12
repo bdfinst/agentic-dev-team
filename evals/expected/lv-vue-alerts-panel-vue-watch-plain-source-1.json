@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-vue-alerts-panel-vue-watch-plain-source-1",
+  "description": "Generated from lv-vue-alerts-panel: watch source is a plain value, so the handler never fires at AlertsPanel.vue line 64; a correct review reports vue-watch-plain-source-AlertsPanel-line-64.",
+  "applicableAgents": [
+    "vue-reactivity-review"
+  ],
+  "agents": {
+    "vue-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "vue-watch-plain-source-AlertsPanel-line-64",
+          "anyOf": [
+            "non-reactive",
+            "plain",
+            "getter",
+            "never fire",
+            "never runs",
+            "not reactive",
+            "source",
+            "reactive source"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "AlertsPanel.vue",
+                "line": 64
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vue-watch-plain-source:1",
+        "seed": "lv-vue-alerts-panel",
+        "note": "Label follows from the mutation: watch source is a plain value, so the handler never fires at AlertsPanel.vue line 64. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

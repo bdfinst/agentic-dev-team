@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-vue-session-composables-vue-reactive-primitive-1",
+  "description": "Generated from lv-vue-session-composables: reactive() wraps a primitive, which it cannot track at useSession.ts line 35; a correct review reports vue-reactive-primitive-useSession-line-35.",
+  "applicableAgents": [
+    "vue-reactivity-review"
+  ],
+  "agents": {
+    "vue-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "vue-reactive-primitive-useSession-line-35",
+          "anyOf": [
+            "primitive",
+            "ref()",
+            "ref(",
+            "use ref",
+            "reactive\\(\\)",
+            "only wraps objects",
+            "cannot track"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "useSession.ts",
+                "line": 35
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vue-reactive-primitive:1",
+        "seed": "lv-vue-session-composables",
+        "note": "Label follows from the mutation: reactive() wraps a primitive, which it cannot track at useSession.ts line 35. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

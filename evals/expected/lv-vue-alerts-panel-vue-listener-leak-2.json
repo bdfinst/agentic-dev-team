@@ -1,0 +1,62 @@
+{
+  "fixture": "lv-vue-alerts-panel-vue-listener-leak-2",
+  "description": "Generated from lv-vue-alerts-panel: listener added in onMounted is never removed in onUnmounted at AlertsPanel.vue line 85; a correct review reports vue-listener-leak-AlertsPanel-line-85.",
+  "applicableAgents": [
+    "vue-reactivity-review"
+  ],
+  "agents": {
+    "vue-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "vue-listener-leak-AlertsPanel-line-85",
+          "anyOf": [
+            "onunmounted",
+            "unmount",
+            "remove",
+            "cleanup",
+            "clean up",
+            "leak",
+            "off",
+            "removeeventlistener"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "AlertsPanel.vue",
+                "line": 84
+              },
+              {
+                "file": "AlertsPanel.vue",
+                "line": 85
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vue-listener-leak:2",
+        "seed": "lv-vue-alerts-panel",
+        "note": "Label follows from the mutation: listener added in onMounted is never removed in onUnmounted at AlertsPanel.vue line 85. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-a11y-settings-switches-a11y-live-drop-1",
+  "description": "Generated from lv-a11y-settings-switches: live region attributes removed from a status region at settings.html line 57; a correct review reports a11y-live-drop-settings-line-57.",
+  "applicableAgents": [
+    "a11y-review"
+  ],
+  "agents": {
+    "a11y-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "a11y-live-drop-settings-line-57",
+          "anyOf": [
+            "aria-live",
+            "live region",
+            "announce",
+            "status",
+            "alert",
+            "screen reader",
+            "dynamic"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "settings.html",
+                "line": 57
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "a11y-live-drop:1",
+        "seed": "lv-a11y-settings-switches",
+        "note": "Label follows from the mutation: live region attributes removed from a status region at settings.html line 57. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/a11y-review.md § Detect."
+      }
+    }
+  }
+}

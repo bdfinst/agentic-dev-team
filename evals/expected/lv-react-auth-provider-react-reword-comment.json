@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-react-auth-provider-react-reword-comment",
+  "description": "Generated from lv-react-auth-provider: wording of AuthProvider.tsx line 3 changed, meaning kept; a correct review reports nothing.",
+  "applicableAgents": [
+    "react-reactivity-review"
+  ],
+  "agents": {
+    "react-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "react-reword-comment",
+        "seed": "lv-react-auth-provider",
+        "note": "Label follows from the mutation: wording of AuthProvider.tsx line 3 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

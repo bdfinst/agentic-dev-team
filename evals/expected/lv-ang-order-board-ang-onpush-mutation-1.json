@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-ang-order-board-ang-onpush-mutation-1",
+  "description": "Generated from lv-ang-order-board: OnPush component mutates its own state in place at order-board.component.ts line 94; a correct review reports ang-onpush-mutation-order-board.component-line-94.",
+  "applicableAgents": [
+    "angular-reactivity-review"
+  ],
+  "agents": {
+    "angular-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ang-onpush-mutation-order-board.component-line-94",
+          "anyOf": [
+            "onpush",
+            "mutat",
+            "in place",
+            "in-place",
+            "reference",
+            "markforcheck",
+            "immutab"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "order-board.component.ts",
+                "line": 94
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ang-onpush-mutation:1",
+        "seed": "lv-ang-order-board",
+        "note": "Label follows from the mutation: OnPush component mutates its own state in place at order-board.component.ts line 94. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/angular-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

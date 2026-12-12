@@ -1,0 +1,79 @@
+{
+  "fixture": "lv-ts-recipe-scaler-eager-test-12",
+  "description": "Generated from lv-ts-recipe-scaler: the test test_the_shopping_list_names_what_the_pantry_lacks merged into test_scaling_by_random_quantities_keeps_ratios, so one test checks two behaviors; a correct review reports eager-test-test_recipes-line-81.",
+  "applicableAgents": [
+    "test-smell-review"
+  ],
+  "agents": {
+    "test-smell-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests for test smells, test-double misuse and test-level placement. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "eager-test-test_recipes-line-81",
+          "anyOf": [
+            "eager test",
+            "multiple behaviors",
+            "multiple behaviours",
+            "more than one behavior",
+            "more than one behaviour",
+            "two behaviors",
+            "two behaviours",
+            "several behaviors",
+            "split test",
+            "does too much"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "smell",
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test_scaling_by_random_quantities_keeps_ratios",
+              "test_the_shopping_list_names_what_the_pantry_lacks"
+            ],
+            "places": [
+              {
+                "file": "test_recipes.py",
+                "line": 80
+              },
+              {
+                "file": "test_recipes.py",
+                "line": 81
+              },
+              {
+                "file": "test_recipes.py",
+                "line": 77
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "eager-test:12",
+        "seed": "lv-ts-recipe-scaler",
+        "note": "Label follows from the mutation: the test test_the_shopping_list_names_what_the_pantry_lacks merged into test_scaling_by_random_quantities_keeps_ratios, so one test checks two behaviors. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-smell-review.md § Detect (Code smells: Obscure Test, sub-type Eager Test)."
+      }
+    }
+  }
+}

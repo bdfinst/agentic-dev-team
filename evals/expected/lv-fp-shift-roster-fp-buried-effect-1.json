@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-fp-shift-roster-fp-buried-effect-1",
+  "description": "Generated from lv-fp-shift-roster: console logging buried in a value-returning function at roster.ts line 75; a correct review reports fp-buried-effect-roster-line-75.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-buried-effect-roster-line-75",
+          "anyOf": [
+            "console",
+            "log",
+            "side effect",
+            "side-effect",
+            "impure",
+            "buried",
+            "pure"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "roster.ts",
+                "line": 75
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-buried-effect:1",
+        "seed": "lv-fp-shift-roster",
+        "note": "Label follows from the mutation: console logging buried in a value-returning function at roster.ts line 75. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

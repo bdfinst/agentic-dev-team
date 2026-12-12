@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-ang-stock-signals-ang-onpush-mutation-2",
+  "description": "Generated from lv-ang-stock-signals: OnPush component mutates its own state in place at stock-panel.component.ts line 96; a correct review reports ang-onpush-mutation-stock-panel.component-line-96.",
+  "applicableAgents": [
+    "angular-reactivity-review"
+  ],
+  "agents": {
+    "angular-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ang-onpush-mutation-stock-panel.component-line-96",
+          "anyOf": [
+            "onpush",
+            "mutat",
+            "in place",
+            "in-place",
+            "reference",
+            "markforcheck",
+            "immutab"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "stock-panel.component.ts",
+                "line": 96
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ang-onpush-mutation:2",
+        "seed": "lv-ang-stock-signals",
+        "note": "Label follows from the mutation: OnPush component mutates its own state in place at stock-panel.component.ts line 96. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/angular-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

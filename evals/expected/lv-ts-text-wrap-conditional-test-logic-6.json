@@ -1,0 +1,72 @@
+{
+  "fixture": "lv-ts-text-wrap-conditional-test-logic-6",
+  "description": "Generated from lv-ts-text-wrap: the assertion of test_text_over_the_limit_ends_with_an_ellipsis at line 54 wrapped in `if result is not None`, so it runs only on some inputs; a correct review reports conditional-test-logic-test_textwrap_lite-line-54.",
+  "applicableAgents": [
+    "test-smell-review"
+  ],
+  "agents": {
+    "test-smell-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests for test smells, test-double misuse and test-level placement. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "conditional-test-logic-test_textwrap_lite-line-54",
+          "anyOf": [
+            "conditional test logic",
+            "conditional logic",
+            "if statement",
+            "conditionally",
+            "guarded assertion",
+            "may not run",
+            "may be skipped",
+            "branch in the test"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "smell",
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test_text_over_the_limit_ends_with_an_ellipsis"
+            ],
+            "places": [
+              {
+                "file": "test_textwrap_lite.py",
+                "line": 54
+              },
+              {
+                "file": "test_textwrap_lite.py",
+                "line": 55
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "conditional-test-logic:6",
+        "seed": "lv-ts-text-wrap",
+        "note": "Label follows from the mutation: the assertion of test_text_over_the_limit_ends_with_an_ellipsis at line 54 wrapped in `if result is not None`, so it runs only on some inputs. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-smell-review.md § Detect (Code smells: Conditional Test Logic)."
+      }
+    }
+  }
+}
