@@ -1,5 +1,45 @@
 # Changelog
 
+## [16.1.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v16.0.0...dev-team-v16.1.0) (2026-12-11)
+
+
+### Features
+
+* **code-review:** harden the PR review gate and share its evidence check ([#2637](https://github.com/bdfinst/agentic-dev-team/issues/2637)) ([c6b5ba3](https://github.com/bdfinst/agentic-dev-team/commit/c6b5ba32e5dc21b3ddb8b1a44c7be09dde548ef8))
+* **contract-testing:** REST contract testing that follows Postel's law ([#2662](https://github.com/bdfinst/agentic-dev-team/issues/2662)) ([f9d7670](https://github.com/bdfinst/agentic-dev-team/commit/f9d7670d18e89453cede57734f9f601df64ac5bc))
+* **evals:** lens-validation harness, decision rule, approvals and corpus gate ([#2625](https://github.com/bdfinst/agentic-dev-team/issues/2625)) ([f4a3f09](https://github.com/bdfinst/agentic-dev-team/commit/f4a3f090552641b5b97d9fce2451edbaf55283e5))
+* **hooks:** add a push guard that keeps web-prototype branches local ([#2596](https://github.com/bdfinst/agentic-dev-team/issues/2596)) ([2f9a31d](https://github.com/bdfinst/agentic-dev-team/commit/2f9a31dd778371fd114b0d09031997c596928171))
+* **hooks:** exempt dependency-only PRs from the pre-PR review gate ([#2658](https://github.com/bdfinst/agentic-dev-team/issues/2658)) ([6b1ae14](https://github.com/bdfinst/agentic-dev-team/commit/6b1ae14cc2283e90e3f8acb07e60e9156c0f7aed))
+* **web-prototype:** add the dev-server script for worktree prototypes ([#2599](https://github.com/bdfinst/agentic-dev-team/issues/2599)) ([137829a](https://github.com/bdfinst/agentic-dev-team/commit/137829a576fa439d4b7c1abb6d9b6a373aa84ad8))
+
+
+### Bug Fixes
+
+* **code-review:** require the computed lens roster at the PR gate ([#2617](https://github.com/bdfinst/agentic-dev-team/issues/2617)) ([e807050](https://github.com/bdfinst/agentic-dev-team/commit/e8070501bd33677f573ea145ee6808de1bde2741))
+* **deps:** resolve Dependabot alerts in lockfiles and fixture manifests ([#2646](https://github.com/bdfinst/agentic-dev-team/issues/2646)) ([7b8afc1](https://github.com/bdfinst/agentic-dev-team/commit/7b8afc155b8fb8429d3f1ddfc2138de3d9c7d763))
+
+
+### Code Refactoring
+
+* **evals:** one module owns the live gate's pair key, plan shape and error record ([#2641](https://github.com/bdfinst/agentic-dev-team/issues/2641)) ([6aa8ca0](https://github.com/bdfinst/agentic-dev-team/commit/6aa8ca09b6aba34d04a7d44f1d7f07cf648138e3))
+
+
+### Performance Improvements
+
+* **ci:** cut the test suite's CI wall-clock time ([#2660](https://github.com/bdfinst/agentic-dev-team/issues/2660)) ([8bac994](https://github.com/bdfinst/agentic-dev-team/commit/8bac9948a92c4f609eae65646b35baa824300cd9))
+
+
+### Documentation
+
+* **agents:** never test a third-party tool, single-sourced ([#2663](https://github.com/bdfinst/agentic-dev-team/issues/2663)) ([00d5888](https://github.com/bdfinst/agentic-dev-team/commit/00d5888d7b3d9e04b1380a8a5ceb968ce01042bd))
+
+
+### Miscellaneous
+
+* **deps-dev:** bump the npm_and_yarn group across 3 directories with 1 update ([#2655](https://github.com/bdfinst/agentic-dev-team/issues/2655)) ([a611a63](https://github.com/bdfinst/agentic-dev-team/commit/a611a63a64afc652bf1037da88ffb48b1deb59e0))
+* **deps:** bump com.fasterxml.jackson.core:jackson-databind ([#2647](https://github.com/bdfinst/agentic-dev-team/issues/2647)) ([a24c8e2](https://github.com/bdfinst/agentic-dev-team/commit/a24c8e27a6e37a5e526695a4ba646af6d01bbe99))
+* **deps:** bump the npm_and_yarn group across 8 directories with 10 updates ([#2654](https://github.com/bdfinst/agentic-dev-team/issues/2654)) ([67494ee](https://github.com/bdfinst/agentic-dev-team/commit/67494ee794d4adec59062e8797645f41325f6040))
+
 ## [16.0.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v15.2.0...dev-team-v16.0.0) (2026-12-09)
 
 
