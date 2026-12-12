@@ -1,0 +1,5 @@
+seed: 7
+export_path: export.csv
+model:
+  c: 1.0
+  max_iter: 200

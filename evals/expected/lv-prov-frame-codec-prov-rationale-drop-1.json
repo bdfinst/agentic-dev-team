@@ -1,0 +1,66 @@
+{
+  "fixture": "lv-prov-frame-codec-prov-rationale-drop-1",
+  "description": "Generated from lv-prov-frame-codec: non-obvious production decision with its rationale comment removed at codec.py line 17; a correct review reports prov-rationale-drop-codec-line-17.",
+  "applicableAgents": [
+    "ai-provenance-review"
+  ],
+  "agents": {
+    "ai-provenance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "prov-rationale-drop-codec-line-17",
+          "anyOf": [
+            "rationale",
+            "undocumented",
+            "no adr",
+            "non-obvious",
+            "unexplained",
+            "no comment",
+            "no explanation"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`checksum`",
+              "checksum(",
+              ".checksum"
+            ],
+            "places": [
+              {
+                "file": "codec.py",
+                "line": 16
+              },
+              {
+                "file": "codec.py",
+                "line": 17
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "prov-rationale-drop:1",
+        "seed": "lv-prov-frame-codec",
+        "note": "Label follows from the mutation: non-obvious production decision with its rationale comment removed at codec.py line 17. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Verification debt."
+      }
+    }
+  }
+}

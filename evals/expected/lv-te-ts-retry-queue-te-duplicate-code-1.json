@@ -1,0 +1,63 @@
+{
+  "fixture": "lv-te-ts-retry-queue-te-duplicate-code-1",
+  "description": "Generated from lv-te-ts-retry-queue: function copied under a new name at queue.ts line 60; a correct review reports te-duplicate-code-queue-line-60.",
+  "applicableAgents": [
+    "token-efficiency-review"
+  ],
+  "agents": {
+    "token-efficiency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "te-duplicate-code-queue-line-60",
+          "anyOf": [
+            "duplicat",
+            "copy of",
+            "copied",
+            "repeated block",
+            "identical"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "queue.ts",
+                "line": 60
+              },
+              {
+                "file": "queue.ts",
+                "line": 71
+              },
+              {
+                "file": "queue.ts",
+                "line": 79
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "te-duplicate-code:1",
+        "seed": "lv-te-ts-retry-queue",
+        "note": "Label follows from the mutation: function copied under a new name at queue.ts line 60. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/token-efficiency-review.md § Code."
+      }
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "fixture": "lv-ro-coupon-engine-ro-dead-unreachable-1",
+  "description": "Generated from lv-ro-coupon-engine: a statement follows a return, so it can never run at coupons.py line 122; a correct review reports ro-dead-unreachable-coupons-line-122.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ro-dead-unreachable-coupons-line-122",
+          "anyOf": [
+            "unreachable",
+            "dead code",
+            "never run",
+            "never executes",
+            "never execute",
+            "after the return",
+            "after return"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`lookup`",
+              "lookup(",
+              ".lookup"
+            ],
+            "places": [
+              {
+                "file": "coupons.py",
+                "line": 122
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-dead-unreachable:1",
+        "seed": "lv-ro-coupon-engine",
+        "note": "Label follows from the mutation: a statement follows a return, so it can never run at coupons.py line 122. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § High (this session)."
+      }
+    }
+  }
+}

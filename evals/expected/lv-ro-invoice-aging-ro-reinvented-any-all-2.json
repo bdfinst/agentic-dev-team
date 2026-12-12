@@ -1,0 +1,65 @@
+{
+  "fixture": "lv-ro-invoice-aging-ro-reinvented-any-all-2",
+  "description": "Generated from lv-ro-invoice-aging: a hand-written loop with an early return computes what any() or all() computes at aging.py line 74; a correct review reports ro-reinvented-any-all-aging-line-74.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ro-reinvented-any-all-aging-line-74",
+          "anyOf": [
+            "any()",
+            "all()",
+            "built-in",
+            "builtin",
+            "reinvent",
+            "hand-rolled",
+            "hand-written",
+            "early return"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "all_settled"
+            ],
+            "places": [
+              {
+                "file": "aging.py",
+                "line": 74
+              },
+              {
+                "file": "aging.py",
+                "line": 77
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-reinvented-any-all:2",
+        "seed": "lv-ro-invoice-aging",
+        "note": "Label follows from the mutation: a hand-written loop with an early return computes what any() or all() computes at aging.py line 74. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § Use the platform (suggestion)."
+      }
+    }
+  }
+}

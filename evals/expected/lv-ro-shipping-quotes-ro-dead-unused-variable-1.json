@@ -1,0 +1,59 @@
+{
+  "fixture": "lv-ro-shipping-quotes-ro-dead-unused-variable-1",
+  "description": "Generated from lv-ro-shipping-quotes: a variable is assigned and never read at shipping.py line 99; a correct review reports ro-dead-unused-variable-shipping-line-99.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ro-dead-unused-variable-shipping-line-99",
+          "anyOf": [
+            "unused",
+            "never used",
+            "never read",
+            "not used",
+            "assigned but",
+            "dead code"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "quote_cents"
+            ],
+            "places": [
+              {
+                "file": "shipping.py",
+                "line": 99
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-dead-unused-variable:1",
+        "seed": "lv-ro-shipping-quotes",
+        "note": "Label follows from the mutation: a variable is assigned and never read at shipping.py line 99. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § High (this session)."
+      }
+    }
+  }
+}

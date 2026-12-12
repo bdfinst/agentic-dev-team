@@ -22,9 +22,14 @@ from . import (
     comparison,  # noqa: F401  (registers the comparison mutations)
     design,  # noqa: F401
     js_design,  # noqa: F401
+    provenance_family,  # noqa: F401
     reactivity,  # noqa: F401
+    refactor_family,  # noqa: F401
     runtime,  # noqa: F401
+    setup_family,  # noqa: F401
     smell,  # noqa: F401
+    sql_family,  # noqa: F401
     surface,  # noqa: F401
     tests_family,  # noqa: F401
+    token_family,  # noqa: F401
 )

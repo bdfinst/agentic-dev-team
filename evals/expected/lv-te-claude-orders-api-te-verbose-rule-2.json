@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-te-claude-orders-api-te-verbose-rule-2",
+  "description": "Generated from lv-te-claude-orders-api: rule grown past 200 characters at CLAUDE.md line 36; a correct review reports te-verbose-rule-CLAUDE-line-36.",
+  "applicableAgents": [
+    "token-efficiency-review"
+  ],
+  "agents": {
+    "token-efficiency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "te-verbose-rule-CLAUDE-line-36",
+          "anyOf": [
+            "200 char",
+            "200-char",
+            "over 200",
+            "longer than 200",
+            "verbose rule",
+            "too long",
+            "characters"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "CLAUDE.md",
+                "line": 36
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "te-verbose-rule:2",
+        "seed": "lv-te-claude-orders-api",
+        "note": "Label follows from the mutation: rule grown past 200 characters at CLAUDE.md line 36. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/token-efficiency-review.md § Rules."
+      }
+    }
+  }
+}

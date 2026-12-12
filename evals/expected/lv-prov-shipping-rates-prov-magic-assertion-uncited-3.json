@@ -1,0 +1,64 @@
+{
+  "fixture": "lv-prov-shipping-rates-prov-magic-assertion-uncited-3",
+  "description": "Generated from lv-prov-shipping-rates: test assertion with a magic value whose citation of the spec was removed at test_shipping.py line 60; a correct review reports prov-magic-assertion-uncited-test_shipping-line-60.",
+  "applicableAgents": [
+    "ai-provenance-review"
+  ],
+  "agents": {
+    "ai-provenance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "prov-magic-assertion-uncited-test_shipping-line-60",
+          "anyOf": [
+            "magic",
+            "verification",
+            "unverified",
+            "no evidence",
+            "unexplained",
+            "rationale",
+            "uncited"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test_insurance_has_a_floor"
+            ],
+            "places": [
+              {
+                "file": "test_shipping.py",
+                "line": 59
+              },
+              {
+                "file": "test_shipping.py",
+                "line": 60
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "prov-magic-assertion-uncited:3",
+        "seed": "lv-prov-shipping-rates",
+        "note": "Label follows from the mutation: test assertion with a magic value whose citation of the spec was removed at test_shipping.py line 60. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Verification debt."
+      }
+    }
+  }
+}

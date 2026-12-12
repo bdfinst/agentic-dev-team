@@ -1,0 +1,55 @@
+{
+  "fixture": "lv-setup-churn-pipeline-setup-section-architecture-drop-1",
+  "description": "Generated from lv-setup-churn-pipeline: CLAUDE.md with no architecture documentation at CLAUDE.md line 5; a correct review reports setup-section-architecture-drop-CLAUDE-line-5.",
+  "applicableAgents": [
+    "claude-setup-review"
+  ],
+  "agents": {
+    "claude-setup-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "setup-section-architecture-drop-CLAUDE-line-5",
+          "anyOf": [
+            "architecture"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "CLAUDE.md",
+                "line": 3
+              },
+              {
+                "file": "CLAUDE.md",
+                "line": 4
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "setup-section-architecture-drop:1",
+        "seed": "lv-setup-churn-pipeline",
+        "note": "Label follows from the mutation: CLAUDE.md with no architecture documentation at CLAUDE.md line 5. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/claude-setup-review.md § Detect — CLAUDE.md."
+      }
+    }
+  }
+}

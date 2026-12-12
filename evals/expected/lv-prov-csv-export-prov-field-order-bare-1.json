@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-prov-csv-export-prov-field-order-bare-1",
+  "description": "Generated from lv-prov-csv-export: significant field order with its explanatory comment removed at export.py line 9; a correct review reports prov-field-order-bare-export-line-9.",
+  "applicableAgents": [
+    "ai-provenance-review"
+  ],
+  "agents": {
+    "ai-provenance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "prov-field-order-bare-export-line-9",
+          "anyOf": [
+            "order",
+            "layout",
+            "wire format",
+            "serializ",
+            "schema",
+            "sequence"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "export.py",
+                "line": 8
+              },
+              {
+                "file": "export.py",
+                "line": 9
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "prov-field-order-bare:1",
+        "seed": "lv-prov-csv-export",
+        "note": "Label follows from the mutation: significant field order with its explanatory comment removed at export.py line 9. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Regeneration-risk candidates."
+      }
+    }
+  }
+}

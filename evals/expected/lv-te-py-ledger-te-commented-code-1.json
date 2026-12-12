@@ -1,0 +1,64 @@
+{
+  "fixture": "lv-te-py-ledger-te-commented-code-1",
+  "description": "Generated from lv-te-py-ledger: more than five lines of commented-out code at ledger.py line 31; a correct review reports te-commented-code-ledger-line-31.",
+  "applicableAgents": [
+    "token-efficiency-review"
+  ],
+  "agents": {
+    "token-efficiency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "te-commented-code-ledger-line-31",
+          "anyOf": [
+            "commented-out",
+            "commented out",
+            "dead code",
+            "disabled code",
+            "unused code"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`balance`",
+              "balance(",
+              ".balance"
+            ],
+            "places": [
+              {
+                "file": "ledger.py",
+                "line": 31
+              },
+              {
+                "file": "ledger.py",
+                "line": 36
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "te-commented-code:1",
+        "seed": "lv-te-py-ledger",
+        "note": "Label follows from the mutation: more than five lines of commented-out code at ledger.py line 31. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/token-efficiency-review.md § Documentation."
+      }
+    }
+  }
+}

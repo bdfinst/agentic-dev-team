@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-sql-orders-reporting-sql-distinct-masks-join-1",
+  "description": "Generated from lv-sql-orders-reporting: DISTINCT over a join hides the rows the join repeats at reports.sql line 54; a correct review reports sql-distinct-masks-join-reports-line-54.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sql-distinct-masks-join-reports-line-54",
+          "anyOf": [
+            "distinct",
+            "duplicate",
+            "repeat",
+            "mask",
+            "exists",
+            "fan out",
+            "fan-out",
+            "one-to-many",
+            "many-to-one",
+            "sql.correctness.distinct-masks-join"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "reports.sql",
+                "line": 54
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-distinct-masks-join:1",
+        "seed": "lv-sql-orders-reporting",
+        "note": "Label follows from the mutation: DISTINCT over a join hides the rows the join repeats at reports.sql line 54. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/sql-review.md § Detect."
+      }
+    }
+  }
+}

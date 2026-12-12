@@ -1,0 +1,56 @@
+{
+  "fixture": "lv-te-claude-churn-pipeline-te-ascii-diagram-1",
+  "description": "Generated from lv-te-claude-churn-pipeline: large ASCII diagram in CLAUDE.md at CLAUDE.md line 4; a correct review reports te-ascii-diagram-CLAUDE-line-4.",
+  "applicableAgents": [
+    "token-efficiency-review"
+  ],
+  "agents": {
+    "token-efficiency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "te-ascii-diagram-CLAUDE-line-4",
+          "anyOf": [
+            "ascii",
+            "diagram"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "CLAUDE.md",
+                "line": 4
+              },
+              {
+                "file": "CLAUDE.md",
+                "line": 14
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "te-ascii-diagram:1",
+        "seed": "lv-te-claude-churn-pipeline",
+        "note": "Label follows from the mutation: large ASCII diagram in CLAUDE.md at CLAUDE.md line 4. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/token-efficiency-review.md § CLAUDE.md."
+      }
+    }
+  }
+}

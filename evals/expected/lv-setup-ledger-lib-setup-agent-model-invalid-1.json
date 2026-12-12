@@ -1,0 +1,54 @@
+{
+  "fixture": "lv-setup-ledger-lib-setup-agent-model-invalid-1",
+  "description": "Generated from lv-setup-ledger-lib: agent model that is not an alias, inherit or a full model id at plugins/ledger-lib/agents/purity-auditor.md line 5; a correct review reports setup-agent-model-invalid-purity-auditor-line-5.",
+  "applicableAgents": [
+    "claude-setup-review"
+  ],
+  "agents": {
+    "claude-setup-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "setup-agent-model-invalid-purity-auditor-line-5",
+          "anyOf": [
+            "model",
+            "alias",
+            "recognized",
+            "recognised",
+            "full model id"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "plugins/ledger-lib/agents/purity-auditor.md",
+                "line": 5
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "setup-agent-model-invalid:1",
+        "seed": "lv-setup-ledger-lib",
+        "note": "Label follows from the mutation: agent model that is not an alias, inherit or a full model id at plugins/ledger-lib/agents/purity-auditor.md line 5. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/claude-setup-review.md § Optional fields with constrained values."
+      }
+    }
+  }
+}
