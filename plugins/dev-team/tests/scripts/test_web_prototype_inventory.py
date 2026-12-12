@@ -1570,6 +1570,35 @@ class TestPathologicalInput:
 
         assert out == "done"
 
+    @pytest.mark.parametrize(
+        "code",
+        [
+            pytest.param(
+                "d.strip_comments('<!--' * 250_000)", id="unclosed-html-comments"
+            ),
+            pytest.param("d._rendered('<X' + ' ' * 900_000)", id="jsx-tag-with-no-end"),
+            pytest.param(
+                "d._object_route_nodes('{' * 300_000 + \"{path:''}\" * 70_000)",
+                id="routes-under-deep-braces",
+            ),
+            pytest.param(
+                "d._imports_by_name('import {' * 120_000)", id="unclosed-imports"
+            ),
+            pytest.param(
+                "d._reexport_target('a.ts', 'export{' * 140_000, 'X', None)",
+                id="unclosed-reexports",
+            ),
+            pytest.param(
+                "d._OBJ_COMPONENT.findall(\"path:''\" * 120_000)",
+                id="paths-with-no-component",
+            ),
+        ],
+    )
+    def test_a_megabyte_of_hostile_input_is_read_in_bounded_time(self, code):
+        out = _bounded(f"import web_prototype_detectors as d\n{code}\nprint('done')\n")
+
+        assert out == "done"
+
 
 class TestCommentedOutCode:
     def test_a_commented_jsx_route_is_no_route(self):
@@ -1627,6 +1656,22 @@ class TestEmptyBase:
         assert result.returncode == 2
         assert result.stdout == ""
         assert "invalid base ref" in result.stderr
+
+
+class TestHtmlCommentMarkersInStrings:
+    def test_code_between_two_strings_holding_the_markers_is_kept(self):
+        text = (
+            'const open = "<!--";\n'
+            'export const Home = () => <Link to="/orders" />;\n'
+            'const close = "-->";\n'
+        )
+
+        assert detectors.strip_comments(text) == text
+
+    def test_a_real_html_comment_is_still_blanked(self):
+        text = '<!-- <a href="/old">x</a>\n -->\n<a href="/new">y</a>\n'
+
+        assert detectors.strip_comments(text) == '\n\n<a href="/new">y</a>\n'
 
 
 class TestCommentsInTypesAndStrings:

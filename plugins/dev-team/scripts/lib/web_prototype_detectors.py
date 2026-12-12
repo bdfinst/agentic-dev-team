@@ -64,7 +64,7 @@ _RESOLVE_EXTS = (".tsx", ".ts", ".jsx", ".js", ".vue", ".svelte", ".json", ".mjs
 _QUOTED = r"""["'`]([^"'`]+)["'`]"""
 
 _IMPORT_FROM = re.compile(
-    r"""\bimport\s+(?:type\s+)?(?:(\w+)\s*,?\s*)?(?:\{([^}]*)\}\s*)?from\s*["']([^"']+)["']"""
+    r"""\bimport\s+(?:type\s+)?(?:(\w+)\s*,?\s*)?(?:\{([^{}]*)\}\s*)?from\s*["']([^"']+)["']"""
 )
 _IMPORT_ANY = re.compile(
     r"""\b(?:from|import|require)\s*\(?\s*["']([^"']+)["']|\btemplateUrl\s*:\s*["']([^"']+)["']"""
@@ -169,7 +169,7 @@ def _tag_attrs(text: str, names: str) -> Iterator[str]:
         yield attrs
 
 
-_REEXPORT = re.compile(r"""\bexport\s*\{([^}]*)\}\s*from\s*["']([^"']+)["']""")
+_REEXPORT = re.compile(r"""\bexport\s*\{([^{}]*)\}\s*from\s*["']([^"']+)["']""")
 _REEXPORT_ALL = re.compile(r"""\bexport\s*\*\s*from\s*["']([^"']+)["']""")
 _MAX_BARREL_HOPS = 8
 
@@ -267,9 +267,9 @@ _RR_PATH = re.compile(r"""\bpath\s*:\s*["']([^"']*)["']""")
 _RR_INDEX = re.compile(r"\bindex\s*:\s*true\b")
 _RR_COMPONENT = re.compile(r"""\bComponent\s*:\s*([A-Z]\w*)""")
 _RR_ELEMENT = re.compile(r"\belement\s*:\s*(?=<)")
-# One JSX tag: closing slash, name, self-closing slash. Nested `{...}` is
+# One JSX tag: closing slash, name, attributes (a trailing `/` self-closes). Nested `{...}` is
 # flattened first, so `>` in an attribute expression does not end the tag.
-_JSX_TAG = re.compile(r"<\s*(/?)\s*([A-Za-z][\w.]*)[^<>]*?(/?)\s*>")
+_JSX_TAG = re.compile(r"<\s*(/?)\s*([A-Za-z][\w.]*)([^<>]*)>")
 # Elements that send the user elsewhere; a route that renders one is no screen.
 _REDIRECTS = frozenset({"Navigate", "Redirect"})
 
@@ -300,7 +300,8 @@ def _rendered(jsx: str) -> str | None:
     names: list[str] = []
     depth = 0
     for tag in _JSX_TAG.finditer(_flatten_braces(jsx)):
-        closing, name, self_closing = tag.groups()
+        closing, name, attrs = tag.groups()
+        self_closing = attrs.rstrip().endswith("/")
         if closing:
             depth -= 1
             if depth <= 0:
@@ -392,6 +393,9 @@ def _jsx_route_nodes(text: str) -> list[_RouteNode]:
     return nodes
 
 
+_COMMENT_STARTS = ("//", "/*", "<!--")
+
+
 def _skip_literal(text: str, start: int) -> int:
     """The position after the string or comment that starts at `start`, or `start`.
 
@@ -405,6 +409,9 @@ def _skip_literal(text: str, start: int) -> int:
     if text.startswith("/*", start):
         end = text.find("*/", start + 2)
         return len(text) if end < 0 else end + 2
+    if text.startswith("<!--", start):
+        end = text.find("-->", start + 4)
+        return len(text) if end < 0 else end + 3
     quote = text[start]
     if quote not in "\"'`" or not _opens_string(text, start):
         return start
@@ -415,9 +422,6 @@ def _skip_literal(text: str, start: int) -> int:
     while i < len(text) and text[i] not in stops:
         i += 2 if text[i] == "\\" else 1
     return i + 1 if i < len(text) and text[i] == quote else i
-
-
-_HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
 def _blank(comment: str) -> str:
@@ -431,7 +435,6 @@ def strip_comments(text: str) -> str:
     A `'` or `"` that does not close on its line (an apostrophe in markup text)
     hides the comments after it on that line, which are then kept.
     """
-    text = _HTML_COMMENT.sub(lambda m: _blank(m.group()), text)
     kept: list[str] = []
     start = i = 0
     while i < len(text):
@@ -439,7 +442,7 @@ def strip_comments(text: str) -> str:
         if end == i:
             i += 1
             continue
-        if text.startswith(("//", "/*"), i):
+        if text.startswith(_COMMENT_STARTS, i):
             kept += [text[start:i], _blank(text[i:end])]
             start = end
         i = end
@@ -459,7 +462,7 @@ def _brace_blocks(text: str) -> list[tuple[int | None, str]]:
     while i < len(text):
         skipped = _skip_literal(text, i)
         if skipped != i:
-            if open_blocks and not text.startswith(("//", "/*"), i):
+            if open_blocks and not text.startswith(_COMMENT_STARTS, i):
                 blocks[open_blocks[-1]][1].append(text[i:skipped])
             i = skipped
             continue
@@ -478,22 +481,21 @@ def _brace_blocks(text: str) -> list[tuple[int | None, str]]:
 
 
 def _object_route_nodes(text: str) -> list[_RouteNode]:
-    blocks = _brace_blocks(text)
     nodes: list[_RouteNode] = []
-    node_of: dict[int, int] = {}  # block position -> node position
-    for position, (parent, own) in enumerate(blocks):
+    # Per block, the node of the innermost route block at or around it. Outer
+    # blocks come first, so a parent's entry is always there.
+    nearest: list[int | None] = []
+    for parent, own in _brace_blocks(text):
+        parent_node = nearest[parent] if parent is not None else None
         found = _RR_PATH.search(own)
         index = bool(_RR_INDEX.search(own))
         if not (found or index):
+            nearest.append(parent_node)
             continue
-        enclosing = parent
-        while enclosing is not None and enclosing not in node_of:
-            enclosing = blocks[enclosing][0]
         component = _object_element_component(own)
-        parent_node = node_of[enclosing] if enclosing is not None else None
         if parent_node is not None:
             nodes[parent_node].has_children = True
-        node_of[position] = len(nodes)
+        nearest.append(len(nodes))
         nodes.append(
             _RouteNode(
                 found.group(1) if found else None,
@@ -531,7 +533,7 @@ def detect_react_router(changed: Sequence[str], reader: Reader) -> list[Route]:
 
 
 _OBJ_COMPONENT = re.compile(
-    r"""\bpath\s*:\s*["']([^"']*)["'](?:[^{}]|\{[^{}]*\})*?\b(?:component|loadComponent)\s*:\s*"""
+    r"""\bpath\s*:\s*["']([^"']*)["'](?:(?!\bpath\s*:)[^{}]|\{[^{}]*\})*?\b(?:component|loadComponent)\s*:\s*"""
     r"""(?:\(\s*\)\s*=>\s*import\(\s*["']([^"']+)["']\s*\)|([A-Z]\w*))"""
 )
 
