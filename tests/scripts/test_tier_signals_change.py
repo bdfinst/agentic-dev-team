@@ -17,6 +17,7 @@ SCRIPT = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "escalate_tier.py"
 LIB = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "lib"
 sys.path.insert(0, str(LIB))
 
+import tier_log
 from tier_signals import change_signals, contract
 
 FILES_N = change_signals.FILES_N
@@ -45,6 +46,7 @@ def decide(
     scope_files: tuple[str, ...] = (),
     risk_text: str | None = None,
     repo_files: dict[str, str] | None = None,
+    model: str = "sonnet",
 ) -> dict:
     agents = tmp_path / "agents"
     evidence = tmp_path / "evidence"
@@ -52,7 +54,7 @@ def decide(
     for directory in (agents, evidence, root):
         directory.mkdir()
     (agents / "worker.md").write_text(
-        "---\nname: worker\nmodel: sonnet\n---\nbody\n", encoding="utf-8"
+        f"---\nname: worker\nmodel: {model}\n---\nbody\n", encoding="utf-8"
     )
     if numstat_text is not None:
         (evidence / "numstat.txt").write_text(numstat_text, encoding="utf-8")
@@ -466,6 +468,149 @@ def test_change_risk_fallback_in_a_non_git_directory_does_not_fire(
     plain.mkdir()
     monkeypatch.chdir(plain)
     assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
+
+
+# --- security-path ---------------------------------------------------------------
+
+
+def security_decide(tmp_path: Path, *scope: str, **kwargs):
+    return decide(tmp_path, scope_files=scope, **kwargs)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/auth/handler.py",
+        "auth/handler.py",
+        "src/user_auth.py",
+        "src/auth.py",
+        "web/jwt-utils.ts",
+        "lib/crypto/aes.py",
+        "config/secrets/prod.yml",
+        "src/oauth_client.py",
+        "app/login.py",
+        "./src/permissions/check.py",
+    ],
+)
+def test_security_path_default_globs_floor_a_sonnet_agent_at_opus(
+    tmp_path: Path, path: str
+) -> None:
+    output = security_decide(tmp_path, path)
+    assert fired(output, "security-path")
+    assert output["dispatch"] == "opus"
+    assert path.removeprefix("./") in evidence_of(output, "security-path")
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["src/author_list.py", "src/tokenizer.py", "lib/oracle.py", "src/possession.py"],
+)
+def test_security_path_does_not_match_a_security_word_inside_a_longer_word(
+    tmp_path: Path, path: str
+) -> None:
+    output = security_decide(tmp_path, path)
+    assert not fired(output, "security-path")
+    assert output["dispatch"] == "sonnet"
+
+
+def test_security_path_does_not_fire_for_scope_files_matching_no_rule(
+    tmp_path: Path,
+) -> None:
+    output = security_decide(tmp_path, "src/cart.py", "docs/readme.md")
+    assert not fired(output, "security-path")
+    assert output["dispatch"] == "sonnet"
+
+
+def test_security_path_without_scope_files_does_not_fire(tmp_path: Path) -> None:
+    assert not fired(security_decide(tmp_path), "security-path")
+
+
+@pytest.mark.parametrize(
+    "review_context",
+    [
+        "Security paths: src/billing/, lib/payments/**\n",
+        "## Security paths\n\n- src/billing/\n- lib/payments/**\n\n## Other\n",
+        "**Security paths:** `src/billing/`, `lib/payments/**`\n",
+        "- Security paths: lib/payments/**, src/billing/ - money handling\n",
+        "# Context\nintro text\nSecurity paths:\n* src/billing/\n* lib/payments/**\n",
+        "SECURITY PATHS: src/billing/\n",
+    ],
+    ids=[
+        "inline",
+        "heading-bullets",
+        "bold-label",
+        "bullet-label",
+        "label-bullets",
+        "case",
+    ],
+)
+def test_security_path_fires_on_a_review_context_security_path(
+    tmp_path: Path, review_context: str
+) -> None:
+    output = security_decide(
+        tmp_path,
+        "src/billing/invoice.py",
+        repo_files={"REVIEW-CONTEXT.md": review_context},
+    )
+    assert fired(output, "security-path")
+    assert "REVIEW-CONTEXT.md" in evidence_of(output, "security-path")
+    assert output["dispatch"] == "opus"
+
+
+@pytest.mark.parametrize("path", ["lib/payments/x.py", "lib/notes/x.py"])
+def test_security_path_ignores_review_context_text_outside_the_security_list(
+    tmp_path: Path, path: str
+) -> None:
+    review_context = (
+        "Security paths:\n- src/billing/\n\nPayments live in lib/payments/.\n"
+        "- lib/payments/\n## Notes\n- lib/notes/\n"
+    )
+    output = security_decide(
+        tmp_path, path, repo_files={"REVIEW-CONTEXT.md": review_context}
+    )
+    assert not fired(output, "security-path")
+
+
+def test_security_path_defaults_still_apply_when_review_context_lists_other_paths(
+    tmp_path: Path,
+) -> None:
+    output = security_decide(
+        tmp_path,
+        "src/auth/handler.py",
+        repo_files={"REVIEW-CONTEXT.md": "Security paths: src/billing/\n"},
+    )
+    assert "default security globs" in evidence_of(output, "security-path")
+
+
+@pytest.mark.parametrize(
+    "repo_files",
+    [None, {"REVIEW-CONTEXT.md": ""}, {"REVIEW-CONTEXT.md": "No such list here\n"}],
+    ids=["missing-file", "empty-file", "no-security-paths-entry"],
+)
+def test_security_path_without_a_review_context_list_uses_only_the_defaults(
+    tmp_path: Path, repo_files: dict[str, str] | None
+) -> None:
+    output = security_decide(
+        tmp_path,
+        "src/billing/invoice.py",
+        "src/auth/handler.py",
+        repo_files=repo_files,
+    )
+    assert "src/auth/handler.py" in evidence_of(output, "security-path")
+    assert "billing" not in evidence_of(output, "security-path")
+
+
+@pytest.mark.parametrize("declared", ["inherit", "claude-sonnet-4-5-20250929"])
+def test_security_path_is_logged_but_never_changes_a_non_escalatable_agent(
+    tmp_path: Path, declared: str
+) -> None:
+    output = security_decide(tmp_path, "src/auth/handler.py", model=declared)
+    assert output["dispatch"] == output["start"] == declared
+    assert output["escalatable"] is False
+    [row] = tier_log.read_rows(tmp_path / "repo", tier_log.KIND_DECISION)
+    assert [(s["id"], s["ignored"]) for s in row["signals"]] == [
+        ("security-path", True)
+    ]
 
 
 # --- codeowners_match -----------------------------------------------------------

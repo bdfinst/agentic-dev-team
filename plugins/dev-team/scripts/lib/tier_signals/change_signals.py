@@ -23,6 +23,7 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
+import tier_ladder
 from tier_signals import contract
 
 # Thresholds measured with:
@@ -53,6 +54,31 @@ WINDOW_DAYS = 90
 RISK_FILE = "risk.json"
 CODEOWNERS_PATHS = ("CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS")
 CHANGE_RISK_ID = "change-risk"
+
+SECURITY_PATH_ID = "security-path"
+# Words that mark authentication, authorization, secrets, and crypto code. A word
+# matches a whole directory or file-name part split at `.`, `_` or `-`
+# (`auth/`, `auth.py`, `user_auth.py`, `jwt-utils.ts`). It does not match inside
+# a longer word: `author_list.py`, `tokenizer.py`, and `oracle.py` stay quiet.
+_SECURITY_WORDS = (
+    "auth", "authn", "authz", "oauth", "login", "session", "sessions", "jwt",
+    "token", "tokens", "crypto", "secret", "secrets", "password", "passwords",
+    "permission", "permissions", "acl",
+)  # fmt: skip
+DEFAULT_SECURITY_GLOBS = tuple(
+    glob
+    for word in _SECURITY_WORDS
+    for glob in (
+        word,  # a directory, or a file with no extension
+        f"{word}.*",
+        f"{word}_*",
+        f"{word}-*",
+        f"*_{word}",
+        f"*-{word}",
+        f"*_{word}.*",
+        f"*-{word}.*",
+    )
+)
 
 
 def parse_numstat(text: str) -> tuple[int, int] | None:
@@ -185,6 +211,67 @@ def _risk_from_git_and_codeowners(
     return _change_risk_result(reasons)
 
 
+REVIEW_CONTEXT_FILE = "REVIEW-CONTEXT.md"
+_SECURITY_PATHS_LINE = re.compile(
+    r"^[ \t]*(?:#+[ \t]*|[-*+][ \t]+)?(?:\*\*)?security paths"
+    r"(?:\*\*)?(?::(?:\*\*)?[ \t]*(?P<rest>.*)|[ \t]*$)",
+    re.IGNORECASE,
+)
+_BULLET = re.compile(r"^[ \t]*[-*+][ \t]+(?P<text>.*)$")
+
+
+def read_security_paths(root: Path) -> list[str]:
+    """Globs from the `Security paths` entry of the root `REVIEW-CONTEXT.md`.
+
+    The list may follow `Security paths:` on the same line (comma separated), sit
+    in bullets under it, or both. A heading, bold label, or bullet may introduce
+    it. The list ends at the next line that is not a bullet or blank. Each entry
+    is its first word with backticks removed, so a trailing description is ignored.
+    A missing or unreadable file gives `[]`.
+    """
+    try:
+        lines = (root / REVIEW_CONTEXT_FILE).read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return []
+    items: list[str] = []
+    in_list = False
+    for line in lines:
+        label = _SECURITY_PATHS_LINE.match(line)
+        if label:
+            in_list = True
+            items.extend((label.group("rest") or "").split(","))
+            continue
+        bullet = _BULLET.match(line)
+        if in_list and bullet:
+            items.extend(bullet.group("text").split(","))
+        elif in_list and line.strip():
+            in_list = False
+    words = (item.replace("`", " ").split() for item in items)
+    return [fields[0] for fields in words if fields]
+
+
+def security_path(ctx: contract.Ctx) -> contract.Result | None:
+    sources = (
+        (REVIEW_CONTEXT_FILE, read_security_paths(Path.cwd())),
+        ("the default security globs", list(DEFAULT_SECURITY_GLOBS)),
+    )
+    hits = []
+    for path in map(_normalize, ctx.scope_files):
+        for source, patterns in sources:
+            if codeowners_match(patterns, path):
+                hits.append(f"{path}: matches {source}")
+                break
+    if not hits:
+        return None
+    return contract.Result(
+        id=SECURITY_PATH_ID,
+        kind=contract.KIND_FLOOR,
+        base=contract.BASE_START,
+        tier=tier_ladder.OPUS,
+        evidence="; ".join(hits),
+    )
+
+
 _FIX_SUBJECT = re.compile(r"fix(?![a-z])", re.IGNORECASE)
 
 
@@ -292,4 +379,4 @@ def _glob_regex(glob: str) -> str:
     return "".join(out)
 
 
-SIGNALS = [large_change, change_risk]
+SIGNALS = [large_change, change_risk, security_path]
