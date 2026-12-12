@@ -140,7 +140,7 @@ def _attrs_at(text: str, start: int) -> str:
         ch = text[i]
         if quote:
             # As in _skip_literal: only a template literal spans lines.
-            quote = "" if ch == quote or (ch == "\n" and quote != "`") else quote
+            quote = "" if ch == quote or (ch in "\r\n" and quote != "`") else quote
         elif ch in "\"'`" and _opens_string(text, i):
             quote = ch
         elif ch == "{":
@@ -396,28 +396,33 @@ def _jsx_route_nodes(text: str) -> list[_RouteNode]:
 _COMMENT_STARTS = ("//", "/*", "<!--")
 
 
-def _skip_literal(text: str, start: int) -> int:
+_LINE_END = re.compile(r"[\r\n]")
+
+
+def _skip_literal(text: str, start: int, last_close: int) -> int:
     """The position after the string or comment that starts at `start`, or `start`.
 
-    `\\//` (an escaped slash in a regex literal) starts no comment.
+    `\\//` (an escaped slash in a regex literal) starts no comment. A `<!--`
+    with no `-->` after it (`/^<!--/`, `a<!--b`) is code; `last_close` is
+    `text.rfind("-->")`, so that check costs nothing per marker. A lone `\\r`
+    ends a line, as in JavaScript.
     """
     if start and text[start - 1] == "\\":
         return start
     if text.startswith("//", start):
-        end = text.find("\n", start)
-        return len(text) if end < 0 else end
+        end = _LINE_END.search(text, start)
+        return len(text) if end is None else end.start()
     if text.startswith("/*", start):
         end = text.find("*/", start + 2)
         return len(text) if end < 0 else end + 2
-    if text.startswith("<!--", start):
-        end = text.find("-->", start + 4)
-        return len(text) if end < 0 else end + 3
+    if text.startswith("<!--", start) and last_close >= start + 4:
+        return text.find("-->", start + 4) + 3
     quote = text[start]
     if quote not in "\"'`" or not _opens_string(text, start):
         return start
     # Only a template literal spans lines; a lone apostrophe in markup text
     # (`Don't`) then ends at its line instead of pairing with a later quote.
-    stops = quote if quote == "`" else quote + "\n"
+    stops = quote if quote == "`" else quote + "\r\n"
     i = start + 1
     while i < len(text) and text[i] not in stops:
         i += 2 if text[i] == "\\" else 1
@@ -435,10 +440,11 @@ def strip_comments(text: str) -> str:
     A `'` or `"` that does not close on its line (an apostrophe in markup text)
     hides the comments after it on that line, which are then kept.
     """
+    last_close = text.rfind("-->")
     kept: list[str] = []
     start = i = 0
     while i < len(text):
-        end = _skip_literal(text, i)
+        end = _skip_literal(text, i, last_close)
         if end == i:
             i += 1
             continue
@@ -456,11 +462,12 @@ def _brace_blocks(text: str) -> list[tuple[int | None, str]]:
     A brace inside a string or a comment does not count. Strings stay in the
     block's text; comments are dropped. Outer blocks come before inner ones.
     """
+    last_close = text.rfind("-->")
     blocks: list[tuple[int | None, list[str]]] = []
     open_blocks: list[int] = []
     i = 0
     while i < len(text):
-        skipped = _skip_literal(text, i)
+        skipped = _skip_literal(text, i, last_close)
         if skipped != i:
             if open_blocks and not text.startswith(_COMMENT_STARTS, i):
                 blocks[open_blocks[-1]][1].append(text[i:skipped])

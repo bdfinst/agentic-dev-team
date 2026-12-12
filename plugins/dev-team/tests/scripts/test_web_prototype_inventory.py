@@ -1715,6 +1715,26 @@ class TestHtmlCommentMarkersInStrings:
 
         assert detectors.strip_comments(text) == text
 
+    @pytest.mark.parametrize(
+        "text",
+        [
+            pytest.param(
+                'const r = /^<!--/;\nexport const x = <Link to="/a" />;\n', id="regex"
+            ),
+            pytest.param("if (a<!--b) go();\nexport const x = 1;\n", id="comparison"),
+        ],
+    )
+    def test_an_unclosed_marker_is_code_not_a_comment(self, text):
+        assert detectors.strip_comments(text) == text
+
+    def test_a_line_comment_ends_at_a_lone_cr(self):
+        assert detectors.strip_comments("a // c\rb\r").endswith("\rb\r")
+
+    def test_a_quote_that_does_not_close_ends_at_a_lone_cr(self):
+        text = "x = 'don\r/* c */ y"
+
+        assert detectors.strip_comments(text) == "x = 'don\r  y"
+
     def test_a_real_html_comment_is_still_blanked(self):
         text = '<!-- <a href="/old">x</a>\n -->\n<a href="/new">y</a>\n'
 
