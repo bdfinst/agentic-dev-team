@@ -1193,7 +1193,7 @@ class TestSafeRemoval:
         with wps.worktree_lock(wps.paths(path)):
             message = refused(repo, "remove", "login")
 
-        assert "another start, stop, find, or install is running" in message
+        assert "another start, stop, find, install, or remove is running" in message
         assert path.exists()
         ok(repo, "remove", "login")
 

@@ -1910,7 +1910,9 @@ class TestWorktreeLock:
         assert world.spawned == []
         assert world.killed == []
         assert json.loads(state.read_text())["pid"] == 4242
-        assert "another start, stop, find, or install" in capsys.readouterr().err
+        assert (
+            "another start, stop, find, install, or remove" in capsys.readouterr().err
+        )
 
     def test_a_start_that_fails_releases_the_lock(self, main_repo, capsys):
         _configured(main_repo, "--cmd", "serve {port}")
@@ -2354,7 +2356,9 @@ class TestInstallLockAndStatus:
         assert code == wps.EXIT_FAILED
         assert installer.commands == []
         assert not where.install_marker.exists()
-        assert "another start, stop, find, or install" in capsys.readouterr().err
+        assert (
+            "another start, stop, find, install, or remove" in capsys.readouterr().err
+        )
 
     @pytest.mark.parametrize(
         ("results", "expected"),

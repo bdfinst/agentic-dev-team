@@ -1015,12 +1015,13 @@ def _exclusive_lock(lock: Path, busy_message: str):
 
 def worktree_lock(where: Paths):
     """Hold this worktree's lock, or raise `Locked` at once. Serialises start,
-    stop, find, and install, so two starts cannot each spawn a server and leave
-    one untracked, a find cannot delete state a start has just written, and two
-    installs cannot leave a marker that disagrees with the last result."""
+    stop, find, install, and the worktree script's remove, so two starts
+    cannot each spawn a server and leave one untracked, a find cannot delete
+    state a start has just written, and two installs cannot leave a marker
+    that disagrees with the last result."""
     return _exclusive_lock(
         where.lock,
-        "another start, stop, find, or install is running in this worktree; "
+        "another start, stop, find, install, or remove is running in this worktree; "
         "wait for it to finish",
     )
 
