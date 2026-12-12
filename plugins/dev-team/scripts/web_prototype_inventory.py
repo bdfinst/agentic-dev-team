@@ -62,6 +62,7 @@ import posixpath
 import re
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -389,20 +390,30 @@ def _type_entities(
     declared_now = _exported_types(_lines(reader.read(path) or ""))
     added = _exported_types(reader.added_lines(base, path))
     found = []
-    for name in sorted((added - edited) & declared_now):
-        word = re.compile(rf"(?<![\w$]){re.escape(name)}(?![\w$])")
-        users = {
-            f
-            for f, text in sources.items()
-            if f != path
-            and not _TEST_FILE.search(f)
-            and reaches(f, path)
-            and word.search(text)
-        }
-        if path in ui_files and len(word.findall(sources.get(path, ""))) > 1:
+    names = sorted((added - edited) & declared_now)
+    if not names:
+        return found
+    readers = {
+        f: _identifiers(text)
+        for f, text in sources.items()
+        if f != path and not _TEST_FILE.search(f) and reaches(f, path)
+    }
+    own = _identifiers(sources.get(path, "")) if path in ui_files else Counter()
+    for name in names:
+        users = {f for f, words in readers.items() if name in words}
+        if own[name] > 1:
             users.add(path)  # a screen or component that uses its own type
         found.append((name, "type", path, users))
     return found
+
+
+_IDENTIFIER = re.compile(r"[\w$]+")
+
+
+def _identifiers(text: str) -> Counter[str]:
+    """How often each identifier-like word occurs in `text`; one pass, so a
+    file with many types costs no more than one with a few."""
+    return Counter(_IDENTIFIER.findall(text))
 
 
 def _exported_types(lines: Iterable[str]) -> set[str]:

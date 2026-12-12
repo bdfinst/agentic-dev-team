@@ -1180,6 +1180,28 @@ class TestEntities:
 
         assert sorted(names) == ["Coupon", "Order"]
 
+    @pytest.mark.parametrize(
+        ("body", "used_by"),
+        [
+            pytest.param(
+                "const d: Draft = { id: '1' };\nexport default () => <p>{d.id}</p>;\n",
+                ["/"],
+                id="uses-it",
+            ),
+            pytest.param("export default () => <p>x</p>;\n", [], id="never-uses-it"),
+        ],
+    )
+    def test_a_screen_that_declares_a_type_uses_it_only_if_it_names_it_again(
+        self, body, used_by
+    ):
+        files = react_app(
+            {"/": ("Home", "export interface Draft { id: string }\n" + body)}
+        )
+
+        entities = {e["name"]: e for e in report_for(files)["entities"]}
+
+        assert entities["Draft"]["used_by"] == used_by
+
     def test_a_component_type_that_another_file_uses_is_an_entity(self):
         files = entity_app()
         files["src/pages/Checkout.tsx"] = (
@@ -1516,6 +1538,21 @@ def _bounded(code: str, seconds: float = 30) -> str:
     return result.stdout.strip()
 
 
+_MANY_TYPES = """\
+import web_prototype_inventory as m
+n = 35_000
+types = "".join(f"export interface T{i} {{}}\\n" for i in range(n))
+home = "".join(f"let a{i}: T{i};\\n" for i in range(n))
+files = {"src/types.ts": types, "src/Home.tsx": home}
+class R:
+    read = lambda self, p: files.get(p)
+    added_lines = lambda self, b, p: files[p].splitlines()
+    removed_lines = lambda self, b, p: []
+found = m._type_entities("main", "src/types.ts", files, lambda f, t: True, set(), R())
+print(sum(users == {"src/Home.tsx"} for *_, users in found))
+"""
+
+
 class TestPathologicalInput:
     def test_a_deeply_nested_package_json_is_not_a_next_app(self):
         files = fixture_files("sveltekit")
@@ -1569,6 +1606,11 @@ class TestPathologicalInput:
         )
 
         assert out == "done"
+
+    def test_many_exported_types_are_matched_in_bounded_time(self):
+        out = _bounded(_MANY_TYPES)
+
+        assert out == "35000"
 
     @pytest.mark.parametrize(
         "code",
