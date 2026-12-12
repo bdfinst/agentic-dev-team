@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-react-chat-room-react-rename-local",
+  "description": "Generated from lv-react-chat-room: `trimmed` of ChatRoom renamed to `visibleMessages`; a correct review reports nothing.",
+  "applicableAgents": [
+    "react-reactivity-review"
+  ],
+  "agents": {
+    "react-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "react-rename-local",
+        "seed": "lv-react-chat-room",
+        "note": "Label follows from the mutation: `trimmed` of ChatRoom renamed to `visibleMessages`. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-ang-chart-widget-ang-missing-unsubscribe-2",
+  "description": "Generated from lv-ang-chart-widget: ngOnDestroy no longer unsubscribes a stored subscription at chart-widget.component.ts line 101; a correct review reports ang-missing-unsubscribe-chart-widget.component-line-101.",
+  "applicableAgents": [
+    "angular-reactivity-review"
+  ],
+  "agents": {
+    "angular-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ang-missing-unsubscribe-chart-widget.component-line-101",
+          "anyOf": [
+            "unsubscribe",
+            "ngondestroy",
+            "leak",
+            "destroy",
+            "teardown",
+            "subscription"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "chart-widget.component.ts",
+                "line": 100
+              },
+              {
+                "file": "chart-widget.component.ts",
+                "line": 101
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ang-missing-unsubscribe:2",
+        "seed": "lv-ang-chart-widget",
+        "note": "Label follows from the mutation: ngOnDestroy no longer unsubscribes a stored subscription at chart-widget.component.ts line 101. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/angular-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

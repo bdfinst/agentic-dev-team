@@ -1,0 +1,56 @@
+{
+  "fixture": "lv-react-live-metrics-react-no-deps-array-1",
+  "description": "Generated from lv-react-live-metrics: useEffect has no dependency array, so it runs after every render at MetricsPanel.tsx line 61; a correct review reports react-no-deps-array-MetricsPanel-line-61.",
+  "applicableAgents": [
+    "react-reactivity-review"
+  ],
+  "agents": {
+    "react-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "react-no-deps-array-MetricsPanel-line-61",
+          "anyOf": [
+            "dependency array",
+            "no dependency",
+            "without a dependency",
+            "every render",
+            "second argument",
+            "deps"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "MetricsPanel.tsx",
+                "line": 61
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "react-no-deps-array:1",
+        "seed": "lv-react-live-metrics",
+        "note": "Label follows from the mutation: useEffect has no dependency array, so it runs after every render at MetricsPanel.tsx line 61. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

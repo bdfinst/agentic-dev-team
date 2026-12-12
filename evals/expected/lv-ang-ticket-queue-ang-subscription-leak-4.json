@@ -1,0 +1,61 @@
+{
+  "fixture": "lv-ang-ticket-queue-ang-subscription-leak-4",
+  "description": "Generated from lv-ang-ticket-queue: subscription is never ended when the component is destroyed at ticket-queue.component.ts line 69; a correct review reports ang-subscription-leak-ticket-queue.component-line-69.",
+  "applicableAgents": [
+    "angular-reactivity-review"
+  ],
+  "agents": {
+    "angular-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ang-subscription-leak-ticket-queue.component-line-69",
+          "anyOf": [
+            "takeuntil",
+            "unsubscribe",
+            "ngondestroy",
+            "leak",
+            "destroy",
+            "teardown",
+            "takeuntildestroyed"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "ticket-queue.component.ts",
+                "line": 69
+              },
+              {
+                "file": "ticket-queue.component.ts",
+                "line": 72
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ang-subscription-leak:4",
+        "seed": "lv-ang-ticket-queue",
+        "note": "Label follows from the mutation: subscription is never ended when the component is destroyed at ticket-queue.component.ts line 69. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/angular-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

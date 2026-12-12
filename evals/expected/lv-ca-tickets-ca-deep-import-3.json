@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-ca-tickets-ca-deep-import-3",
+  "description": "Generated from lv-ca-tickets: a component imported from its internal file although the barrel exports it at TicketBoard.tsx line 3; a correct review reports ca-deep-import-TicketBoard-line-3-3.",
+  "applicableAgents": [
+    "component-architecture-review"
+  ],
+  "agents": {
+    "component-architecture-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ca-deep-import-TicketBoard-line-3-3",
+          "anyOf": [
+            "barrel",
+            "deep",
+            "internal",
+            "directly",
+            "index",
+            "public entry"
+          ],
+          "severityAnyOf": [
+            "suggestion",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "TicketBoard.tsx",
+                "line": 3
+              },
+              {
+                "file": "TicketBoard.tsx",
+                "line": 4
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ca-deep-import:3",
+        "seed": "lv-ca-tickets",
+        "note": "Label follows from the mutation: a component imported from its internal file although the barrel exports it at TicketBoard.tsx line 3. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/component-architecture-review.md § Detect."
+      }
+    }
+  }
+}

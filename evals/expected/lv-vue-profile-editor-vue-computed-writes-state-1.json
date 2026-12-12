@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-vue-profile-editor-vue-computed-writes-state-1",
+  "description": "Generated from lv-vue-profile-editor: computed getter writes reactive state at ProfileEditor.vue line 32; a correct review reports vue-computed-writes-state-ProfileEditor-line-32.",
+  "applicableAgents": [
+    "vue-reactivity-review"
+  ],
+  "agents": {
+    "vue-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "vue-computed-writes-state-ProfileEditor-line-32",
+          "anyOf": [
+            "writes",
+            "write",
+            "mutat",
+            "side effect",
+            "pure",
+            "computed",
+            "setter"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "ProfileEditor.vue",
+                "line": 32
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vue-computed-writes-state:1",
+        "seed": "lv-vue-profile-editor",
+        "note": "Label follows from the mutation: computed getter writes reactive state at ProfileEditor.vue line 32. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

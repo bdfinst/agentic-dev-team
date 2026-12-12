@@ -1,0 +1,56 @@
+{
+  "fixture": "lv-react-map-markers-react-missing-dep-1",
+  "description": "Generated from lv-react-map-markers: useEffect reads a value its dependency array leaves out at MapMarkers.tsx line 84; a correct review reports react-missing-dep-MapMarkers-line-84.",
+  "applicableAgents": [
+    "react-reactivity-review"
+  ],
+  "agents": {
+    "react-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "react-missing-dep-MapMarkers-line-84",
+          "anyOf": [
+            "dependency",
+            "dependencies",
+            "deps",
+            "stale",
+            "exhaustive",
+            "missing"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "MapMarkers.tsx",
+                "line": 84
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "react-missing-dep:1",
+        "seed": "lv-react-map-markers",
+        "note": "Label follows from the mutation: useEffect reads a value its dependency array leaves out at MapMarkers.tsx line 84. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

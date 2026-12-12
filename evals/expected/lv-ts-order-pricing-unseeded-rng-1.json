@@ -1,0 +1,74 @@
+{
+  "fixture": "lv-ts-order-pricing-unseeded-rng-1",
+  "description": "Generated from lv-ts-order-pricing: the seed of the random generator in sample_quantities dropped, so test_sampled_quantities_sum_to_the_subtotal_quantity_count gets different data on every run; a correct review reports unseeded-rng-test_pricing-line-31.",
+  "applicableAgents": [
+    "test-smell-review"
+  ],
+  "agents": {
+    "test-smell-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests for test smells, test-double misuse and test-level placement. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "unseeded-rng-test_pricing-line-31",
+          "anyOf": [
+            "erratic",
+            "flaky",
+            "non-determin",
+            "nondetermin",
+            "unseeded",
+            "not seeded",
+            "no seed",
+            "different on every run",
+            "differs on every run"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "smell",
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "sample_quantities",
+              "test_sampled_quantities_sum_to_the_subtotal_quantity_count"
+            ],
+            "places": [
+              {
+                "file": "test_pricing.py",
+                "line": 31
+              },
+              {
+                "file": "test_pricing.py",
+                "line": 95
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "unseeded-rng:1",
+        "seed": "lv-ts-order-pricing",
+        "note": "Label follows from the mutation: the seed of the random generator in sample_quantities dropped, so test_sampled_quantities_sum_to_the_subtotal_quantity_count gets different data on every run. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-smell-review.md § Detect (Behavior smells: Erratic Test, random values)."
+      }
+    }
+  }
+}

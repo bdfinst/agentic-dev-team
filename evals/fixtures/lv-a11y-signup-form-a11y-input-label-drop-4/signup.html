@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Create your account</title>
+    <style>
+      body { background: #ffffff; color: #1a1a1a; font-family: system-ui, sans-serif; }
+      :focus-visible { outline: 3px solid #005fcc; outline-offset: 2px; }
+      .hint { color: #595959; }
+      .error { color: #a30000; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Create your account</h1>
+
+      <form action="/signup" method="post" novalidate>
+        <p>
+          <label for="username">Username (required)</label>
+          <input id="username" name="username" type="text" autocomplete="username" required aria-required="true" aria-describedby="usernameHint" />
+          <span id="usernameHint" class="hint">Letters and digits only.</span>
+        </p>
+
+        <p>
+          <label for="email">Email address (required)</label>
+          <input id="email" name="email" type="email" autocomplete="email" required aria-required="true" aria-invalid="true" aria-describedby="emailError" />
+          <span id="emailError" class="error">Enter an address like name@example.com.</span>
+        </p>
+
+        <p>
+          <label for="password">Password (required)</label>
+          <input id="password" name="password" type="password" autocomplete="new-password" required aria-required="true" aria-invalid="true" aria-describedby="passwordError" />
+          <span id="passwordError" class="error">Use at least 12 characters.</span>
+        </p>
+
+        <p>
+          <span>Country</span>
+          <select id="country" name="country" autocomplete="country-name">
+            <option value="us">United States</option>
+            <option value="ca">Canada</option>
+            <option value="mx">Mexico</option>
+          </select>
+        </p>
+
+        <fieldset>
+          <legend>Plan</legend>
+          <p>
+            <input id="planFree" name="plan" type="radio" value="free" checked />
+            <label for="planFree">Free</label>
+          </p>
+          <p>
+            <input id="planPro" name="plan" type="radio" value="pro" />
+            <label for="planPro">Pro</label>
+          </p>
+        </fieldset>
+
+        <p>
+          <input id="terms" name="terms" type="checkbox" />
+          <label for="terms">I accept the terms of service</label>
+        </p>
+
+        <button type="submit">Create account</button>
+      </form>
+
+      <div id="formStatus" role="status" aria-live="polite"></div>
+    </main>
+  </body>
+</html>

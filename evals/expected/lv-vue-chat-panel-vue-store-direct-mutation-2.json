@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-vue-chat-panel-vue-store-direct-mutation-2",
+  "description": "Generated from lv-vue-chat-panel: Vuex state mutated directly instead of through a mutation at ChatPanel.vue line 97; a correct review reports vue-store-direct-mutation-ChatPanel-line-97.",
+  "applicableAgents": [
+    "vue-reactivity-review"
+  ],
+  "agents": {
+    "vue-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "vue-store-direct-mutation-ChatPanel-line-97",
+          "anyOf": [
+            "mutation",
+            "commit",
+            "vuex",
+            "directly",
+            "bypass",
+            "store",
+            "state"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "ChatPanel.vue",
+                "line": 97
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vue-store-direct-mutation:2",
+        "seed": "lv-vue-chat-panel",
+        "note": "Label follows from the mutation: Vuex state mutated directly instead of through a mutation at ChatPanel.vue line 97. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

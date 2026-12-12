@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-ca-patients-ca-inline-primitive-1",
+  "description": "Generated from lv-ca-patients: a shared primitive reimplemented inline at PatientBoard.tsx line 27; a correct review reports ca-inline-primitive-PatientBoard-line-27.",
+  "applicableAgents": [
+    "component-architecture-review"
+  ],
+  "agents": {
+    "component-architecture-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ca-inline-primitive-PatientBoard-line-27",
+          "anyOf": [
+            "inline",
+            "reimplement",
+            "re-implement",
+            "existing",
+            "shared",
+            "primitive",
+            "instead of",
+            "hand-rolled",
+            "duplicat",
+            "reuse"
+          ],
+          "severityAnyOf": [
+            "suggestion",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "PatientBoard.tsx",
+                "line": 27
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ca-inline-primitive:1",
+        "seed": "lv-ca-patients",
+        "note": "Label follows from the mutation: a shared primitive reimplemented inline at PatientBoard.tsx line 27. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/component-architecture-review.md § Detect."
+      }
+    }
+  }
+}

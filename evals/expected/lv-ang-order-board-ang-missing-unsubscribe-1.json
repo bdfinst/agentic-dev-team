@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-ang-order-board-ang-missing-unsubscribe-1",
+  "description": "Generated from lv-ang-order-board: ngOnDestroy no longer unsubscribes a stored subscription at order-board.component.ts line 117; a correct review reports ang-missing-unsubscribe-order-board.component-line-117.",
+  "applicableAgents": [
+    "angular-reactivity-review"
+  ],
+  "agents": {
+    "angular-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ang-missing-unsubscribe-order-board.component-line-117",
+          "anyOf": [
+            "unsubscribe",
+            "ngondestroy",
+            "leak",
+            "destroy",
+            "teardown",
+            "subscription"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "order-board.component.ts",
+                "line": 116
+              },
+              {
+                "file": "order-board.component.ts",
+                "line": 117
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ang-missing-unsubscribe:1",
+        "seed": "lv-ang-order-board",
+        "note": "Label follows from the mutation: ngOnDestroy no longer unsubscribes a stored subscription at order-board.component.ts line 117. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/angular-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

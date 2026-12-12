@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-a11y-spa-router-a11y-contrast-low-1",
+  "description": "Generated from lv-a11y-spa-router: text color changed to one below the 4.5:1 contrast ratio at app.html line 11; a correct review reports a11y-contrast-low-app-line-11.",
+  "applicableAgents": [
+    "a11y-review"
+  ],
+  "agents": {
+    "a11y-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "a11y-contrast-low-app-line-11",
+          "anyOf": [
+            "contrast",
+            "ratio",
+            "4.5",
+            "wcag",
+            "color",
+            "colour",
+            "legib"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "app.html",
+                "line": 11
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "a11y-contrast-low:1",
+        "seed": "lv-a11y-spa-router",
+        "note": "Label follows from the mutation: text color changed to one below the 4.5:1 contrast ratio at app.html line 11. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/a11y-review.md § Detect."
+      }
+    }
+  }
+}

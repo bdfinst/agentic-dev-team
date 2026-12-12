@@ -17,9 +17,13 @@ Each lens family is a module here that registers its mutations through
 """
 
 from . import (
+    a11y_family,  # noqa: F401
     comparison,  # noqa: F401  (registers the comparison mutations)
     design,  # noqa: F401
+    js_design,  # noqa: F401
+    reactivity,  # noqa: F401
     runtime,  # noqa: F401
+    smell,  # noqa: F401
     surface,  # noqa: F401
     tests_family,  # noqa: F401
 )

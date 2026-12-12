@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-ang-fleet-map-ang-zone-not-reentered-1",
+  "description": "Generated from lv-ang-fleet-map: callback outside the zone writes state without NgZone.run at fleet-map.component.ts line 63; a correct review reports ang-zone-not-reentered-fleet-map.component-line-63.",
+  "applicableAgents": [
+    "angular-reactivity-review"
+  ],
+  "agents": {
+    "angular-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ang-zone-not-reentered-fleet-map.component-line-63",
+          "anyOf": [
+            "zone",
+            "ngzone",
+            "runoutsideangular",
+            "run(",
+            "change detection",
+            "re-enter",
+            "reenter"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "fleet-map.component.ts",
+                "line": 63
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ang-zone-not-reentered:1",
+        "seed": "lv-ang-fleet-map",
+        "note": "Label follows from the mutation: callback outside the zone writes state without NgZone.run at fleet-map.component.ts line 63. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/angular-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "fixture": "lv-ang-order-board-ang-subscription-leak-5",
+  "description": "Generated from lv-ang-order-board: subscription is never ended when the component is destroyed at order-board.component.ts line 68; a correct review reports ang-subscription-leak-order-board.component-line-68.",
+  "applicableAgents": [
+    "angular-reactivity-review"
+  ],
+  "agents": {
+    "angular-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ang-subscription-leak-order-board.component-line-68",
+          "anyOf": [
+            "takeuntil",
+            "unsubscribe",
+            "ngondestroy",
+            "leak",
+            "destroy",
+            "teardown",
+            "takeuntildestroyed"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "order-board.component.ts",
+                "line": 67
+              },
+              {
+                "file": "order-board.component.ts",
+                "line": 68
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ang-subscription-leak:5",
+        "seed": "lv-ang-order-board",
+        "note": "Label follows from the mutation: subscription is never ended when the component is destroyed at order-board.component.ts line 68. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/angular-reactivity-review.md § Detect."
+      }
+    }
+  }
+}
