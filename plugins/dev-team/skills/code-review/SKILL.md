@@ -822,7 +822,8 @@ while actionable_issues > 0 AND iteration ≤ MAX_ITERATIONS:
        "$CLAUDE_PLUGIN_ROOT/scripts/verify_tier.py" --agent <name>`. Full
        contract: [`knowledge/verification-mode.md`](../../knowledge/verification-mode.md).
        Tier dispatch exempt: the verification tier comes from the agent's
-       declared `Verify-model`, not from escalation.
+       declared `Verify-model`, not from escalation. The closing `--deep`
+       pass (step 5d) is the one fix-verification dispatch that escalates.
        Carry forward statuses of agents that passed.
     5. Re-aggregate. Reclassify remaining issues. With `--deep`, pass the new
        aggregate through step 5d with `--prior-refuted` set to the previous

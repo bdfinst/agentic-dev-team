@@ -52,12 +52,12 @@ A retry follows a first dispatch that failed `validate_review_output.py`.
 
 1. Save the validator exit status to a file right after the validator call: `printf '%s' "$?" > <exit-file>`.
 2. Run `collect` with `--copy validator.exit=<exit-file>` into a new evidence directory.
-3. Run `decide` with `--failed-attempt-tier <dispatch of the first attempt>`. Exit status 1 fires `schema-invalid`, and the printed `dispatch` is one tier above the failed attempt.
+3. Run `decide` with `--failed-attempt-tier <dispatch of the first attempt>`. Exit status 1 fires `schema-invalid`. With escalation on, the printed `dispatch` is one tier above the failed attempt.
 4. Dispatch the retry at the printed `dispatch`, with the prompt, context payload, and file scope of the first call.
 
 When no reply came, no `validator.exit` exists, no signal fires, and the retry runs at the tier of the failed attempt. `validate_verdict.py` always exits 0, so a verifier retry follows the same rule: no signal, same tier.
 
 ## Verification under `--deep`
 
-- **Second check.** When a verifier returns a valid REFUTED verdict, save `{"verdict": "REFUTED", "tier": "<dispatch of that verifier>", "final": false}` as a file. Run `collect` with `--copy verdict.json=<file>`, then `decide` for `finding-verifier`. Run the second check only when the printed `signals` list holds `refuted`. Dispatch it at the printed `dispatch`, one tier above the first verifier. The second verdict replaces the first and stands. The report lists the first verdict as superseded. Save the second verdict with `"final": true`.
+- **Second check.** When a verifier returns a valid REFUTED verdict, save `{"verdict": "REFUTED", "tier": "<dispatch of that verifier>", "final": false}` as a file. Run `collect` with `--copy verdict.json=<file>`, then `decide` for `finding-verifier`. Run the second check for every valid REFUTED first verdict. It does not depend on the escalation flag. Dispatch it at the printed `dispatch`. When `signals` holds `refuted` (escalation on), that is one tier above the first verifier. With escalation off, `signals` is empty and `dispatch` is the frontmatter tier. The second verdict replaces the first and stands. The report lists the first verdict as superseded. Save the second verdict with `"final": true`.
 - **Disagreement.** When two reviewer replies cover the same scope, save each as `{"tier": "<dispatch of that reviewer>", "issues": [...]}` with `--copy outputs/<n>.json=<file>` before `decide` for the verifier. When the printed `signals` list holds `disagreement`, the `dispatch` is one tier above the higher reviewer. Dispatch the verifier at that tier.

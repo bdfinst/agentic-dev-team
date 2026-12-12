@@ -25,7 +25,8 @@ MARKER_RE = re.compile(r"Tier dispatch(?: exempt)?:")
 UNIT_START_RE = re.compile(r"^\s*(?:[-*]|\d+\.|\|)\s")
 #: The value written after `model:`, `model=` or `"model":` in a call example.
 MODEL_PARAM_RE = re.compile(
-    r"""\bmodel["'`]?\s*[:=]\s*["'`]?(<[^>]+>|[A-Za-z][\w.-]*)"""
+    r"""\bmodel["'`]?\s*[:=]\s*["'`]?(<[^>]+>|[A-Za-z][\w.-]*)""",
+    re.IGNORECASE,
 )
 #: What an Agent call's `model` holds: the tier `escalate_tier.py decide` printed.
 PLACEHOLDER = "<dispatch tier>"
@@ -59,7 +60,9 @@ FRONTMATTER_RULE_SKILLS = [
     ("plan", "no dispatch-time override to pass"),
     ("speculative-build", "Pass no `model:` or `effort:` override."),
 ]
-PATH_FILES = sorted({relative_path for relative_path, _, _ in DISPATCH_SITES})
+POINTER_SITES = [site for site in DISPATCH_SITES if site[2] == POINTER]
+EXEMPT_SITES = [site for site in DISPATCH_SITES if site[2] == EXEMPT]
+MIN_EXEMPT_REASON_WORDS = 3
 
 
 def read_units(relative_path: str) -> list[str]:
@@ -95,22 +98,23 @@ def pointer_target(unit: str, relative_path: str) -> Path | None:
     return ((SKILLS_DIR / relative_path).parent / match.group(1)).resolve()
 
 
-# contract-pin: path: every dispatch site points at the shared protocol file
-@pytest.mark.parametrize(("relative_path", "anchor", "kind"), DISPATCH_SITES)
-def test_dispatch_site_defers_to_protocol_or_is_exempt(relative_path, anchor, kind):
+# contract-pin: path: a pointer site links the shared protocol file and is not exempt
+@pytest.mark.parametrize(("relative_path", "anchor", "kind"), POINTER_SITES)
+def test_pointer_site_links_the_protocol_and_is_not_exempt(relative_path, anchor, kind):
     unit = unit_holding(relative_path, anchor)
-    if kind == POINTER:
-        assert pointer_target(unit, relative_path) == PROTOCOL_PATH.resolve()
-    else:
-        assert EXEMPT_RE.search(unit)
+    assert pointer_target(unit, relative_path) == PROTOCOL_PATH.resolve()
+    assert not EXEMPT_RE.search(unit)
 
 
-# contract-pin: path: a Tier dispatch marker outside the enumerated sites is unlisted
-@pytest.mark.parametrize("relative_path", PATH_FILES)
-def test_every_tier_dispatch_marker_is_an_enumerated_site(relative_path):
-    text = (SKILLS_DIR / relative_path).read_text(encoding="utf-8")
-    listed = [site for site in DISPATCH_SITES if site[0] == relative_path]
-    assert len(MARKER_RE.findall(text)) == len(listed)
+# contract-pin: path: an exempt site states a reason and carries no pointer
+@pytest.mark.parametrize(("relative_path", "anchor", "kind"), EXEMPT_SITES)
+def test_exempt_site_states_a_reason_and_has_no_pointer(relative_path, anchor, kind):
+    unit = unit_holding(relative_path, anchor)
+    exempt = EXEMPT_RE.search(unit)
+    assert exempt
+    reason_words = [word for word in exempt.group(1).split() if word != "|"]
+    assert len(reason_words) >= MIN_EXEMPT_REASON_WORDS
+    assert not POINTER_RE.search(unit)
 
 
 def model_scan_files() -> list[Path]:
@@ -124,32 +128,66 @@ def model_scan_files() -> list[Path]:
     )
 
 
+def scan_id(path: Path) -> str:
+    return path.relative_to(PLUGIN_ROOT).as_posix()
+
+
+def marker_scan_paths() -> list[Path]:
+    """The model-scan files plus every file that lists a dispatch site."""
+    listed = {SKILLS_DIR / relative_path for relative_path, _, _ in DISPATCH_SITES}
+    return sorted({*model_scan_files(), *listed})
+
+
+# contract-pin: path: a Tier dispatch marker in a file with no listed site is unlisted
+@pytest.mark.parametrize("path", marker_scan_paths(), ids=scan_id)
+def test_every_tier_dispatch_marker_is_an_enumerated_site(path):
+    listed = [site for site in DISPATCH_SITES if SKILLS_DIR / site[0] == path]
+    markers = MARKER_RE.findall(path.read_text(encoding="utf-8"))
+    assert len(markers) == len(listed)
+
+
 def foreign_model_values(text: str) -> list[str]:
     """Every `model` parameter value that is not the printed-tier placeholder."""
     return [value for value in MODEL_PARAM_RE.findall(text) if value != PLACEHOLDER]
 
 
 # contract-pin: path: no tier name sits in an Agent-call model parameter
-@pytest.mark.parametrize("path", model_scan_files(), ids=lambda path: path.name)
-def test_no_model_parameter_holds_a_tier_name(path):
+@pytest.mark.parametrize("path", model_scan_files(), ids=scan_id)
+def test_no_model_parameter_holds_a_non_placeholder_value(path):
+    """Every `model` parameter in the scanned docs holds the printed-tier placeholder."""
     assert foreign_model_values(path.read_text(encoding="utf-8")) == []
 
 
 # contract-pin: path: the panel dispatch passes the printed tier placeholder
 def test_panel_dispatch_passes_the_printed_tier_placeholder():
-    text = (CODE_REVIEW_DIR / "SKILL.md").read_text(encoding="utf-8")
-    assert PLACEHOLDER in MODEL_PARAM_RE.findall(text)
+    unit = unit_holding("code-review/SKILL.md", "- **Model**:")
+    assert PLACEHOLDER in MODEL_PARAM_RE.findall(unit)
 
 
 @pytest.mark.parametrize(
-    "literal_call",
-    ["model: sonnet", "model: `opus`", 'model="haiku"', '"model": "opus"'],
+    ("literal_call", "expected"),
+    [
+        ("model: sonnet", "sonnet"),
+        ("model: `opus`", "opus"),
+        ('model="haiku"', "haiku"),
+        ('"model": "opus"', "opus"),
+    ],
 )
-def test_skill_copy_with_a_literal_model_fails_the_scan(literal_call):
+def test_skill_copy_with_a_literal_model_fails_the_scan(literal_call, expected):
     text = (CODE_REVIEW_DIR / "SKILL.md").read_text(encoding="utf-8")
     assert f"model: {PLACEHOLDER}" in text
     copy = text.replace(f"model: {PLACEHOLDER}", literal_call, 1)
-    assert foreign_model_values(copy) != []
+    assert foreign_model_values(copy) == [expected]
+
+
+# contract-pin: command: the second check runs for every valid REFUTED verdict, escalation on or off
+def test_second_check_does_not_depend_on_the_escalation_flag():
+    unit = " ".join(unit_holding(str(PROTOCOL_PATH), "- **Second check.**").split())
+    assert (
+        "Run the second check for every valid REFUTED first verdict. "
+        "It does not depend on the escalation flag."
+    ) in unit
+    assert "Run the second check only when" not in unit
 
 
 # contract-pin: frontmatter: other skills still say not to override the frontmatter model
