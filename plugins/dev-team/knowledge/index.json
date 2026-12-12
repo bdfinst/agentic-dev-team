@@ -2178,6 +2178,10 @@
       "summary": "1.",
       "anchor": "one-dispatch"
     },
+    "Values per caller": {
+      "summary": "| Caller | `--skill` | `--task-type` | `--dispatch-kind` |",
+      "anchor": "values-per-caller"
+    },
     "Exit codes of `decide`": {
       "summary": "| Exit | Meaning | Action |",
       "anchor": "exit-codes-of-decide"

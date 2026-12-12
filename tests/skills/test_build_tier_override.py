@@ -1,6 +1,6 @@
 """Content test: /build dispatches at the tier `escalate_tier.py` prints.
 
-Scans the /build skill files. Each Agent dispatch site is either a pointer to
+Scans the /build skill files. Each listed site is either a pointer to
 `knowledge/tier-dispatch-protocol.md` or marked exempt with a reason, no
 Agent-call `model` parameter holds a tier name, and the step report names the
 escalation.
@@ -50,6 +50,7 @@ POINTER_SITES = [site for site in DISPATCH_SITES if site[2] == POINTER]
 EXEMPT_SITES = [site for site in DISPATCH_SITES if site[2] == EXEMPT]
 MIN_EXEMPT_REASON_WORDS = 3
 REPORT_ANCHOR = "**Step report escalation line.**"
+IMPLEMENTER_ANCHOR = "**Implementer tier dispatch.**"
 
 
 def read_units(path: Path) -> list[str]:
@@ -136,10 +137,50 @@ def test_no_model_parameter_holds_a_non_placeholder_value(path):
     assert foreign_model_values(path.read_text(encoding="utf-8")) == []
 
 
-# contract-pin: path: the implementer dispatch passes the printed tier placeholder
+# contract-pin: command: the implementer dispatch passes the printed tier placeholder
 def test_implementer_dispatch_passes_the_printed_tier_placeholder():
-    unit = unit_holding(BUILD_SKILL, "**Implementer tier dispatch.**")
+    unit = unit_holding(BUILD_SKILL, IMPLEMENTER_ANCHOR)
     assert PLACEHOLDER in MODEL_PARAM_RE.findall(unit)
+
+
+# contract-pin: command: the implementer unit names --skill build and both --dispatch-kind values
+def test_implementer_unit_names_skill_build_and_both_dispatch_kinds():
+    unit = " ".join(unit_holding(BUILD_SKILL, IMPLEMENTER_ANCHOR).split())
+    assert "`--skill build`" in unit
+    assert "`--task-type <agent>:build`" in unit
+    assert (
+        "`--dispatch-kind build` for the implementer or `review` for a checkpoint lens"
+        in unit
+    )
+
+
+# contract-pin: command: the Agent call passes model only when decide prints a different tier
+def test_implementer_unit_passes_model_only_when_the_tier_differs():
+    unit = " ".join(unit_holding(BUILD_SKILL, IMPLEMENTER_ANCHOR).split())
+    assert (
+        "Pass `model: <dispatch tier>` only when `decide` prints a tier that differs"
+        in unit
+    )
+
+
+# contract-pin: anchor: the implementer unit carves out the verification-mode re-dispatch
+def test_implementer_unit_carves_out_the_exempt_verification_redispatch():
+    unit = " ".join(unit_holding(BUILD_SKILL, IMPLEMENTER_ANCHOR).split())
+    exempt_anchors = [anchor for _, anchor, kind in DISPATCH_SITES if kind == EXEMPT]
+    assert "except the verification-mode re-dispatch" in unit
+    assert any(
+        anchor.startswith("**Verification-mode re-dispatch")
+        for anchor in exempt_anchors
+    )
+
+
+# contract-pin: command: with the flag off decide still runs and writes a shadow row
+def test_implementer_unit_states_the_flag_off_shadow_row():
+    unit = " ".join(unit_holding(BUILD_SKILL, IMPLEMENTER_ANCHOR).split())
+    assert (
+        "With `DEV_TEAM_TIER_ESCALATION` off, `decide` still runs and writes a shadow row"
+        in unit
+    )
 
 
 @pytest.mark.parametrize(
@@ -185,3 +226,35 @@ def test_step_report_line_points_to_the_protocol_exit_codes():
     unit = unit_holding(BUILD_SKILL, REPORT_ANCHOR)
     assert 'The protocol\'s "Exit codes of `decide`"' in unit
     assert "## Exit codes of `decide`" in PROTOCOL_PATH.read_text(encoding="utf-8")
+
+
+# contract-pin: command: the report line is omitted when decide exits 0 with dispatch equal to start
+def test_step_report_line_is_omitted_when_dispatch_equals_start():
+    unit = " ".join(unit_holding(BUILD_SKILL, REPORT_ANCHOR).split())
+    assert (
+        "When `decide` exits 0 with `dispatch` equal to `start` "
+        "(always the case with `DEV_TEAM_TIER_ESCALATION` off), omit the line."
+    ) in unit
+
+
+COMMAND_BLOCK_RE = re.compile(r"```bash\n(.*?)```", re.DOTALL)
+TASK_TYPE_RE = re.compile(r"--task-type\s+(\S+)")
+PER_CALLER_ROW_RE = re.compile(r"^\|\s*`/(code-review|build)[^|]*\|(.*)$", re.MULTILINE)
+
+
+def test_protocol_commands_are_parameterized_by_skill_and_share_one_task_type():
+    text = PROTOCOL_PATH.read_text(encoding="utf-8")
+    commands = "\n".join(COMMAND_BLOCK_RE.findall(text))
+    assert "--skill <skill>" in commands
+    assert "--skill code-review" not in commands
+    assert set(TASK_TYPE_RE.findall(commands)) == {"<agent>:<skill>"}
+    assert len(TASK_TYPE_RE.findall(commands)) == 2  # decide and record-outcome
+
+
+def test_protocol_names_the_task_type_of_each_caller_in_a_mapping():
+    text = PROTOCOL_PATH.read_text(encoding="utf-8")
+    rows = PER_CALLER_ROW_RE.findall(text)
+    callers = {caller for caller, _ in rows}
+    assert callers == {"code-review", "build"}
+    for caller, cells in rows:
+        assert f"`<agent>:{caller}`" in cells

@@ -1,6 +1,6 @@
 # Tier dispatch protocol
 
-Read this file at every `/code-review` dispatch site that points here. The agent's frontmatter `model:` is the starting tier. `escalate_tier.py` can raise it. You pass the tier the script prints and never choose a tier yourself. Decision record: [ADR 0026, amendment 2026-12-12](../../../docs/adr/0026-adopt-native-model-effort-agent-frontmatter-retire-the-band-resolver.md).
+Read this file at every `/code-review` and `/build` dispatch site that points here. The agent's frontmatter `model:` is the starting tier. `escalate_tier.py` can raise it. You pass the tier the script prints and never choose a tier yourself. Decision record: [ADR 0026, amendment 2026-12-12](../../../docs/adr/0026-adopt-native-model-effort-agent-frontmatter-retire-the-band-resolver.md).
 
 Run the script as `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/escalate_tier.py" <subcommand>`.
 
@@ -20,21 +20,31 @@ Run the script as `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/escalate_tier.py" <sub
 3. **Decide.**
 
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/escalate_tier.py" decide --run-id <run-id> --agent <agent> --skill code-review --task-type <agent>:code-review --dispatch-kind review --scope-file <file>... --evidence-dir <evidence-dir> [--failed-attempt-tier <tier>]
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/escalate_tier.py" decide --run-id <run-id> --agent <agent> --skill <skill> --task-type <agent>:<skill> --dispatch-kind <kind> --scope-file <file>... --evidence-dir <evidence-dir> [--failed-attempt-tier <tier>]
    ```
+
+   Take `<skill>` and `<kind>` from [Values per caller](#values-per-caller). `decide` reads its history by task type, so use the same `--task-type` value in step 5. An outcome recorded under another value never reaches `decide`.
 
    It prints one JSON object: `start` (the frontmatter tier), `dispatch` (the tier to use), `escalatable`, `escalation` (`on` or `off`), `signals` (the signals that applied), and `dispatch_key`. Pass `--failed-attempt-tier` only on a retry, and only when `escalatable` is `true`. Its value is the `dispatch` of the attempt that failed.
 4. **Dispatch.** Add the line `Tier dispatch key: <dispatch_key>` to the dispatch prompt, next to the scope marker. Make the Agent call with `model: <dispatch tier>` only when `dispatch` differs from `start`. When they are equal, pass no `model` and the frontmatter applies. The `<dispatch tier>` is the printed `dispatch` value, never a tier name you wrote.
 5. **Record the outcome.**
 
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/escalate_tier.py" record-outcome --run-id <run-id> --task-type <agent>:code-review --tier <dispatch tier> --result <pass|fail>
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/escalate_tier.py" record-outcome --run-id <run-id> --task-type <agent>:<skill> --tier <dispatch tier> --result <pass|fail>
    ```
 
    The result is `pass` when the reply is contract-valid and `fail` when it is invalid or missing.
 6. **Keep the decision.** When `dispatch` differs from `start`, keep `start`, `dispatch`, and `signals` for the report. The report names every escalation as an `escalations` entry ([`output-format.md`](../skills/code-review/output-format.md)).
 
 The flag `DEV_TEAM_TIER_ESCALATION` is read by the script only. With the flag off, `decide` prints `dispatch` equal to `start`, so this path is the same with the flag on or off.
+
+## Values per caller
+
+| Caller | `--skill` | `--task-type` | `--dispatch-kind` |
+| --- | --- | --- | --- |
+| `/code-review` agent | `code-review` | `<agent>:code-review` | `review` |
+| `/build` implementer | `build` | `<agent>:build` | `build` |
+| `/build` checkpoint lens | `build` | `<agent>:build` | `review` |
 
 ## Exit codes of `decide`
 
