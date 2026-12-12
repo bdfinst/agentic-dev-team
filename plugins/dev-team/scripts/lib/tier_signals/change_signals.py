@@ -2,6 +2,9 @@
 
 Each signal reads evidence that `escalate_tier.py collect` saved in the
 evidence directory. A missing or unreadable file means the signal does not fire.
+`escalate_tier.py decide` checks every `*.json` file in the evidence directory
+first (`check_evidence_dir`), so a malformed `risk.json` exits 2 before any
+signal runs; the unparseable-file handling here covers direct calls only.
 
 `change-risk` reads `risk.json` (saved `get_risk` output) in one of these shapes:
 
@@ -9,8 +12,9 @@ evidence directory. A missing or unreadable file means the signal does not fire.
     [{"path": "src/a.py", "churn": 9}, ...]       list of entries
     {"files": <either shape above>}                wrapper object
 
-An entry's count is its `churn` or `commits_90d` field. Entries without a path
-or a numeric count are skipped. When the file exists but no shape matches, the
+An entry's count is its `churn` or `commits_90d` field: an int or float, not a
+bool. The signal fires for a scope file whose count is greater than `CHURN_N`.
+Entries without a path or a numeric count are skipped. When the file exists but no shape matches, the
 signal does not fire and the git/CODEOWNERS fallback is not tried. The fallback
 runs only when `risk.json` is absent.
 """
@@ -52,33 +56,35 @@ FIX_N = 3
 WINDOW_DAYS = 90
 
 RISK_FILE = "risk.json"
-CODEOWNERS_PATHS = ("CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS")
+CODEOWNERS_PATHS = (
+    ".github/CODEOWNERS",
+    "CODEOWNERS",
+    "docs/CODEOWNERS",
+)  # GitHub order
 CHANGE_RISK_ID = "change-risk"
 
 SECURITY_PATH_ID = "security-path"
-# Words that mark authentication, authorization, secrets, and crypto code. A word
-# matches a whole directory or file-name part split at `.`, `_` or `-`
-# (`auth/`, `auth.py`, `user_auth.py`, `jwt-utils.ts`). It does not match inside
-# a longer word: `author_list.py`, `tokenizer.py`, and `oracle.py` stay quiet.
-_SECURITY_WORDS = (
-    "auth", "authn", "authz", "oauth", "login", "session", "sessions", "jwt",
-    "token", "tokens", "crypto", "secret", "secrets", "password", "passwords",
-    "permission", "permissions", "acl",
+# Words that mark authentication, authorization, secrets, and crypto code. A path
+# fires when any directory or file name, split at `.`, `_` and `-`, has one of
+# them as a whole part, ignoring case (`auth/`, `user_auth_store.py`,
+# `local.auth.ts`, `jwt-utils.ts`). A word inside a longer word stays quiet:
+# `author_list.py`, `tokenizer.py`, and `oracle.py` do not fire.
+_SECURITY_WORDS = frozenset(
+    {
+        "auth", "authn", "authz", "oauth", "login", "session", "sessions", "jwt",
+        "token", "tokens", "crypto", "secret", "secrets", "password", "passwords",
+        "permission", "permissions", "acl",
+    }
 )  # fmt: skip
-DEFAULT_SECURITY_GLOBS = tuple(
-    glob
-    for word in _SECURITY_WORDS
-    for glob in (
-        word,  # a directory, or a file with no extension
-        f"{word}.*",
-        f"{word}_*",
-        f"{word}-*",
-        f"*_{word}",
-        f"*-{word}",
-        f"*_{word}.*",
-        f"*-{word}.*",
+_NAME_PART_SPLIT = re.compile(r"[._-]")
+
+
+def _has_security_word(path: str) -> bool:
+    return any(
+        part in _SECURITY_WORDS
+        for segment in path.strip("/").split("/")
+        for part in _NAME_PART_SPLIT.split(segment.lower())
     )
-)
 
 
 def parse_numstat(text: str) -> tuple[int, int] | None:
@@ -128,7 +134,7 @@ def large_change(ctx: contract.Ctx) -> contract.Result | None:
     )
 
 
-def _risk_rows(data: object) -> list[tuple[str, int]] | None:
+def _risk_rows(data: object) -> list[tuple[str, float]] | None:
     """`(path, count)` rows from parsed risk JSON, or None when no shape matches."""
     if isinstance(data, dict) and "files" in data:
         data = data["files"]
@@ -146,7 +152,7 @@ def _risk_rows(data: object) -> list[tuple[str, int]] | None:
             count = count.get("churn", count.get("commits_90d"))
         if (
             isinstance(path, str)
-            and isinstance(count, int)
+            and isinstance(count, (int, float))
             and not isinstance(count, bool)
         ):
             rows.append((_normalize(path), count))
@@ -155,6 +161,10 @@ def _risk_rows(data: object) -> list[tuple[str, int]] | None:
 
 def _normalize(path: str) -> str:
     return path.removeprefix("./")
+
+
+def _root(ctx: contract.Ctx) -> Path:
+    return ctx.root or Path.cwd()
 
 
 def change_risk(ctx: contract.Ctx) -> contract.Result | None:
@@ -192,7 +202,7 @@ def _change_risk_result(reasons: list[str]) -> contract.Result | None:
 def _risk_from_git_and_codeowners(
     ctx: contract.Ctx, scope: list[str]
 ) -> contract.Result | None:
-    root = Path.cwd()
+    root = _root(ctx)
     patterns = [p for p in read_codeowners_patterns(root) if not _is_catch_all(p)]
     now = ctx.clock()
     reasons = []
@@ -227,7 +237,8 @@ def read_security_paths(root: Path) -> list[str]:
     in bullets under it, or both. A heading, bold label, or bullet may introduce
     it. The list ends at the next line that is not a bullet or blank. Each entry
     is its first word with backticks removed, so a trailing description is ignored.
-    A missing or unreadable file gives `[]`.
+    A bullet is split at commas only when no part has a description; otherwise the
+    bullet is one entry. A missing or unreadable file gives `[]`.
     """
     try:
         lines = (root / REVIEW_CONTEXT_FILE).read_text(encoding="utf-8").splitlines()
@@ -239,28 +250,36 @@ def read_security_paths(root: Path) -> list[str]:
         label = _SECURITY_PATHS_LINE.match(line)
         if label:
             in_list = True
-            items.extend((label.group("rest") or "").split(","))
+            items.extend(_first_words((label.group("rest") or "").split(",")))
             continue
         bullet = _BULLET.match(line)
         if in_list and bullet:
-            items.extend(bullet.group("text").split(","))
+            items.extend(_bullet_entries(bullet.group("text")))
         elif in_list and line.strip():
             in_list = False
-    words = (item.replace("`", " ").split() for item in items)
+    return items
+
+
+def _first_words(pieces: list[str]) -> list[str]:
+    words = (piece.replace("`", " ").split() for piece in pieces)
     return [fields[0] for fields in words if fields]
 
 
+def _bullet_entries(text: str) -> list[str]:
+    pieces = text.split(",")
+    if all(len(piece.replace("`", " ").split()) <= 1 for piece in pieces):
+        return _first_words(pieces)
+    return _first_words([text])
+
+
 def security_path(ctx: contract.Ctx) -> contract.Result | None:
-    sources = (
-        (REVIEW_CONTEXT_FILE, read_security_paths(Path.cwd())),
-        ("the default security globs", list(DEFAULT_SECURITY_GLOBS)),
-    )
+    patterns = read_security_paths(_root(ctx))
     hits = []
     for path in map(_normalize, ctx.scope_files):
-        for source, patterns in sources:
-            if codeowners_match(patterns, path):
-                hits.append(f"{path}: matches {source}")
-                break
+        if codeowners_match(patterns, path):
+            hits.append(f"{path}: matches {REVIEW_CONTEXT_FILE}")
+        elif _has_security_word(path):
+            hits.append(f"{path}: matches the default security words")
     if not hits:
         return None
     return contract.Result(
@@ -298,6 +317,8 @@ def git_history(root: Path, path: str, now: float) -> tuple[int, int]:
             cwd=root,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=30,
             check=False,
         )
@@ -326,7 +347,8 @@ def read_codeowners_patterns(root: Path) -> list[str]:
 
 
 def _is_catch_all(pattern: str) -> bool:
-    return pattern in ("*", "/*")
+    """True for a pattern made only of `*` and `/` (`*`, `/*`, `**`, `/**`, `**/*`)."""
+    return bool(pattern) and not pattern.strip("*/")
 
 
 def codeowners_match(patterns: list[str], path: str) -> bool:
@@ -346,37 +368,91 @@ def _matches(pattern: str, parts: list[str]) -> bool:
     if not body:
         return False
     anchored = "/" in pattern.rstrip("/")
-    regex = re.compile(_glob_regex(body))
+    tokens = _glob_tokens(body)
     for depth in range(1, len(parts) + 1):
         if dir_only and depth == len(parts):
             break
         candidate = "/".join(parts[:depth]) if anchored else parts[depth - 1]
-        if regex.fullmatch(candidate):
+        if _glob_fullmatch(tokens, candidate):
             return True
     return False
 
 
-def _glob_regex(glob: str) -> str:
-    out = []
+_STAR = "*"  # any run of characters within a segment
+_ANY = "?"  # one character within a segment
+_DEEP = "**"  # any run of characters, `/` included
+_DEEP_SLASH = "**/"  # zero or more whole segments
+
+
+def _glob_tokens(glob: str) -> list[str]:
+    """Tokens of a glob: a literal character, or one of `_STAR`, `_ANY`, `_DEEP`, `_DEEP_SLASH`.
+
+    `?` is its own token, `_ANY`, so no literal token is `?` or `*`. A run of two
+    or more `*` is one `**`, so a stack of stars adds no tokens.
+    """
+    tokens = []
     i = 0
     while i < len(glob):
         char = glob[i]
-        if glob.startswith("**/", i):
-            out.append("(?:.*/)?")
-            i += 3
-        elif glob.startswith("**", i):
-            out.append(".*")
-            i += 2
-        elif char == "*":
-            out.append("[^/]*")
-            i += 1
-        elif char == "?":
-            out.append("[^/]")
-            i += 1
+        if char == "*":
+            end = i
+            while end < len(glob) and glob[end] == "*":
+                end += 1
+            if end - i == 1:
+                tokens.append(_STAR)
+            elif glob.startswith("/", end):
+                tokens.append(_DEEP_SLASH)
+                end += 1
+            else:
+                tokens.append(_DEEP)
+            i = end
         else:
-            out.append(re.escape(char))
+            tokens.append(char)
             i += 1
-    return "".join(out)
+    return tokens
+
+
+_SKIPPABLE = (_STAR, _DEEP, _DEEP_SLASH)
+
+
+def _glob_fullmatch(tokens: list[str], text: str) -> bool:
+    """Match `text` against `tokens` by tracking every live token position.
+
+    This costs `len(text) * len(tokens)` at worst, so a pattern with many `*`
+    cannot cause the exponential backtracking a regular expression would.
+    """
+
+    def skip_empty(states: set[int]) -> set[int]:
+        for i in sorted(states):
+            if i < len(tokens) and tokens[i] in _SKIPPABLE:
+                states.add(i + 1)
+        return states
+
+    states = skip_empty({0})
+    for char in text:
+        following: set[int] = set()
+        for i in states:
+            if i == len(tokens):
+                continue
+            token = tokens[i]
+            if token == _STAR:
+                if char != "/":
+                    following.add(i)
+            elif token == _DEEP:
+                following.add(i)
+            elif token == _DEEP_SLASH:
+                following.add(i)
+                if char == "/":
+                    following.add(i + 1)
+            elif token == _ANY:
+                if char != "/":
+                    following.add(i + 1)
+            elif token == char:
+                following.add(i + 1)
+        if not following:
+            return False
+        states = skip_empty(following)
+    return len(tokens) in states
 
 
 SIGNALS = [large_change, change_risk, security_path]

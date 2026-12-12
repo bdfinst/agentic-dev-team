@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -47,6 +48,7 @@ def decide(
     risk_text: str | None = None,
     repo_files: dict[str, str] | None = None,
     model: str = "sonnet",
+    cwd: Path | None = None,
 ) -> dict:
     agents = tmp_path / "agents"
     evidence = tmp_path / "evidence"
@@ -92,7 +94,7 @@ def decide(
         capture_output=True,
         text=True,
         env=env,
-        cwd=root,
+        cwd=cwd or root,
         check=False,
     )
     assert done.returncode == 0, done.stderr
@@ -113,7 +115,7 @@ def evidence_of(output: dict, signal_id: str) -> str:
     [
         (FILES_N, LINES_N, False),
         (FILES_N + 1, 1, True),
-        (1, LINES_N + 1, True),
+        (2, LINES_N + 1, True),
     ],
     ids=["at-thresholds", "files-over", "lines-over"],
 )
@@ -174,8 +176,11 @@ def test_change_risk_ignores_a_hot_file_outside_the_scope(tmp_path: Path) -> Non
     assert not fired(output, "change-risk")
 
 
-def test_change_risk_does_not_fire_at_the_churn_limit(tmp_path: Path) -> None:
-    output = risk_decide(tmp_path, {"src/a.py": {"churn": CHURN_N}})
+@pytest.mark.parametrize("count", [CHURN_N, float(CHURN_N)], ids=["int", "float"])
+def test_change_risk_does_not_fire_at_the_churn_limit(
+    tmp_path: Path, count: float
+) -> None:
+    output = risk_decide(tmp_path, {"src/a.py": {"churn": count}})
     assert not fired(output, "change-risk")
     assert output["dispatch"] == "sonnet"
 
@@ -185,6 +190,8 @@ def test_change_risk_does_not_fire_at_the_churn_limit(tmp_path: Path) -> None:
     [
         {"src/a.py": HOT},
         {"src/a.py": {"commits_90d": HOT}},
+        {"src/a.py": float(HOT)},
+        [{"path": "src/a.py", "churn": CHURN_N + 0.5}],
         [{"path": "src/a.py", "churn": HOT}],
         [{"path": "./src/a.py", "commits_90d": HOT}],
         {"files": [{"path": "src/a.py", "churn": HOT}]},
@@ -193,6 +200,8 @@ def test_change_risk_does_not_fire_at_the_churn_limit(tmp_path: Path) -> None:
     ids=[
         "path-to-int",
         "commits-90d",
+        "float",
+        "float-just-over",
         "list",
         "dot-slash",
         "wrapped-list",
@@ -267,6 +276,9 @@ def test_change_risk_fires_for_build_dispatches_too(tmp_path: Path) -> None:
         ("docs/CODEOWNERS", "src/ @team\n", "src/a.py", True),
         (".github/CODEOWNERS", "* @team\n", "src/a.py", False),
         (".github/CODEOWNERS", "/* @team\n", "src/a.py", False),
+        (".github/CODEOWNERS", "** @team\n", "src/a.py", False),
+        (".github/CODEOWNERS", "/** @team\n", "src/a.py", False),
+        (".github/CODEOWNERS", "**/* @team\n", "src/a.py", False),
         (".github/CODEOWNERS", "* @team\n/other/ @x\n", "src/a.py", False),
         (".github/CODEOWNERS", "* @team\nsrc/ @x\n", "src/a.py", True),
         (".github/CODEOWNERS", "src/\n", "src/a.py", False),
@@ -278,6 +290,9 @@ def test_change_risk_fires_for_build_dispatches_too(tmp_path: Path) -> None:
         "docs",
         "catch-all",
         "root-glob-catch-all",
+        "double-star-catch-all",
+        "slash-double-star-catch-all",
+        "double-star-slash-star-catch-all",
         "catch-all-plus-unrelated",
         "catch-all-plus-specific",
         "pattern-without-owner",
@@ -292,12 +307,39 @@ def test_change_risk_fallback_counts_only_non_catch_all_codeowners_matches(
     assert output["dispatch"] == ("opus" if fires else "sonnet")
 
 
+def test_change_risk_reads_codeowners_in_github_order(tmp_path: Path) -> None:
+    output = decide(
+        tmp_path,
+        scope_files=("src/a.py",),
+        repo_files={
+            ".github/CODEOWNERS": "src/ @team\n",
+            "CODEOWNERS": "lib/ @team\n",
+            "docs/CODEOWNERS": "lib/ @team\n",
+        },
+    )
+    assert fired(output, "change-risk")
+
+
 def test_change_risk_does_not_fire_without_codeowners_or_git_and_exits_zero(
     tmp_path: Path,
 ) -> None:
     output = decide(tmp_path, scope_files=("src/a.py",))
     assert not fired(output, "change-risk")
     assert output["dispatch"] == "sonnet"
+
+
+def test_decide_reads_codeowners_from_root_when_cwd_is_elsewhere(
+    tmp_path: Path,
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    output = decide(
+        tmp_path,
+        scope_files=("src/a.py",),
+        repo_files={"CODEOWNERS": "src/ @team\n"},
+        cwd=elsewhere,
+    )
+    assert fired(output, "change-risk")
 
 
 def test_change_risk_without_scope_files_does_not_fire(tmp_path: Path) -> None:
@@ -452,6 +494,22 @@ def test_git_fallback_is_skipped_when_a_risk_file_exists(
     assert change_signals.change_risk(ctx) is None
 
 
+def test_git_fallback_counts_commits_whose_subject_is_not_valid_utf8(
+    repo: Path, tmp_path: Path
+) -> None:
+    git(repo, "config", "i18n.commitEncoding", "latin1")
+    message = tmp_path / "message.txt"
+    for n in range(CHURN_N + 1):
+        message.write_bytes(b"feat: caf\xe9 %d\n" % n)
+        target = repo / "src" / "a.py"
+        target.parent.mkdir(exist_ok=True)
+        with target.open("a", encoding="utf-8") as handle:
+            handle.write(f"{n}\n")
+        git(repo, "add", "src/a.py")
+        git(repo, "commit", "-F", str(message), when=NOW - (n + 1) * DAY)
+    assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is not None
+
+
 def test_codeowners_fallback_fires_in_a_git_repo_without_history(
     repo: Path, tmp_path: Path
 ) -> None:
@@ -490,6 +548,10 @@ def security_decide(tmp_path: Path, *scope: str, **kwargs):
         "src/oauth_client.py",
         "app/login.py",
         "./src/permissions/check.py",
+        "src/user_auth_store.py",
+        "src/local.auth.ts",
+        "src/get_password_hash.py",
+        "src/Auth.py",
     ],
 )
 def test_security_path_default_globs_floor_a_sonnet_agent_at_opus(
@@ -571,6 +633,40 @@ def test_security_path_ignores_review_context_text_outside_the_security_list(
     assert not fired(output, "security-path")
 
 
+def test_decide_reads_review_context_from_root_when_cwd_is_elsewhere(
+    tmp_path: Path,
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    output = security_decide(
+        tmp_path,
+        "src/billing/invoice.py",
+        repo_files={"REVIEW-CONTEXT.md": "Security paths: src/billing/\n"},
+        cwd=elsewhere,
+    )
+    assert "REVIEW-CONTEXT.md" in evidence_of(output, "security-path")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "Security paths:\n- `src/auth/` — login, logout and sessions\n",
+            ["src/auth/"],
+        ),
+        ("Security paths:\n- src/a/, src/b/\n", ["src/a/", "src/b/"]),
+        ("Security paths:\n- `src/a/`, `src/b/`\n", ["src/a/", "src/b/"]),
+        ("Security paths: src/a/, src/b/ - money\n", ["src/a/", "src/b/"]),
+    ],
+    ids=["bullet-with-description", "bullet-list", "bullet-backticks", "same-line"],
+)
+def test_read_security_paths_splits_commas_only_in_description_free_bullets(
+    tmp_path: Path, text: str, expected: list[str]
+) -> None:
+    (tmp_path / "REVIEW-CONTEXT.md").write_text(text, encoding="utf-8")
+    assert change_signals.read_security_paths(tmp_path) == expected
+
+
 def test_security_path_defaults_still_apply_when_review_context_lists_other_paths(
     tmp_path: Path,
 ) -> None:
@@ -579,7 +675,7 @@ def test_security_path_defaults_still_apply_when_review_context_lists_other_path
         "src/auth/handler.py",
         repo_files={"REVIEW-CONTEXT.md": "Security paths: src/billing/\n"},
     )
-    assert "default security globs" in evidence_of(output, "security-path")
+    assert "default security words" in evidence_of(output, "security-path")
 
 
 @pytest.mark.parametrize(
@@ -653,6 +749,25 @@ def test_codeowners_match_follows_gitignore_style_globs(
     pattern: str, path: str, expected: bool
 ) -> None:
     assert change_signals.codeowners_match([pattern], path) is expected
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    ["*a" * 20 + "*b", "*a" * 6 + "*b", "**/" * 12 + "*a*a*a*b", "?*" * 20 + "b"],
+    ids=["twenty-stars", "six-stars", "many-double-stars", "question-stars"],
+)
+def test_codeowners_match_stays_fast_on_patterns_with_many_wildcards(
+    pattern: str,
+) -> None:
+    started = time.monotonic()
+    assert not change_signals.codeowners_match([pattern], "a" * 200)
+    assert time.monotonic() - started < 2
+
+
+def test_codeowners_match_still_matches_wildcard_heavy_patterns() -> None:
+    assert change_signals.codeowners_match(["*a*a*a*b"], "xaxaxaxb")
+    assert change_signals.codeowners_match(["***.py"], "src/a.py")
+    assert not change_signals.codeowners_match(["*a*a*a*b"], "xaxaxax")
 
 
 def test_codeowners_match_is_true_when_any_pattern_matches() -> None:

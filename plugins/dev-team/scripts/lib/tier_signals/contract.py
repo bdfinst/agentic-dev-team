@@ -40,6 +40,7 @@ class Ctx:
     failed_attempt_tier: str | None
     evidence_dir: Path
     clock: Callable[[], float]
+    root: Path | None = None
 
 
 @dataclass(frozen=True)

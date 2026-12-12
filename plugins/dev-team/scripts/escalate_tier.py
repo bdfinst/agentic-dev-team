@@ -278,6 +278,7 @@ def cmd_decide(args: argparse.Namespace) -> int:
         failed_attempt_tier=args.failed_attempt_tier,
         evidence_dir=evidence_dir,
         clock=time.time,
+        root=root,
     )
     results, run_errors = run_signals(signals, ctx)
     signal_errors = load_errors + run_errors
