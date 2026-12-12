@@ -427,7 +427,14 @@ def _identifiers(text: str) -> Counter[str]:
 
 
 def _exported_types(lines: Iterable[str]) -> set[str]:
-    return {m.group(1) for line in lines if (m := _EXPORTED_TYPE.match(line))}
+    """The exported type names declared at the start of a line. A lone `\r`
+    ends a line in a source file, though not in a diff."""
+    return {
+        m.group(1)
+        for line in lines
+        for part in line.split("\r")
+        if (m := _EXPORTED_TYPE.match(part))
+    }
 
 
 #: The longest file the inventory reads, in characters. A longer one (a

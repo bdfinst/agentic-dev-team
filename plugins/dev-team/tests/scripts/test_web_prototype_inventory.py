@@ -2194,6 +2194,20 @@ class TestDiffLinesWithLineLikeCharacters:
         assert reader.added_lines("main", "src/a.ts") == [line]
 
 
+class TestCarriageReturnLineEndings:
+    @pytest.mark.parametrize("ending", ["\r", "\r\n"])
+    def test_every_type_in_the_file_is_an_entity(self, tmp_path: Path, ending: str):
+        files = _home_app()
+        files["src/types.ts"] = ending.join(
+            ["export interface A {}", "export interface B {}", ""]
+        )
+        repo = make_repo(tmp_path, files)
+
+        report = inventory(repo)
+
+        assert [e["name"] for e in report["entities"]] == ["A", "B"]
+
+
 class TestImportAliases:
     def test_next_at_alias_without_src_reaches_the_root(self):
         files = _fixture_with(
