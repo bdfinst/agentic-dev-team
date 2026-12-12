@@ -90,7 +90,8 @@ def combine_tiers(
             if result.kind == contract.KIND_STEP:
                 tier = tier_ladder.raise_one(tier)
         for result in fired:
-            if result.tier is not None:
+            lifts = result.kind in (contract.KIND_FLOOR, contract.KIND_FIT)
+            if lifts and result.tier is not None:
                 tier = tier_ladder.floor_to(tier, result.tier)
         candidates.append(tier)
     return reduce(tier_ladder.floor_to, candidates)
@@ -101,9 +102,11 @@ def _check_result(result: object) -> contract.Result | None:
         return None
     if not isinstance(result, contract.Result):
         raise TypeError(f"signal returned {type(result).__name__}, not Result")
-    needs_tier = result.kind in (contract.KIND_FLOOR, contract.KIND_FIT)
-    if needs_tier and result.tier not in tier_ladder.LADDER:
-        raise ValueError(f"{result.kind} signal tier is not on the ladder")
+    if result.kind in (contract.KIND_FLOOR, contract.KIND_FIT):
+        if result.tier not in tier_ladder.LADDER:
+            raise ValueError(f"{result.kind} signal tier is not on the ladder")
+    elif result.tier is not None:
+        raise ValueError(f"{result.kind} signal must not carry a tier")
     return result
 
 
@@ -209,29 +212,34 @@ def check_evidence_dir(evidence_dir: Path) -> None:
             ) from exc
 
 
-def load_signals() -> list:
+def load_signals() -> tuple[list, list[dict]]:
+    """Every signal the signals dir exposes, plus an entry for each module that
+    failed to load (it is skipped, never fatal)."""
     directory = Path(os.environ.get(SIGNALS_DIR_ENV) or _LIB_DIR / "tier_signals")
     if not directory.is_dir():
         raise UnreadableInput(f"signals dir not found: {directory}")
     signals: list = []
+    errors: list[dict] = []
     for path in sorted(directory.glob("*.py"), key=lambda p: p.stem):
         if path.stem in SIGNAL_MODULES_NOT_SIGNALS or path.stem.startswith("_"):
             continue
-        spec = importlib.util.spec_from_file_location(f"_tier_signal_{path.stem}", path)
-        if spec is None or spec.loader is None:
-            raise UnreadableInput(f"signal module {path.name} cannot be loaded")
-        module = importlib.util.module_from_spec(spec)
         try:
-            spec.loader.exec_module(module)
-        except Exception as exc:
-            raise UnreadableInput(
-                f"signal module {path.name} failed to import: {exc}"
-            ) from exc
-        found = getattr(module, "SIGNALS", None)
-        if not isinstance(found, (list, tuple)):
-            raise UnreadableInput(f"signal module {path.name} exposes no SIGNALS list")
-        signals.extend(found)
-    return signals
+            signals.extend(_load_signal_module(path))
+        except Exception as exc:  # noqa: BLE001 - a broken module must not abort the decision
+            errors.append({"id": path.stem, "error": f"{type(exc).__name__}: {exc}"})
+    return signals, errors
+
+
+def _load_signal_module(path: Path) -> list:
+    spec = importlib.util.spec_from_file_location(f"_tier_signal_{path.stem}", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path.name}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    found = getattr(module, "SIGNALS", None)
+    if not isinstance(found, (list, tuple)):
+        raise TypeError(f"{path.name} exposes no SIGNALS list")
+    return list(found)
 
 
 def new_run_id() -> str:
@@ -255,9 +263,9 @@ def cmd_decide(args: argparse.Namespace) -> int:
     root = resolve_root(args.root)
     model = read_agent_model(args.agent)
     evidence_dir = args.evidence_dir or root / DEFAULT_EVIDENCE_RELPATH
-    if args.evidence_dir is not None:
+    if args.evidence_dir is not None or evidence_dir.is_dir():
         check_evidence_dir(evidence_dir)
-    signals = load_signals()
+    signals, load_errors = load_signals()
 
     ctx = contract.Ctx(
         agent=args.agent,
@@ -271,7 +279,8 @@ def cmd_decide(args: argparse.Namespace) -> int:
         evidence_dir=evidence_dir,
         clock=time.time,
     )
-    results, signal_errors = run_signals(signals, ctx)
+    results, run_errors = run_signals(signals, ctx)
+    signal_errors = load_errors + run_errors
     escalation_on = escalation_is_on()
     decision = decide_tier(
         start=model.declared,
@@ -281,20 +290,19 @@ def cmd_decide(args: argparse.Namespace) -> int:
         escalatable=model.escalatable,
     )
 
-    prior = [
-        row
-        for row in tier_log.read_rows(root, tier_log.KIND_DECISION)
-        if row["run_id"] == args.run_id and row["agent"] == args.agent
-    ]
-    dispatch_key = f"{args.run_id}:{args.agent}:{len(prior) + 1}"
     stopped = decision.stop is not None
-    tier_log.append_row(
-        root,
-        {
+
+    def build_row(prior_decisions: list[dict]) -> dict:
+        prior = [
+            row
+            for row in prior_decisions
+            if row["run_id"] == args.run_id and row["agent"] == args.agent
+        ]
+        return {
             "ts": time.time(),
             "run_id": args.run_id,
             "task_type": args.task_type,
-            "dispatch_key": dispatch_key,
+            "dispatch_key": f"{args.run_id}:{args.agent}:{len(prior) + 1}",
             "agent": args.agent,
             "start": model.declared,
             "dispatch": decision.dispatch,
@@ -306,8 +314,9 @@ def cmd_decide(args: argparse.Namespace) -> int:
                 results, shadow=not escalation_on, ignored=not model.escalatable
             ),
             "signal_errors": signal_errors,
-        },
-    )
+        }
+
+    dispatch_key = tier_log.append_decision_row(root, build_row)["dispatch_key"]
     _print_json(
         {
             "agent": args.agent,
@@ -431,7 +440,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     collect = add("collect", cmd_collect, root=False)
     collect.add_argument(
-        "--dispatch-kind", required=True, choices=contract.DISPATCH_KINDS
+        "--dispatch-kind",
+        choices=contract.DISPATCH_KINDS,
+        default=None,
+        help="reserved; accepted and ignored",
     )
     collect.add_argument("--out", required=True, type=Path)
     collect.add_argument("--base", default=DEFAULT_COLLECT_BASE)

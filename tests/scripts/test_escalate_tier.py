@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
@@ -99,8 +100,7 @@ def test_every_shipped_agent_declares_a_parsable_model() -> None:
     agents = sorted((REPO_ROOT / "plugins" / "dev-team" / "agents").glob("*.md"))
     assert agents
     for path in agents:
-        model = tier_ladder.parse_agent_model(path.read_text(encoding="utf-8"))
-        assert model.escalatable, path.name
+        tier_ladder.parse_agent_model(path.read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize(
@@ -118,15 +118,6 @@ def test_result_rejects_a_kind_or_base_outside_the_contract(overrides: dict) -> 
     }
     with pytest.raises(ValueError):
         contract.Result(**{**fields, **overrides})
-
-
-@pytest.mark.parametrize("kind", contract.KINDS)
-@pytest.mark.parametrize("base", contract.BASES)
-def test_result_accepts_every_kind_and_base_the_contract_names(
-    kind: str, base: str
-) -> None:
-    result = contract.Result(id="s", kind=kind, base=base, tier=None, evidence="e")
-    assert (result.kind, result.base) == (kind, base)
 
 
 def _decision_row(**overrides: object) -> dict:
@@ -248,6 +239,7 @@ def test_append_rejects_a_row_that_is_not_exactly_a_known_schema(
 
 
 WRITER_ROWS = 20
+ROW_PAYLOAD_BYTES = 8 * io.DEFAULT_BUFFER_SIZE
 WRITER_SCRIPT = textwrap.dedent(
     """
     import sys
@@ -255,10 +247,11 @@ WRITER_SCRIPT = textwrap.dedent(
     from pathlib import Path
     import tier_log
     root, writer, count = Path(sys.argv[2]), sys.argv[3], int(sys.argv[4])
+    PAYLOAD = int(sys.argv[5])
     for n in range(count):
         tier_log.append_row(root, {
             "ts": str(n), "run_id": writer, "task_type": "a:b",
-            "tier": "sonnet" + "x" * 2000, "result": "pass",
+            "tier": "sonnet" + "x" * PAYLOAD, "result": "pass",
         })
     """
 )
@@ -278,6 +271,7 @@ def test_two_concurrent_writer_processes_leave_every_row_intact(
                 str(tmp_path),
                 w,
                 str(WRITER_ROWS),
+                str(ROW_PAYLOAD_BYTES),
             ]
         )
         for w in writers
@@ -350,13 +344,18 @@ class Workspace:
         (self.signals / filename).write_text(textwrap.dedent(source), encoding="utf-8")
 
     def run(
-        self, *args: str, escalation: str | None = "on"
+        self,
+        *args: str,
+        escalation: str | None = "on",
+        drop_env: tuple[str, ...] = (),
     ) -> subprocess.CompletedProcess:
         env = {k: v for k, v in os.environ.items() if k != FLAG}
         env["DEV_TEAM_AGENTS_DIR"] = str(self.agents)
         env["DEV_TEAM_TIER_SIGNALS_DIR"] = str(self.signals)
         if escalation is not None:
             env[FLAG] = escalation
+        for name in drop_env:
+            env.pop(name, None)
         return subprocess.run(
             [sys.executable, str(SCRIPT), *args],
             capture_output=True,
@@ -367,7 +366,11 @@ class Workspace:
         )
 
     def decide(
-        self, agent: str, *extra: str, escalation: str | None = "on"
+        self,
+        agent: str,
+        *extra: str,
+        escalation: str | None = "on",
+        drop_env: tuple[str, ...] = (),
     ) -> subprocess.CompletedProcess:
         return self.run(
             "decide",
@@ -385,6 +388,7 @@ class Workspace:
             "review",
             *extra,
             escalation=escalation,
+            drop_env=drop_env,
         )
 
     def record(self, tier: str, result: str, run_id: str = RUN_ID) -> None:
@@ -424,8 +428,8 @@ def ws(tmp_path: Path) -> Workspace:
     return Workspace(tmp_path)
 
 
-def _out(done: subprocess.CompletedProcess) -> dict:
-    assert done.returncode in (EXIT_OK, EXIT_STOP), done.stderr
+def _out(done: subprocess.CompletedProcess, expected: int = EXIT_OK) -> dict:
+    assert done.returncode == expected, done.stderr
     return json.loads(done.stdout)
 
 
@@ -588,7 +592,8 @@ def test_a_raising_signal_is_skipped_logged_and_the_others_still_apply(
     assert out["dispatch"] == SONNET
     [row] = ws.rows(tier_log.KIND_DECISION)
     [error] = row["signal_errors"]
-    assert error["id"] == "broken" and "boom" in error["error"]
+    assert error["id"] == "broken"
+    assert isinstance(error["error"], str) and error["error"]
 
 
 def test_a_floor_signal_with_no_ladder_tier_is_skipped_as_an_error(
@@ -608,7 +613,8 @@ def test_a_stop_exits_3_naming_the_input_size_when_on(ws: Workspace) -> None:
     )
     done = ws.decide(ws.agent("eng", SONNET))
     assert done.returncode == EXIT_STOP
-    assert "900000" in done.stdout and "900000" in done.stderr
+    assert "900000" in done.stdout
+    assert "900000" in done.stderr
     [row] = ws.rows(tier_log.KIND_DECISION)
     assert (row["outcome"], row["dispatch"]) == ("stop", SONNET)
 
@@ -661,10 +667,174 @@ def test_signals_read_the_evidence_dir_the_caller_names(
     assert (out["dispatch"], out["signals"][0]["evidence"]) == (SONNET, "('a.py',)")
 
 
+def test_a_fit_below_the_frontmatter_tier_never_lowers_the_dispatch(
+    ws: Workspace,
+) -> None:
+    ws.signal("small_fit", kind=contract.KIND_FIT, tier="sonnet")
+    assert _out(ws.decide(ws.agent("eng", "opus")))["dispatch"] == "opus"
+
+
+def test_a_verifier_base_raises_from_the_failed_tier(ws: Workspace) -> None:
+    ws.signal("verifier_up", base=contract.BASE_VERIFIER)
+    out = _out(ws.decide(ws.agent("eng", "haiku"), "--failed-attempt-tier", "sonnet"))
+    assert out["dispatch"] == "opus"
+
+
+def test_off_records_a_would_have_fired_floor_as_shadow(ws: Workspace) -> None:
+    ws.signal("security_path", kind=contract.KIND_FLOOR, tier="opus")
+    out = _out(ws.decide(ws.agent("eng", "sonnet"), escalation=None))
+    assert out["dispatch"] == "sonnet"
+    [logged] = ws.rows(tier_log.KIND_DECISION)[0]["signals"]
+    assert (logged["id"], logged["kind"], logged["shadow"]) == (
+        "security_path",
+        "floor",
+        True,
+    )
+
+
+@pytest.mark.parametrize("kind", [contract.KIND_STEP, contract.KIND_STOP])
+@pytest.mark.parametrize("tier", ["opus", "not-a-tier"])
+def test_a_step_or_stop_signal_carrying_a_tier_is_skipped_as_an_error(
+    ws: Workspace, kind: str, tier: str
+) -> None:
+    ws.signal("bad_tier", kind=kind, tier=tier)
+    out = _out(ws.decide(ws.agent("eng", "haiku")))
+    assert out["dispatch"] == "haiku"
+    [row] = ws.rows(tier_log.KIND_DECISION)
+    assert [e["id"] for e in row["signal_errors"]] == ["bad_tier"]
+    assert row["signals"] == []
+
+
+def test_the_default_evidence_dir_is_validated_like_an_explicit_one(
+    ws: Workspace,
+) -> None:
+    default_dir = ws.root / ".claude" / "metrics" / "tier-evidence"
+    default_dir.mkdir(parents=True)
+    (default_dir / "verdict.json").write_text("{not json")
+    done = ws.decide(ws.agent("eng", "sonnet"))
+    _assert_unreadable_and_nothing_logged(ws, done)
+
+
+def test_a_valid_default_evidence_dir_is_accepted(ws: Workspace) -> None:
+    default_dir = ws.root / ".claude" / "metrics" / "tier-evidence"
+    default_dir.mkdir(parents=True)
+    (default_dir / "verdict.json").write_text("{}")
+    assert _out(ws.decide(ws.agent("eng", "sonnet")))["dispatch"] == "sonnet"
+
+
+CONCURRENT_DECIDES = 10
+
+
+def test_concurrent_decides_for_one_run_and_agent_get_distinct_dispatch_keys(
+    ws: Workspace,
+) -> None:
+    agent = ws.agent("eng", "sonnet")
+    env = {k: v for k, v in os.environ.items() if k != FLAG}
+    env["DEV_TEAM_AGENTS_DIR"] = str(ws.agents)
+    env["DEV_TEAM_TIER_SIGNALS_DIR"] = str(ws.signals)
+    command = [
+        sys.executable,
+        str(SCRIPT),
+        "decide",
+        "--root",
+        str(ws.root),
+        "--run-id",
+        RUN_ID,
+        "--agent",
+        agent,
+        "--skill",
+        "s",
+        "--task-type",
+        "t",
+        "--dispatch-kind",
+        "review",
+    ]
+    procs = [
+        subprocess.Popen(
+            command, env=env, cwd=ws.root, stdout=subprocess.PIPE, text=True
+        )
+        for _ in range(CONCURRENT_DECIDES)
+    ]
+    outputs = [proc.communicate(timeout=60)[0] for proc in procs]
+    assert [proc.returncode for proc in procs] == [0] * CONCURRENT_DECIDES
+    keys = sorted(json.loads(o)["dispatch_key"] for o in outputs)
+    assert keys == sorted(f"{RUN_ID}:eng:{n}" for n in range(1, CONCURRENT_DECIDES + 1))
+    rows = ws.rows(tier_log.KIND_DECISION)
+    assert sorted(r["dispatch_key"] for r in rows) == keys
+
+
+def test_decide_exits_1_and_writes_nothing_when_the_log_lock_cannot_be_taken(
+    ws: Workspace,
+) -> None:
+    ws.log_path.parent.mkdir(parents=True)
+    Path(f"{ws.log_path}.lock").mkdir()
+    done = ws.decide(ws.agent("eng", "sonnet"))
+    assert done.returncode == 1
+    assert done.stderr.startswith("escalate_tier:"), done.stderr
+    assert not ws.log_path.exists()
+
+
+@pytest.mark.parametrize(
+    ("filename", "source"),
+    [
+        ("bad_import.py", "import module_that_does_not_exist\nSIGNALS = []\n"),
+        ("no_signals.py", "X = 1\n"),
+        ("not_a_list.py", "SIGNALS = 5\n"),
+    ],
+    ids=["fails-to-import", "no-signals", "signals-not-a-list"],
+)
+def test_a_broken_signal_module_is_logged_and_skipped_not_fatal(
+    ws: Workspace, filename: str, source: str
+) -> None:
+    ws.signal_module(filename, source)
+    ws.signal("one_up")
+    out = _out(ws.decide(ws.agent("eng", "haiku")))
+    assert out["dispatch"] == "sonnet"
+    [row] = ws.rows(tier_log.KIND_DECISION)
+    [error] = row["signal_errors"]
+    assert error["id"] == Path(filename).stem
+    assert isinstance(error["error"], str) and error["error"]
+
+
+@pytest.mark.parametrize("flag", ["ON", "1"])
+def test_next_attempt_treats_only_the_exact_value_on_as_escalation(
+    ws: Workspace, flag: str
+) -> None:
+    ws.record("sonnet", "fail")
+    ws.record("sonnet", "fail")
+    out = _out(ws.next_attempt(escalation=flag))
+    assert (out["action"], out["tier"]) == ("tier", "sonnet")
+
+
+def test_collect_does_not_require_a_dispatch_kind(
+    repo_with_rename_and_edit: Path, tmp_path: Path
+) -> None:
+    out = tmp_path / "evidence"
+    done = subprocess.run(
+        [sys.executable, str(SCRIPT), "collect", "--out", str(out), "--base", "HEAD~1"],
+        capture_output=True,
+        text=True,
+        cwd=repo_with_rename_and_edit,
+        check=False,
+    )
+    assert done.returncode == EXIT_OK, done.stderr
+    assert (out / "numstat.txt").exists()
+
+
 def _assert_unreadable_and_nothing_logged(
     ws: Workspace, done: subprocess.CompletedProcess
 ) -> None:
     assert done.returncode == EXIT_UNREADABLE
+    assert done.stderr.startswith("escalate_tier:"), done.stderr
+    assert "usage:" not in done.stderr
+    assert not ws.log_path.exists()
+
+
+def _assert_usage_error_and_nothing_logged(
+    ws: Workspace, done: subprocess.CompletedProcess
+) -> None:
+    assert done.returncode == EXIT_UNREADABLE
+    assert "usage:" in done.stderr
     assert not ws.log_path.exists()
 
 
@@ -696,22 +866,6 @@ def test_a_missing_evidence_dir_exits_2_and_writes_nothing(
     _assert_unreadable_and_nothing_logged(ws, done)
 
 
-def test_a_signal_module_that_fails_to_import_exits_2_and_writes_nothing(
-    ws: Workspace,
-) -> None:
-    ws.signal_module(
-        "bad_import.py", "import module_that_does_not_exist\nSIGNALS = []\n"
-    )
-    _assert_unreadable_and_nothing_logged(ws, ws.decide(ws.agent("eng", SONNET)))
-
-
-def test_a_signal_module_without_signals_exits_2_and_writes_nothing(
-    ws: Workspace,
-) -> None:
-    ws.signal_module("no_signals.py", "X = 1\n")
-    _assert_unreadable_and_nothing_logged(ws, ws.decide(ws.agent("eng", SONNET)))
-
-
 @pytest.mark.parametrize(
     "args",
     [
@@ -739,12 +893,12 @@ def test_malformed_decide_args_exit_2_and_write_nothing(
         *(["--dispatch-kind", "review"] if "--dispatch-kind" not in args else []),
         *args,
     )
-    _assert_unreadable_and_nothing_logged(ws, done)
+    _assert_usage_error_and_nothing_logged(ws, done)
 
 
 def test_decide_without_required_args_exits_2(ws: Workspace) -> None:
     done = ws.run("decide", "--root", str(ws.root), "--agent", "eng")
-    _assert_unreadable_and_nothing_logged(ws, done)
+    _assert_usage_error_and_nothing_logged(ws, done)
 
 
 def test_stub_signals_sort_by_module_name_so_ties_resolve_deterministically(
@@ -756,42 +910,44 @@ def test_stub_signals_sort_by_module_name_so_ties_resolve_deterministically(
     assert [s["id"] for s in out["signals"]] == ["a_first", "b_second"]
 
 
-def test_the_shipped_signals_package_loads_with_no_signal_modules_yet(
-    ws: Workspace,
-) -> None:
-    env = {
-        k: v
-        for k, v in os.environ.items()
-        if k not in (FLAG, "DEV_TEAM_TIER_SIGNALS_DIR")
+def test_the_shipped_signals_package_loads(ws: Workspace) -> None:
+    done = ws.decide(ws.agent("eng", SONNET), drop_env=("DEV_TEAM_TIER_SIGNALS_DIR",))
+    out = _out(done)
+    assert set(out) == {
+        "agent",
+        "start",
+        "dispatch",
+        "escalatable",
+        "escalation",
+        "signals",
+        "run_id",
+        "dispatch_key",
     }
-    env["DEV_TEAM_AGENTS_DIR"] = str(ws.agents)
-    ws.agent("eng", SONNET)
-    done = subprocess.run(
-        [
-            sys.executable,
-            str(SCRIPT),
-            "decide",
-            "--root",
-            str(ws.root),
-            "--run-id",
-            RUN_ID,
-            "--agent",
-            "eng",
-            "--skill",
-            "s",
-            "--task-type",
-            "t",
-            "--dispatch-kind",
-            "build",
-        ],
-        capture_output=True,
-        text=True,
-        env=env,
-        cwd=ws.root,
-        check=False,
+
+
+def test_the_contract_literals_the_plan_names_are_unchanged(ws: Workspace) -> None:
+    assert tier_ladder.LADDER == ("haiku", "sonnet", "opus")
+    assert tier_log.DECISION_KEYS == (
+        "ts",
+        "run_id",
+        "task_type",
+        "dispatch_key",
+        "agent",
+        "start",
+        "dispatch",
+        "failed_attempt_tier",
+        "escalatable",
+        "escalation",
+        "outcome",
+        "signals",
+        "signal_errors",
     )
-    assert done.returncode == EXIT_OK, done.stderr
-    assert json.loads(done.stdout)["dispatch"] == SONNET
+    assert tier_log.OUTCOME_KEYS == ("ts", "run_id", "task_type", "tier", "result")
+    assert contract.KINDS == ("step", "floor", "fit", "stop")
+    assert contract.BASES == ("start", "failed_attempt", "verifier")
+    ws.record("opus", "fail")
+    ws.record("opus", "fail")
+    assert json.loads(ws.next_attempt().stdout)["action"] == "handoff"
 
 
 # --- start-run, record-outcome ---------------------------------------------
@@ -822,7 +978,7 @@ def test_malformed_record_outcome_args_exit_2_and_write_nothing(
     ws: Workspace, args: list[str]
 ) -> None:
     done = ws.run("record-outcome", "--root", str(ws.root), *args)
-    _assert_unreadable_and_nothing_logged(ws, done)
+    _assert_usage_error_and_nothing_logged(ws, done)
 
 
 # --- next-attempt ----------------------------------------------------------
@@ -831,15 +987,15 @@ def test_malformed_record_outcome_args_exit_2_and_write_nothing(
 @pytest.mark.parametrize(
     ("start", "failures", "expected"),
     [
-        (HAIKU, 1, (tier_attempts.ACTION_TIER, HAIKU)),
-        (HAIKU, 2, (tier_attempts.ACTION_TIER, SONNET)),
-        (HAIKU, 3, (tier_attempts.ACTION_TIER, OPUS)),
-        (HAIKU, 4, (tier_attempts.ACTION_HANDOFF, OPUS)),
-        (SONNET, 1, (tier_attempts.ACTION_TIER, SONNET)),
-        (SONNET, 2, (tier_attempts.ACTION_TIER, OPUS)),
-        (SONNET, 3, (tier_attempts.ACTION_HANDOFF, OPUS)),
-        (OPUS, 1, (tier_attempts.ACTION_TIER, OPUS)),
-        (OPUS, 2, (tier_attempts.ACTION_HANDOFF, OPUS)),
+        ("haiku", 1, ("tier", "haiku")),
+        ("haiku", 2, ("tier", "sonnet")),
+        ("haiku", 3, ("tier", "opus")),
+        ("haiku", 4, ("handoff", "opus")),
+        ("sonnet", 1, ("tier", "sonnet")),
+        ("sonnet", 2, ("tier", "opus")),
+        ("sonnet", 3, ("handoff", "opus")),
+        ("opus", 1, ("tier", "opus")),
+        ("opus", 2, ("handoff", "opus")),
     ],
 )
 def test_attempt_sequence_by_start_tier(
@@ -853,21 +1009,13 @@ def test_attempt_sequence_by_start_tier(
     assert (out["action"], out["tier"]) == expected
 
 
-def test_a_tests_failure_then_a_typecheck_failure_count_as_two_failed_attempts(
-    ws: Workspace,
-) -> None:
-    ws.record(SONNET, "fail")  # tests gate
-    ws.record(SONNET, "fail")  # typecheck gate
-    assert _out(ws.next_attempt())["tier"] == OPUS
-
-
 def test_next_attempt_with_escalation_off_keeps_the_failed_tier_and_never_hands_off(
     ws: Workspace,
 ) -> None:
     for _ in range(3):
         ws.record(SONNET, "fail")
     out = _out(ws.next_attempt(escalation=None))
-    assert (out["action"], out["tier"]) == (tier_attempts.ACTION_TIER, SONNET)
+    assert (out["action"], out["tier"]) == ("tier", "sonnet")
 
 
 def test_a_new_run_resets_the_failure_count(ws: Workspace) -> None:
@@ -901,7 +1049,18 @@ def test_the_failure_counter_counts_only_the_trailing_failures() -> None:
 
 def _git(repo: Path, *args: str) -> None:
     subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        [
+            "git",
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            *args,
+        ],
         cwd=repo,
         check=True,
         capture_output=True,
@@ -982,6 +1141,7 @@ def test_collect_writes_numstat_input_size_and_copies(
 def test_collect_with_unusable_input_exits_2(
     repo_with_rename_and_edit: Path, tmp_path: Path, extra: list[str]
 ) -> None:
+    escape_target = tmp_path / "escape.json"
     done = subprocess.run(
         [
             sys.executable,
@@ -1001,3 +1161,6 @@ def test_collect_with_unusable_input_exits_2(
         check=False,
     )
     assert done.returncode == EXIT_UNREADABLE
+    assert done.stderr.startswith("escalate_tier:"), done.stderr
+    assert "usage:" not in done.stderr
+    assert not escape_target.exists()

@@ -8,22 +8,25 @@ carries a discriminator key:
 - outcome: one per finished attempt (pass or fail at a tier).
 - recorder: one per dispatch, written by the SubagentStop recorder.
 
-Appends go through `atomic_state.append_line_locked`, so concurrent writers
-never interleave bytes within a line. Reads skip any line that is not a
+Appends go through `atomic_state.append_line_locked` (a decision row, through
+`append_decision_row`), so concurrent writers never interleave bytes within a
+line. Reads skip any line that is not a
 complete row of a known kind.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 _HOOKS_LIB_DIR = Path(__file__).resolve().parents[2] / "hooks" / "lib"
 if str(_HOOKS_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_HOOKS_LIB_DIR))
 
-from atomic_state import append_line_locked
+from atomic_state import LockAcquisitionError, append_line_locked, locked_state
 
 TIER_LOG_RELPATH = Path(".claude") / "metrics" / "model-tiers.jsonl"
 
@@ -74,6 +77,30 @@ def append_row(root: Path, row: dict) -> None:
         raise ValueError(f"row keys match no tier-log schema: {sorted(row)}")
     line = json.dumps(row, separators=(",", ":")) + "\n"
     append_line_locked(tier_log_path(root), line, fail_open=False)
+
+
+def append_decision_row(root: Path, build_row: Callable[[list[dict]], dict]) -> dict:
+    """Append the row `build_row(prior_decision_rows)` returns and return it.
+    The read and the append share one lock, so concurrent callers each see
+    every earlier row. Raises ValueError for a row that is not a decision row,
+    and OSError when the lock or the write fails."""
+    path = tier_log_path(root)
+    try:
+        with locked_state(path, strict=True):
+            row = build_row(read_rows(root, KIND_DECISION))
+            if row_kind(row) != KIND_DECISION:
+                raise ValueError(f"row is not a decision row: {sorted(row)}")
+            line = json.dumps(row, separators=(",", ":")) + "\n"
+            flags = (
+                os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+            )
+            with os.fdopen(
+                os.open(str(path), flags, 0o644), "a", encoding="utf-8"
+            ) as f:
+                f.write(line)
+    except LockAcquisitionError as exc:
+        raise OSError(str(exc)) from exc
+    return row
 
 
 def read_rows(root: Path, kind: str | None = None) -> list[dict]:
