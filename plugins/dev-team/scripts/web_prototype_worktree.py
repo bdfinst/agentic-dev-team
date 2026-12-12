@@ -24,6 +24,7 @@ yet" before it reads anything. A name has at most 64 characters.
 
 `status` and `create` report one of these states:
     new      no prototype branch; `create` adds the branch and worktree
+             from `base`, the local default branch
     resume   the branch exists; `worktree` is `present`, or `missing` when
              `create` will add one for it; when present, `install` is the
              dev-server script's install marker: complete, incomplete, or
@@ -31,8 +32,8 @@ yet" before it reads anything. A name has at most 64 characters.
     blocked  the target directory holds something else, the branch is
              checked out in the main checkout, its worktree is locked but
              gone, its gone worktree's directory is back (git worktree
-             prune clears that), or another branch's name keeps git from
-             creating it;
+             prune clears that), another branch's name keeps git from
+             creating it, or there is no local default branch to start from;
              `reason` names the directory or branch and what to do
 
 A worktree that a rebase or bisect detached counts as on the branch it left;
@@ -463,7 +464,11 @@ def _assess(repo: Repo, repo_dir: Path, name: str) -> dict:
     clash = _ref_clash(repo_dir, branch)
     if clash:
         return {**report, "state": State.BLOCKED, "reason": clash}
-    return {**report, "state": State.NEW}
+    try:
+        base = default_branch(repo_dir)
+    except Refused as err:
+        return {**report, "state": State.BLOCKED, "reason": str(err)}
+    return {**report, "state": State.NEW, "base": base}
 
 
 def _ref_clash(checkout: Path, branch: str) -> str | None:
@@ -533,7 +538,6 @@ def create(repo_dir: Path, name: str) -> dict:
         return report
     target = Path(report["path"])
     if report["state"] == State.NEW:
-        base = default_branch(repo_dir)
         git(
             repo_dir,
             "worktree",
@@ -542,9 +546,8 @@ def create(repo_dir: Path, name: str) -> dict:
             "-b",
             report["branch"],
             str(target),
-            HEADS + base,
+            HEADS + report["base"],
         )
-        report = {**report, "base": base}
     else:
         registration = repo.holding(report["branch"])
         if registration is None:

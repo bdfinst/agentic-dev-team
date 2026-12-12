@@ -382,6 +382,7 @@ class TestResumeStates:
             "branch": "proto/login",
             "path": str(target(repo, "login")),
             "state": "new",
+            "base": "main",
         }
         assert branches(repo) == ["main"]
         assert not target(repo, "login").exists()
@@ -567,6 +568,10 @@ def _ref_clash(repo: Path) -> None:
     _git(repo, "branch", "proto/login/x")
 
 
+def _no_default_branch(repo: Path) -> None:
+    _git(repo, "branch", "-q", "-m", "main", "trunk")
+
+
 def _held_by_main_checkout(repo: Path) -> None:
     _git(repo, "switch", "-q", "-c", "proto/login")
 
@@ -590,6 +595,7 @@ class TestStatusAndCreateAgree:
             (_other_branch_registered_at_target, "blocked", 1),
             (_ref_clash, "blocked", 1),
             (_held_by_main_checkout, "blocked", 1),
+            (_no_default_branch, "blocked", 1),
         ],
         ids=lambda value: getattr(value, "__name__", str(value)).lstrip("_"),
     )
