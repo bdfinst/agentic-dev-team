@@ -52,7 +52,7 @@ See [knowledge/request-processing-flow.md](knowledge/request-processing-flow.md)
 
 ## Model/Effort
 
-Each agent declares `model:`/`effort:` directly in frontmatter — the native Claude Code sub-agent contract, resolved by the harness itself (ADR 0026). See `agents/orchestrator.md` → Model/Effort Resolution.
+Frontmatter sets `effort:` and the starting `model:` tier. With `DEV_TEAM_TIER_ESCALATION=on`, `/code-review` and `/build` can raise it via `escalate_tier.py`; other skills keep it. Rules: ADR 0026 amendment.
 
 ## Context Management
 
