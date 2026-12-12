@@ -87,6 +87,9 @@ def _has_security_word(path: str) -> bool:
     )
 
 
+_ASCII_COUNT = re.compile(r"[0-9]+")
+
+
 def parse_numstat(text: str) -> tuple[int, int] | None:
     """Return `(files, lines)` from `git diff --numstat` text, or None when a row is unparseable.
 
@@ -105,7 +108,7 @@ def parse_numstat(text: str) -> tuple[int, int] | None:
         if added == deleted == "-":
             files += 1
             continue
-        if not (added.isdigit() and deleted.isdigit()):
+        if not (_ASCII_COUNT.fullmatch(added) and _ASCII_COUNT.fullmatch(deleted)):
             return None
         files += 1
         lines += int(added) + int(deleted)

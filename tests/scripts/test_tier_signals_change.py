@@ -11,6 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from _audit_git_repo import clean_env
 
 from _repo_root import REPO_ROOT
 
@@ -28,6 +29,31 @@ FIX_N = change_signals.FIX_N
 WINDOW_DAYS = change_signals.WINDOW_DAYS
 DAY = 86400
 RUN_ID = "run-1"
+
+
+def git_env(ceiling: Path | None = None) -> dict[str, str]:
+    """The environment without GIT_* (a hook's GIT_DIR redirects git), with no user or system git config."""
+    env = clean_env()
+    env["GIT_CONFIG_GLOBAL"] = os.devnull
+    env["GIT_CONFIG_SYSTEM"] = os.devnull
+    if ceiling is not None:
+        env["GIT_CEILING_DIRECTORIES"] = str(ceiling)
+    return env
+
+
+@pytest.fixture(autouse=True)
+def hermetic_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the in-process git calls of `change_signals` see the same environment as `decide`."""
+    for key in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(key)
+    for key, value in git_env(tmp_path.parent).items():
+        if key.startswith("GIT_"):
+            monkeypatch.setenv(key, value)
+
+
+def test_thresholds_are_pinned() -> None:
+    # Retuning a threshold must update the plan (tier escalation slice) and this test.
+    assert (FILES_N, LINES_N, CHURN_N, FIX_N, WINDOW_DAYS) == (50, 8000, 5, 3, 90)
 
 
 def numstat(files: int, lines: int, renames: int = 0) -> str:
@@ -66,7 +92,7 @@ def decide(
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")
-    env = {k: v for k, v in os.environ.items() if k != "DEV_TEAM_TIER_ESCALATION"}
+    env = git_env(tmp_path.parent)
     env["DEV_TEAM_TIER_ESCALATION"] = "on"
     env["DEV_TEAM_AGENTS_DIR"] = str(agents)
     env.pop("DEV_TEAM_TIER_SIGNALS_DIR", None)
@@ -135,8 +161,24 @@ def test_large_change_ignores_build_dispatches(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "text",
-    [None, "", "garbage\n", "x\ty\tfile.py\n", "1\t2\n", "5\t5\t\n"],
-    ids=["missing", "empty", "no-tabs", "non-numeric", "two-fields", "empty-path"],
+    [
+        None,
+        "",
+        "garbage\n",
+        "x\ty\tfile.py\n",
+        "1\t2\n",
+        "5\t5\t\n",
+        "\u00b2\t1\tf.py\n",
+    ],
+    ids=[
+        "missing",
+        "empty",
+        "no-tabs",
+        "non-numeric",
+        "two-fields",
+        "empty-path",
+        "non-ascii-digit",
+    ],
 )
 def test_large_change_stays_silent_on_missing_or_unparseable_numstat(
     tmp_path: Path, text: str | None
@@ -149,6 +191,10 @@ def test_large_change_stays_silent_on_missing_or_unparseable_numstat(
 def test_numstat_counts_added_plus_deleted_and_binary_as_a_file_without_lines() -> None:
     text = "3\t4\ta.py\n-\t-\tlogo.png\n0\t0\told/x.py => new/x.py\n"
     assert change_signals.parse_numstat(text) == (3, 7)
+
+
+def test_numstat_rejects_a_non_ascii_digit_count_without_raising() -> None:
+    assert change_signals.parse_numstat("\u00b2\t1\tf.py\n") is None
 
 
 # --- change-risk: saved get_risk output ---------------------------------------
@@ -320,6 +366,19 @@ def test_change_risk_reads_codeowners_in_github_order(tmp_path: Path) -> None:
     assert fired(output, "change-risk")
 
 
+def test_change_risk_reads_only_the_first_codeowners_file_found(tmp_path: Path) -> None:
+    output = decide(
+        tmp_path,
+        scope_files=("src/a.py",),
+        repo_files={
+            ".github/CODEOWNERS": "* @team\n",
+            "CODEOWNERS": "src/ @team\n",
+        },
+    )
+    assert not fired(output, "change-risk")
+    assert output["dispatch"] == "sonnet"
+
+
 def test_change_risk_does_not_fire_without_codeowners_or_git_and_exits_zero(
     tmp_path: Path,
 ) -> None:
@@ -353,11 +412,7 @@ NOW = 1_800_000_000.0  # fixed clock; commits are dated relative to it
 
 
 def git(repo: Path, *args: str, when: float | None = None) -> None:
-    env = {
-        **os.environ,
-        "GIT_CONFIG_GLOBAL": os.devnull,
-        "GIT_CONFIG_SYSTEM": os.devnull,
-    }
+    env = git_env()
     if when is not None:
         stamp = f"{int(when)} +0000"
         env["GIT_AUTHOR_DATE"] = env["GIT_COMMITTER_DATE"] = stamp
@@ -430,10 +485,11 @@ def test_git_fallback_does_not_fire_at_the_churn_limit(
     assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
 
 
+@pytest.mark.parametrize("subject", ["fix(core): bug", "Fix: bug", "FIX: bug"])
 def test_git_fallback_fires_when_fix_commits_exceed_the_fix_limit(
-    repo: Path, tmp_path: Path
+    repo: Path, tmp_path: Path, subject: str
 ) -> None:
-    commits_in_window(repo, "src/a.py", FIX_N + 1, subject="fix(core): bug")
+    commits_in_window(repo, "src/a.py", FIX_N + 1, subject=subject)
     result = change_signals.change_risk(ctx_for(tmp_path, "src/a.py"))
     assert result is not None
     assert "fix" in result.evidence
@@ -453,20 +509,52 @@ def test_git_fallback_does_not_count_subjects_that_only_start_with_fix_letters(
     assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
 
 
-def test_git_fallback_ignores_commits_older_than_the_window(
+@pytest.mark.parametrize(
+    ("offset", "counted"),
+    [(0, True), (-1, False), (-3600, False)],
+    ids=["on-the-edge", "one-second-before", "an-hour-before"],
+)
+def test_git_fallback_counts_commits_from_the_window_edge_inward(
+    repo: Path, tmp_path: Path, offset: int, counted: bool
+) -> None:
+    for n in range(CHURN_N + 1):
+        commit(repo, "src/a.py", f"feat: edge {n}", NOW - WINDOW_DAYS * DAY + offset)
+    result = change_signals.change_risk(ctx_for(tmp_path, "src/a.py"))
+    assert (result is not None) is counted
+
+
+def test_git_fallback_ignores_commits_dated_after_the_clock(
     repo: Path, tmp_path: Path
 ) -> None:
     for n in range(CHURN_N + 1):
-        commit(repo, "src/a.py", f"feat: old {n}", NOW - WINDOW_DAYS * DAY - 3600 - n)
+        commit(repo, "src/a.py", f"feat: future {n}", NOW + (n + 1) * DAY)
     assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
 
 
-def test_git_fallback_counts_a_commit_on_the_window_edge(
+def test_git_fallback_counts_in_window_commits_when_the_clock_has_a_fraction(
     repo: Path, tmp_path: Path
 ) -> None:
-    for n in range(CHURN_N + 1):
-        commit(repo, "src/a.py", f"feat: edge {n}", NOW - WINDOW_DAYS * DAY + n)
-    assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is not None
+    commits_in_window(repo, "src/a.py", CHURN_N + 1)
+    fractional = lambda: NOW + 0.5
+    result = change_signals.change_risk(ctx_for(tmp_path, "src/a.py", clock=fractional))
+    assert result is not None
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [FileNotFoundError("git"), subprocess.TimeoutExpired("git", 30)],
+    ids=["git-missing", "git-timeout"],
+)
+def test_git_fallback_does_not_fire_when_git_cannot_run(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception
+) -> None:
+    commits_in_window(repo, "src/a.py", CHURN_N + 1)
+
+    def broken(*args: object, **kwargs: object) -> None:
+        raise failure
+
+    monkeypatch.setattr(change_signals.subprocess, "run", broken)
+    assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
 
 
 def test_git_fallback_measures_the_window_from_the_injected_clock(
@@ -552,6 +640,7 @@ def security_decide(tmp_path: Path, *scope: str, **kwargs):
         "src/local.auth.ts",
         "src/get_password_hash.py",
         "src/Auth.py",
+        "Auth/handler.py",
     ],
 )
 def test_security_path_default_globs_floor_a_sonnet_agent_at_opus(
@@ -565,7 +654,14 @@ def test_security_path_default_globs_floor_a_sonnet_agent_at_opus(
 
 @pytest.mark.parametrize(
     "path",
-    ["src/author_list.py", "src/tokenizer.py", "lib/oracle.py", "src/possession.py"],
+    [
+        "src/author_list.py",
+        "src/tokenizer.py",
+        "lib/oracle.py",
+        "src/possession.py",
+        "src/authentication/x.py",
+        "src/credentials/x.py",
+    ],
 )
 def test_security_path_does_not_match_a_security_word_inside_a_longer_word(
     tmp_path: Path, path: str
@@ -595,7 +691,8 @@ def test_security_path_without_scope_files_does_not_fire(tmp_path: Path) -> None
         "**Security paths:** `src/billing/`, `lib/payments/**`\n",
         "- Security paths: lib/payments/**, src/billing/ - money handling\n",
         "# Context\nintro text\nSecurity paths:\n* src/billing/\n* lib/payments/**\n",
-        "SECURITY PATHS: src/billing/\n",
+        "SECURITY PATHS: src/billing/\nsecurity paths: lib/payments/**\n",
+        "Security paths:\n- `src/billing/` - money\n- `lib/payments/**` - cards\n",
     ],
     ids=[
         "inline",
@@ -604,19 +701,34 @@ def test_security_path_without_scope_files_does_not_fire(tmp_path: Path) -> None
         "bullet-label",
         "label-bullets",
         "case",
+        "backticks-with-descriptions",
     ],
 )
+@pytest.mark.parametrize("scope", ["src/billing/invoice.py", "lib/payments/x.py"])
 def test_security_path_fires_on_a_review_context_security_path(
-    tmp_path: Path, review_context: str
+    tmp_path: Path, review_context: str, scope: str
 ) -> None:
     output = security_decide(
         tmp_path,
-        "src/billing/invoice.py",
+        scope,
         repo_files={"REVIEW-CONTEXT.md": review_context},
     )
     assert fired(output, "security-path")
     assert "REVIEW-CONTEXT.md" in evidence_of(output, "security-path")
     assert output["dispatch"] == "opus"
+
+
+@pytest.mark.parametrize("path", ["money/x.py", "cards/x.py"])
+def test_security_path_does_not_treat_a_bullet_description_as_a_glob(
+    tmp_path: Path, path: str
+) -> None:
+    review_context = (
+        "Security paths:\n- `src/billing/` - money\n- `lib/payments/**` - cards\n"
+    )
+    output = security_decide(
+        tmp_path, path, repo_files={"REVIEW-CONTEXT.md": review_context}
+    )
+    assert not fired(output, "security-path")
 
 
 @pytest.mark.parametrize("path", ["lib/payments/x.py", "lib/notes/x.py"])
@@ -645,6 +757,7 @@ def test_decide_reads_review_context_from_root_when_cwd_is_elsewhere(
         cwd=elsewhere,
     )
     assert "REVIEW-CONTEXT.md" in evidence_of(output, "security-path")
+    assert output["dispatch"] == "opus"
 
 
 @pytest.mark.parametrize(
@@ -657,8 +770,18 @@ def test_decide_reads_review_context_from_root_when_cwd_is_elsewhere(
         ("Security paths:\n- src/a/, src/b/\n", ["src/a/", "src/b/"]),
         ("Security paths:\n- `src/a/`, `src/b/`\n", ["src/a/", "src/b/"]),
         ("Security paths: src/a/, src/b/ - money\n", ["src/a/", "src/b/"]),
+        (
+            "Security paths:\n- `src/a/` - money\n- `lib/b/**` - cards\n",
+            ["src/a/", "lib/b/**"],
+        ),
     ],
-    ids=["bullet-with-description", "bullet-list", "bullet-backticks", "same-line"],
+    ids=[
+        "bullet-with-description",
+        "bullet-list",
+        "bullet-backticks",
+        "same-line",
+        "two-described-bullets",
+    ],
 )
 def test_read_security_paths_splits_commas_only_in_description_free_bullets(
     tmp_path: Path, text: str, expected: list[str]
@@ -676,6 +799,7 @@ def test_security_path_defaults_still_apply_when_review_context_lists_other_path
         repo_files={"REVIEW-CONTEXT.md": "Security paths: src/billing/\n"},
     )
     assert "default security words" in evidence_of(output, "security-path")
+    assert output["dispatch"] == "opus"
 
 
 @pytest.mark.parametrize(
@@ -694,6 +818,7 @@ def test_security_path_without_a_review_context_list_uses_only_the_defaults(
     )
     assert "src/auth/handler.py" in evidence_of(output, "security-path")
     assert "billing" not in evidence_of(output, "security-path")
+    assert output["dispatch"] == "opus"
 
 
 @pytest.mark.parametrize("declared", ["inherit", "claude-sonnet-4-5-20250929"])
