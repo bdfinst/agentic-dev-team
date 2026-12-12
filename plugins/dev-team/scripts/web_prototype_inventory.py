@@ -555,16 +555,28 @@ class GitReader:
             "no default branch: origin/HEAD, main, and master all fail to resolve"
         )
 
-    def verify_base(self, base: str) -> None:
-        """Raise `GitError` unless `base` names a commit; stops it reading as an option."""
+    def verify_base(self, base: str) -> str:
+        """The commit `base` names, as a full hash, or `GitError`. Callers pass
+        the hash to git, never `base`, so a ref named like an option (a tag
+        `--output=x`) cannot be read as one."""
         try:
-            self._git("rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}")
+            return self._git(
+                "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}"
+            ).strip()
         except GitError as exc:
             raise GitError(f"invalid base ref {base!r}: {exc}") from exc
 
     def changed(self, base: str) -> list[ChangedFile]:
         span = f"{base}...HEAD"
-        out = self._git("diff", *_DIFF_FLAGS, "--numstat", "--no-renames", "-z", span)
+        out = self._git(
+            "diff",
+            *_DIFF_FLAGS,
+            "--numstat",
+            "--no-renames",
+            "-z",
+            "--end-of-options",
+            span,
+        )
         created = set(
             filter(
                 None,
@@ -575,6 +587,7 @@ class GitReader:
                     "--diff-filter=A",
                     "--no-renames",
                     "-z",
+                    "--end-of-options",
                     span,
                 ).split("\0"),
             )
@@ -600,6 +613,7 @@ class GitReader:
                 *_DIFF_FLAGS,
                 "-U0",
                 "--no-renames",
+                "--end-of-options",
                 f"{base}...HEAD",
                 "--",
                 f":(top,literal){path}",
@@ -658,8 +672,9 @@ def main(argv: list[str] | None = None) -> int:
     reader = GitReader(args.repo)
     try:
         base = reader.default_base() if args.base is None else args.base
-        reader.verify_base(base)
-        report = build_report(base, reader.changed(base), reader).to_dict()
+        commit = reader.verify_base(base)
+        report = build_report(commit, reader.changed(commit), reader).to_dict()
+        report["base"] = base  # report the name the caller gave
     except GitError as exc:
         print(f"web_prototype_inventory: {exc}", file=sys.stderr)
         return EXIT_ERROR

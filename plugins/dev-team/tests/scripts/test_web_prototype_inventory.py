@@ -343,6 +343,23 @@ class TestGitFailure:
         assert "not a git repository" in result.stderr
 
 
+class TestARefNamedLikeAnOption:
+    """A base ref whose name is a git option is read as a ref, never as the
+    option: the span passed to git diff is the resolved commit."""
+
+    @pytest.mark.parametrize("option", ["--output=pwned", "--ext-diff", "-p"])
+    def test_is_read_as_a_ref_and_writes_nothing(self, tmp_path: Path, option: str):
+        repo = make_repo(tmp_path, {"src/app.tsx": "export {};\n"})
+        git(repo, "update-ref", f"refs/tags/{option}", "main")
+        before = sorted(p.name for p in repo.iterdir())
+
+        report = inventory(repo, f"--base={option}")
+
+        assert report["base"] == option
+        assert report["files_changed"] == 1
+        assert sorted(p.name for p in repo.iterdir()) == before
+
+
 class TestNewVersusEditedFiles:
     def test_the_git_layer_tells_a_created_file_from_an_edited_one(self, tmp_path):
         files = react_app({"/a": ("A", "export default () => <p>A</p>;\n")})
