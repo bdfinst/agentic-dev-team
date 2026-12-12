@@ -1987,6 +1987,42 @@ class TestOversizedSources:
         assert report_for(files)["routes"]
 
 
+class TestAFreshReport:
+    def test_scope_check_reads_counts_a_fresh_report_already_has(self):
+        scope = inventory_module.scope_check(
+            inventory_module.Report(base="main").to_dict()
+        )
+
+        assert scope["over_scope"] is False
+
+    def test_counts_follow_the_lists(self):
+        report = inventory_module.Report(base="main")
+        report.routes.append({"path": "/a"})
+
+        assert report.to_dict()["counts"]["routes"] == 1
+
+
+class TestWindows:
+    def test_stops_before_reading_anything(self, tmp_path: Path, capsys):
+        code = inventory_module.main(["--repo", str(tmp_path)], platform="win32")
+
+        captured = capsys.readouterr()
+        assert code == inventory_module.EXIT_ERROR
+        assert "not supported yet" in captured.err
+        assert "not a git repository" not in captured.err
+        assert captured.out == ""
+
+
+class TestDiffLinesWithLineLikeCharacters:
+    @pytest.mark.parametrize("char", ["\x0c", "\x1c", "\u2028", "\x85"])
+    def test_a_line_holding_one_stays_one_line(self, tmp_path: Path, char: str):
+        line = f"const a = 'x{char}y';"
+        repo = make_repo(tmp_path, {"src/a.ts": line + "\n"})
+        reader = inventory_module.GitReader(str(repo))
+
+        assert reader.added_lines("main", "src/a.ts") == [line]
+
+
 class TestImportAliases:
     def test_next_at_alias_without_src_reaches_the_root(self):
         files = _fixture_with(

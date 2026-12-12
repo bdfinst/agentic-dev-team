@@ -148,11 +148,25 @@ class Report:
     entities: list[dict[str, object]] = field(default_factory=list)
     clusters: list[list[str]] = field(default_factory=list)
     unclassified: list[str] = field(default_factory=list)
-    counts: dict[str, int] = field(default_factory=dict)
     scope: dict[str, object] = field(default_factory=dict)
 
+    @property
+    def counts(self) -> dict[str, int]:
+        """The size of each list, read from the lists themselves."""
+        return {
+            "routes": len(self.routes),
+            "screens": len(self.screens),
+            "flows": len(self.flows),
+            "components": len(self.components),
+            "entities": len(self.entities),
+            "isolated_entities": sum(1 for e in self.entities if e["isolated"]),
+            "clusters": len(self.clusters),
+        }
+
     def to_dict(self) -> dict[str, object]:
-        return asdict(self)
+        fields = asdict(self)
+        scope = fields.pop("scope")
+        return {**fields, "counts": self.counts, "scope": scope}
 
 
 def scope_check(report: Mapping[str, Any]) -> dict[str, object]:
@@ -332,7 +346,7 @@ def _entities(
             }
             live = {
                 m.group(1)
-                for line in (reader.read(path) or "").splitlines()
+                for line in _lines(reader.read(path) or "")
                 if (m := _EXPORTED_TYPE.match(line))
             }
             for line in reader.added_lines(base, path):
@@ -360,6 +374,12 @@ def _entities(
 #: The longest file the inventory reads, in characters. A longer one (a
 #: bundle, generated data) is treated as unreadable and never lexed.
 MAX_SOURCE_CHARS = 1_000_000
+
+
+def _lines(text: str) -> list[str]:
+    """`text` split at newlines only. str.splitlines also splits at form
+    feeds, U+2028, and other characters git keeps inside one line."""
+    return text.removesuffix("\n").split("\n") if text else []
 
 
 class _Uncommented:
@@ -416,15 +436,6 @@ def build_report(
     detections = detectors.detect_frameworks(live, reader)
     if detections:
         _describe_stack(report, base, changed, live, detections, reader)
-    report.counts = {
-        "routes": len(report.routes),
-        "screens": len(report.screens),
-        "flows": len(report.flows),
-        "components": len(report.components),
-        "entities": len(report.entities),
-        "isolated_entities": sum(1 for e in report.entities if e["isolated"]),
-        "clusters": len(report.clusters),
-    }
     report.scope = scope_check(report.to_dict())
     return report
 
@@ -635,7 +646,7 @@ class GitReader:
             in_hunk = False
             added: list[str] = []
             removed: list[str] = []
-            for line in diff.splitlines():
+            for line in _lines(diff):
                 if line.startswith("@@"):
                     in_hunk = True
                 elif in_hunk and line.startswith("+"):
@@ -668,7 +679,10 @@ class GitReader:
         return self._texts[path]
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, platform: str | None = None) -> int:
+    if (platform or sys.platform).startswith("win"):
+        print("web_prototype_inventory: Windows is not supported yet", file=sys.stderr)
+        return EXIT_ERROR
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--repo", default=".", help="repository to inspect (default: .)"
