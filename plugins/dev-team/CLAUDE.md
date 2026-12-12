@@ -52,7 +52,7 @@ See [knowledge/request-processing-flow.md](knowledge/request-processing-flow.md)
 
 ## Model/Effort
 
-Frontmatter sets `effort:` and the starting `model:` tier. With `DEV_TEAM_TIER_ESCALATION=on`, `/code-review` and `/build` can raise it via `escalate_tier.py`; other skills keep it. Rules: ADR 0026 amendment.
+Frontmatter sets `effort:` and the starting `model:` tier. With `DEV_TEAM_TIER_ESCALATION=on`, `/code-review` and `/build` can raise it via `escalate_tier.py`; other skills keep it. Rules: [ADR 0026 amendment](../../docs/adr/0026-adopt-native-model-effort-agent-frontmatter-retire-the-band-resolver.md#amendment-2026-12-12).
 
 ## Context Management
 
@@ -63,28 +63,14 @@ Token budgets per agent: see [knowledge/agent-registry.md](knowledge/agent-regis
 
 Rules: load on demand; summarize phases to `.claude/memory/` before next phase; new conversations read from `.claude/memory/`.
 
-## Feedback & Learning
+## Skills by concern
 
-**[Feedback & Learning](skills/feedback-learning/SKILL.md)** is a choreographic skill — keywords `amend`, `learn`, `remember`, `forget` fire directly via Claude Code's skill-matching, independent of orchestrator phase classification.
-
-## Human Oversight
-
-Required for high-impact decisions. Full protocol: **[Human Oversight Protocol](skills/human-oversight-protocol/SKILL.md)**. Commands: `amend`/`learn`/`remember`/`forget` (feedback-learning), `override`, `pause`, `stop`.
-
-## Proxy Resilience
-
-429s: **[Proxy Resilience](skills/proxy-resilience/SKILL.md)**. Refused conns: [proxy-connectivity.md](knowledge/proxy-connectivity.md).
+[Feedback & Learning](skills/feedback-learning/SKILL.md) (`amend`, `learn`, `remember`, `forget` fire on keyword), [Human Oversight](skills/human-oversight-protocol/SKILL.md) (`override`, `pause`, `stop`), [Proxy Resilience](skills/proxy-resilience/SKILL.md) (429s; refused conns: [proxy-connectivity.md](knowledge/proxy-connectivity.md)), [Quality Gate Pipeline](skills/quality-gate-pipeline/SKILL.md), [Governance & Compliance](skills/governance-compliance/SKILL.md), [Performance Metrics](skills/performance-metrics/SKILL.md) (JSONL in `.claude/metrics/`).
 
 ## Quality & Accuracy
-
-All agents apply the **[Quality Gate Pipeline](skills/quality-gate-pipeline/SKILL.md)**. Ethics and audit logging: **[Governance & Compliance](skills/governance-compliance/SKILL.md)**.
 
 **Quality ownership.** Green means the whole suite, not the diff; fix or triage red — never step over it.
 
 Hooks: `pre_tool_guard.py` blocks sensitive path writes; `destructive_guard.py` blocks careful-mode destructive commands and default-branch force-push, reset, branch-delete; other warnings go unseen.
-
-## Performance Metrics
-
-Logged to `.claude/metrics/` as JSONL. **[Performance Metrics](skills/performance-metrics/SKILL.md)**.
 
 Every claim must name the instrument. **Instrumented:** token budgets (`scripts/measure_tokens.py`), agent accuracy (`/agent-eval`), efficiency (`/orchestration-benchmark`). **Not yet:** hallucination rate, first-pass acceptance.
