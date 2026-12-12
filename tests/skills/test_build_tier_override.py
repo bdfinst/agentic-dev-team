@@ -9,6 +9,7 @@ escalation.
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,7 @@ SKILLS_DIR = PLUGIN_ROOT / "skills"
 BUILD_DIR = SKILLS_DIR / "build"
 BUILD_SKILL = BUILD_DIR / "SKILL.md"
 PROTOCOL_PATH = PLUGIN_ROOT / "knowledge" / "tier-dispatch-protocol.md"
+sys.path.insert(0, str(PLUGIN_ROOT / "scripts" / "lib"))
 
 POINTER_RE = re.compile(r"Tier dispatch:\s+\[[^\]]+\]\(([^)#]+)(?:#[^)]*)?\)")
 EXEMPT_RE = re.compile(r"Tier dispatch exempt: (\S[^\n]*)")
@@ -258,3 +260,104 @@ def test_protocol_names_the_task_type_of_each_caller_in_a_mapping():
     assert callers == {"code-review", "build"}
     for caller, cells in rows:
         assert f"`<agent>:{caller}`" in cells
+
+
+TIER_PER_ATTEMPT_ANCHOR = "- **Tier per attempt.**"
+TEST_WRITING_ANCHOR = "- **Test-writing dispatch.**"
+DEAD_END_ANCHOR = "- **Two identical consecutive signatures is a dead-end.**"
+SIGNATURE_TABLE_ANCHOR = "- **Track signatures as in-context iteration state**"
+ESCALATION_STOP_ANCHOR = (
+    "- **The step-4 repair loop hits a failure-signature dead-end**"
+)
+
+
+def tier_per_attempt_unit() -> str:
+    return " ".join(unit_holding(BUILD_SKILL, TIER_PER_ATTEMPT_ANCHOR).split())
+
+
+# contract-pin: command: the repair loop calls start-run, record-outcome, next-attempt, then decide in that order
+def test_repair_loop_calls_the_attempt_commands_in_order():
+    unit = tier_per_attempt_unit()
+    order = [
+        "`start-run` once for the step",
+        (
+            "`record-outcome --run-id <run-id> --task-type <agent>:build"
+            " --tier <dispatch tier of that attempt> --result pass|fail`"
+        ),
+        "`next-attempt --run-id <run-id> --task-type <agent>:build`",
+        (
+            "[`tier-dispatch-protocol.md`](../../knowledge/tier-dispatch-protocol.md)"
+            " with `--failed-attempt-tier <dispatch tier of the failed attempt>`"
+        ),
+        "pass the `dispatch` that `decide` prints",
+    ]
+    positions = [unit.find(part) for part in order]
+    assert -1 not in positions, dict(zip(order, positions, strict=True))
+    assert positions == sorted(positions)
+
+
+# contract-pin: command: the loop hands off only on a handoff action, through the dead-end checkpoint
+def test_repair_loop_hands_off_only_on_handoff_through_the_dead_end_checkpoint():
+    unit = tier_per_attempt_unit()
+    assert (
+        "On `handoff`, stop and take the dead-end checkpoint and escalation below."
+        in unit
+    )
+    dead_end = " ".join(unit_holding(BUILD_SKILL, DEAD_END_ANCHOR).split())
+    assert "A `handoff` from `next-attempt`" in dead_end
+    stop_rule = " ".join(unit_holding(BUILD_SKILL, ESCALATION_STOP_ANCHOR).split())
+    assert "or `next-attempt` prints `handoff`" in stop_rule
+
+
+# contract-pin: command: with the flag off next-attempt never hands off and the signature dead-end ends the loop
+def test_repair_loop_with_the_flag_off_leaves_the_signature_dead_end_in_charge():
+    unit = tier_per_attempt_unit()
+    assert (
+        "With `DEV_TEAM_TIER_ESCALATION` off, `next-attempt` prints the failed attempt's "
+        "tier and never `handoff`, so only the signature dead-end ends the loop."
+    ) in unit
+    dead_end = " ".join(unit_holding(BUILD_SKILL, DEAD_END_ANCHOR).split())
+    assert (
+        "If iteration N+1's normalized signature equals iteration N's, stop" in dead_end
+    )
+
+
+def test_tier_handling_is_folded_into_the_one_failure_signature_loop():
+    text = BUILD_SKILL.read_text(encoding="utf-8")
+    assert text.count("**2a. Repair loop on failure") == 1
+    assert text.count("iteration → signature") == 1
+    table = " ".join(unit_holding(BUILD_SKILL, SIGNATURE_TABLE_ANCHOR).split())
+    assert "(iteration → signature, dispatch tier)" in table
+    assert text.count("next-attempt --run-id") == 1
+    assert text.count("record-outcome --run-id") == 1
+
+
+def test_repair_loop_adds_no_second_copy_of_the_protocol():
+    unit = tier_per_attempt_unit()
+    assert "decide --run-id" not in unit
+    assert "collect --out" not in unit
+
+
+# contract-pin: command: the test-writing dispatch uses the test-writing task type and names the mutation evidence files
+def test_test_writing_dispatch_names_its_task_type_and_mutation_evidence():
+    unit = " ".join(unit_holding(BUILD_SKILL, TEST_WRITING_ANCHOR).split())
+    assert (
+        "`--task-type <agent>:test-writing` in both `decide` and `record-outcome`"
+        in unit
+    )
+    assert "`--copy mutation.json=<report>`" in unit
+    assert "`--copy mutation-gate.json=<gate output>`" in unit
+
+
+def test_test_writing_names_match_what_the_weak_tests_signal_reads():
+    from tier_signals import attempt_signals
+
+    unit = unit_holding(BUILD_SKILL, TEST_WRITING_ANCHOR)
+    task_suffix = re.search(r"--task-type <agent>:([\w-]+)", unit)
+    copy_names = re.findall(r"--copy ([\w.-]+)=", unit)
+    assert (
+        task_suffix and task_suffix.group(1) == attempt_signals.TEST_WRITING_TASK_TYPE
+    )
+    assert sorted(copy_names) == sorted(
+        [attempt_signals.MUTATION_REPORT_FILE, attempt_signals.MUTATION_GATE_FILE]
+    )
