@@ -2427,6 +2427,8 @@ class TestHandEditedInput:
             {"pid": True},
             {"url": None},
             {"url": 41500},
+            {"pid": 2**31},
+            {"url": "http://127.0.0.1:65536"},
         ],
     )
     def test_a_state_file_no_server_could_have_written_is_discarded_unsignalled(

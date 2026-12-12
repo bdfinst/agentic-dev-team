@@ -899,6 +899,17 @@ class TestSafeRemoval:
 
         assert not path.exists()
 
+    def test_a_pid_no_process_can_have_is_discarded_not_a_traceback(self, repo: Path):
+        ok(repo, "create", "login")
+        _write_server_state(
+            target(repo, "login"),
+            {"pid": 2**63, "port": 1, "url": "http://127.0.0.1:1", "start_epoch": 1},
+        )
+
+        ok(repo, "remove", "login")
+
+        assert not target(repo, "login").exists()
+
     @pytest.mark.parametrize(
         "state",
         [

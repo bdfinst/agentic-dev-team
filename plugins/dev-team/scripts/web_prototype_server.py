@@ -115,6 +115,12 @@ STATE_URL = re.compile(r"http://(?:localhost|127\.0\.0\.1):\d{1,5}")
 #: The lowest pid a server can have: 0 and 1 are the kernel and init.
 LOWEST_SERVER_PID = 2
 
+#: The highest pid any process can have: pid_t is a signed 32-bit integer.
+HIGHEST_PID = 2**31 - 1
+
+#: The highest TCP port.
+HIGHEST_PORT = 65535
+
 #: Loopback address every built-in command binds to. A framework default or a
 #: project config can listen on 0.0.0.0 (`next dev`, react-scripts, Vite and
 #: `ng serve` with `host: 0.0.0.0`), which would put a prototype on the local
@@ -866,7 +872,8 @@ def _write_state(
 
 def read_state(where: Paths) -> dict | None:
     """The recorded server, or None. A missing, unreadable, or malformed state file
-    is discarded; so is one whose pid could not be a server's (0, 1, negative)."""
+    is discarded; so is one whose pid could not be a server's (0, 1, negative,
+    above pid_t) or whose URL names a port above 65535."""
     try:
         state = json.loads(where.state.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -876,9 +883,10 @@ def read_state(where: Paths) -> dict | None:
     pid = state.get("pid") if isinstance(state, dict) else None
     if (
         not isinstance(pid, int)
-        or pid < LOWEST_SERVER_PID
+        or not LOWEST_SERVER_PID <= pid <= HIGHEST_PID
         or not isinstance(state.get("url"), str)
         or not STATE_URL.fullmatch(state["url"])
+        or int(state["url"].rsplit(":", 1)[1]) > HIGHEST_PORT
     ):
         where.state.unlink(missing_ok=True)
         return None
