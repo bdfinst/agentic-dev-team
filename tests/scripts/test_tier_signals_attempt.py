@@ -152,3 +152,69 @@ def test_failures_of_different_gates_count_together(tmp_path: Path) -> None:
     # An outcome row records pass or fail per attempt, not which gate failed.
     record(tmp_path, ["fail", "fail"])
     assert decide(tmp_path)["fired"] == ["gate-failed-twice"]
+
+
+TEST_WRITING = "worker:test-writing"
+
+
+def write_mutation_report(
+    tmp_path: Path, *, killed: int, survived: int, break_at: float | None = None
+) -> None:
+    evidence = tmp_path / "evidence"
+    evidence.mkdir(exist_ok=True)
+    mutants = [{"status": "Killed"}] * killed + [{"status": "Survived"}] * survived
+    report: dict = {"files": {"src/a.py": {"mutants": mutants}}}
+    if break_at is not None:
+        report["thresholds"] = {"high": 90, "low": 70, "break": break_at}
+    (evidence / "mutation.json").write_text(json.dumps(report), encoding="utf-8")
+
+
+def write_gate_record(tmp_path: Path, decision: str) -> None:
+    evidence = tmp_path / "evidence"
+    evidence.mkdir(exist_ok=True)
+    (evidence / "mutation-gate.json").write_text(
+        json.dumps({"decision": decision, "reason": "x"}), encoding="utf-8"
+    )
+
+
+def test_a_score_below_the_configured_break_threshold_raises_a_test_writing_dispatch(
+    tmp_path: Path,
+) -> None:
+    write_mutation_report(tmp_path, killed=7, survived=3, break_at=80)
+    assert decide(tmp_path, task_type=TEST_WRITING) == {
+        "dispatch": "opus",
+        "fired": ["weak-tests"],
+    }
+
+
+def test_a_score_equal_to_the_break_threshold_does_not_fire(tmp_path: Path) -> None:
+    write_mutation_report(tmp_path, killed=8, survived=2, break_at=80)
+    assert decide(tmp_path, task_type=TEST_WRITING)["fired"] == []
+
+
+def test_without_a_configured_threshold_the_default_applies(tmp_path: Path) -> None:
+    write_mutation_report(tmp_path, killed=59, survived=41)
+    assert decide(tmp_path, task_type=TEST_WRITING)["fired"] == ["weak-tests"]
+    write_mutation_report(tmp_path, killed=60, survived=40)
+    assert decide(tmp_path, task_type=TEST_WRITING)["fired"] == []
+
+
+def test_a_gate_block_fires_without_a_report(tmp_path: Path) -> None:
+    write_gate_record(tmp_path, "block")
+    assert decide(tmp_path, task_type=TEST_WRITING)["fired"] == ["weak-tests"]
+
+
+def test_a_gate_record_that_did_not_block_does_not_fire(tmp_path: Path) -> None:
+    write_gate_record(tmp_path, "approve")
+    assert decide(tmp_path, task_type=TEST_WRITING)["fired"] == []
+
+
+def test_a_report_with_no_scored_mutants_does_not_fire(tmp_path: Path) -> None:
+    write_mutation_report(tmp_path, killed=0, survived=0, break_at=80)
+    assert decide(tmp_path, task_type=TEST_WRITING)["fired"] == []
+
+
+def test_a_dispatch_that_is_not_test_writing_is_ignored(tmp_path: Path) -> None:
+    write_mutation_report(tmp_path, killed=1, survived=9, break_at=80)
+    write_gate_record(tmp_path, "block")
+    assert decide(tmp_path, task_type="worker:code-review")["fired"] == []
