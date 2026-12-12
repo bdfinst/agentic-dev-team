@@ -1,0 +1,456 @@
+"""plugins/dev-team/scripts/escalate_tier.py — raise a dispatch's model tier
+when a deterministic signal fires.
+
+Subcommands:
+  start-run       print a new run ID
+  decide          choose the tier for one dispatch; log the decision
+  record-outcome  log a finished attempt (pass or fail at a tier)
+  next-attempt    the next tier for a step's retry, or `handoff`
+  collect         write the evidence files `decide` reads
+
+Exit codes: 0 ok, 2 unreadable or malformed input (no row written), 3 stop
+(no tier window holds the input).
+
+Escalation is on only when DEV_TEAM_TIER_ESCALATION is exactly `on`. Test
+overrides: DEV_TEAM_AGENTS_DIR (agent files), DEV_TEAM_TIER_SIGNALS_DIR
+(signal modules).
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from functools import reduce
+from pathlib import Path
+
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+_LIB_DIR = _SCRIPTS_DIR / "lib"
+if str(_LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(_LIB_DIR))
+
+import tier_attempts
+import tier_ladder
+import tier_log
+from tier_signals import contract
+
+EXIT_OK = 0
+EXIT_FAILURE = 1
+EXIT_UNREADABLE = 2
+EXIT_STOP = 3
+
+FLAG_ENV = "DEV_TEAM_TIER_ESCALATION"
+FLAG_ON = "on"
+AGENTS_DIR_ENV = "DEV_TEAM_AGENTS_DIR"
+SIGNALS_DIR_ENV = "DEV_TEAM_TIER_SIGNALS_DIR"
+
+ESCALATION_ON = "on"
+ESCALATION_OFF = "off"
+OUTCOME_OK = "ok"
+OUTCOME_STOP = "stop"
+
+DEFAULT_COLLECT_BASE = "origin/main...HEAD"
+NUMSTAT_FILE = "numstat.txt"
+INPUT_SIZE_FILE = "input.size"
+DEFAULT_EVIDENCE_RELPATH = Path(".claude") / "metrics" / "tier-evidence"
+SIGNAL_MODULES_NOT_SIGNALS = frozenset({"__init__", "contract"})
+
+
+class UnreadableInput(Exception):
+    """Input the command cannot use; maps to exit 2 and writes no row."""
+
+
+# --- pure decision logic ----------------------------------------------------
+
+
+def combine_tiers(
+    start: str, failed_attempt_tier: str | None, results: list[contract.Result]
+) -> str:
+    """Per base: the base tier raised one step per step signal, then lifted by
+    floors and fits. The dispatch is the highest of those and `start`."""
+    base_tiers = {
+        contract.BASE_START: start,
+        contract.BASE_FAILED_ATTEMPT: failed_attempt_tier or start,
+        contract.BASE_VERIFIER: failed_attempt_tier or start,
+    }
+    candidates = [start]
+    for base in contract.BASES:
+        fired = [r for r in results if r.base == base and r.kind != contract.KIND_STOP]
+        if not fired:
+            continue
+        tier = base_tiers[base]
+        for result in fired:
+            if result.kind == contract.KIND_STEP:
+                tier = tier_ladder.raise_one(tier)
+        for result in fired:
+            if result.tier is not None:
+                tier = tier_ladder.floor_to(tier, result.tier)
+        candidates.append(tier)
+    return reduce(tier_ladder.floor_to, candidates)
+
+
+def _check_result(result: object) -> contract.Result | None:
+    if result is None:
+        return None
+    if not isinstance(result, contract.Result):
+        raise TypeError(f"signal returned {type(result).__name__}, not Result")
+    needs_tier = result.kind in (contract.KIND_FLOOR, contract.KIND_FIT)
+    if needs_tier and result.tier not in tier_ladder.LADDER:
+        raise ValueError(f"{result.kind} signal tier is not on the ladder")
+    return result
+
+
+def run_signals(
+    signals: list, ctx: contract.Ctx
+) -> tuple[list[contract.Result], list[dict]]:
+    """Fired results, plus an entry for each signal that raised."""
+    fired: list[contract.Result] = []
+    errors: list[dict] = []
+    for signal in signals:
+        try:
+            result = _check_result(signal(ctx))
+        except Exception as exc:  # noqa: BLE001 - a broken signal must not abort the decision
+            name = getattr(signal, "__name__", repr(signal))
+            errors.append({"id": name, "error": f"{type(exc).__name__}: {exc}"})
+            continue
+        if result is not None:
+            fired.append(result)
+    return fired, errors
+
+
+def log_signals(
+    results: list[contract.Result], *, shadow: bool, ignored: bool
+) -> list[dict]:
+    return [
+        {
+            "id": r.id,
+            "kind": r.kind,
+            "evidence": r.evidence,
+            "shadow": shadow,
+            "ignored": ignored,
+        }
+        for r in results
+    ]
+
+
+@dataclass(frozen=True)
+class Decision:
+    dispatch: str
+    applied: list[contract.Result]
+    stop: contract.Result | None
+
+
+def decide_tier(
+    *,
+    start: str,
+    failed_attempt_tier: str | None,
+    results: list[contract.Result],
+    escalation_on: bool,
+    escalatable: bool,
+) -> Decision:
+    """Apply the combination rule; with escalation off or an agent the ladder
+    cannot move, nothing applies and the dispatch stays at `start`."""
+    if not (escalation_on and escalatable):
+        return Decision(start, [], None)
+    stop = next((r for r in results if r.kind == contract.KIND_STOP), None)
+    if stop is not None:
+        return Decision(start, results, stop)
+    return Decision(combine_tiers(start, failed_attempt_tier, results), results, None)
+
+
+# --- environment and files --------------------------------------------------
+
+
+def escalation_is_on() -> bool:
+    return os.environ.get(FLAG_ENV) == FLAG_ON
+
+
+def resolve_root(root: Path | None) -> Path:
+    if root is not None:
+        return root
+    git = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if git.returncode == 0 and git.stdout.strip():
+        return Path(git.stdout.strip())
+    return Path.cwd()
+
+
+def read_agent_model(agent: str) -> tier_ladder.AgentModel:
+    if not agent or Path(agent).name != agent:
+        raise UnreadableInput(f"not an agent name: {agent!r}")
+    agents_dir = Path(os.environ.get(AGENTS_DIR_ENV) or _SCRIPTS_DIR.parent / "agents")
+    path = agents_dir / f"{agent}.md"
+    try:
+        return tier_ladder.parse_agent_model(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise UnreadableInput(f"agent {agent}: {exc}") from exc
+
+
+def check_evidence_dir(evidence_dir: Path) -> None:
+    if not evidence_dir.is_dir():
+        raise UnreadableInput(f"evidence dir not found: {evidence_dir}")
+    for path in sorted(evidence_dir.rglob("*.json")):
+        try:
+            json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise UnreadableInput(
+                f"evidence file {path} is not valid JSON: {exc}"
+            ) from exc
+
+
+def load_signals() -> list:
+    directory = Path(os.environ.get(SIGNALS_DIR_ENV) or _LIB_DIR / "tier_signals")
+    if not directory.is_dir():
+        raise UnreadableInput(f"signals dir not found: {directory}")
+    signals: list = []
+    for path in sorted(directory.glob("*.py"), key=lambda p: p.stem):
+        if path.stem in SIGNAL_MODULES_NOT_SIGNALS or path.stem.startswith("_"):
+            continue
+        spec = importlib.util.spec_from_file_location(f"_tier_signal_{path.stem}", path)
+        if spec is None or spec.loader is None:
+            raise UnreadableInput(f"signal module {path.name} cannot be loaded")
+        module = importlib.util.module_from_spec(spec)
+        try:
+            spec.loader.exec_module(module)
+        except Exception as exc:
+            raise UnreadableInput(
+                f"signal module {path.name} failed to import: {exc}"
+            ) from exc
+        found = getattr(module, "SIGNALS", None)
+        if not isinstance(found, (list, tuple)):
+            raise UnreadableInput(f"signal module {path.name} exposes no SIGNALS list")
+        signals.extend(found)
+    return signals
+
+
+def new_run_id() -> str:
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    return f"{stamp}-{secrets.token_hex(4)}"
+
+
+# --- subcommands ------------------------------------------------------------
+
+
+def _print_json(payload: dict) -> None:
+    print(json.dumps(payload))
+
+
+def cmd_start_run(args: argparse.Namespace) -> int:
+    print(new_run_id())
+    return EXIT_OK
+
+
+def cmd_decide(args: argparse.Namespace) -> int:
+    root = resolve_root(args.root)
+    model = read_agent_model(args.agent)
+    evidence_dir = args.evidence_dir or root / DEFAULT_EVIDENCE_RELPATH
+    if args.evidence_dir is not None:
+        check_evidence_dir(evidence_dir)
+    signals = load_signals()
+
+    ctx = contract.Ctx(
+        agent=args.agent,
+        skill=args.skill,
+        task_type=args.task_type,
+        dispatch_kind=args.dispatch_kind,
+        scope_files=tuple(args.scope_file),
+        run_id=args.run_id,
+        start=model.declared,
+        failed_attempt_tier=args.failed_attempt_tier,
+        evidence_dir=evidence_dir,
+        clock=time.time,
+    )
+    results, signal_errors = run_signals(signals, ctx)
+    escalation_on = escalation_is_on()
+    decision = decide_tier(
+        start=model.declared,
+        failed_attempt_tier=args.failed_attempt_tier,
+        results=results,
+        escalation_on=escalation_on,
+        escalatable=model.escalatable,
+    )
+
+    prior = [
+        row
+        for row in tier_log.read_rows(root, tier_log.KIND_DECISION)
+        if row["run_id"] == args.run_id and row["agent"] == args.agent
+    ]
+    dispatch_key = f"{args.run_id}:{args.agent}:{len(prior) + 1}"
+    stopped = decision.stop is not None
+    tier_log.append_row(
+        root,
+        {
+            "ts": time.time(),
+            "run_id": args.run_id,
+            "task_type": args.task_type,
+            "dispatch_key": dispatch_key,
+            "agent": args.agent,
+            "start": model.declared,
+            "dispatch": decision.dispatch,
+            "failed_attempt_tier": args.failed_attempt_tier,
+            "escalatable": model.escalatable,
+            "escalation": ESCALATION_ON if escalation_on else ESCALATION_OFF,
+            "outcome": OUTCOME_STOP if stopped else OUTCOME_OK,
+            "signals": log_signals(
+                results, shadow=not escalation_on, ignored=not model.escalatable
+            ),
+            "signal_errors": signal_errors,
+        },
+    )
+    _print_json(
+        {
+            "agent": args.agent,
+            "start": model.declared,
+            "dispatch": decision.dispatch,
+            "escalatable": model.escalatable,
+            "escalation": ESCALATION_ON if escalation_on else ESCALATION_OFF,
+            "signals": [{"id": r.id, "evidence": r.evidence} for r in decision.applied],
+            "run_id": args.run_id,
+            "dispatch_key": dispatch_key,
+        }
+    )
+    if decision.stop is not None:
+        print(f"stop: {decision.stop.id}: {decision.stop.evidence}", file=sys.stderr)
+        return EXIT_STOP
+    return EXIT_OK
+
+
+def cmd_record_outcome(args: argparse.Namespace) -> int:
+    tier_log.append_row(
+        resolve_root(args.root),
+        {
+            "ts": time.time(),
+            "run_id": args.run_id,
+            "task_type": args.task_type,
+            "tier": args.tier,
+            "result": args.result,
+        },
+    )
+    return EXIT_OK
+
+
+def cmd_next_attempt(args: argparse.Namespace) -> int:
+    outcomes = [
+        row
+        for row in tier_log.read_rows(resolve_root(args.root), tier_log.KIND_OUTCOME)
+        if row["run_id"] == args.run_id and args.task_type in (None, row["task_type"])
+    ]
+    try:
+        following = tier_attempts.next_attempt_for_run(outcomes, escalation_is_on())
+    except ValueError as exc:
+        raise UnreadableInput(str(exc)) from exc
+    _print_json({"action": following.action, "tier": following.tier})
+    return EXIT_OK
+
+
+def _parse_copy(spec: str, out_dir: Path) -> tuple[Path, Path]:
+    name, separator, source = spec.partition("=")
+    destination = (out_dir / name).resolve()
+    if not (separator and name and source) or not destination.is_relative_to(
+        out_dir.resolve()
+    ):
+        raise UnreadableInput(f"--copy wants NAME=PATH inside the out dir: {spec!r}")
+    return destination, Path(source)
+
+
+def cmd_collect(args: argparse.Namespace) -> int:
+    copies = [_parse_copy(spec, args.out) for spec in args.copy]
+    git = subprocess.run(
+        ["git", "diff", "--numstat", "-M", args.base],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if git.returncode != 0:
+        raise UnreadableInput(f"git diff failed: {git.stderr.strip()}")
+    try:
+        input_size = sum(
+            len(path.read_text(encoding="utf-8")) for path in args.input_file
+        )
+        args.out.mkdir(parents=True, exist_ok=True)
+        (args.out / NUMSTAT_FILE).write_text(git.stdout, encoding="utf-8")
+        (args.out / INPUT_SIZE_FILE).write_text(str(input_size), encoding="utf-8")
+        for destination, source in copies:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, destination)
+    except (OSError, UnicodeDecodeError) as exc:
+        raise UnreadableInput(str(exc)) from exc
+    return EXIT_OK
+
+
+# --- argv -------------------------------------------------------------------
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="escalate_tier.py", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def add(name: str, handler, *, root: bool = True) -> argparse.ArgumentParser:
+        sub = commands.add_parser(name)
+        sub.set_defaults(handler=handler)
+        if root:
+            sub.add_argument("--root", type=Path, default=None)
+        return sub
+
+    add("start-run", cmd_start_run, root=False)
+
+    decide = add("decide", cmd_decide)
+    decide.add_argument("--run-id", required=True)
+    decide.add_argument("--agent", required=True)
+    decide.add_argument("--skill", required=True)
+    decide.add_argument("--task-type", required=True)
+    decide.add_argument(
+        "--dispatch-kind", required=True, choices=contract.DISPATCH_KINDS
+    )
+    decide.add_argument("--scope-file", action="append", default=[])
+    decide.add_argument("--evidence-dir", type=Path, default=None)
+    decide.add_argument(
+        "--failed-attempt-tier", choices=tier_ladder.LADDER, default=None
+    )
+
+    record = add("record-outcome", cmd_record_outcome)
+    record.add_argument("--run-id", required=True)
+    record.add_argument("--task-type", required=True)
+    record.add_argument("--tier", required=True)
+    record.add_argument("--result", required=True, choices=tier_attempts.RESULTS)
+
+    following = add("next-attempt", cmd_next_attempt)
+    following.add_argument("--run-id", required=True)
+    following.add_argument("--task-type", default=None)
+
+    collect = add("collect", cmd_collect, root=False)
+    collect.add_argument(
+        "--dispatch-kind", required=True, choices=contract.DISPATCH_KINDS
+    )
+    collect.add_argument("--out", required=True, type=Path)
+    collect.add_argument("--base", default=DEFAULT_COLLECT_BASE)
+    collect.add_argument("--input-file", action="append", type=Path, default=[])
+    collect.add_argument("--copy", action="append", default=[])
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        return args.handler(args)
+    except UnreadableInput as exc:
+        print(f"escalate_tier: {exc}", file=sys.stderr)
+        return EXIT_UNREADABLE
+    except OSError as exc:
+        print(f"escalate_tier: {exc}", file=sys.stderr)
+        return EXIT_FAILURE
+
+
+if __name__ == "__main__":
+    sys.exit(main())
