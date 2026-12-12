@@ -1916,6 +1916,30 @@ class TestFrameworkSpecialFiles:
         assert set(overrides) <= set(report["unclassified"])
 
 
+class TestIndexSegments:
+    """Only Next's pages router treats a file named index as its folder's
+    route; elsewhere a folder named index is the route /index."""
+
+    @pytest.mark.parametrize(
+        ("fixture", "path", "route"),
+        [
+            ("next-app", "app/index/page.tsx", "/index"),
+            ("next-app", "app/blog/index/page.tsx", "/blog/index"),
+            ("sveltekit", "src/routes/index/+page.svelte", "/index"),
+            ("next-pages", "pages/blog/index.tsx", "/blog"),
+            ("next-pages", "pages/index/index.tsx", "/index"),
+        ],
+    )
+    def test_index_maps_to_the_route_its_router_gives(self, fixture, path, route):
+        files = fixture_files(fixture)
+        files[path] = "export default () => null;\n"
+
+        report = report_for(files)
+
+        assert route in [r["path"] for r in report["routes"]]
+        assert [r["path"] for r in report["routes"]].count("/") == 1
+
+
 class TestImportAliases:
     def test_next_at_alias_without_src_reaches_the_root(self):
         files = _fixture_with(

@@ -569,7 +569,12 @@ def _uses_next(reader: Reader) -> bool:
 _NOT_A_ROUTE_SEGMENT = re.compile(r"@|\(\.{1,3}\)")
 
 
-def _file_routes(changed: Sequence[str], pattern: re.Pattern[str]) -> list[Route]:
+def _file_routes(
+    changed: Sequence[str], pattern: re.Pattern[str], *, index_is_folder: bool = False
+) -> list[Route]:
+    """One route per changed file that `pattern` matches. With
+    `index_is_folder` (Next's pages router), a last segment `index` is its
+    folder's route; elsewhere a folder named index is the route `/index`."""
     routes = []
     for path in changed:
         match = pattern.match(path)
@@ -578,7 +583,7 @@ def _file_routes(changed: Sequence[str], pattern: re.Pattern[str]) -> list[Route
             if any(_NOT_A_ROUTE_SEGMENT.match(s) for s in raw):
                 continue  # a parallel slot or an intercepting route
             segments = [s for s in raw if not (s.startswith("(") and s.endswith(")"))]
-            if segments and segments[-1] == "index":
+            if index_is_folder and segments and segments[-1] == "index":
                 segments.pop()
             routes.append(Route("/" + "/".join(segments), path, path))
     return routes
@@ -596,7 +601,9 @@ def detect_next_app(changed: Sequence[str], reader: Reader) -> list[Route]:
 
 
 def detect_next_pages(changed: Sequence[str], reader: Reader) -> list[Route]:
-    return _file_routes(changed, _NEXT_PAGES) if _uses_next(reader) else []
+    if not _uses_next(reader):
+        return []
+    return _file_routes(changed, _NEXT_PAGES, index_is_folder=True)
 
 
 def detect_sveltekit(changed: Sequence[str], reader: Reader) -> list[Route]:
