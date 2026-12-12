@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-ro-shipping-quotes-ro-helper-bypassed-2",
+  "description": "Generated from lv-ro-shipping-quotes: an inline expression repeats the body of a helper the module already defines at shipping.py line 129; a correct review reports ro-helper-bypassed-shipping-line-129.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ro-helper-bypassed-shipping-line-129",
+          "anyOf": [
+            "helper",
+            "already defined",
+            "existing function",
+            "instead of calling",
+            "reinvent",
+            "inline",
+            "duplicat"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "label_zone"
+            ],
+            "places": [
+              {
+                "file": "shipping.py",
+                "line": 129
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-helper-bypassed:2",
+        "seed": "lv-ro-shipping-quotes",
+        "note": "Label follows from the mutation: an inline expression repeats the body of a helper the module already defines at shipping.py line 129. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § Use the platform (suggestion)."
+      }
+    }
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "fixture": "lv-te-ts-retry-queue-te-commented-code-2",
+  "description": "Generated from lv-te-ts-retry-queue: more than five lines of commented-out code at queue.ts line 73; a correct review reports te-commented-code-queue-line-73.",
+  "applicableAgents": [
+    "token-efficiency-review"
+  ],
+  "agents": {
+    "token-efficiency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "te-commented-code-queue-line-73",
+          "anyOf": [
+            "commented-out",
+            "commented out",
+            "dead code",
+            "disabled code",
+            "unused code"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "queue.ts",
+                "line": 73
+              },
+              {
+                "file": "queue.ts",
+                "line": 78
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "te-commented-code:2",
+        "seed": "lv-te-ts-retry-queue",
+        "note": "Label follows from the mutation: more than five lines of commented-out code at queue.ts line 73. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/token-efficiency-review.md § Documentation."
+      }
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-ro-booking-slots-ro-reword-docstring",
+  "description": "Generated from lv-ro-booking-slots: wording of slots.py line 1 changed, meaning kept; a correct review reports nothing.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-reword-docstring",
+        "seed": "lv-ro-booking-slots",
+        "note": "Label follows from the mutation: wording of slots.py line 1 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

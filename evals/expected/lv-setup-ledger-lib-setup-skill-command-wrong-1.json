@@ -1,0 +1,56 @@
+{
+  "fixture": "lv-setup-ledger-lib-setup-skill-command-wrong-1",
+  "description": "Generated from lv-setup-ledger-lib: skill step runs a command the manifest does not define at plugins/ledger-lib/skills/release/SKILL.md line 11; a correct review reports setup-skill-command-wrong-SKILL-line-11.",
+  "applicableAgents": [
+    "claude-setup-review"
+  ],
+  "agents": {
+    "claude-setup-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "setup-skill-command-wrong-SKILL-line-11",
+          "anyOf": [
+            "command",
+            "script",
+            "target",
+            "manifest",
+            "makefile",
+            "package.json"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "plugins/ledger-lib/skills/release/SKILL.md",
+                "line": 11
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "setup-skill-command-wrong:1",
+        "seed": "lv-setup-ledger-lib",
+        "note": "Label follows from the mutation: skill step runs a command the manifest does not define at plugins/ledger-lib/skills/release/SKILL.md line 11. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/claude-setup-review.md § Detect — CLAUDE.md."
+      }
+    }
+  }
+}

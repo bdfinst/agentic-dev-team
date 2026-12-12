@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-ro-log-digest-ro-rename-local",
+  "description": "Generated from lv-ro-log-digest: local `lines` of digest renamed to `summary`; a correct review reports nothing.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-rename-local",
+        "seed": "lv-ro-log-digest",
+        "note": "Label follows from the mutation: local `lines` of digest renamed to `summary`. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-te-claude-monorepo-te-nested-bullets-1",
+  "description": "Generated from lv-te-claude-monorepo: bullet nested more than two levels deep at CLAUDE.md line 15; a correct review reports te-nested-bullets-CLAUDE-line-15.",
+  "applicableAgents": [
+    "token-efficiency-review"
+  ],
+  "agents": {
+    "token-efficiency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "te-nested-bullets-CLAUDE-line-15",
+          "anyOf": [
+            "nested",
+            "nesting",
+            "too deep",
+            "flatten",
+            "hierarch",
+            "levels"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "CLAUDE.md",
+                "line": 15
+              },
+              {
+                "file": "CLAUDE.md",
+                "line": 17
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "te-nested-bullets:1",
+        "seed": "lv-te-claude-monorepo",
+        "note": "Label follows from the mutation: bullet nested more than two levels deep at CLAUDE.md line 15. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/token-efficiency-review.md § LLM-Native Validation."
+      }
+    }
+  }
+}

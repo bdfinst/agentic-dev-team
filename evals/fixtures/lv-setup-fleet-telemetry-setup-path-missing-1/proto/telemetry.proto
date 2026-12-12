@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+package fleet.telemetry;
+
+message Reading {
+  string vehicle_id = 1;
+  double lat = 2;
+  double lon = 3;
+  int64 at_unix_ms = 4;
+}

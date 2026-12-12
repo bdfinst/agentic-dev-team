@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-sql-session-maintenance-sql-positional-insert-2",
+  "description": "Generated from lv-sql-session-maintenance: INSERT without a column list, so values map to columns by position at maintenance.sql line 45; a correct review reports sql-positional-insert-maintenance-line-45.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sql-positional-insert-maintenance-line-45",
+          "anyOf": [
+            "column list",
+            "positional",
+            "by position",
+            "column order",
+            "column count",
+            "name the columns",
+            "sql.schema.positional-insert"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "maintenance.sql",
+                "line": 45
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-positional-insert:2",
+        "seed": "lv-sql-session-maintenance",
+        "note": "Label follows from the mutation: INSERT without a column list, so values map to columns by position at maintenance.sql line 45. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/sql-review.md § Detect."
+      }
+    }
+  }
+}

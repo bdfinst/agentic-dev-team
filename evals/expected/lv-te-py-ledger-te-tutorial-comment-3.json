@@ -1,0 +1,63 @@
+{
+  "fixture": "lv-te-py-ledger-te-tutorial-comment-3",
+  "description": "Generated from lv-te-py-ledger: tutorial comment that belongs in docs at ledger.py line 57; a correct review reports te-tutorial-comment-ledger-line-57.",
+  "applicableAgents": [
+    "token-efficiency-review"
+  ],
+  "agents": {
+    "token-efficiency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "te-tutorial-comment-ledger-line-57",
+          "anyOf": [
+            "tutorial",
+            "belong in docs",
+            "belongs in docs",
+            "move to docs",
+            "documentation instead",
+            "walkthrough"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "is_balanced"
+            ],
+            "places": [
+              {
+                "file": "ledger.py",
+                "line": 57
+              },
+              {
+                "file": "ledger.py",
+                "line": 61
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "te-tutorial-comment:3",
+        "seed": "lv-te-py-ledger",
+        "note": "Label follows from the mutation: tutorial comment that belongs in docs at ledger.py line 57. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/token-efficiency-review.md § Documentation."
+      }
+    }
+  }
+}

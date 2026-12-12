@@ -1,0 +1,61 @@
+{
+  "fixture": "lv-ro-log-digest-ro-rule-duplicated-2",
+  "description": "Generated from lv-ro-log-digest: a business rule that a helper already holds is written out again at digest.py line 45; a correct review reports ro-rule-duplicated-digest-line-45.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ro-rule-duplicated-digest-line-45",
+          "anyOf": [
+            "duplicat",
+            "same rule",
+            "same logic",
+            "reimplement",
+            "copy of",
+            "both copies",
+            "helper",
+            "instead of calling"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "slow_entries"
+            ],
+            "places": [
+              {
+                "file": "digest.py",
+                "line": 45
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-rule-duplicated:2",
+        "seed": "lv-ro-log-digest",
+        "note": "Label follows from the mutation: a business rule that a helper already holds is written out again at digest.py line 45. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § Critical (fix now)."
+      }
+    }
+  }
+}

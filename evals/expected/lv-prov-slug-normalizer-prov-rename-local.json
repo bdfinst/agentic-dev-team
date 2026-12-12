@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-prov-slug-normalizer-prov-rename-local",
+  "description": "Generated from lv-prov-slug-normalizer: `FALLBACK` of module renamed to `DEFAULT_SLUG`; a correct review reports nothing.",
+  "applicableAgents": [
+    "ai-provenance-review"
+  ],
+  "agents": {
+    "ai-provenance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "prov-rename-local",
+        "seed": "lv-prov-slug-normalizer",
+        "note": "Label follows from the mutation: `FALLBACK` of module renamed to `DEFAULT_SLUG`. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

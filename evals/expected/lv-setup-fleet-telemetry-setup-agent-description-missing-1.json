@@ -1,0 +1,54 @@
+{
+  "fixture": "lv-setup-fleet-telemetry-setup-agent-description-missing-1",
+  "description": "Generated from lv-setup-fleet-telemetry: agent frontmatter with no description field at plugins/fleet-telemetry/agents/proto-editor.md line 3; a correct review reports setup-agent-description-missing-proto-editor-line-3.",
+  "applicableAgents": [
+    "claude-setup-review"
+  ],
+  "agents": {
+    "claude-setup-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "setup-agent-description-missing-proto-editor-line-3",
+          "anyOf": [
+            "description"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "plugins/fleet-telemetry/agents/proto-editor.md",
+                "line": 2
+              },
+              {
+                "file": "plugins/fleet-telemetry/agents/proto-editor.md",
+                "line": 3
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "setup-agent-description-missing:1",
+        "seed": "lv-setup-fleet-telemetry",
+        "note": "Label follows from the mutation: agent frontmatter with no description field at plugins/fleet-telemetry/agents/proto-editor.md line 3. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/claude-setup-review.md § Required fields."
+      }
+    }
+  }
+}

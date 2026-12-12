@@ -390,9 +390,9 @@ finding cases to the `correctness-review` lens (`BENCHMARK_LENS`), one per bug
 row, with the project as the seed. `BENCHMARK_FILES` names the file layouts the
 script reads. Pass `--benchmark-fixtures-dir` to read another directory.
 
-**Status.** The gate is advisory until Slice 7 of the lens-validation plan
-(issue #2613) completes. It then becomes a required check. Until then it exits
-1 on the current corpus, and nothing blocks on it.
+**Status.** The gate is blocking. It runs as the "Lens-validation corpus
+minimums" step of the "Eval corpus & graders" job and as `chk_lens_validation`
+in `scripts/ci-local.sh`. It exits 1 when a lens falls short of a minimum.
 
 **Schema.** This gate owns the expected-entry fields that lens cases use.
 Change one of them here first, then change the generator and the lens

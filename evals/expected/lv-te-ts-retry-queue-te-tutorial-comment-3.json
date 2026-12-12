@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-te-ts-retry-queue-te-tutorial-comment-3",
+  "description": "Generated from lv-te-ts-retry-queue: tutorial comment that belongs in docs at queue.ts line 74; a correct review reports te-tutorial-comment-queue-line-74.",
+  "applicableAgents": [
+    "token-efficiency-review"
+  ],
+  "agents": {
+    "token-efficiency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "te-tutorial-comment-queue-line-74",
+          "anyOf": [
+            "tutorial",
+            "belong in docs",
+            "belongs in docs",
+            "move to docs",
+            "documentation instead",
+            "walkthrough"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "queue.ts",
+                "line": 74
+              },
+              {
+                "file": "queue.ts",
+                "line": 78
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "te-tutorial-comment:3",
+        "seed": "lv-te-ts-retry-queue",
+        "note": "Label follows from the mutation: tutorial comment that belongs in docs at queue.ts line 74. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/token-efficiency-review.md § Documentation."
+      }
+    }
+  }
+}

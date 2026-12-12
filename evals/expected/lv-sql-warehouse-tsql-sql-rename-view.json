@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-sql-warehouse-tsql-sql-rename-view",
+  "description": "Generated from lv-sql-warehouse-tsql: `stock_overview` of stock renamed to `stock_summary`; a correct review reports nothing.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-rename-view",
+        "seed": "lv-sql-warehouse-tsql",
+        "note": "Label follows from the mutation: `stock_overview` of stock renamed to `stock_summary`. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

@@ -23,6 +23,7 @@ ci_watched_paths() {
     chk_model_routing)      printf '%s' "tests/hooks/ plugins/dev-team/hooks/" ;;
     chk_cost_regression)    printf '%s' "scripts/cost-regression-check.sh plugins/dev-team/scripts/session_report.py" ;;
     chk_eval_corpus)        printf '%s' "evals/ scripts/eval_grade.py scripts/eval_graders/" ;;
+    chk_lens_validation)    printf '%s' "evals/ scripts/eval_fixture_coverage.py scripts/lib/lens_validation/ scripts/lib/model_effort/ plugins/dev-team/scripts/select_lenses.py plugins/dev-team/knowledge/agent-registry.md plugins/dev-team/agents/" ;;
     chk_citation_lint)      printf '%s' "plugins/dev-team/ evals/ scripts/citation_lint.py" ;;
     chk_eval_semver)        printf '%s' "evals/" ;;
     chk_eslint)             printf '%s' "plugins/dev-team/ *.js *.ts *.json" ;;

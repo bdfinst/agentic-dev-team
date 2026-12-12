@@ -1,0 +1,65 @@
+{
+  "fixture": "lv-ro-gradebook-ro-reinvented-sum-1",
+  "description": "Generated from lv-ro-gradebook: a hand-written accumulator loop computes what sum() computes at gradebook.py line 75; a correct review reports ro-reinvented-sum-gradebook-line-75.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ro-reinvented-sum-gradebook-line-75",
+          "anyOf": [
+            "sum()",
+            "accumulat",
+            "built-in",
+            "builtin",
+            "reinvent",
+            "hand-rolled",
+            "hand-written",
+            "running total"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "total_points"
+            ],
+            "places": [
+              {
+                "file": "gradebook.py",
+                "line": 75
+              },
+              {
+                "file": "gradebook.py",
+                "line": 78
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-reinvented-sum:1",
+        "seed": "lv-ro-gradebook",
+        "note": "Label follows from the mutation: a hand-written accumulator loop computes what sum() computes at gradebook.py line 75. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § Use the platform (suggestion)."
+      }
+    }
+  }
+}

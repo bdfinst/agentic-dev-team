@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-sql-warehouse-tsql-sql-nolock-2",
+  "description": "Generated from lv-sql-warehouse-tsql: NOLOCK hint, so the query can read uncommitted rows at stock.sql line 37; a correct review reports sql-nolock-stock-line-37.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sql-nolock-stock-line-37",
+          "anyOf": [
+            "nolock",
+            "read uncommitted",
+            "dirty",
+            "uncommitted",
+            "lock hint",
+            "snapshot",
+            "isolation",
+            "sql.ddl.nolock"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "stock.sql",
+                "line": 37
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-nolock:2",
+        "seed": "lv-sql-warehouse-tsql",
+        "note": "Label follows from the mutation: NOLOCK hint, so the query can read uncommitted rows at stock.sql line 37. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/sql-review.md § Detect."
+      }
+    }
+  }
+}
