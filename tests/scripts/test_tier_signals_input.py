@@ -19,6 +19,11 @@ import tier_log
 from tier_signals import contract, input_signals
 
 RUN_ID = "run-1"
+TASK_TYPE = "worker:code-review"
+PRIOR_FAILURES = input_signals.PRIOR_FAILURES
+DAY = input_signals.SECONDS_PER_DAY
+WINDOW = input_signals.PRIOR_WINDOW_DAYS * DAY
+NOW = 10_000_000.0
 SONNET_USABLE = input_signals.usable_chars("sonnet")
 OPUS_USABLE = input_signals.usable_chars("opus")
 
@@ -171,3 +176,88 @@ def test_signal_result_shapes(tmp_path: Path) -> None:
     (evidence / "input.size").write_text(str(OPUS_USABLE + 1), encoding="utf-8")
     stop = input_signals.context_overflow(ctx)
     assert (stop.kind, stop.tier) == ("stop", None)
+
+
+def outcome_row(
+    ts: float, *, tier: str = "sonnet", result: str = "fail", task_type: str = TASK_TYPE
+) -> dict:
+    return {
+        "ts": ts,
+        "run_id": RUN_ID,
+        "task_type": task_type,
+        "tier": tier,
+        "result": result,
+    }
+
+
+def prior_failure_fires(tmp_path: Path, rows: list[dict]) -> bool:
+    for row in rows:
+        tier_log.append_row(tmp_path, row)
+    ctx = contract.Ctx(
+        agent="worker",
+        skill="code-review",
+        task_type=TASK_TYPE,
+        dispatch_kind="review",
+        scope_files=(),
+        run_id=RUN_ID,
+        start="sonnet",
+        failed_attempt_tier=None,
+        evidence_dir=tmp_path,
+        clock=lambda: NOW,
+        root=tmp_path,
+    )
+    return input_signals.prior_failure(ctx) is not None
+
+
+def test_thresholds_for_history_are_pinned() -> None:
+    assert (PRIOR_FAILURES, input_signals.PRIOR_WINDOW_DAYS) == (2, 7)
+
+
+@pytest.mark.parametrize(
+    ("count", "fires"), [(PRIOR_FAILURES - 1, False), (PRIOR_FAILURES, True)]
+)
+def test_prior_failure_fires_at_the_count(
+    tmp_path: Path, count: int, fires: bool
+) -> None:
+    rows = [outcome_row(NOW - n) for n in range(count)]
+    assert prior_failure_fires(tmp_path, rows) is fires
+
+
+def test_failure_on_the_window_edge_counts(tmp_path: Path) -> None:
+    rows = [outcome_row(NOW - WINDOW)] * PRIOR_FAILURES
+    assert prior_failure_fires(tmp_path, rows) is True
+
+
+def test_failures_one_day_past_the_edge_lapse(tmp_path: Path) -> None:
+    rows = [outcome_row(NOW - WINDOW - DAY)] * PRIOR_FAILURES
+    assert prior_failure_fires(tmp_path, rows) is False
+
+
+def test_failures_at_another_tier_do_not_count(tmp_path: Path) -> None:
+    rows = [outcome_row(NOW - 1, tier="opus")] * (PRIOR_FAILURES + 3)
+    assert prior_failure_fires(tmp_path, rows) is False
+
+
+def test_failures_of_another_task_type_do_not_count(tmp_path: Path) -> None:
+    rows = [outcome_row(NOW - 1, task_type="other:skill")] * PRIOR_FAILURES
+    assert prior_failure_fires(tmp_path, rows) is False
+
+
+def test_passing_outcomes_do_not_count_or_cancel(tmp_path: Path) -> None:
+    fails = [outcome_row(NOW - 1)] * PRIOR_FAILURES
+    passes = [outcome_row(NOW - 1, result="pass")] * 5
+    assert prior_failure_fires(tmp_path, passes + fails) is True
+    assert prior_failure_fires(tmp_path / "x", passes) is False
+
+
+def test_prior_failure_raises_one_tier_through_decide(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    import time
+
+    for n in range(PRIOR_FAILURES):
+        tier_log.append_row(root, outcome_row(time.time() - n))
+    done = run_decide(tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert fired_ids(done) == ["prior-failure"]
+    assert json.loads(done.stdout)["dispatch"] == "opus"

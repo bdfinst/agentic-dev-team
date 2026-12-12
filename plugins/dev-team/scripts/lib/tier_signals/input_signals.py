@@ -3,6 +3,10 @@
 `context-overflow` reads `input.size` (characters, written by
 `escalate_tier.py collect`). A missing, empty, or non-integer file means the
 signal does not fire.
+
+`prior-failure` counts `fail` outcome rows (written by `record-outcome`) in the
+tier log for this task type at the start tier, inside the last
+`PRIOR_WINDOW_DAYS` days (the boundary day is inclusive), using `ctx.clock`.
 """
 
 from __future__ import annotations
@@ -10,6 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import tier_ladder
+import tier_log
 from tier_signals import contract
 
 # Window facts come from the `context-loading-protocol` skill: a 200K window,
@@ -23,6 +28,10 @@ TIER_WINDOW_TOKENS = {
     tier_ladder.SONNET: 200_000,
     tier_ladder.OPUS: 1_000_000,
 }
+
+PRIOR_FAILURES = 2
+PRIOR_WINDOW_DAYS = 7
+SECONDS_PER_DAY = 86400
 
 INPUT_SIZE_FILE = "input.size"  # keep in sync with escalate_tier.INPUT_SIZE_FILE
 CONTEXT_OVERFLOW_ID = "context-overflow"
@@ -67,4 +76,31 @@ def context_overflow(ctx: contract.Ctx) -> contract.Result | None:
     )
 
 
-SIGNALS = [context_overflow]
+PRIOR_FAILURE_ID = "prior-failure"
+
+
+def prior_failure(ctx: contract.Ctx) -> contract.Result | None:
+    """One tier up when this task type failed at its start tier `PRIOR_FAILURES` times in the window."""
+    oldest = ctx.clock() - PRIOR_WINDOW_DAYS * SECONDS_PER_DAY
+    failures = [
+        row
+        for row in tier_log.read_rows(ctx.root or Path.cwd(), tier_log.KIND_OUTCOME)
+        if row["task_type"] == ctx.task_type
+        and row["tier"] == ctx.start
+        and row["result"] == "fail"
+        and isinstance(row["ts"], (int, float))
+        and row["ts"] >= oldest
+    ]
+    if len(failures) < PRIOR_FAILURES:
+        return None
+    return contract.Result(
+        PRIOR_FAILURE_ID,
+        contract.KIND_STEP,
+        contract.BASE_START,
+        None,
+        f"{len(failures)} failures of {ctx.task_type} at {ctx.start} "
+        f"in {PRIOR_WINDOW_DAYS} days",
+    )
+
+
+SIGNALS = [context_overflow, prior_failure]
