@@ -171,7 +171,7 @@ def seed_profile(
             )
         if spec.rename:
             targets[RENAME_LOCAL] = (
-                _rename_target(spec, texts[spec.code], PROVENANCE),
+                _rename_target(spec, "\n".join(texts.values()), PROVENANCE),
             )
         if spec.reword:
             reword = spec.reword
@@ -183,7 +183,7 @@ def seed_profile(
                 ),
             )
     return SeedProfile(
-        stem=stem, agent=PROVENANCE, targets=targets, verdicts=("pass", "fail")
+        stem=stem, agent=PROVENANCE, targets=targets, verdicts=(None, None)
     )
 
 

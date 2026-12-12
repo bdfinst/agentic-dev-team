@@ -63,7 +63,6 @@ def test_a_site_changes_one_hunk_of_the_seed_file_at_its_labelled_line(
     )
 
     assert problems == []
-    assert not target.blocked
     block = generated.entry["agents"][tf.TOKEN]
     assert not grading_spec(tf.TOKEN, generated.entry).expects_no_finding
     assert [f["id"] for f in block["expectedFindingIds"]] == [target.finding_id]
@@ -171,6 +170,24 @@ def test_a_finding_id_names_one_site_of_one_seed():
 @pytest.mark.parametrize("defect", tf.DEFECTS, ids=lambda d: d.name)
 def test_a_defect_cites_a_contract_heading_that_exists(defect):
     assert defect.section in agent_headings(tf.TOKEN)
+
+
+BLOCKED_SITES = {
+    ("lv-te-py-ledger", "te-duplicate-code", 2),
+    ("lv-te-py-ledger", "te-duplicate-code", 3),
+}
+
+
+def test_only_the_declared_sites_are_blocked():
+    blocked = {
+        (stem, kind, index)
+        for stem, profile in token_seeds().items()
+        for kind, targets in profile.targets.items()
+        for index, target in enumerate(targets, start=1)
+        if target.blocked
+    }
+
+    assert blocked == BLOCKED_SITES
 
 
 def test_site_text_that_is_not_in_the_seed_exactly_once_is_blocked():
