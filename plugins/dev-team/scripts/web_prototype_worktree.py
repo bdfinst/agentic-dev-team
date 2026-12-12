@@ -69,6 +69,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -254,11 +255,7 @@ def _with_operation(
     return dataclasses.replace(worktree, branch=branch, operation=operation)
 
 
-def _resolved(path: Path) -> Path:
-    try:
-        return path.resolve()
-    except OSError:
-        return path
+_resolved = server.resolved
 
 
 def _admin_dirs(checkout: Path) -> dict[Path, Path]:
@@ -268,7 +265,7 @@ def _admin_dirs(checkout: Path) -> dict[Path, Path]:
     result = git(checkout, "rev-parse", "--git-common-dir", check=False)
     if result.returncode != 0:
         return {}
-    common = (checkout / result.stdout.strip()).resolve()
+    common = _resolved(checkout / result.stdout.strip())
     found: dict[Path, Path] = {}
     try:
         admins = list((common / "worktrees").iterdir())
@@ -291,7 +288,7 @@ def operation_branch(path: Path) -> tuple[str | None, str | None]:
     result = git(path, "rev-parse", "--git-dir", check=False)
     if result.returncode != 0:
         return None, None
-    return _operation_in((path / result.stdout.strip()).resolve(), path)
+    return _operation_in(_resolved(path / result.stdout.strip()), path)
 
 
 def _operation_in(git_dir: Path, checkout: Path) -> tuple[str | None, str | None]:
@@ -337,10 +334,7 @@ class Repo:
 
 
 def _same_path(a: Path, b: Path) -> bool:
-    try:
-        return a.resolve() == b.resolve()
-    except OSError:
-        return a == b
+    return _resolved(a) == _resolved(b)
 
 
 def load_repo(checkout: Path) -> Repo:
@@ -456,7 +450,15 @@ def _assess(repo: Repo, repo_dir: Path, name: str) -> dict:
     server_lives = _live_server_of_gone(repo_dir, holder) if holder else None
     if server_lives:
         return {**report, "state": State.BLOCKED, "reason": server_lives}
-    if branch_exists(repo_dir, branch):
+    branch_is_there = branch_exists(repo_dir, branch)
+    if holder is not None and not branch_is_there:
+        return {
+            **report,
+            "state": State.BLOCKED,
+            "reason": f"{holder.path} is still registered for {branch}, which no "
+            "longer exists; run git worktree prune, then create again",
+        }
+    if branch_is_there:
         discarded_operation = holder.operation if holder is not None else None
         return {
             **report,
@@ -514,6 +516,13 @@ def _occupant(repo: Repo, target: Path, registration: Worktree | None) -> str | 
     if target.exists() or target.is_symlink():
         return _blocked_message(target)
     registered = repo.at(target)
+    if registered is not None and registered.locked:
+        return (
+            f"{target} is still registered, and locked, as the worktree of "
+            f"{registered.branch or 'a detached HEAD'}, though it is gone; run "
+            f"git worktree unlock {shlex.quote(str(target))}, then git worktree "
+            "prune, or run create with another name"
+        )
     if registered is not None:
         return (
             f"{target} is still registered as the worktree of "
@@ -534,6 +543,7 @@ def create(repo_dir: Path, name: str) -> dict:
     """Add the worktree for prototype `name`: a new prototype branch from
     the local default branch, or a worktree for the existing branch."""
     check_name(name)
+    load_repo(repo_dir)  # a bare or missing repository refuses before any write
     with server.create_lock(server.paths(repo_dir)):
         return _create_locked(load_repo(repo_dir), repo_dir, name)
 
@@ -573,6 +583,16 @@ def _create_locked(repo: Repo, repo_dir: Path, name: str) -> dict:
     }
 
 
+def _process_exists(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 def _paths_of_gone(repo_dir: Path, registration: Worktree) -> server.Paths | None:
     """The dev-server script's paths for a worktree whose directory is gone,
     from its admin dir (git cannot run there), or None when there is none."""
@@ -584,14 +604,22 @@ def _live_server_of_gone(repo_dir: Path, registration: Worktree) -> str | None:
     """Why the gone worktree cannot be replaced yet: its dev server, started
     before the directory went, still runs. Its state goes with the
     registration, so nothing could find or stop it afterwards."""
-    where = _paths_of_gone(repo_dir, registration)
-    state = server.live_server(where, server.Runtime()) if where else None
+    gone_paths = _paths_of_gone(repo_dir, registration)
+    state = server.peek_state(gone_paths) if gone_paths else None
     if state is None:
         return None
+    pid = state["pid"]
+    alive = server.live_server(gone_paths, server.Runtime()) is not None
+    # Once the leader has exited, its group id cannot be reused while any
+    # member lives, so members in that group are the server's. A live process
+    # with the pid that live_server rejects is a stranger: leave it alone.
+    orphaned = not alive and not _process_exists(pid)
+    if not alive and not (orphaned and server.group_has_live_members(pid)):
+        return None
     return (
-        f"the dev server started in {registration.path} (process "
-        f"{state['pid']}) still runs though the directory is gone; end it with "
-        f"kill {state['pid']}, then create again"
+        f"the dev server started in {registration.path} (process group "
+        f"{pid}) still runs though the directory is gone; end it with "
+        f"kill -- -{pid}, then create again"
     )
 
 
@@ -631,7 +659,7 @@ def where(repo_dir: Path) -> dict:
     another linked worktree."""
     load_repo(repo_dir)
     git_dir, common_dir = (
-        (repo_dir / line).resolve()
+        _resolved(repo_dir / line)
         for line in git(
             repo_dir, "rev-parse", "--git-dir", "--git-common-dir"
         ).stdout.splitlines()
@@ -787,6 +815,11 @@ def remove_locked(
 # --- CLI ---------------------------------------------------------------------
 
 
+#: Commands by their arguments: a prototype name, or none.
+_NAMED_COMMANDS = {"status": status, "create": create, "remove": remove}
+_UNNAMED_COMMANDS = {"where": where, "list": list_prototypes}
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="web_prototype_worktree.py", description=__doc__
@@ -811,16 +844,10 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _run(args: argparse.Namespace) -> dict:
-    repo = (args.repo or Path.cwd()).resolve()
-    if args.command == "status":
-        return status(repo, args.name)
-    if args.command == "create":
-        return create(repo, args.name)
-    if args.command == "remove":
-        return remove(repo, args.name)
-    if args.command == "where":
-        return where(repo)
-    return list_prototypes(repo)
+    checkout = _resolved(args.repo or Path.cwd())
+    if args.command in _NAMED_COMMANDS:
+        return _NAMED_COMMANDS[args.command](checkout, args.name)
+    return _UNNAMED_COMMANDS[args.command](checkout)
 
 
 def main(argv: Sequence[str] | None = None, *, platform: str | None = None) -> int:

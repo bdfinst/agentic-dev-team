@@ -416,6 +416,15 @@ class Paths:
 GIT_TIMEOUT_S = 300
 
 
+def resolved(path: Path) -> Path:
+    """`path` made absolute with symlinks resolved, or as given when that
+    fails: a symlink loop raises RuntimeError before Python 3.13."""
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError):
+        return path
+
+
 def paths(repo: Path, *, timeout_s: float = GIT_TIMEOUT_S) -> Paths:
     """The config, state, log, and install-marker locations for a checkout."""
     try:
@@ -423,6 +432,8 @@ def paths(repo: Path, *, timeout_s: float = GIT_TIMEOUT_S) -> Paths:
             ["git", "-C", str(repo), "rev-parse", "--git-dir", "--git-common-dir"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="surrogateescape",
             timeout=timeout_s,
             check=False,
         )
@@ -430,9 +441,7 @@ def paths(repo: Path, *, timeout_s: float = GIT_TIMEOUT_S) -> Paths:
         raise ScriptError(f"git rev-parse timed out after {timeout_s} s") from err
     if result.returncode != 0:
         raise ScriptError(f"not a git repository: {repo}")
-    git_dir, common_dir = (
-        (repo / line).resolve() for line in result.stdout.splitlines()
-    )
+    git_dir, common_dir = (resolved(repo / line) for line in result.stdout.splitlines())
     return paths_in(git_dir, common_dir)
 
 
@@ -647,10 +656,10 @@ def is_live_group_leader(
     if stat is None or not stat.startswith(ZOMBIE_STAT_PREFIX):
         return True
     # A dead leader whose workers still run is still a server to stop.
-    return (has_live_members or _group_has_live_members)(pid)
+    return (has_live_members or group_has_live_members)(pid)
 
 
-def _group_has_live_members(pgid: int) -> bool:
+def group_has_live_members(pgid: int) -> bool:
     """True when a process other than a zombie is in group `pgid`. When `ps` cannot
     say, assume so: the caller then reports a failure instead of a success."""
     try:
@@ -695,7 +704,7 @@ def kill_process_group(pid: int) -> None:
     except ProcessLookupError:
         pass
     except PermissionError as err:
-        if _group_has_live_members(pid):
+        if group_has_live_members(pid):
             raise ScriptError(
                 f"not permitted to signal process group {pid}; it was not stopped"
             ) from err
@@ -1305,7 +1314,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _run(args: argparse.Namespace, runtime: Runtime) -> int:
-    repo = (args.repo or Path.cwd()).resolve()
+    repo = resolved(args.repo or Path.cwd())
     if args.command == "detect":
         found = detect(DiskFiles(repo))
         print(json.dumps({**asdict(found), "needs_command": found.needs_command}))

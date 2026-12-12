@@ -230,6 +230,7 @@ class TestBareRepository:
             assert "bare main repository" in refused(bare, *args)
 
         assert sorted(p.name for p in tmp_path.iterdir()) == before
+        assert not (bare / "web-prototype").exists()
 
 
 class TestDefaultBranch:
@@ -529,6 +530,18 @@ class TestResumeStates:
         assert str(path) in refused(repo, "create", "login")
         assert path.is_symlink()
 
+    def test_a_locked_gone_registration_of_another_branch_names_unlock(
+        self, repo: Path
+    ):
+        path = target(repo, "login")
+        _git(repo, "worktree", "add", "-q", "-b", "issue-12", str(path))
+        _git(repo, "worktree", "lock", str(path))
+        shutil.rmtree(path)
+
+        reason = ok(repo, "status", "login")["reason"]
+
+        assert f"git worktree unlock {path}" in reason
+
     def test_a_gone_registration_of_another_branch_names_prune(self, repo: Path):
         path = target(repo, "login")
         _git(repo, "worktree", "add", "-q", "-b", "issue-12", str(path))
@@ -599,6 +612,11 @@ def _no_default_branch(repo: Path) -> None:
     _git(repo, "branch", "-q", "-m", "main", "trunk")
 
 
+def _branch_deleted_under_a_gone_registration(repo: Path) -> None:
+    _gone_at_target(repo)
+    _git(repo, "update-ref", "-d", "refs/heads/proto/login")
+
+
 def _held_by_main_checkout(repo: Path) -> None:
     _git(repo, "switch", "-q", "-c", "proto/login")
 
@@ -623,6 +641,7 @@ class TestStatusAndCreateAgree:
             (_ref_clash, "blocked", 1),
             (_held_by_main_checkout, "blocked", 1),
             (_no_default_branch, "blocked", 1),
+            (_branch_deleted_under_a_gone_registration, "blocked", 1),
         ],
         ids=lambda value: getattr(value, "__name__", str(value)).lstrip("_"),
     )
@@ -722,7 +741,7 @@ class TestGoneWorktreeWithALiveServer:
         message = refused(repo, "create", "login")
 
         assert report["state"] == "blocked"
-        assert f"kill {sleeper.pid}" in report["reason"]
+        assert f"kill -- -{sleeper.pid}" in report["reason"]
         assert (
             message.removeprefix("web-prototype worktree: ").strip()
             == (report["reason"])
@@ -731,6 +750,43 @@ class TestGoneWorktreeWithALiveServer:
         os.killpg(sleeper.pid, signal.SIGKILL)
         sleeper.wait(timeout=10)
         assert ok(repo, "create", "login")["worktree"] == "present"
+
+    def test_a_stranger_that_reused_the_pid_does_not_block(self, repo: Path, sleeper):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        _write_server_state(path, _a_wrong_start_time(sleeper.pid))
+        shutil.rmtree(path)
+
+        assert ok(repo, "status", "login")["state"] == "resume"
+        assert ok(repo, "create", "login")["worktree"] == "present"
+        assert sleeper.poll() is None
+
+    def test_a_group_whose_leader_has_exited_still_blocks(self, repo: Path):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        leader = subprocess.Popen(
+            ["sh", "-c", "sleep 60 >/dev/null 2>&1 & exit 0"], start_new_session=True
+        )
+        started = _start_epoch(leader.pid)
+        leader.wait(timeout=10)
+        try:
+            _write_server_state(
+                path,
+                {
+                    "pid": leader.pid,
+                    "port": 1,
+                    "url": "http://127.0.0.1:1",
+                    "start_epoch": started,
+                },
+            )
+            shutil.rmtree(path)
+
+            reason = ok(repo, "status", "login")["reason"]
+
+            assert f"kill -- -{leader.pid}" in reason
+            assert "end it with" in refused(repo, "create", "login")
+        finally:
+            os.killpg(leader.pid, signal.SIGKILL)
 
 
 class TestAddFailsAfterTheGoneRegistrationIsRemoved:
@@ -1518,3 +1574,27 @@ class TestGitRefusesTheRemoval:
         assert "locked" in message
         assert path.is_dir()
         assert "proto/login" in branches(repo)
+
+
+class TestOddPathsNeverTraceback:
+    def test_a_symlink_loop_as_the_repository_is_a_refusal(self, tmp_path: Path):
+        loop = tmp_path / "loop"
+        loop.symlink_to("loop")
+
+        message = refused(tmp_path, "status", "a", "--repo", str(loop))
+
+        assert message.startswith("web-prototype worktree: ")
+
+    def test_server_paths_read_git_output_that_is_not_utf8(
+        self, repo: Path, tmp_path: Path, monkeypatch
+    ):
+        _git_wrapper(
+            tmp_path,
+            monkeypatch,
+            '*" rev-parse --git-dir --git-common-dir "*',
+            r"printf '/tmp/x\377\n/tmp/x\377\n'; exit 0",
+        )
+
+        where = wps.paths(repo)
+
+        assert where.state_dir.parent.name == "x\udcff"
