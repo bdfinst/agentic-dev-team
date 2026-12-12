@@ -412,7 +412,7 @@ class TestResumeStates:
 
         message = refused(repo, "create", "login")
         assert str(path) in message
-        assert "another name" in message
+        assert "run create with another name" in message
         assert "proto/login" not in branches(repo)
         assert worktree_list(repo) == before
         if occupant == "dir":
@@ -439,6 +439,117 @@ class TestResumeStates:
         assert "main checkout" in refused(repo, "create", "login")
         assert not target(repo, "login").exists()
         assert _git(repo, "branch", "--show-current") == "proto/login"
+
+
+def _nothing(repo: Path) -> None:
+    pass
+
+
+def _present(repo: Path) -> None:
+    ok(repo, "create", "login")
+
+
+def _gone_at_target(repo: Path) -> None:
+    ok(repo, "create", "login")
+    shutil.rmtree(target(repo, "login"))
+
+
+def _gone_mid_rebase(repo: Path) -> None:
+    ok(repo, "create", "login")
+    _start_rebase(target(repo, "login"))
+    shutil.rmtree(target(repo, "login"))
+
+
+def _gone_elsewhere(repo: Path) -> None:
+    elsewhere = repo.parent / "elsewhere"
+    _git(repo, "worktree", "add", "-q", "-b", "proto/login", str(elsewhere))
+    shutil.rmtree(elsewhere)
+
+
+def _recreated_empty_elsewhere(repo: Path) -> None:
+    _gone_elsewhere(repo)
+    (repo.parent / "elsewhere").mkdir()
+
+
+def _replaced_by_a_file_elsewhere(repo: Path) -> None:
+    _gone_elsewhere(repo)
+    (repo.parent / "elsewhere").write_text("mine\n")
+
+
+def _locked_and_gone(repo: Path) -> None:
+    ok(repo, "create", "login")
+    _git(repo, "worktree", "lock", str(target(repo, "login")))
+    shutil.rmtree(target(repo, "login"))
+
+
+def _target_occupied(repo: Path) -> None:
+    target(repo, "login").mkdir()
+
+
+def _other_branch_registered_at_target(repo: Path) -> None:
+    _git(repo, "worktree", "add", "-q", "-b", "issue-12", str(target(repo, "login")))
+    shutil.rmtree(target(repo, "login"))
+
+
+def _ref_clash(repo: Path) -> None:
+    _git(repo, "branch", "proto/login/x")
+
+
+def _held_by_main_checkout(repo: Path) -> None:
+    _git(repo, "switch", "-q", "-c", "proto/login")
+
+
+class TestStatusAndCreateAgree:
+    """Whatever status predicts, create does: a blocked status is the same
+    refusal from create, and any other status is a create that succeeds."""
+
+    @pytest.mark.parametrize(
+        ("setup", "state", "exit_code"),
+        [
+            (_nothing, "new", 0),
+            (_present, "resume", 0),
+            (_gone_at_target, "resume", 0),
+            (_gone_mid_rebase, "resume", 0),
+            (_gone_elsewhere, "resume", 0),
+            (_recreated_empty_elsewhere, "blocked", 1),
+            (_replaced_by_a_file_elsewhere, "blocked", 1),
+            (_locked_and_gone, "blocked", 1),
+            (_target_occupied, "blocked", 1),
+            (_other_branch_registered_at_target, "blocked", 1),
+            (_ref_clash, "blocked", 1),
+            (_held_by_main_checkout, "blocked", 1),
+        ],
+        ids=lambda value: getattr(value, "__name__", str(value)).lstrip("_"),
+    )
+    def test_create_does_what_status_predicts(
+        self, repo: Path, setup, state: str, exit_code: int
+    ):
+        setup(repo)
+
+        report = ok(repo, "status", "login")
+        result = run(repo, "create", "login")
+
+        message = result.stderr.removeprefix("web-prototype worktree: ").strip()
+        assert (report["state"], result.returncode) == (state, exit_code)
+        assert (message or None) == report.get("reason")
+
+    def test_a_registration_whose_directory_was_recreated_names_prune(self, repo: Path):
+        _recreated_empty_elsewhere(repo)
+        elsewhere = repo.parent / "elsewhere"
+
+        reason = ok(repo, "status", "login")["reason"]
+
+        assert str(elsewhere) in reason
+        assert "run git worktree prune, then create again" in reason
+        assert elsewhere.is_dir()
+        assert list(elsewhere.iterdir()) == []
+
+        _git(repo, "worktree", "prune")
+        created = ok(repo, "create", "login")
+        assert (created["path"], created["worktree"]) == (
+            str(target(repo, "login")),
+            "present",
+        )
 
 
 # --- where ---------------------------------------------------------------------
@@ -832,6 +943,7 @@ class TestLockedWorktreeWhoseDirectoryIsGone:
         assert report["state"] == "blocked"
         assert f"git worktree unlock {path}" in report["reason"]
         assert f"git worktree unlock {path}" in refused(repo, "create", "b")
+        assert "then create again" in report["reason"]
         assert not path.exists()
         assert ok(repo, "list")["prototypes"] == []
         assert "no worktree holds proto/b" in refused(repo, "remove", "b")

@@ -408,7 +408,7 @@ def status(repo_dir: Path, name: str) -> dict:
             "state": "blocked",
             "reason": f"the worktree of {branch} at {holder.path} is gone but "
             f"locked; run git worktree unlock {shlex.quote(str(holder.path))}, "
-            "then start again",
+            "then create again",
         }
     if holder is not None and not holder.missing:
         return {
@@ -459,7 +459,17 @@ def _ref_clash(repo: Path, branch: str) -> str | None:
 
 def _occupant(repo: Repo, target: Path, stale: Worktree | None) -> str | None:
     """Why `target` cannot take the worktree, or None when it is free. A
-    stale registration of the same branch at `target` does not count."""
+    stale registration of the same branch at `target` does not count; one
+    elsewhere whose directory is back blocks, as git cannot remove it."""
+    if (
+        stale is not None
+        and not _same_path(stale.path, target)
+        and (stale.path.exists() or stale.path.is_symlink())
+    ):
+        return (
+            f"{stale.path} is registered as the worktree of {stale.branch} but "
+            "holds no worktree; run git worktree prune, then create again"
+        )
     if stale is not None and _same_path(stale.path, target):
         free = not (target.exists() or target.is_symlink())
         return None if free else _blocked_message(target)
@@ -470,7 +480,7 @@ def _occupant(repo: Repo, target: Path, stale: Worktree | None) -> str | None:
         return (
             f"{target} is still registered as the worktree of "
             f"{registered.branch or 'a detached HEAD'}, though it is gone; run "
-            f"git worktree prune, or run start with another name"
+            f"git worktree prune, or run create with another name"
         )
     return None
 
@@ -478,7 +488,7 @@ def _occupant(repo: Repo, target: Path, stale: Worktree | None) -> str | None:
 def _blocked_message(target: Path) -> str:
     return (
         f"{target} already exists and is not this prototype's worktree; "
-        "move it away, or run start with another name"
+        "move it away, or run create with another name"
     )
 
 
