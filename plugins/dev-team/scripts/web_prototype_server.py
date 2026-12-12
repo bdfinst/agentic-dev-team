@@ -870,16 +870,15 @@ def _write_state(
     _write_atomic(where.state, json.dumps(state, indent=2) + "\n")
 
 
-def read_state(where: Paths) -> dict | None:
-    """The recorded server, or None. A missing, unreadable, or malformed state file
-    is discarded; so is one whose pid could not be a server's (0, 1, negative,
-    above pid_t) or whose URL names a port above 65535."""
+def peek_state(where: Paths) -> dict | None:
+    """The recorded server, or None, changing nothing. None for a missing,
+    unreadable, or malformed state file, and for one whose pid could not be a
+    server's (0, 1, negative, above pid_t) or whose URL names a port above
+    65535."""
     try:
         state = json.loads(where.state.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return None
     except (OSError, ValueError):
-        state = None
+        return None
     pid = state.get("pid") if isinstance(state, dict) else None
     if (
         not isinstance(pid, int)
@@ -888,7 +887,25 @@ def read_state(where: Paths) -> dict | None:
         or not STATE_URL.fullmatch(state["url"])
         or int(state["url"].rsplit(":", 1)[1]) > HIGHEST_PORT
     ):
+        return None
+    return state
+
+
+def read_state(where: Paths) -> dict | None:
+    """The recorded server, or None; a state file `peek_state` rejects is
+    discarded."""
+    state = peek_state(where)
+    if state is None:
         where.state.unlink(missing_ok=True)
+    return state
+
+
+def live_server(where: Paths, rt: Runtime) -> dict | None:
+    """The recorded state while its process may still be the server `start`
+    made (ours, or `ps` cannot tell), else None. Changes nothing, so a status
+    check may call it."""
+    state = peek_state(where)
+    if state is None or identify_server(state, rt) is Identity.NOT_OURS:
         return None
     return state
 
@@ -990,6 +1007,15 @@ def worktree_lock(where: Paths):
         where.lock,
         "another start, stop, find, or install is running in this worktree; "
         "wait for it to finish",
+    )
+
+
+def create_lock(where: Paths):
+    """Hold the repository's create lock, or raise `Locked` at once, so two
+    worktree creates never act on one branch or registration together."""
+    return _exclusive_lock(
+        where.config.parent / "create.lock",
+        "another create is running in this repository; wait for it to finish",
     )
 
 

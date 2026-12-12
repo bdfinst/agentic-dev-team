@@ -635,24 +635,95 @@ def _admin_paths(repo: Path, worktree: Path) -> wps.Paths:
     return wps.paths_in(common / "worktrees" / worktree.name, common)
 
 
-class TestCreateHoldsTheWorktreeLock:
-    def test_create_is_refused_while_a_gone_worktrees_lock_is_held(self, repo: Path):
+class TestCreatesRunOneAtATime:
+    def test_create_is_refused_while_another_create_runs(self, repo: Path):
         _gone_at_target(repo)
         before = worktree_list(repo)
 
-        with wps.worktree_lock(_admin_paths(repo, target(repo, "login"))):
+        with wps.create_lock(wps.paths(repo)):
             message = refused(repo, "create", "login")
 
-        assert "is running in this worktree" in message
+        assert "another create is running in this repository" in message
         assert worktree_list(repo) == before
         assert not target(repo, "login").exists()
         ok(repo, "create", "login")
 
-    def test_the_lock_create_takes_is_the_one_the_server_script_takes(self, repo: Path):
+    def test_a_new_prototype_waits_its_turn_too(self, repo: Path):
+        with wps.create_lock(wps.paths(repo)):
+            message = refused(repo, "create", "login")
+
+        assert "another create is running" in message
+        assert branches(repo) == ["main"]
+
+    def test_a_gone_worktrees_state_is_read_where_the_server_script_writes_it(
+        self, repo: Path
+    ):
         ok(repo, "create", "login")
         path = target(repo, "login")
 
         assert _admin_paths(repo, path) == wps.paths(path)
+
+
+@pytest.fixture
+def sleeper():
+    """A live process in its own group, ended after the test."""
+    process = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(60)"],
+        start_new_session=True,
+    )
+    yield process
+    if process.poll() is None:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+
+
+class TestGoneWorktreeWithALiveServer:
+    def test_status_and_create_both_refuse_until_the_server_ends(
+        self, repo: Path, sleeper
+    ):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        _write_server_state(
+            path,
+            {
+                "pid": sleeper.pid,
+                "port": 1,
+                "url": "http://127.0.0.1:1",
+                "start_epoch": _start_epoch(sleeper.pid),
+            },
+        )
+        shutil.rmtree(path)
+        before = worktree_list(repo)
+
+        report = ok(repo, "status", "login")
+        message = refused(repo, "create", "login")
+
+        assert report["state"] == "blocked"
+        assert f"kill {sleeper.pid}" in report["reason"]
+        assert (
+            message.removeprefix("web-prototype worktree: ").strip()
+            == (report["reason"])
+        )
+        assert worktree_list(repo) == before
+        os.killpg(sleeper.pid, signal.SIGKILL)
+        sleeper.wait()
+        assert ok(repo, "create", "login")["worktree"] == "present"
+
+
+class TestAddFailsAfterTheGoneRegistrationIsRemoved:
+    def test_the_refusal_names_the_dropped_operation_and_the_retry(
+        self, repo: Path, tmp_path: Path
+    ):
+        _gone_mid_rebase(repo)
+        tmp_path.chmod(0o555)  # git cannot make the worktree directory
+        try:
+            message = refused(repo, "create", "login")
+        finally:
+            tmp_path.chmod(0o755)
+
+        assert "the rebase in progress there was dropped" in message
+        assert f"git worktree add {target(repo, 'login')} proto/login" in message
+        assert "proto/login" in branches(repo)
 
 
 class TestLockedStepsCheckAgain:

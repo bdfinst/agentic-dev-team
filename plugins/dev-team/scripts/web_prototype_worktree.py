@@ -33,16 +33,17 @@ yet" before it reads anything. A name has at most 64 characters.
              checked out in the main checkout, its worktree is locked but
              gone, its gone worktree's directory is back (git worktree
              prune clears that), another branch's name keeps git from
-             creating it, or there is no local default branch to start from;
+             creating it, there is no local default branch to start from,
+             or a dev server started in the gone worktree still runs;
              `reason` names the directory or branch and what to do
 
 A worktree that a rebase or bisect detached counts as on the branch it left;
 `status`, `create`, and `where` then add `in_progress` (rebase or bisect), and
 `remove` refuses until it ends. A worktree whose directory is gone counts as
 missing. `create` then clears only that worktree's registration, never
-another's, under the same lock `remove` takes; when the worktree was
-mid-operation, that drops the operation's state, and `create` reports it as
-`discarded` (rebase or bisect).
+another's; when the worktree was mid-operation, that drops the operation's
+state, and `create` reports it as `discarded` (rebase or bisect). Creates run
+one at a time per repository: a second one refuses while the first runs.
 
 `remove` holds the dev-server script's worktree lock while it checks and
 removes, so it refuses while a start, stop, find, or install runs there. It
@@ -452,6 +453,9 @@ def _assess(repo: Repo, repo_dir: Path, name: str) -> dict:
     occupant = _occupant(repo, target, holder)
     if occupant:
         return {**report, "state": State.BLOCKED, "reason": occupant}
+    server_lives = _live_server_of_gone(repo_dir, holder) if holder else None
+    if server_lives:
+        return {**report, "state": State.BLOCKED, "reason": server_lives}
     if branch_exists(repo_dir, branch):
         discarded_operation = holder.operation if holder is not None else None
         return {
@@ -530,7 +534,11 @@ def create(repo_dir: Path, name: str) -> dict:
     """Add the worktree for prototype `name`: a new prototype branch from
     the local default branch, or a worktree for the existing branch."""
     check_name(name)
-    repo = load_repo(repo_dir)
+    with server.create_lock(server.paths(repo_dir)):
+        return _create_locked(load_repo(repo_dir), repo_dir, name)
+
+
+def _create_locked(repo: Repo, repo_dir: Path, name: str) -> dict:
     report = _assess(repo, repo_dir, name)
     if report["state"] == State.BLOCKED:
         raise Refused(report["reason"])
@@ -553,8 +561,7 @@ def create(repo_dir: Path, name: str) -> dict:
         if registration is None:
             git(repo_dir, "worktree", "add", "-q", str(target), report["branch"])
         else:
-            with server.worktree_lock(_paths_of_gone(repo_dir, registration)):
-                replace_gone_registration(repo_dir, registration, target)
+            replace_gone_registration(repo_dir, registration, target)
         discarded = report.pop("in_progress", None)
         if discarded:  # the registration took the operation's state with it
             report = {**report, "discarded": discarded}
@@ -566,28 +573,54 @@ def create(repo_dir: Path, name: str) -> dict:
     }
 
 
-def _paths_of_gone(repo_dir: Path, registration: Worktree) -> server.Paths:
+def _paths_of_gone(repo_dir: Path, registration: Worktree) -> server.Paths | None:
     """The dev-server script's paths for a worktree whose directory is gone,
-    from its admin dir, so create takes the same lock as start and stop."""
+    from its admin dir (git cannot run there), or None when there is none."""
     admin = _admin_dirs(repo_dir).get(_resolved(registration.path))
-    if admin is None:
-        raise Refused(f"cannot find the git admin dir of {registration.path}")
-    return server.paths_in(admin, admin.parent.parent)
+    return server.paths_in(admin, admin.parent.parent) if admin else None
+
+
+def _live_server_of_gone(repo_dir: Path, registration: Worktree) -> str | None:
+    """Why the gone worktree cannot be replaced yet: its dev server, started
+    before the directory went, still runs. Its state goes with the
+    registration, so nothing could find or stop it afterwards."""
+    where = _paths_of_gone(repo_dir, registration)
+    state = server.live_server(where, server.Runtime()) if where else None
+    if state is None:
+        return None
+    return (
+        f"the dev server started in {registration.path} (process "
+        f"{state['pid']}) still runs though the directory is gone; end it with "
+        f"kill {state['pid']}, then create again"
+    )
 
 
 def replace_gone_registration(
     repo_dir: Path, registration: Worktree, target: Path
 ) -> None:
-    """Under that lock: check the registration is still the gone one, then
-    remove only it and add the worktree at `target`."""
-    now = load_repo(repo_dir).holding(registration.branch or "")
+    """Check the registration is still the gone one, then remove only it and
+    add the worktree at `target`. Removing it drops any rebase or bisect
+    state it held, so a failed add says so."""
+    branch = registration.branch or ""
+    now = load_repo(repo_dir).holding(branch)
     if now is None or not _same_path(now.path, registration.path) or not now.missing:
         raise Refused(
             f"the worktree of {registration.branch} changed while create ran; "
             "run status again"
         )
     git(repo_dir, "worktree", "remove", str(registration.path))
-    git(repo_dir, "worktree", "add", "-q", str(target), registration.branch or "")
+    try:
+        git(repo_dir, "worktree", "add", "-q", str(target), branch)
+    except Refused as err:
+        dropped = (
+            f"; the {now.operation} in progress there was dropped"
+            if now.operation
+            else ""
+        )
+        raise Refused(
+            f"{err}\nThe gone worktree's registration was removed{dropped}. "
+            f"Retry with: {restore_command(target, branch)}"
+        ) from err
 
 
 # --- where, list, remove -----------------------------------------------------
