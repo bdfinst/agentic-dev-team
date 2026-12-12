@@ -122,17 +122,27 @@ class Refused(Exception):
 # --- git -------------------------------------------------------------------
 
 
-def git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+GIT_TIMEOUT_S = server.GIT_TIMEOUT_S
+
+
+def git(
+    repo: Path, *args: str, check: bool = True, timeout_s: float = GIT_TIMEOUT_S
+) -> subprocess.CompletedProcess:
     """Run one git command in `repo`. With `check`, a non-zero exit raises
-    `Refused` carrying git's own message."""
-    result = subprocess.run(
-        ["git", "-C", str(repo), *args],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="surrogateescape",
-        check=False,
-    )
+    `Refused` carrying git's own message; a command that runs past
+    `timeout_s` always does."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(repo), *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="surrogateescape",
+            timeout=timeout_s,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as err:
+        raise Refused(f"git {args[0]} timed out after {timeout_s} s") from err
     if check and result.returncode != 0:
         detail = result.stderr.strip() or f"exit code {result.returncode}"
         raise Refused(f"git {args[0]} failed: {detail}")
@@ -390,7 +400,10 @@ def install_status(path: Path) -> str:
 def status(repo_dir: Path, name: str) -> dict:
     """What `create` would do for prototype `name`, without changing anything."""
     check_name(name)
-    repo = load_repo(repo_dir)
+    return _assess(load_repo(repo_dir), repo_dir, name)
+
+
+def _assess(repo: Repo, repo_dir: Path, name: str) -> dict:
     branch = PROTO_PREFIX + name
     target = repo.target(name)
     report = {"name": name, "branch": branch, "path": str(target)}
@@ -495,12 +508,13 @@ def _blocked_message(target: Path) -> str:
 def create(repo_dir: Path, name: str) -> dict:
     """Add the worktree for prototype `name`: a new prototype branch from
     the local default branch, or a worktree for the existing branch."""
-    report = status(repo_dir, name)
+    check_name(name)
+    repo = load_repo(repo_dir)
+    report = _assess(repo, repo_dir, name)
     if report["state"] == "blocked":
         raise Refused(report["reason"])
     if report["state"] == "resume" and report["worktree"] == "present":
         return report
-    repo = load_repo(repo_dir)
     target = Path(report["path"])
     if report["state"] == "new":
         base = default_branch(repo_dir)
@@ -644,6 +658,10 @@ def _shown(name: str) -> str:
     return json.dumps(name) if any(not c.isprintable() for c in name) else name
 
 
+#: How many uncommitted files a refused remove names before it gives a count.
+MAX_LISTED_FILES = 20
+
+
 def restore_command(path: Path, branch: str) -> str:
     return f"git worktree add {shlex.quote(str(path))} {shlex.quote(branch)}"
 
@@ -686,9 +704,12 @@ def remove_locked(
         raise Refused(f"the worktree of {branch} moved while remove ran")
     dirty = uncommitted_files(holder.path)
     if dirty:
+        listed = [f"  {_shown(f)}" for f in dirty[:MAX_LISTED_FILES]]
+        if len(dirty) > MAX_LISTED_FILES:
+            listed.append(f"  and {len(dirty) - MAX_LISTED_FILES} more")
         raise Refused(
             f"{holder.path} has uncommitted changes or ignored files; commit, "
-            "move, or delete them first:\n" + "\n".join(f"  {_shown(f)}" for f in dirty)
+            "move, or delete them first:\n" + "\n".join(listed)
         )
     found, _state = server.find_server(server_paths, server.Runtime())
     if found is not server.ServerStatus.NOT_RUNNING:

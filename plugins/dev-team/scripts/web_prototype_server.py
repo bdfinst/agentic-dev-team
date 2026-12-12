@@ -406,14 +406,22 @@ class Paths:
     lock: Path
 
 
-def paths(repo: Path) -> Paths:
+#: The longest any one git command may run before the scripts give up on it.
+GIT_TIMEOUT_S = 300
+
+
+def paths(repo: Path, *, timeout_s: float = GIT_TIMEOUT_S) -> Paths:
     """The config, state, log, and install-marker locations for a checkout."""
-    result = subprocess.run(
-        ["git", "-C", str(repo), "rev-parse", "--git-dir", "--git-common-dir"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--git-dir", "--git-common-dir"],
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as err:
+        raise ScriptError(f"git rev-parse timed out after {timeout_s} s") from err
     if result.returncode != 0:
         raise ScriptError(f"not a git repository: {repo}")
     git_dir, common_dir = (

@@ -619,6 +619,31 @@ class TestLockedStepsCheckAgain:
         assert moved.is_dir()
 
 
+@pytest.fixture
+def hanging_git(tmp_path: Path, monkeypatch) -> None:
+    """A `git` first on PATH that never answers."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "git"
+    fake.write_text("#!/bin/sh\nexec sleep 30\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+
+
+class TestGitThatNeverAnswers:
+    def test_a_git_call_times_out_as_a_refusal(self, repo: Path, hanging_git):
+        started = time.monotonic()
+
+        with pytest.raises(wpw.Refused, match=r"git status timed out after 0\.5 s"):
+            wpw.git(repo, "status", timeout_s=0.5)
+
+        assert time.monotonic() - started < 10
+
+    def test_the_server_scripts_git_call_times_out_too(self, repo: Path, hanging_git):
+        with pytest.raises(wps.ScriptError, match=r"timed out after 0\.5 s"):
+            wps.paths(repo, timeout_s=0.5)
+
+
 # --- where ---------------------------------------------------------------------
 
 
@@ -930,6 +955,30 @@ class TestDirtyRemovalIsRefused:
 
         assert message_lines(message) == ["moved.txt", "z.txt"]
         assert path.exists()
+
+    def test_a_long_list_shows_the_first_files_and_a_count(self, repo: Path):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        for n in range(50):
+            (path / f"f{n:02}.txt").write_text("new\n")
+
+        lines = message_lines(refused(repo, "remove", "login"))
+
+        assert lines == [
+            *(f"f{n:02}.txt" for n in range(wpw.MAX_LISTED_FILES)),
+            f"and {50 - wpw.MAX_LISTED_FILES} more",
+        ]
+        assert wpw.MAX_LISTED_FILES < 50
+
+    def test_a_list_at_the_cap_has_no_count(self, repo: Path):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        for n in range(wpw.MAX_LISTED_FILES):
+            (path / f"f{n:02}.txt").write_text("new\n")
+
+        lines = message_lines(refused(repo, "remove", "login"))
+
+        assert lines == [f"f{n:02}.txt" for n in range(wpw.MAX_LISTED_FILES)]
 
 
 # --- adversarial findings -------------------------------------------------------
