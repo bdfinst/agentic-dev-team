@@ -552,6 +552,73 @@ class TestStatusAndCreateAgree:
         )
 
 
+def _admin_paths(repo: Path, worktree: Path) -> wps.Paths:
+    common = (repo / _git(repo, "rev-parse", "--git-common-dir")).resolve()
+    return wps.paths_in(common / "worktrees" / worktree.name, common)
+
+
+class TestCreateHoldsTheWorktreeLock:
+    def test_create_is_refused_while_a_gone_worktrees_lock_is_held(self, repo: Path):
+        _gone_at_target(repo)
+        before = worktree_list(repo)
+
+        with wps.worktree_lock(_admin_paths(repo, target(repo, "login"))):
+            message = refused(repo, "create", "login")
+
+        assert "is running in this worktree" in message
+        assert worktree_list(repo) == before
+        assert not target(repo, "login").exists()
+        ok(repo, "create", "login")
+
+    def test_the_lock_create_takes_is_the_one_the_server_script_takes(self, repo: Path):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+
+        assert _admin_paths(repo, path) == wps.paths(path)
+
+
+class TestLockedStepsCheckAgain:
+    """The steps that run under the worktree lock check the state again, so
+    a change made before the lock was taken is not acted on."""
+
+    def test_create_does_not_remove_a_worktree_made_since_it_looked(self, repo: Path):
+        _gone_at_target(repo)
+        seen = wpw.load_repo(repo).holding("proto/login")
+        _git(repo, "worktree", "prune")
+        ok(repo, "create", "login")
+        (target(repo, "login") / "draft.txt").write_text("new work\n")
+
+        with pytest.raises(wpw.Refused, match="changed while create ran"):
+            wpw.replace_gone_registration(repo, seen, target(repo, "login"))
+
+        assert (target(repo, "login") / "draft.txt").read_text() == "new work\n"
+
+    def test_remove_refuses_an_operation_started_since_it_looked(self, repo: Path):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        seen = wpw.load_repo(repo).holding("proto/login")
+        _start_rebase(path)
+
+        with pytest.raises(wpw.Refused, match="rebase is in progress"):
+            wpw.remove_locked(repo, seen, "login", wps.paths(path))
+
+        assert path.is_dir()
+
+    def test_remove_refuses_a_worktree_moved_since_it_looked(
+        self, repo: Path, tmp_path: Path
+    ):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        seen = wpw.load_repo(repo).holding("proto/login")
+        moved = tmp_path / "moved"
+        _git(repo, "worktree", "move", str(path), str(moved))
+
+        with pytest.raises(wpw.Refused, match="moved while remove ran"):
+            wpw.remove_locked(repo, seen, "login", wps.paths(moved))
+
+        assert moved.is_dir()
+
+
 # --- where ---------------------------------------------------------------------
 
 

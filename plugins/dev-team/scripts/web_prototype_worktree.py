@@ -516,10 +516,12 @@ def create(repo_dir: Path, name: str) -> dict:
         )
         report = {**report, "base": base}
     else:
-        stale = repo.holding(report["branch"])
-        if stale is not None:  # clear this registration only, never another's
-            git(repo_dir, "worktree", "remove", str(stale.path))
-        git(repo_dir, "worktree", "add", "-q", str(target), report["branch"])
+        registration = repo.holding(report["branch"])
+        if registration is None:
+            git(repo_dir, "worktree", "add", "-q", str(target), report["branch"])
+        else:
+            with server.worktree_lock(_paths_of_gone(repo_dir, registration)):
+                replace_gone_registration(repo_dir, registration, target)
         discarded = report.pop("in_progress", None)
         if discarded:  # the registration took the operation's state with it
             report = {**report, "discarded": discarded}
@@ -529,6 +531,30 @@ def create(repo_dir: Path, name: str) -> dict:
         "install": install_status(target),
         "created": True,
     }
+
+
+def _paths_of_gone(repo_dir: Path, registration: Worktree) -> server.Paths:
+    """The dev-server script's paths for a worktree whose directory is gone,
+    from its admin dir, so create takes the same lock as start and stop."""
+    admin = _admin_dirs(repo_dir).get(_resolved(registration.path))
+    if admin is None:
+        raise Refused(f"cannot find the git admin dir of {registration.path}")
+    return server.paths_in(admin, admin.parent.parent)
+
+
+def replace_gone_registration(
+    repo_dir: Path, registration: Worktree, target: Path
+) -> None:
+    """Under that lock: check the registration is still the gone one, then
+    remove only it and add the worktree at `target`."""
+    now = load_repo(repo_dir).holding(registration.branch or "")
+    if now is None or not _same_path(now.path, registration.path) or not now.missing:
+        raise Refused(
+            f"the worktree of {registration.branch} changed while create ran; "
+            "run status again"
+        )
+    git(repo_dir, "worktree", "remove", str(registration.path))
+    git(repo_dir, "worktree", "add", "-q", str(target), registration.branch or "")
 
 
 # --- where, list, remove -----------------------------------------------------
@@ -627,6 +653,15 @@ def remove(repo_dir: Path, name: str) -> dict:
     check_name(name)
     repo = load_repo(repo_dir)
     branch = PROTO_PREFIX + name
+    holder = _removable(repo, branch)
+    server_paths = server.paths(holder.path)
+    with server.worktree_lock(server_paths):
+        return remove_locked(repo_dir, holder, name, server_paths)
+
+
+def _removable(repo: Repo, branch: str) -> Worktree:
+    """The present linked worktree holding `branch`, with no operation in
+    progress, or `Refused`."""
     holder = repo.holding(branch)
     if holder is None or holder is repo.main or holder.missing:
         raise Refused(f"no worktree holds {branch}")
@@ -635,24 +670,27 @@ def remove(repo_dir: Path, name: str) -> dict:
             f"a {holder.operation} is in progress in {holder.path}; finish or "
             "abort it first"
         )
-    where = server.paths(holder.path)
-    with server.worktree_lock(where):
-        return _remove_locked(repo, holder, name, where)
+    return holder
 
 
-def _remove_locked(
-    repo: Repo, holder: Worktree, name: str, where: server.Paths
+def remove_locked(
+    repo_dir: Path, seen: Worktree, name: str, server_paths: server.Paths
 ) -> dict:
     """The checks and the removal, under the dev-server script's worktree
-    lock, so no start, stop, find, or install runs in between."""
+    lock, so no start, stop, find, or install runs in between. `seen` is the
+    worktree found before the lock; every check runs again here."""
     branch = PROTO_PREFIX + name
+    repo = load_repo(repo_dir)
+    holder = _removable(repo, branch)
+    if not _same_path(holder.path, seen.path):
+        raise Refused(f"the worktree of {branch} moved while remove ran")
     dirty = uncommitted_files(holder.path)
     if dirty:
         raise Refused(
             f"{holder.path} has uncommitted changes or ignored files; commit, "
             "move, or delete them first:\n" + "\n".join(f"  {_shown(f)}" for f in dirty)
         )
-    found, _state = server.find_server(where, server.Runtime())
+    found, _state = server.find_server(server_paths, server.Runtime())
     if found is not server.ServerStatus.NOT_RUNNING:
         raise Refused(
             f"a dev server process still lives in {holder.path} ({found.value}); "

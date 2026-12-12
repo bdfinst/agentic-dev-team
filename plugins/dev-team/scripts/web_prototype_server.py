@@ -419,6 +419,12 @@ def paths(repo: Path) -> Paths:
     git_dir, common_dir = (
         (repo / line).resolve() for line in result.stdout.splitlines()
     )
+    return paths_in(git_dir, common_dir)
+
+
+def paths_in(git_dir: Path, common_dir: Path) -> Paths:
+    """The same locations, from a worktree's git dir and the common dir; for
+    a worktree whose directory is gone, where git cannot run."""
     state_dir = git_dir / TOOL_DIR
     return Paths(
         config=common_dir / TOOL_DIR / "config.json",
