@@ -218,3 +218,70 @@ def test_a_dispatch_that_is_not_test_writing_is_ignored(tmp_path: Path) -> None:
     write_mutation_report(tmp_path, killed=1, survived=9, break_at=80)
     write_gate_record(tmp_path, "block")
     assert decide(tmp_path, task_type="worker:code-review")["fired"] == []
+
+
+def write_recorder(
+    tmp_path: Path,
+    *,
+    failed_calls: int = 0,
+    edits_by_file: dict | None = None,
+    no_change_turns: int = 0,
+) -> None:
+    evidence = tmp_path / "evidence"
+    evidence.mkdir(exist_ok=True)
+    (evidence / "recorder.json").write_text(
+        json.dumps(
+            {
+                "failed_calls": failed_calls,
+                "edits_by_file": edits_by_file or {},
+                "no_change_turns": no_change_turns,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def test_failed_tool_calls_at_the_threshold_raise_the_dispatch(tmp_path: Path) -> None:
+    write_recorder(tmp_path, failed_calls=5)
+    assert decide(tmp_path) == {"dispatch": "opus", "fired": ["tool-errors"]}
+
+
+def test_one_below_the_tool_error_threshold_does_not_fire(tmp_path: Path) -> None:
+    write_recorder(tmp_path, failed_calls=4)
+    assert decide(tmp_path)["fired"] == []
+
+
+def test_one_file_edited_three_times_stalls(tmp_path: Path) -> None:
+    write_recorder(tmp_path, edits_by_file={"a.py": 3, "b.py": 1})
+    assert decide(tmp_path) == {"dispatch": "opus", "fired": ["stall"]}
+
+
+def test_edits_spread_across_files_do_not_stall(tmp_path: Path) -> None:
+    write_recorder(tmp_path, edits_by_file={"a.py": 2, "b.py": 2, "c.py": 2})
+    assert decide(tmp_path)["fired"] == []
+
+
+def test_turns_with_no_file_change_at_the_threshold_stall(tmp_path: Path) -> None:
+    write_recorder(tmp_path, no_change_turns=8)
+    assert decide(tmp_path)["fired"] == ["stall"]
+
+
+def test_one_below_the_idle_turn_threshold_does_not_stall(tmp_path: Path) -> None:
+    write_recorder(tmp_path, no_change_turns=7)
+    assert decide(tmp_path)["fired"] == []
+
+
+def test_stall_fires_once_when_both_conditions_hold(tmp_path: Path) -> None:
+    write_recorder(tmp_path, edits_by_file={"a.py": 9}, no_change_turns=9)
+    assert decide(tmp_path)["fired"] == ["stall"]
+
+
+@pytest.mark.parametrize(
+    "text", ["[]", '{"failed_calls": "9"}', '{"edits_by_file": 3}']
+)
+def test_a_recorder_file_of_the_wrong_shape_does_not_fire(
+    tmp_path: Path, text: str
+) -> None:
+    (tmp_path / "evidence").mkdir()
+    (tmp_path / "evidence" / "recorder.json").write_text(text, encoding="utf-8")
+    assert decide(tmp_path)["fired"] == []

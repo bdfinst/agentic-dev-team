@@ -18,6 +18,13 @@ Stryker-shaped report) scores below the break threshold, or when
 threshold is the report's `thresholds.break` when positive, else
 `MUTATION_BREAK_DEFAULT`. The score is the reported score (Stryker's own), and
 a report with no scored mutants does not fire.
+
+`tool-errors` and `stall` read `recorder.json`: `{"failed_calls": <int>,
+"edits_by_file": {<path>: <int>}, "no_change_turns": <int>}` (the recorder's
+counts for the attempt just finished). `tool-errors` fires at `TOOL_ERRORS`
+failed tool calls. `stall` fires when one file is edited `STALL_EDITS` times or
+the attempt has `STALL_TURNS` turns with no file change. A missing or malformed
+file does not fire.
 """
 
 from __future__ import annotations
@@ -38,20 +45,29 @@ if str(_MUTATION_SCRIPTS) not in sys.path:
 
 import mutation_report
 
-VALIDATOR_EXIT_FILE = "validator.exit"
-VALIDATOR_EXIT_SCHEMA_INVALID = 1
-
+# --- Constants ---------------------------------------------------------------
+# Signal ids
 SCHEMA_INVALID_ID = "schema-invalid"
 GATE_FAILED_TWICE_ID = "gate-failed-twice"
 WEAK_TESTS_ID = "weak-tests"
+TOOL_ERRORS_ID = "tool-errors"
+STALL_ID = "stall"
 
+# Thresholds
+CONSECUTIVE_FAILURES = 2
+MUTATION_BREAK_DEFAULT = 60
+TOOL_ERRORS = 5
+STALL_EDITS = 3
+STALL_TURNS = 8
+
+# Evidence file names and values
+VALIDATOR_EXIT_FILE = "validator.exit"
+VALIDATOR_EXIT_SCHEMA_INVALID = 1
 MUTATION_REPORT_FILE = "mutation.json"
 MUTATION_GATE_FILE = "mutation-gate.json"
 MUTATION_GATE_BLOCK = "block"
-MUTATION_BREAK_DEFAULT = 60
+RECORDER_FILE = "recorder.json"
 TEST_WRITING_TASK_TYPE = "test-writing"
-
-CONSECUTIVE_FAILURES = 2
 
 
 def _read_exit_status(evidence_dir: Path) -> int | None:
@@ -137,4 +153,40 @@ def weak_tests(ctx: contract.Ctx) -> contract.Result | None:
     return None
 
 
-SIGNALS = [schema_invalid, gate_failed_twice, weak_tests]
+def _count(value: object) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def _read_recorder(evidence_dir: Path) -> dict:
+    try:
+        record = json.loads((evidence_dir / RECORDER_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return record if isinstance(record, dict) else {}
+
+
+def tool_errors(ctx: contract.Ctx) -> contract.Result | None:
+    """One tier up when the attempt's tool calls failed `TOOL_ERRORS` times."""
+    failed = _count(_read_recorder(ctx.evidence_dir).get("failed_calls"))
+    if failed < TOOL_ERRORS:
+        return None
+    return _step_up(TOOL_ERRORS_ID, f"{failed} failed tool calls")
+
+
+def stall(ctx: contract.Ctx) -> contract.Result | None:
+    """One tier up when one file was edited over and over, or turns changed nothing."""
+    record = _read_recorder(ctx.evidence_dir)
+    edits = record.get("edits_by_file")
+    most_edited = max(
+        (_count(n) for n in edits.values()) if isinstance(edits, dict) else (),
+        default=0,
+    )
+    idle_turns = _count(record.get("no_change_turns"))
+    if most_edited >= STALL_EDITS:
+        return _step_up(STALL_ID, f"one file edited {most_edited} times")
+    if idle_turns >= STALL_TURNS:
+        return _step_up(STALL_ID, f"{idle_turns} turns with no file change")
+    return None
+
+
+SIGNALS = [schema_invalid, gate_failed_twice, weak_tests, tool_errors, stall]
