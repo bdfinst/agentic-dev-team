@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-jobqueue-drop-lock-4",
-  "description": "Generated from lv-cc-jobqueue: `with self._lock` is removed from `retry`, so its body runs unlocked (jobqueue.py line 62); a correct review reports drop-lock-jobqueue-line-62.",
+  "description": "Generated from lv-cc-jobqueue: `with self._lock` is removed from `forget`, so its body runs unlocked (jobqueue.py line 62); a correct review reports drop-lock-jobqueue-line-62.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -54,9 +54,9 @@
           ],
           "near": {
             "names": [
-              "`retry`",
-              "retry(",
-              ".retry"
+              "`forget`",
+              "forget(",
+              ".forget"
             ],
             "places": [
               {
@@ -78,7 +78,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-lock:4",
         "seed": "lv-cc-jobqueue",
-        "note": "Label follows from the mutation: `with self._lock` is removed from `retry`, so its body runs unlocked (jobqueue.py line 62). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Race conditions, and Shared state safety."
+        "note": "Label follows from the mutation: `with self._lock` is removed from `forget`, so its body runs unlocked (jobqueue.py line 62). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Race conditions, and Shared state safety."
       }
     }
   }

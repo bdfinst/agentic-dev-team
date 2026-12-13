@@ -53,7 +53,7 @@ class JobPool:
         self._cancelled.add(key)
         return True
 
-    def retry(self, key):
+    def forget(self, key):
         """Forget a finished key and its result so it can be submitted again.
 
         Return False while the job is still queued or running.

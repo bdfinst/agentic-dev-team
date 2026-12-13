@@ -26,8 +26,8 @@ def move(source, target, amount):
 
     Both account locks are held for the whole move, taken in id order.
     """
-    lower_id, high = _ordered(source, target)
-    with lower_id.lock, high.lock:
+    lower_account, high = _ordered(source, target)
+    with lower_account.lock, high.lock:
         if source.balance < amount:
             return False
         source.balance -= amount
