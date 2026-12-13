@@ -1,6 +1,6 @@
 {
   "fixture": "lv-st-gradebook-nesting-depth-2",
-  "description": "Generated from lv-st-gradebook: the guard clauses of `count_passing` become four nested levels; a correct review reports nesting-depth-rules-line-48.",
+  "description": "Generated from lv-st-gradebook: the guard clauses of `count_passing` become four nested levels; a correct review reports nesting-depth-rules-line-58.",
   "applicableAgents": [
     "structure-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "nesting-depth-rules-line-48",
+          "id": "nesting-depth-rules-line-58",
           "anyOf": [
             "nest",
             "depth",
@@ -40,11 +40,11 @@
             "places": [
               {
                 "file": "grades/rules.py",
-                "line": 48
+                "line": 58
               },
               {
                 "file": "grades/rules.py",
-                "line": 51
+                "line": 61
               }
             ],
             "within": 5

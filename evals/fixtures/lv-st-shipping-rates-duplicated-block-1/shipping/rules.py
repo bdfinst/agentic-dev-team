@@ -18,12 +18,22 @@ def round_up_half(kilos: float) -> float:
     return rounded
 
 
+def has_weight(parcel: Parcel) -> bool:
+    """Return whether the parcel has a positive weight."""
+    return parcel.weight_kg > 0
+
+
+def is_served(parcel: Parcel) -> bool:
+    """Return whether the parcel's zone has a rate."""
+    return parcel.zone in ZONE_RATES
+
+
 def check_parcel(parcel: Parcel) -> list[str]:
     """Return the reasons a parcel cannot be shipped; empty when it can."""
     problems = []
-    if parcel.weight_kg <= 0:
+    if not has_weight(parcel):
         problems.append("weight must be positive")
-    if parcel.zone not in ZONE_RATES:
+    if not is_served(parcel):
         problems.append(f"zone {parcel.zone} is not served")
     return problems
 
@@ -32,9 +42,9 @@ def base_total(parcels: list[Parcel]) -> float:
     """Sum the weight-based charge of every shippable parcel."""
     total = 0.0
     for parcel in parcels:
-        if parcel.weight_kg <= 0:
+        if not has_weight(parcel):
             continue
-        if parcel.zone not in ZONE_RATES:
+        if not is_served(parcel):
             continue
         if parcel.is_oversized:
             continue
@@ -52,9 +62,9 @@ def count_surcharged(parcels: list[Parcel]) -> int:
     """Count the shippable parcels that carry a handling surcharge."""
     count = 0
     for parcel in parcels:
-        if parcel.zone not in ZONE_RATES:
+        if not is_served(parcel):
             continue
-        if parcel.weight_kg <= 0:
+        if not has_weight(parcel):
             continue
         if parcel.is_fragile or parcel.is_oversized:
             count += 1

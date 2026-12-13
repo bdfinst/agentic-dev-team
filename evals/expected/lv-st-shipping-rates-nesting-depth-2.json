@@ -1,6 +1,6 @@
 {
   "fixture": "lv-st-shipping-rates-nesting-depth-2",
-  "description": "Generated from lv-st-shipping-rates: the guard clauses of `count_surcharged` become four nested levels; a correct review reports nesting-depth-rules-line-49.",
+  "description": "Generated from lv-st-shipping-rates: the guard clauses of `count_surcharged` become four nested levels; a correct review reports nesting-depth-rules-line-59.",
   "applicableAgents": [
     "structure-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "nesting-depth-rules-line-49",
+          "id": "nesting-depth-rules-line-59",
           "anyOf": [
             "nest",
             "depth",
@@ -40,11 +40,11 @@
             "places": [
               {
                 "file": "shipping/rules.py",
-                "line": 49
+                "line": 59
               },
               {
                 "file": "shipping/rules.py",
-                "line": 52
+                "line": 62
               }
             ],
             "within": 5
