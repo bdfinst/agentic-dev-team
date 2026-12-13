@@ -23,12 +23,14 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import math
 import os
 import secrets
 import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import reduce
 from pathlib import Path
@@ -291,6 +293,18 @@ def cmd_start_run(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def signal_clock() -> Callable[[], float]:
+    """The clock the signals read: `DEV_TEAM_TIER_CLOCK` as a fixed time when it
+    is a finite number, else the wall clock."""
+    try:
+        fixed = float(os.environ.get(contract.CLOCK_ENV_VAR, ""))
+    except ValueError:
+        return time.time
+    if not math.isfinite(fixed):
+        return time.time
+    return lambda: fixed
+
+
 def build_ctx(
     args: argparse.Namespace,
     model: tier_ladder.AgentModel,
@@ -309,7 +323,7 @@ def build_ctx(
         start_tier=model.declared,
         failed_attempt_tier=args.failed_attempt_tier,
         evidence_dir=evidence_dir,
-        clock=time.time,
+        clock=signal_clock(),
         root=root,
         outcome_reader=tier_log.lazy_rows(root, tier_log.KIND_OUTCOME),
     )

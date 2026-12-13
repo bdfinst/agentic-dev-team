@@ -10,6 +10,8 @@ importing this module, so `cli` and `runner` resolve for every importer.
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -164,3 +166,35 @@ class RetryFakeIsolatedDispatch:
         cmd += ["--resume", session_id] if resume else ["--session-id", session_id]
         cmd += ["--output-format", "json", "--model", model]
         return cmd
+
+
+def init_git_repo(path: Path) -> None:
+    """An empty git repository at `path` (created if absent)."""
+    path.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-q"], cwd=path, check=True)
+
+
+def commit_file_at(repo: Path, name: str, content: str, when: float) -> None:
+    """Commit `name` with `content`, authored and committed at epoch `when`.
+
+    Signing is switched off so a developer's global `commit.gpgsign` cannot
+    make a fixture commit fail or prompt."""
+    stamp = f"{int(when)} +0000"
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_DATE": stamp,
+        "GIT_COMMITTER_DATE": stamp,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.com",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.com",
+    }
+    (repo / name).parent.mkdir(parents=True, exist_ok=True)
+    (repo / name).write_text(content, encoding="utf-8")
+    subprocess.run(["git", "add", name], cwd=repo, check=True, env=env)
+    subprocess.run(
+        ["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", content.strip()],
+        cwd=repo,
+        check=True,
+        env=env,
+    )

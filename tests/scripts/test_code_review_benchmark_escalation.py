@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import tempfile
 import types
 from pathlib import Path
 from typing import Any
@@ -26,7 +27,9 @@ import report
 import runner
 from _code_review_benchmark_test_helpers import (
     RetryFakeIsolatedDispatch,
+    commit_file_at,
     dispatch_result,
+    init_git_repo,
     make_case,
     make_review_json,
     patch_run_dependencies,
@@ -81,7 +84,10 @@ class _StaleEscalationEnvDispatch(RetryFakeIsolatedDispatch):
 
 
 def _dispatch_env(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, escalation: str | None
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    escalation: str | None,
+    review_dir: Path | None = None,
 ) -> dict[str, str]:
     """The env the real dispatch closure hands to the `claude` subprocess."""
     seen: list[dict[str, str]] = []
@@ -103,7 +109,7 @@ def _dispatch_env(
     dispatch = runner.make_isolated_dispatch_fn(
         escalation=escalation, retry_on_unparseable=False
     )
-    dispatch("/code-review --json", str(tmp_path))
+    dispatch("/code-review --json", str(review_dir or tmp_path))
     return seen[0]
 
 
@@ -133,9 +139,12 @@ def test_the_benchmark_arms_and_env_var_are_the_flag_escalate_tier_reads() -> No
         Path(__file__).resolve().parents[2] / "plugins" / "dev-team" / "scripts" / "lib"
     )
     sys.path.insert(0, str(lib))
+    from tier_log import TIER_LOG_RELPATH
     from tier_signals import contract
 
+    assert runner.TIER_LOG_RELPATH == TIER_LOG_RELPATH
     assert runner.ESCALATION_ENV_VAR == contract.ESCALATION_ENV_VAR
+    assert runner.CLOCK_ENV_VAR == contract.CLOCK_ENV_VAR
     assert (report.ARM_ON, report.ARM_OFF) == (
         contract.MODE_ON,
         contract.MODE_OFF,
@@ -731,3 +740,243 @@ def test_cli_single_arm_run_exits_zero_and_names_the_missing_arm(
 
     assert exit_code == 0
     assert capsys.readouterr().err.splitlines()[-1].endswith("missing arm(s): on")
+
+
+COMMIT_TIME = 1500000000
+
+
+@pytest.fixture
+def private_tmp(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """Point `tempfile` at a directory the test owns, so the scoped review dirs
+    the runner creates are visible to assertions and removed with `tmp_path`."""
+    sandbox = tmp_path / "tmp"
+    sandbox.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(sandbox))
+    return sandbox
+
+
+def _checkout_with_dated_commit(tmp_path: Path) -> Path:
+    checkout = tmp_path / "checkout"
+    init_git_repo(checkout)
+    commit_file_at(checkout, "keep.js", "a\n", COMMIT_TIME)
+    commit_file_at(checkout, "other.js", "b\n", COMMIT_TIME)
+    return checkout
+
+
+def test_scoped_review_dir_of_a_git_checkout_keeps_the_history(
+    tmp_path: Path, private_tmp: Path
+) -> None:
+    checkout = _checkout_with_dated_commit(tmp_path)
+    scoped = runner._scoped_review_dir("fix-only", str(checkout), ["keep.js"])
+    assert scoped is not None
+    assert runner.git_stdout(scoped, "log", "-1", "--format=%ct") == str(COMMIT_TIME)
+
+
+def test_scoped_review_dir_of_a_git_checkout_holds_only_the_fix_files(
+    tmp_path: Path, private_tmp: Path
+) -> None:
+    checkout = _checkout_with_dated_commit(tmp_path)
+    scoped = runner._scoped_review_dir("fix-only", str(checkout), ["keep.js"])
+    assert scoped is not None
+    assert sorted(p.name for p in Path(scoped).iterdir() if p.name != ".git") == [
+        "keep.js"
+    ]
+
+
+def test_scoped_review_dir_does_not_check_out_a_same_named_file_deeper_in_the_tree(
+    tmp_path: Path, private_tmp: Path
+) -> None:
+    checkout = tmp_path / "checkout"
+    init_git_repo(checkout)
+    commit_file_at(checkout, "index.js", "root\n", COMMIT_TIME)
+    commit_file_at(checkout, "lib/router/index.js", "deep\n", COMMIT_TIME)
+    scoped = runner._scoped_review_dir("fix-only", str(checkout), ["index.js"])
+    assert scoped is not None
+    assert not (Path(scoped) / "lib").exists()
+
+
+def test_scoped_review_dir_falls_back_to_a_plain_copy_when_git_is_unusable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, private_tmp: Path
+) -> None:
+    checkout = _checkout_with_dated_commit(tmp_path)
+
+    def failing_git(*args: Any, **kwargs: Any) -> None:
+        raise subprocess.CalledProcessError(128, "git")
+
+    # double-waiver: B1 — _run_process wraps the git subprocess
+    monkeypatch.setattr(runner, "_run_process", failing_git)
+    scoped = runner._scoped_review_dir("fix-only", str(checkout), ["keep.js"])
+    assert scoped is not None
+    assert (Path(scoped) / "keep.js").is_file()
+    assert not (Path(scoped) / ".git").exists()
+
+
+def test_scoped_review_dir_checks_out_a_file_named_with_pattern_characters(
+    tmp_path: Path, private_tmp: Path
+) -> None:
+    checkout = tmp_path / "checkout"
+    init_git_repo(checkout)
+    commit_file_at(checkout, "pages/[id].js", "named\n", COMMIT_TIME)
+    commit_file_at(checkout, "pages/i.js", "decoy\n", COMMIT_TIME)
+    scoped = runner._scoped_review_dir("fix-only", str(checkout), ["pages/[id].js"])
+    assert scoped is not None
+    assert sorted(p.name for p in (Path(scoped) / "pages").iterdir()) == ["[id].js"]
+
+
+def test_the_scoped_review_repo_carries_no_tags(
+    tmp_path: Path, private_tmp: Path
+) -> None:
+    checkout = _checkout_with_dated_commit(tmp_path)
+    runner.git_stdout(str(checkout), "-c", "tag.gpgsign=false", "tag", "Bug-1")
+    scoped = runner._scoped_review_dir("fix-only", str(checkout), ["keep.js"])
+    assert scoped is not None
+    assert runner.git_stdout(scoped, "tag") == ""
+
+
+def test_a_failed_clone_leaves_no_scoped_dir_behind(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, private_tmp: Path
+) -> None:
+    checkout = _checkout_with_dated_commit(tmp_path)
+    real_run = subprocess.run
+    calls: list[str] = []
+
+    def fail_on_clone(cmd: list[str], **kwargs: Any) -> Any:
+        calls.append(cmd[1])
+        if cmd[1] == "clone":
+            raise subprocess.CalledProcessError(128, cmd)
+        return real_run(cmd, **kwargs)
+
+    # double-waiver: B1 — _run_process wraps the git subprocess
+    monkeypatch.setattr(runner, "_run_process", fail_on_clone)
+    with pytest.raises(subprocess.CalledProcessError):
+        runner._build_scoped_repo(str(checkout), ["keep.js"])
+    assert "clone" in calls
+    assert list(private_tmp.iterdir()) == []
+
+
+@pytest.mark.parametrize("arm", ["on", "off"])
+def test_an_escalation_arm_dispatch_pins_the_clock_to_the_review_dirs_head_commit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, arm: str
+) -> None:
+    checkout = _checkout_with_dated_commit(tmp_path)
+    env = _dispatch_env(monkeypatch, tmp_path, arm, review_dir=checkout)
+    assert env[runner.CLOCK_ENV_VAR] == str(COMMIT_TIME)
+
+
+def test_a_dispatch_without_an_arm_leaves_the_clock_unset(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    checkout = _checkout_with_dated_commit(tmp_path)
+    env = _dispatch_env(monkeypatch, tmp_path, None, review_dir=checkout)
+    assert runner.CLOCK_ENV_VAR not in env
+
+
+def test_review_clock_is_the_review_dirs_head_commit_date(tmp_path: Path) -> None:
+    checkout = _checkout_with_dated_commit(tmp_path)
+    env: dict[str, str] = {}
+    runner._apply_review_clock(env, str(checkout))
+    assert env == {runner.CLOCK_ENV_VAR: str(COMMIT_TIME)}
+
+
+def test_review_clock_is_left_unset_outside_a_git_repository(tmp_path: Path) -> None:
+    env = {runner.CLOCK_ENV_VAR: "stale"}
+    runner._apply_review_clock(env, str(tmp_path))
+    assert runner.CLOCK_ENV_VAR not in env
+
+
+def _review_dir_with_tier_log(root: Path, *rows: str) -> Path:
+    review_dir = root / "review"
+    log = review_dir / ".claude" / "metrics" / "model-tiers.jsonl"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    return review_dir
+
+
+def _save_rows(tmp_path: Path, review_dir: Path, name: str) -> list[dict[str, Any]]:
+    raw_dir = tmp_path / "results" / "raw"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    runner._save_tier_rows(str(review_dir), raw_dir / f"{name}.txt")
+    saved = (tmp_path / "results" / "model-tiers.jsonl").read_text(encoding="utf-8")
+    return [json.loads(line) for line in saved.splitlines()]
+
+
+def test_review_saves_the_dispatchs_tier_rows_tagged_with_the_case(
+    tmp_path: Path,
+) -> None:
+    review_dir = _review_dir_with_tier_log(
+        tmp_path, json.dumps({"agent": "doc-review", "mode": "on"}), "not json"
+    )
+    assert _save_rows(tmp_path, review_dir, "bugsjs-Express-1-fixed") == [
+        {
+            "agent": "doc-review",
+            "mode": "on",
+            "case": "bugsjs-Express-1-fixed",
+            "arm": "on",
+        }
+    ]
+
+
+def test_a_case_run_again_replaces_its_saved_tier_rows(tmp_path: Path) -> None:
+    review_dir = _review_dir_with_tier_log(tmp_path, json.dumps({"agent": "a"}))
+    other = _review_dir_with_tier_log(tmp_path / "other", json.dumps({"agent": "b"}))
+    _save_rows(tmp_path, review_dir, "bugsjs-Express-1")
+    _save_rows(tmp_path, other, "bugsjs-Express-1-fixed")
+    rows = _save_rows(tmp_path, review_dir, "bugsjs-Express-1")
+    assert sorted((r["case"], r["agent"]) for r in rows) == [
+        ("bugsjs-Express-1", "a"),
+        ("bugsjs-Express-1-fixed", "b"),
+    ]
+
+
+def test_the_second_arm_keeps_the_first_arms_rows_for_the_same_case(
+    tmp_path: Path,
+) -> None:
+    off = _review_dir_with_tier_log(tmp_path / "off", json.dumps({"mode": "off"}))
+    on = _review_dir_with_tier_log(tmp_path / "on", json.dumps({"mode": "on"}))
+    _save_rows(tmp_path, off, "bugsjs-Express-1")
+    rows = _save_rows(tmp_path, on, "bugsjs-Express-1")
+    assert sorted(r["arm"] for r in rows) == ["off", "on"]
+
+
+def test_the_scoped_review_repo_has_no_branch_or_remote_ref(
+    tmp_path: Path, private_tmp: Path
+) -> None:
+    checkout = _checkout_with_dated_commit(tmp_path)
+    scoped = runner._scoped_review_dir("fix-only", str(checkout), ["keep.js"])
+    assert scoped is not None
+    assert runner.git_stdout(scoped, "for-each-ref") == ""
+
+
+def test_a_failing_git_log_leaves_an_inherited_clock_unset(tmp_path: Path) -> None:
+    init_git_repo(tmp_path)  # a repository with no commit, so `git log` fails
+    env = {runner.CLOCK_ENV_VAR: "stale"}
+    runner._apply_review_clock(env, str(tmp_path))
+    assert runner.CLOCK_ENV_VAR not in env
+
+
+def test_a_review_revision_saves_the_dispatchs_tier_rows(tmp_path: Path) -> None:
+    review_dir = tmp_path / "review"
+    raw_dir = tmp_path / "results" / "raw"
+    raw_dir.mkdir(parents=True)
+
+    def dispatch(prompt: str, cwd: str) -> dict[str, Any]:
+        log = Path(cwd) / runner.TIER_LOG_RELPATH
+        log.parent.mkdir(parents=True)
+        log.write_text(json.dumps({"agent": "doc-review"}) + "\n", encoding="utf-8")
+        return {"raw_stdout": "", "result_text": None}
+
+    review_dir.mkdir()
+    runner._review_revision(dispatch, str(review_dir), raw_dir / "bugsjs-Express-1.txt")
+    saved = (tmp_path / "results" / "model-tiers.jsonl").read_text(encoding="utf-8")
+    assert json.loads(saved) == {
+        "agent": "doc-review",
+        "case": "bugsjs-Express-1",
+        "arm": None,
+    }
+
+
+def test_review_without_a_tier_log_saves_nothing(tmp_path: Path) -> None:
+    raw_dir = tmp_path / "results" / "raw"
+    raw_dir.mkdir(parents=True)
+    runner._save_tier_rows(str(tmp_path), raw_dir / "bugsjs-Express-1.txt")
+    assert not (tmp_path / "results" / "model-tiers.jsonl").exists()

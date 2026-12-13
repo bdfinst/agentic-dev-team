@@ -1613,3 +1613,61 @@ def test_collect_with_an_unrecorded_key_writes_no_recorder_file(
     assert collected.returncode == EXIT_OK, collected.stderr
     assert (evidence / "numstat.txt").exists()
     assert not (evidence / "recorder.json").exists()
+
+
+def test_signal_clock_reads_the_fixed_time_from_the_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(contract.CLOCK_ENV_VAR, "1500000000.5")
+    assert escalate_tier.signal_clock()() == 1500000000.5
+
+
+@pytest.mark.parametrize("raw", ["", "soon", "nan", "inf", "-inf"])
+def test_signal_clock_uses_the_wall_clock_unless_the_env_is_a_finite_number(
+    monkeypatch: pytest.MonkeyPatch, raw: str
+) -> None:
+    monkeypatch.setenv(contract.CLOCK_ENV_VAR, raw)
+    assert escalate_tier.signal_clock() is time.time
+
+
+def test_signal_clock_uses_the_wall_clock_when_the_env_is_unset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(contract.CLOCK_ENV_VAR, raising=False)
+    assert escalate_tier.signal_clock() is time.time
+
+
+def _decide_ctx(tmp_path: Path) -> contract.Ctx:
+    args = escalate_tier.build_parser().parse_args(
+        [
+            "decide",
+            "--run-id",
+            "r",
+            "--agent",
+            "correctness-review",
+            "--skill",
+            "code-review",
+            "--task-type",
+            "correctness-review:code-review",
+            "--dispatch-kind",
+            "review",
+            "--scope-file",
+            "a.js",
+        ]
+    )
+    model = escalate_tier.read_agent_model("correctness-review")
+    return escalate_tier.build_ctx(args, model, tmp_path, tmp_path)
+
+
+def test_decide_context_reads_the_pinned_clock(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(contract.CLOCK_ENV_VAR, "1500000000")
+    assert _decide_ctx(tmp_path).clock() == 1500000000.0
+
+
+def test_decide_context_uses_the_wall_clock_when_no_clock_is_pinned(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv(contract.CLOCK_ENV_VAR, raising=False)
+    assert _decide_ctx(tmp_path).clock is time.time

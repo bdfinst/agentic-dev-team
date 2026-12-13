@@ -26,7 +26,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -36,7 +37,7 @@ import scorer
 
 _FENCE_RE = re.compile(r"```(?:json)?\s*\n(.*?)\n```", re.DOTALL)
 
-# `/code-review --json`'s `issues[].severity` enum, mapped onto
+# `/dev-team:code-review --json`'s `issues[].severity` enum, mapped onto
 # `review-value.jsonl`'s `severity_breakdown` counts (#1256).
 _SEVERITY_TO_BREAKDOWN_KEY = {
     "error": "errors",
@@ -72,18 +73,24 @@ FIXED_DISPATCH_FAILED_REASON = "fixed dispatch failed (timeout or error)"
 FIXED_SCORING_ERROR_REASON = "fixed scoring error"
 
 
-def _touches_recognized_source(files: list[str], language: str) -> bool:
-    """True unless `language` has a recognized-extension mapping and none of
-    `files` match it.
+def recognized_source_files(files: Iterable[str], language: str) -> list[str]:
+    """The `files` a reviewer treats as source for `language`.
 
-    An unmapped `language` returns True (safe default) so a future adapter
+    An unmapped `language` returns every file (safe default) so a future adapter
     for a language not yet in `_SOURCE_EXTENSIONS` never has all its cases
-    silently skipped by this check.
+    silently skipped by the check built on this.
     """
     extensions = _SOURCE_EXTENSIONS.get(language)
     if not extensions:
-        return True
-    return any(f.endswith(extensions) for f in files)
+        return list(files)
+    return [f for f in files if f.endswith(extensions)]
+
+
+def _touches_recognized_source(files: list[str], language: str) -> bool:
+    """True unless `language` is mapped and none of `files` is source for it."""
+    return not _SOURCE_EXTENSIONS.get(language) or bool(
+        recognized_source_files(files, language)
+    )
 
 
 def _resolve_ground_truth_hunks(
@@ -105,9 +112,9 @@ def _resolve_ground_truth_hunks(
 
 
 def _extract_review_json(result_text: str | None) -> dict[str, Any] | None:
-    """Parse `/code-review --json`'s payload out of a dispatch's final text.
+    """Parse `/dev-team:code-review --json`'s payload out of a dispatch's final text.
 
-    `/code-review --json` is contractually supposed to print the payload
+    `/dev-team:code-review --json` is contractually supposed to print the payload
     and nothing else, but models sometimes narrate first, e.g. "Emitting
     the required aggregated JSON per contract:\n\n```json\n{...}" (#963,
     confirmed live — 40% of an early real sweep was lost to exactly this).
@@ -134,12 +141,75 @@ def _extract_review_json(result_text: str | None) -> dict[str, Any] | None:
         return None
 
 
+def _agents(review_json: dict[str, Any]) -> list[dict[str, Any]]:
+    """The payload's `agents[]` entries that are objects; anything else is dropped."""
+    agents = review_json.get("agents")
+    return (
+        [a for a in agents if isinstance(a, dict)] if isinstance(agents, list) else []
+    )
+
+
+def _agent_issues(agent: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """An agent's `issues[]` objects, or None when `issues` is a tally.
+
+    Live payloads sometimes give a count (`0`) or a severity tally
+    (`{"error": 0, "warning": 6}`) instead of the list the contract names; the
+    findings behind such a tally are not recoverable from that agent's entry.
+    An entry with no `issues` key has no issues.
+    """
+    issues = agent.get("issues", [])
+    if not isinstance(issues, list):
+        return None
+    return [i for i in issues if isinstance(i, dict)]
+
+
+def _empty_breakdown() -> dict[str, int]:
+    return dict.fromkeys(_SEVERITY_TO_BREAKDOWN_KEY.values(), 0)
+
+
+def _issue_tally(agent: dict[str, Any]) -> tuple[int, dict[str, int]]:
+    """`(issues found, severity breakdown)` for an agent that reported a tally."""
+    tally = agent.get("issues")
+    breakdown = _empty_breakdown()
+    if isinstance(tally, dict):
+        for severity, count in tally.items():
+            key = _SEVERITY_TO_BREAKDOWN_KEY.get(severity)
+            if key and isinstance(count, int) and not isinstance(count, bool):
+                breakdown[key] += count
+        return sum(breakdown.values()), breakdown
+    if isinstance(tally, int) and not isinstance(tally, bool):
+        return tally, breakdown
+    return 0, breakdown
+
+
+def _issue_counts(agent: dict[str, Any]) -> tuple[int, dict[str, int]]:
+    """`(issues found, severity breakdown)` for an agent, listed or tallied."""
+    issues = _agent_issues(agent)
+    if issues is None:
+        return _issue_tally(agent)
+    breakdown = _empty_breakdown()
+    for issue in issues:
+        key = _SEVERITY_TO_BREAKDOWN_KEY.get(issue.get("severity"))
+        if key:
+            breakdown[key] += 1
+    return len(issues), breakdown
+
+
 def _flatten_findings(review_json: dict[str, Any]) -> list[dict[str, Any]]:
-    """Flatten the aggregated JSON's `agents[].issues[]` into scorable findings."""
+    """Flatten the aggregated JSON's `agents[].issues[]` into scorable findings.
+
+    When any agent reported `issues` as a tally instead of a list, its findings
+    are recovered from `topFindings[]` (credited to the first agent that entry names)
+    so a contract-violating payload does not score as a clean review.
+    """
     findings: list[dict[str, Any]] = []
-    for agent in review_json.get("agents", []) or []:
-        agent_name = agent.get("agentName")
-        for issue in agent.get("issues", []) or []:
+    has_tallied_issues = False
+    for agent in _agents(review_json):
+        issues = _agent_issues(agent)
+        if issues is None:
+            has_tallied_issues = True
+            continue
+        for issue in issues:
             findings.append(
                 {
                     "file": issue.get("file"),
@@ -147,7 +217,30 @@ def _flatten_findings(review_json: dict[str, Any]) -> list[dict[str, Any]]:
                     "severity": issue.get("severity"),
                     "confidence": issue.get("confidence"),
                     "message": issue.get("message"),
-                    "agentName": agent_name,
+                    "agentName": agent.get("agentName"),
+                }
+            )
+    top_findings = review_json.get("topFindings")
+    if has_tallied_issues and isinstance(top_findings, list):
+        seen = {(f["file"], f["line"], f["message"]) for f in findings}
+        for entry in top_findings:
+            if not isinstance(entry, dict):
+                continue
+            key = (entry.get("file"), entry.get("line"), entry.get("message"))
+            if key in seen:
+                continue
+            seen.add(key)
+            agent_names = entry.get("agents")
+            findings.append(
+                {
+                    "file": entry.get("file"),
+                    "line": entry.get("line"),
+                    "severity": entry.get("severity"),
+                    "confidence": entry.get("confidence"),
+                    "message": entry.get("message"),
+                    "agentName": agent_names[0]
+                    if isinstance(agent_names, list) and agent_names
+                    else None,
                 }
             )
     return findings
@@ -161,7 +254,7 @@ def emit_review_value_rows(
 ) -> None:
     """Append one `review-value.jsonl` row per dispatched lens (#2051).
 
-    Written BY MECHANISM straight from the parsed `/code-review --json`
+    Written BY MECHANISM straight from the parsed `/dev-team:code-review --json`
     payload's `agents[]` list -- which names every agent the panel actually
     dispatched, whether or not it found anything -- rather than by agent
     instruction, the collection bias #2019/#1512 documented in the live
@@ -188,16 +281,11 @@ def emit_review_value_rows(
     results_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     with open(results_dir / "review-value.jsonl", "a", encoding="utf-8") as fh:
-        for agent in review_json.get("agents", []) or []:
+        for agent in _agents(review_json):
             agent_name = agent.get("agentName")
             if not agent_name:
                 continue
-            issues = agent.get("issues", []) or []
-            breakdown = {"errors": 0, "warnings": 0, "suggestions": 0}
-            for issue in issues:
-                key = _SEVERITY_TO_BREAKDOWN_KEY.get(issue.get("severity"))
-                if key:
-                    breakdown[key] += 1
+            issues_found, breakdown = _issue_counts(agent)
             row = {
                 "timestamp": timestamp,
                 "source": "harness",
@@ -205,7 +293,7 @@ def emit_review_value_rows(
                 "project": case["project"],
                 "bug_id": case["bug_id"],
                 "agents_run": [agent_name],
-                "issues_found": len(issues),
+                "issues_found": issues_found,
                 "severity_breakdown": breakdown,
                 "outcome": "no-op",  # the harness never applies fixes
                 "diff_shape": diff_shape,
@@ -247,9 +335,84 @@ def _build_scoped_dir(checkout_dir: str, files: list[str]) -> str:
     return scoped
 
 
+# Bound at import so a test that replaces `subprocess` for the dispatch does not
+# intercept the harness's own git calls.
+_run_process = subprocess.run
+ProcessError = subprocess.SubprocessError
+GIT_TIMEOUT_SECONDS = 300
+_GITIGNORE_METACHARACTERS = re.compile(r"([*?\[\]!#\\])")
+
+
+def git_stdout(cwd: str | Path, *args: str, timeout: int = GIT_TIMEOUT_SECONDS) -> str:
+    """Run `git <args>` in `cwd` and return its stripped stdout.
+
+    Raises `subprocess.CalledProcessError` on a non-zero exit and
+    `subprocess.TimeoutExpired` past `timeout`."""
+    completed = _run_process(
+        ["git", *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=True,
+    )
+    return completed.stdout.strip()
+
+
+def _sparse_pattern(path: str) -> str:
+    """A non-cone sparse-checkout pattern matching exactly `path` from the root.
+
+    Non-cone patterns follow gitignore rules: `index.js` alone also matches
+    `lib/router/index.js`. A leading `/` anchors it, and the metacharacters are
+    escaped so a path matches only itself."""
+    return "/" + _GITIGNORE_METACHARACTERS.sub(r"\\\1", path)
+
+
+def _build_scoped_repo(checkout_dir: str, files: list[str]) -> str:
+    """A shared clone of `checkout_dir` at its HEAD with only `files` checked out.
+
+    The review sees a real git repository with the project's full history, so
+    the tier signals that read history have something to read; the working
+    tree holds just the fix files, as the copied scope does. A failure removes
+    the half-built directory and re-raises."""
+    head = git_stdout(checkout_dir, "rev-parse", "HEAD")
+    scoped = tempfile.mkdtemp(prefix="crb-scope-")
+    try:
+        git_stdout(
+            scoped,
+            "clone",
+            "--quiet",
+            "--shared",
+            "--no-checkout",
+            "--no-tags",
+            checkout_dir,
+            ".",
+        )
+        git_stdout(
+            scoped,
+            "sparse-checkout",
+            "set",
+            "--no-cone",
+            "--",
+            *(_sparse_pattern(f) for f in files),
+        )
+        git_stdout(scoped, "checkout", "--quiet", head)
+        # Leave HEAD detached with no branch or remote ref, so no ref reaches
+        # a commit after the reviewed revision.
+        git_stdout(scoped, "remote", "remove", "origin")
+        for ref in git_stdout(scoped, "for-each-ref", "--format=%(refname)").split():
+            git_stdout(scoped, "update-ref", "-d", ref)
+    except BaseException:
+        shutil.rmtree(scoped, ignore_errors=True)
+        raise
+    return scoped
+
+
 def _scoped_review_dir(scope: str, checkout_dir: str, files: list[str]) -> str | None:
     """The directory a review runs over: the whole checkout for `full-repo`,
-    else a copy of just those `files` that are plain files in the checkout.
+    else just those `files` that are plain files in the checkout: a shared git
+    clone at HEAD with only those files in the working tree when the checkout is
+    a git repository, otherwise a plain copy.
 
     Returns `None` when there is nothing to review (a fix-only scope where no
     file is a plain file in the checkout). The caller must then skip the
@@ -260,6 +423,16 @@ def _scoped_review_dir(scope: str, checkout_dir: str, files: list[str]) -> str |
     plain_files = [f for f in files if _is_plain_file_in(checkout_dir, f)]
     if not plain_files:
         return None
+    if (Path(checkout_dir) / ".git").exists():
+        try:
+            return _build_scoped_repo(checkout_dir, plain_files)
+        except (OSError, ProcessError) as exc:
+            # No usable history: the history signals cannot fire in this review.
+            print(
+                f"warning: no git history for {checkout_dir} ({exc}); "
+                "reviewing a plain copy",
+                file=sys.stderr,
+            )
     return _build_scoped_dir(checkout_dir, plain_files)
 
 
@@ -294,17 +467,76 @@ def skip_record(
     }
 
 
+# Namespaced: a bare `/code-review` did not reach the plugin's agent roster in
+# the benchmark's dispatches (ADR 0049), so the prompt names the plugin's skill.
+REVIEW_SKILL = "/dev-team:code-review"
+
+
+TIER_LOG_RELPATH = Path(".claude") / "metrics" / "model-tiers.jsonl"
+TIER_ROWS_FILE = "model-tiers.jsonl"
+# Cases run on worker threads and share one saved log.
+_TIER_ROWS_LOCK = threading.Lock()
+
+
+def _save_tier_rows(review_dir: str, raw_path: Path) -> None:
+    """Save the review dir's tier-log rows to `<results>/model-tiers.jsonl`.
+
+    The dispatch writes its tier decisions inside the review dir, which the
+    runner deletes afterwards. Each row gets a `case` field (the raw file's
+    stem, `-fixed` for the fixed side) and an `arm` field (the escalation mode the
+    decisions logged). The file is a harness artifact:
+    `tier_report.py` reads only unmodified rows under `.claude/metrics/`, so it
+    cannot read this file. Rows already saved for the same case and arm are replaced, so a case
+    that `--resume` runs again is not counted twice and the other arm's rows
+    survive. A missing or unreadable
+    log saves nothing."""
+    try:
+        log_text = (Path(review_dir) / TIER_LOG_RELPATH).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return
+    case = raw_path.stem
+    rows = []
+    for line in log_text.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    if not rows:
+        return
+    arm = next((row["mode"] for row in rows if "mode" in row), None)
+    new_rows = [json.dumps({**row, "case": case, "arm": arm}) for row in rows]
+    saved_path = raw_path.parent.parent / TIER_ROWS_FILE
+    with _TIER_ROWS_LOCK:
+        try:
+            earlier = saved_path.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeDecodeError):
+            earlier = []
+        kept = [line for line in earlier if not _is_saved_row(line, case, arm)]
+        saved_path.write_text("\n".join([*kept, *new_rows]) + "\n", encoding="utf-8")
+
+
+def _is_saved_row(line: str, case: str, arm: str | None) -> bool:
+    try:
+        row = json.loads(line)
+    except ValueError:
+        return False
+    return isinstance(row, dict) and row.get("case") == case and row.get("arm") == arm
+
+
 def _review_revision(
     dispatch_fn: Callable[[str, str], dict[str, Any]],
     review_dir: str,
     raw_path: Path,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
-    """Dispatch `/code-review --json` over `review_dir`, save the raw output
+    """Dispatch `REVIEW_SKILL --json` over `review_dir`, save the raw output
     verbatim to `raw_path`, and return `(dispatch_result, parsed review JSON
     or None)`. Shared by the buggy and fixed sides so both review identically."""
-    prompt = f"/code-review --path {review_dir} --json"
+    prompt = f"{REVIEW_SKILL} --path {review_dir} --json"
     dispatch_result = dispatch_fn(prompt, review_dir) or {}
     raw_path.write_text(dispatch_result.get("raw_stdout") or "", encoding="utf-8")
+    _save_tier_rows(review_dir, raw_path)
     return dispatch_result, _extract_review_json(dispatch_result.get("result_text"))
 
 
@@ -628,7 +860,7 @@ def run_recorded_diff_case(
             "bug_id": case["bug_id"],
             "dispatched": True,
             "reason": None,
-            "review_value_rows": len(review_json.get("agents", []) or []),
+            "review_value_rows": len(_agents(review_json)),
             "raw_output_path": str(raw_path),
             "cost_usd": cost_usd,
         }
@@ -750,7 +982,7 @@ def _override_dev_team_plugin_path(home: Path, plugin_path: str) -> None:
     installed_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-# #999/#1002: a completed `/code-review --json` dispatch occasionally
+# #999/#1002: a completed `/dev-team:code-review --json` dispatch occasionally
 # narrates having emitted the JSON instead of actually emitting it, even
 # after PR #975 hardened the skill's step-7 wording to specifically forbid
 # this — confirmed independently on two more cases post-#975 (58-turn and
@@ -800,6 +1032,26 @@ def _parse_dispatch_wrapper(raw_stdout: str) -> dict[str, Any]:
 
 
 ESCALATION_ENV_VAR = "DEV_TEAM_TIER_ESCALATION"
+CLOCK_ENV_VAR = "DEV_TEAM_TIER_CLOCK"
+
+
+def _apply_review_clock(env: dict[str, str], review_dir: str) -> None:
+    """Pin the tier signals' clock to the review dir's HEAD commit date.
+
+    The change-history signals count commits in the 90 days before "now", so a
+    historical case reviewed today sees an empty window. A review dir that is
+    not a git repository leaves the clock unset, even if one was inherited."""
+    env.pop(CLOCK_ENV_VAR, None)
+    if not (Path(review_dir) / ".git").exists():
+        return
+    try:
+        env[CLOCK_ENV_VAR] = git_stdout(review_dir, "log", "-1", "--format=%ct", "HEAD")
+    except (OSError, ProcessError) as exc:
+        print(
+            f"warning: no commit date for {review_dir} ({exc}); "
+            "the history signals use the wall clock",
+            file=sys.stderr,
+        )
 
 
 def _apply_escalation_arm(env: dict[str, str], arm: str | None) -> None:
@@ -826,7 +1078,7 @@ def make_isolated_dispatch_fn(
 
     Reuses `isolated_dispatch`'s scrubbed-env / fresh-session-id isolation
     (the #842 fix) but — unlike `isolated_dispatch.run()` — keeps the
-    wrapper JSON's `result` field, which is where `/code-review --json`'s
+    wrapper JSON's `result` field, which is where `/dev-team:code-review --json`'s
     actual payload lives as the model's final text. Also carries over the
     operator's real Claude Code login (`copy_auth_state()`, #957) —
     unconditionally, unlike the standalone script's opt-in `--preserve-auth`
@@ -905,6 +1157,8 @@ def make_isolated_dispatch_fn(
             session_id = isolated_dispatch.new_session_id()
             env = isolated_dispatch.build_env(home)
             _apply_escalation_arm(env, escalation)
+            if escalation:
+                _apply_review_clock(env, cwd)
             cmd = isolated_dispatch.build_cmd(prompt, session_id, model, cwd=cwd)
             try:
                 proc = subprocess.run(
