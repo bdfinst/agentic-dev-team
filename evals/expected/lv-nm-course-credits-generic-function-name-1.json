@@ -1,6 +1,6 @@
 {
   "fixture": "lv-nm-course-credits-generic-function-name-1",
-  "description": "Generated from lv-nm-course-credits: `check_standing` is renamed `process_data`, a generic verb; a correct review reports generic-function-name-course_credits-line-50.",
+  "description": "Generated from lv-nm-course-credits: `compute_standing` is renamed `process_data`, a generic verb; a correct review reports generic-function-name-course_credits-line-50.",
   "applicableAgents": [
     "naming-review"
   ],
@@ -36,7 +36,7 @@
           ],
           "near": {
             "names": [
-              "check_standing",
+              "compute_standing",
               "process_data"
             ],
             "places": [
@@ -55,7 +55,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "generic-function-name:1",
         "seed": "lv-nm-course-credits",
-        "note": "Label follows from the mutation: `check_standing` is renamed `process_data`, a generic verb. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Intent: functions not describing action)."
+        "note": "Label follows from the mutation: `compute_standing` is renamed `process_data`, a generic verb. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Intent: functions not describing action)."
       }
     }
   }

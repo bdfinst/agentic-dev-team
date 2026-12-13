@@ -7,8 +7,8 @@ from dataclasses import dataclass
 REGULAR_HOURS_LIMIT = 40
 OVERTIME_MULTIPLIER = 1.5
 WITHHOLDING_RATE = 0.22
-BONUS_HOURS = 45
-BONUS_FRACTION = 0.05
+BONUS_THRESHOLD_HOURS = 45
+BONUS_RATE_FRACTION = 0.05
 ROUNDING_DIGITS = 2
 
 
@@ -58,9 +58,9 @@ def find_overtime_workers(sheets: list[TimeSheet]) -> list[str]:
     return [sheet.employee for sheet in sheets if _overtime_hours(sheet) > 0]
 
 
-def apply_bonus(sheet: TimeSheet) -> float:
+def calculate_bonus(sheet: TimeSheet) -> float:
     """Apply the attendance bonus to employees who worked long weeks."""
-    check = sheet.hours_worked >= BONUS_HOURS and not sheet.is_contractor
+    check = sheet.hours_worked >= BONUS_THRESHOLD_HOURS and not sheet.is_contractor
     if not check:
         return 0.0
-    return round(sheet.hourly_rate * BONUS_FRACTION, ROUNDING_DIGITS)
+    return round(sheet.hourly_rate * BONUS_RATE_FRACTION, ROUNDING_DIGITS)

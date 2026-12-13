@@ -74,7 +74,7 @@ def jittered(delay: float, spread: float = 0.2) -> float:
         spread (float): Fraction of the delay to vary by, from 0 to 1. Defaults to 0.2.
 
     Returns:
-        float: A value between delay minus the spread and delay plus the spread.
+        float: A value between delay * (1 - spread) and delay * (1 + spread).
     """
     return delay * (1 + random.uniform(-spread, spread))
 

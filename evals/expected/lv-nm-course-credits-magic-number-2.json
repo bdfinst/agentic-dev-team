@@ -35,7 +35,7 @@
           ],
           "near": {
             "names": [
-              "check_standing"
+              "compute_standing"
             ],
             "places": [
               {

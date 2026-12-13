@@ -60,3 +60,12 @@ def test_temperature_past_the_coldest_possible_value_is_rejected():
 def test_unknown_length_unit_is_rejected():
     with pytest.raises(ValueError, match="unknown length unit"):
         convert_length(1, "yd", "m")
+
+
+def test_kelvin_to_celsius_subtracts_the_offset():
+    assert convert_temperature(273.15, "K", "C") == pytest.approx(0)
+
+
+def test_unknown_target_length_unit_is_rejected():
+    with pytest.raises(ValueError, match="unknown length unit"):
+        convert_length(1, "m", "yd")

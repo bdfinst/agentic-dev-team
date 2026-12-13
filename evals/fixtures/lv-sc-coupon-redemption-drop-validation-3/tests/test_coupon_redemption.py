@@ -53,6 +53,12 @@ def test_the_last_allowed_redemption_succeeds():
     assert used.redemptions == MAX_REDEMPTIONS
 
 
+def test_the_hundredth_redemption_is_the_last():
+    _, used = redeem(coupon(redemptions=MAX_REDEMPTIONS - 1), ORDER_CENTS, ISSUED)
+    with pytest.raises(CouponError, match="exhausted"):
+        redeem(used, ORDER_CENTS, ISSUED)
+
+
 def test_a_redemption_past_the_maximum_is_refused():
     with pytest.raises(CouponError, match="exhausted"):
         redeem(coupon(redemptions=MAX_REDEMPTIONS), ORDER_CENTS, ISSUED)

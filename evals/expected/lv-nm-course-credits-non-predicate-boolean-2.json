@@ -1,6 +1,6 @@
 {
   "fixture": "lv-nm-course-credits-non-predicate-boolean-2",
-  "description": "Generated from lv-nm-course-credits: boolean `has_full_load` in classify_load is renamed `check`; a correct review reports non-predicate-boolean-course_credits-line-71.",
+  "description": "Generated from lv-nm-course-credits: boolean `has_full_load` in compute_load is renamed `check`; a correct review reports non-predicate-boolean-course_credits-line-71.",
   "applicableAgents": [
     "naming-review"
   ],
@@ -35,7 +35,7 @@
           "near": {
             "names": [
               "has_full_load",
-              "classify_load"
+              "compute_load"
             ],
             "places": [
               {
@@ -57,7 +57,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "non-predicate-boolean:2",
         "seed": "lv-nm-course-credits",
-        "note": "Label follows from the mutation: boolean `has_full_load` in classify_load is renamed `check`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Conventions: booleans missing is/has/can/should)."
+        "note": "Label follows from the mutation: boolean `has_full_load` in compute_load is renamed `check`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Conventions: booleans missing is/has/can/should)."
       }
     }
   }

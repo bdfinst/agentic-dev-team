@@ -38,8 +38,8 @@ def calculate_stay_cost(stay: Stay) -> float:
 
 def check_vaccination(stay: Stay) -> bool:
     """Verify that the vaccination is valid through the end of the stay."""
-    days_covered = (stay.check_out - stay.last_vaccinated).days
-    is_expired = days_covered > VACCINATION_VALID_DAYS
+    vaccination_age_days = (stay.check_out - stay.last_vaccinated).days
+    is_expired = vaccination_age_days > VACCINATION_VALID_DAYS
     return not is_expired
 
 

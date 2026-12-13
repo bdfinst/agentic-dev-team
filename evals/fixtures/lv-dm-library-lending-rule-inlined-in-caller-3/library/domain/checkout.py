@@ -68,7 +68,7 @@ class Checkout:
         return self.days_late * self.FEE_PER_DAY
 
     def can_renew(self) -> bool:
-        return self.renewals_left > 0 and not self.has_reservation
+        return self.is_on_loan and self.renewals_left > 0 and not self.has_reservation
 
     def loss_charge(self) -> float:
         return self.book_price * self.REPLACEMENT_MARKUP + self.late_fee

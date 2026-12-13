@@ -16,6 +16,8 @@ class Claim:
 
     def __init__(self, claim_id: str, repair_cost: float, deductible: float, within_warranty: bool) -> None:
         self._claim_id = claim_id
+        if repair_cost <= 0:
+            raise ValueError("repair cost must be positive")
         self._repair_cost = repair_cost
         self._deductible = deductible
         self._within_warranty = within_warranty
@@ -64,6 +66,8 @@ class Claim:
         return self.repair_cost - self.payout
 
     def approve(self) -> None:
+        if not self.is_filed:
+            raise ValueError("only a filed claim can be approved")
         if not self.is_covered():
             raise ValueError("the claim is not covered by the warranty")
         self._status = ClaimStatus.APPROVED

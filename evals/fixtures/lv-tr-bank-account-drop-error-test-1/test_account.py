@@ -64,3 +64,8 @@ def test_transfer_to_the_same_account_is_rejected():
     account = Account(1_000)
     with pytest.raises(ValueError, match="cannot transfer to the same account"):
         account.transfer_to(account, 100)
+
+
+def test_withdrawing_nothing_is_rejected():
+    with pytest.raises(ValueError, match="withdrawal must be positive"):
+        Account().withdraw(0)

@@ -12,5 +12,5 @@ def to_coupon_dto(coupon: Coupon) -> dict:
         "status": coupon.status.value,
         "remaining": coupon.remaining_value,
         "savings": coupon.savings_rate,
-        "redeemable": coupon.remaining_value > 0 and coupon.uses_left > 0,
+        "redeemable": coupon.is_active and coupon.remaining_value > 0 and coupon.uses_left > 0,
     }
