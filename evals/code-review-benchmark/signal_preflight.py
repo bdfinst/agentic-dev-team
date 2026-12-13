@@ -5,7 +5,8 @@ signal; a case that trips none cannot tell the arms apart. Costs no model spend.
 
 For each case the preflight clones the project once into the cache, checks out
 the buggy revision, and runs the real `escalate_tier` signals over the fix's
-source files. It reports two clocks:
+recognized source files (the files a reviewer examines; a changelog touched by
+every commit would otherwise fire `churn` on its own). It reports two clocks:
 
 - `live`: now, which is what a dispatch sees. The change-history signals look at
   the 90 days before now, so a project whose bugs are years old cannot fire
@@ -35,6 +36,7 @@ for _path in (_HERE, _SCRIPTS):
         sys.path.insert(0, str(_path))
 
 import escalate_tier
+import runner
 from adapters import bugsjs_adapter
 from adapters.common import BenchmarkCase
 from tier_signals import contract
@@ -97,10 +99,11 @@ def preflight_case(
 ) -> dict[str, Any]:
     """One row: the case's source files and the signals each clock fires."""
     hunks = bugsjs_adapter.ground_truth(case, str(clone_dir))
-    files = sorted({hunk.file for hunk in hunks})
+    extensions = runner._SOURCE_EXTENSIONS[case.language]
+    files = sorted({h.file for h in hunks if h.file.endswith(extensions)})
     row: dict[str, Any] = {"bug_id": case.bug_id, "files": files}
     if not files:
-        return row | {"live": [], "as_of": [], "skipped": "no source files"}
+        return row | {"live": [], "as_of": [], "skipped": "no recognized source files"}
     buggy_ref = bugsjs_adapter._bug_ref(case, "buggy")
     _git(["checkout", "--quiet", "--force", buggy_ref], clone_dir)
     as_of = commit_time(clone_dir, buggy_ref)

@@ -784,3 +784,42 @@ def test_review_clock_is_left_unset_outside_a_git_repository(tmp_path: Path) -> 
     env = {runner.CLOCK_ENV_VAR: "stale"}
     runner._apply_review_clock(env, str(tmp_path))
     assert runner.CLOCK_ENV_VAR not in env
+
+
+def test_review_saves_the_dispatchs_tier_rows_tagged_with_the_case(
+    tmp_path: Path,
+) -> None:
+    review_dir = tmp_path / "review"
+    log = review_dir / ".claude" / "metrics" / "model-tiers.jsonl"
+    log.parent.mkdir(parents=True)
+    log.write_text(
+        json.dumps({"agent": "doc-review", "mode": "on"}) + "\nnot json\n",
+        encoding="utf-8",
+    )
+    raw_dir = tmp_path / "results" / "raw"
+    raw_dir.mkdir(parents=True)
+    runner._review_revision(
+        lambda prompt, cwd: dispatch_result(make_review_json()),
+        str(review_dir),
+        raw_dir / "bugsjs-Express-1-fixed.txt",
+    )
+    saved = [
+        json.loads(line)
+        for line in (tmp_path / "results" / "model-tiers.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    assert saved == [
+        {"agent": "doc-review", "mode": "on", "case": "bugsjs-Express-1-fixed"}
+    ]
+
+
+def test_review_without_a_tier_log_saves_nothing(tmp_path: Path) -> None:
+    raw_dir = tmp_path / "results" / "raw"
+    raw_dir.mkdir(parents=True)
+    runner._review_revision(
+        lambda prompt, cwd: dispatch_result(make_review_json()),
+        str(tmp_path),
+        raw_dir / "bugsjs-Express-1.txt",
+    )
+    assert not (tmp_path / "results" / "model-tiers.jsonl").exists()

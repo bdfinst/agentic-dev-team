@@ -396,6 +396,34 @@ def skip_record(
 REVIEW_SKILL = "/dev-team:code-review"
 
 
+TIER_LOG_RELPATH = Path(".claude") / "metrics" / "model-tiers.jsonl"
+TIER_ROWS_FILE = "model-tiers.jsonl"
+
+
+def _save_tier_rows(review_dir: str, raw_path: Path) -> None:
+    """Append the review dir's tier-log rows to `<results>/model-tiers.jsonl`.
+
+    The dispatch writes its tier decisions inside the review dir, which the
+    runner deletes afterwards. Each row gets a `case` field (the raw file's
+    stem, `-fixed` for the fixed side) so `tier_report.py` can read the sweep
+    from one log. A missing or unreadable log saves nothing."""
+    try:
+        lines = (Path(review_dir) / TIER_LOG_RELPATH).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return
+    rows = []
+    for line in lines.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            rows.append(json.dumps({**row, "case": raw_path.stem}))
+    if rows:
+        with open(raw_path.parent.parent / TIER_ROWS_FILE, "a", encoding="utf-8") as fh:
+            fh.write("\n".join(rows) + "\n")
+
+
 def _review_revision(
     dispatch_fn: Callable[[str, str], dict[str, Any]],
     review_dir: str,
@@ -407,6 +435,7 @@ def _review_revision(
     prompt = f"{REVIEW_SKILL} --path {review_dir} --json"
     dispatch_result = dispatch_fn(prompt, review_dir) or {}
     raw_path.write_text(dispatch_result.get("raw_stdout") or "", encoding="utf-8")
+    _save_tier_rows(review_dir, raw_path)
     return dispatch_result, _extract_review_json(dispatch_result.get("result_text"))
 
 

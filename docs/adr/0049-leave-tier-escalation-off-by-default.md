@@ -12,25 +12,28 @@ Accepted
 
 Two instruments exist: the `/code-review` benchmark (`cli.py --escalation-arm off|on`, then `--report-only`) and `plugins/dev-team/scripts/tier_report.py`, which reads `.claude/metrics/model-tiers.jsonl`.
 
-The first live run of the benchmark found two harness defects, both fixed before the measurement below:
+The first live runs of the benchmark found four harness defects, all fixed before the measurement below:
 
 - The dispatch sent a bare `/code-review`. That resolves to Claude Code's built-in review, not the plugin's agent roster, so no agent dispatch could escalate. The harness now sends `/dev-team:code-review`.
 - A review that reported an agent's `issues` as a count or tally crashed the finding parser. The parser now recovers those findings from `topFindings`.
+- The change-history signals count commits in the 90 days before now, and the review directory was a plain copy with no git. A historical case could never fire `churn` or `fix-churn`. `escalate_tier.py` now reads `DEV_TEAM_TIER_CLOCK` as a fixed now, and the harness builds the review directory as a sparse shared clone and sets that clock to its HEAD commit date.
+- The review payload's `escalations` field is not a reliable record: bug 1 raised 9 of 12 agents in a dispatch whose report listed none. The harness now saves the dispatch's own tier log to `model-tiers.jsonl` in the results directory.
+
+`signal_preflight.py` runs the real signals over a case's recognized source files with no model spend.
 
 ## Measurement
 
-BugsJS Express, bugs 1, 3, 4, 5, 10, 11, 12, 13, 14, 15, one worker per arm, buggy and fixed revisions reviewed per case. Bugs 11, 12, and 13 touch no recognized source files and were skipped in both arms.
+BugsJS Express, bugs 1, 4, 5, 10, 14, 16, 19, 23, 26, 27, one worker per arm, buggy and fixed revisions reviewed per case. Bugs 16, 19, 23, 26, and 27 touch no recognized source files and were skipped in both arms.
 
 | Arm | Scored cases | Catch rate | Fixed-revision false-positive rate | Cost |
 | --- | --- | --- | --- | --- |
-| off | 6 | 4/6 (67%) | 5/6 (83%) | $20.49 |
-| on | 7 | 5/7 (71%) | 5/7 (71%) | $31.25 |
+| off | 5 | 4/5 (80%) | 5/5 (100%) | $17.52 |
+| on | 5 | 4/5 (80%) | 5/5 (100%) | $15.66 |
 
-- Bug 15 scored only in the on arm (the off arm returned unparseable JSON). On the six paired cases the catch rate is identical, 4/6 in each arm, and the same bugs (3 and 4) were missed.
-- The false-positive rate differs on one case (bug 1) of six.
-- The on arm cost $10.76 more. Most of it is bug 10 ($3.52 off, $7.09 on) and the extra bug 15 ($5.05). The `escalations` field of every on-arm review payload is empty: no signal fired and no dispatch was raised, so this cost difference is run-to-run variance, not an escalation cost.
-- The per-signal fire-rate table in the report is empty for the same reason.
-- No build-side data exists: no `model-tiers.jsonl` was found on this machine, so `tier_report.py` has nothing to report. Fire rate, escalated-attempt pass rate, and added cost for `/build` are unmeasured.
+- Two cases differ: bug 1 (hit off, miss on) and bug 4 (miss off, hit on). Catch rate and false-positive rate are equal. With five cases and run-to-run variance in both directions, neither difference is evidence.
+- The preflight, over source files only, finds a signal on 2 of 27 Express cases as of the buggy commit (bug 1: `churn` and `fix-churn`; bug 14: `churn`) and none on the live clock. A changelog (`History.md`) that every commit touches had made 22 of 27 look eligible; the review never examines it.
+- One dispatch of bug 1 with escalation on logged both signals firing for 12 of 12 agents, and 9 of 12 agents were raised to opus: the haiku agents by two tiers, the sonnet agents by one. Its cost was $2.92 against $2.44 and $4.11 for the sweep's two bug 1 runs, so the cost of raising is not separable from run-to-run variance at this size.
+- `tier_report.py` reports build-side dispatches only, and no `/build` run with escalation on exists on this machine. Fire rate, escalated-attempt pass rate, and added cost for `/build` are unmeasured.
 
 Change-risk signals, over the 8,438 tracked files of this repository and the last 90 days: 77 files (0.9%) trip at least one of `churn`, `fix-churn`, and `owned-path`, 14 trip two (`churn` and `fix-churn`), and none trip all three. This repository has no CODEOWNERS file, so `owned-path` never fires here.
 
@@ -38,15 +41,16 @@ Change-risk signals, over the 8,438 tracked files of this repository and the las
 
 Leave `DEV_TEAM_TIER_ESCALATION` off by default.
 
-The benchmark shows no benefit: the paired catch rate is equal and no tier was raised in the on arm. Ten cases with six scored is too small, and the signals did not fire, so the run can neither support nor rule out a benefit on files that trip them.
+The benchmark shows no benefit and no harm, and it cannot show either. BugsJS Express offers one case where a signal fires on the files a reviewer examines, so five scored cases per arm test almost nothing about escalation.
 
-Cap the change-risk signals at one tier combined. A file that trips `churn`, `fix-churn`, and `owned-path` can today raise a dispatch three tiers. `churn` and `fix-churn` co-fire on every file that trips two (14 of 14), so the three are not independent evidence. The cap is not implemented by this ADR.
+Cap the change-risk signals at one tier combined. A file that trips `churn`, `fix-churn`, and `owned-path` can today raise a dispatch three tiers. `churn` and `fix-churn` co-fire on every file that trips two (14 of 14), and on bug 1 they raised haiku agents two tiers to opus, so the three are not independent evidence. The cap is not implemented by this ADR.
 
-Revisit when a benchmark case set whose files trip a signal, or a `/build` run with escalation on, yields numbers.
+Revisit with cases whose source files carry recent change history, from a dataset other than BugsJS Express, and with a `/build` run with escalation on so `tier_report.py` has a log.
 
 ## Consequences
 
 - No behavior change for users. Escalation stays opt-in.
-- The harness now measures the plugin's review. Earlier benchmark numbers from this harness, if any exist, came from the built-in review.
-- The decision rests on absence of evidence. A follow-up needs cases chosen so that at least one signal fires, and a `/build` run with escalation on so `tier_report.py` has a log.
+- The harness now measures the plugin's review, and its dispatches can fire the change signals. Earlier numbers from this harness, if any exist, came from the built-in review.
+- The decision rests on absence of evidence. A follow-up needs a case source with enough firing cases, found with `signal_preflight.py` before any spend.
+- `DEV_TEAM_TIER_CLOCK` is a shipped seam used only by the benchmark. Unset, it changes nothing.
 - The one-tier cap needs its own change and test.
