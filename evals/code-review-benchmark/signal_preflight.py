@@ -117,6 +117,8 @@ def ensure_clone(repo_url: str, clone_dir: Path) -> None:
     """Clone `repo_url` once; a later run reuses the clone."""
     if (clone_dir / ".git").is_dir():
         return
+    if clone_dir.exists() and any(clone_dir.iterdir()):
+        raise RuntimeError(f"{clone_dir} exists, is not empty, and is not a clone")
     clone_dir.parent.mkdir(parents=True, exist_ok=True)
     try:
         runner.git_stdout(

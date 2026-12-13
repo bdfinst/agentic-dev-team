@@ -75,7 +75,9 @@ def _tagged_repo(tmp_path: Path) -> Path:
     for index in range(COMMITS_PAST_THE_CHURN_LIMIT):
         commit_file_at(repo, "a.js", f"fix: later {index}\n", NOW - (300 - index) * DAY)
     commit_file_at(repo, "History.md", "notes\n", NOW - 200 * DAY)
-    subprocess.run(["git", "tag", "Bug-1"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "-c", "tag.gpgsign=false", "tag", "Bug-1"], cwd=repo, check=True
+    )
     return repo
 
 
@@ -115,6 +117,60 @@ def test_preflight_case_skips_a_case_whose_fix_touches_no_source_file(
         "as_of": [],
         "skipped": signal_preflight.NO_SOURCE_FILES_REASON,
     }
+
+
+def test_preflight_case_skips_a_case_with_no_ground_truth_hunks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        signal_preflight.bugsjs_adapter, "ground_truth", lambda case, clone: []
+    )
+    row = signal_preflight.preflight_case(_case(), tmp_path, tmp_path, NOW)
+    assert row == {
+        "bug_id": "1",
+        "files": [],
+        "live": [],
+        "as_of": [],
+        "skipped": signal_preflight.NO_HUNKS_REASON,
+    }
+
+
+def test_ensure_clone_makes_no_git_call_for_an_existing_clone(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "clone" / ".git").mkdir(parents=True)
+    calls: list[tuple[object, ...]] = []
+    monkeypatch.setattr(
+        signal_preflight.runner, "git_stdout", lambda *args, **kw: calls.append(args)
+    )
+    signal_preflight.ensure_clone("https://example.invalid/x.git", tmp_path / "clone")
+    assert calls == []
+
+
+def test_a_failed_clone_leaves_no_partial_clone_behind(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    clone_dir = tmp_path / "clone"
+
+    def killed_clone(cwd: Path, *args: str, **kwargs: object) -> str:
+        (clone_dir / ".git").mkdir(parents=True)
+        raise subprocess.TimeoutExpired("git", 1)
+
+    monkeypatch.setattr(signal_preflight.runner, "git_stdout", killed_clone)
+    with pytest.raises(subprocess.TimeoutExpired):
+        signal_preflight.ensure_clone("https://example.invalid/x.git", clone_dir)
+    assert not clone_dir.exists()
+
+
+def test_ensure_clone_refuses_a_non_empty_directory_that_is_not_a_clone(
+    tmp_path: Path,
+) -> None:
+    clone_dir = tmp_path / "mine"
+    clone_dir.mkdir()
+    (clone_dir / "keep.txt").write_text("data")
+    with pytest.raises(RuntimeError):
+        signal_preflight.ensure_clone("https://example.invalid/x.git", clone_dir)
+    assert (clone_dir / "keep.txt").read_text() == "data"
 
 
 def test_main_exits_2_when_the_project_has_no_cases(

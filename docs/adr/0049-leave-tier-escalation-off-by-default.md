@@ -33,7 +33,7 @@ BugsJS Express, bugs 1, 4, 5, 10, 14, 16, 19, 23, 26, 27, one worker per arm, bu
 | on | 5 | 4/5 (80%) | 5/5 (100%) | $15.66 |
 
 - Two cases differ: bug 1 (hit off, miss on) and bug 4 (miss off, hit on). Catch rate and false-positive rate are equal. With five cases and run-to-run variance in both directions, neither difference is evidence.
-- The preflight, over source files only, finds a signal on 2 of 27 Express cases as of the buggy commit (bug 1: `churn` and `fix-churn`; bug 14: `churn`) and none on the live clock. A changelog (`History.md`) that every commit touches had made 22 of 27 look eligible; the review never examines it.
+- The preflight, over source files only, finds a signal on 2 of 27 Express cases as of the buggy commit (bug 1: `churn` and `fix-churn`; bug 14: `churn`) and none on the live clock. An earlier preflight that counted every fix file found 22 of 27; a changelog (`History.md`) that every commit touches caused that, and the review never examines it. The 22 is not reproducible from the shipped preflight, which filters to source files.
 - One dispatch of bug 1 with escalation on logged both signals firing for 12 of 12 agents, and 9 of 12 agents were raised to opus: the haiku agents by two tiers, the sonnet agents by one. Its cost was $2.92 against $2.44 and $4.11 for the sweep's two bug 1 runs, so the cost of raising is not separable from run-to-run variance at this size.
 - `tier_report.py` reports build-side dispatches only, and no `/build` run with escalation on exists on this machine. Fire rate, escalated-attempt pass rate, and added cost for `/build` are unmeasured.
 
@@ -54,5 +54,6 @@ Revisit with cases whose source files carry recent change history, from a datase
 - No behavior change for users. Escalation stays opt-in.
 - The harness now measures the plugin's review, and its dispatches can fire the change signals. Earlier numbers from this harness, if any exist, came from the built-in review.
 - The decision rests on absence of evidence. A follow-up needs a case source with enough firing cases, found with `signal_preflight.py` before any spend.
+- On the fixed side, the review repository's HEAD is the fix commit, so the reviewer can read its message, and the pinned clock counts it as history. This is the revision under review. The false-positive figures carry that caveat.
 - `DEV_TEAM_TIER_CLOCK` is a shipped seam used only by the benchmark. Unset, it changes nothing.
 - Capping the change-risk signals at one tier combined is not decided or implemented here. It needs its own change and test, tracked on #2685.

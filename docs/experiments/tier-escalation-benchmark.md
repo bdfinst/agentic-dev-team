@@ -29,7 +29,7 @@ The fixed-revision false-positive rate is 5 of 5 in both arms.
 
 The preflight runs `churn`, `fix-churn`, `owned-path` and `security-path`; only `churn` (bugs 1 and 14) and `fix-churn` (bug 1) fired. `large-change` reads a diff summary the preflight does not supply, so it is unmeasured. The signals that read the dispatch itself (input size, verification, attempts) need a live dispatch and are unmeasured.
 
-Counting every fix file instead, 22 of 27 cases fire, because `History.md` is touched by nearly every commit and trips `churn` and `fix-churn` alone. The review never examines it.
+An earlier preflight that counted every fix file found 22 of 27 cases firing (not reproducible from the shipped preflight, which filters to source files), because `History.md` is touched by nearly every commit and trips `churn` and `fix-churn` alone. The review never examines it.
 
 ## One dispatch with escalation on (bug 1)
 

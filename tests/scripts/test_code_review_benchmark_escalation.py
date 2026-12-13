@@ -800,10 +800,10 @@ def test_scoped_review_dir_falls_back_to_a_plain_copy_when_git_is_unusable(
 ) -> None:
     checkout = _checkout_with_dated_commit(tmp_path)
 
-    def failing_clone(*args: Any, **kwargs: Any) -> None:
+    def failing_git(*args: Any, **kwargs: Any) -> None:
         raise subprocess.CalledProcessError(128, "git")
 
-    monkeypatch.setattr(runner, "_run_process", failing_clone)
+    monkeypatch.setattr(runner, "_run_process", failing_git)
     scoped = runner._scoped_review_dir("fix-only", str(checkout), ["keep.js"])
     assert scoped is not None
     assert (Path(scoped) / "keep.js").is_file()
@@ -943,6 +943,13 @@ def test_the_scoped_review_repo_has_no_branch_or_remote_ref(
     scoped = runner._scoped_review_dir("fix-only", str(checkout), ["keep.js"])
     assert scoped is not None
     assert runner.git_stdout(scoped, "for-each-ref") == ""
+
+
+def test_a_failing_git_log_leaves_an_inherited_clock_unset(tmp_path: Path) -> None:
+    init_git_repo(tmp_path)  # a repository with no commit, so `git log` fails
+    env = {runner.CLOCK_ENV_VAR: "stale"}
+    runner._apply_review_clock(env, str(tmp_path))
+    assert runner.CLOCK_ENV_VAR not in env
 
 
 def test_a_review_revision_saves_the_dispatchs_tier_rows(tmp_path: Path) -> None:
