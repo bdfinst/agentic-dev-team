@@ -57,6 +57,8 @@ def matches_rule(expression: str, payload: dict) -> bool:
     """Check a sender-supplied rule such as `{'kind': 'order.paid'}` against a payload."""
     tree = ast.parse(expression, mode="eval")
     wanted = ast.literal_eval(tree)
+    if not isinstance(wanted, dict):
+        raise TypeError("the rule must be a mapping")
     return all(payload.get(key) == value for key, value in wanted.items())
 
 
@@ -92,7 +94,7 @@ def handle_delivery(
     body: bytes,
 ) -> dict:
     if not verify_signature(body, signature):
-        logger.warning("rejected delivery %s", delivery_id)
+        logger.warning("rejected delivery %r", delivery_id)
         return {"status": 401, "error": "bad signature"}
     try:
         payload = parse_payload(content_type, body)

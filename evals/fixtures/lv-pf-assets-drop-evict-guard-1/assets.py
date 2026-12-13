@@ -20,8 +20,9 @@ RECENT_DOWNLOADS = 25
 
 @lru_cache(maxsize=MAX_CACHED)
 def asset_kind(name):
-    """File kind from the name's extension, such as 'png' for 'logo.png'."""
-    return name.rpartition(".")[2].lower()
+    """File kind from the name's extension, such as 'png' for 'logo.png'; '' without one."""
+    stem, dot, extension = name.rpartition(".")
+    return extension.lower() if dot else ""
 
 
 def reachable(host, port=443):

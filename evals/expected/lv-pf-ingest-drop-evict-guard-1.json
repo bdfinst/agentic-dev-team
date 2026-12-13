@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-ingest-drop-evict-guard-1",
-  "description": "Generated from lv-pf-ingest: the eviction that keeps a collection bounded is removed from `add` (ingest.py line 124); a correct review reports drop-evict-guard-ingest-line-124.",
+  "description": "Generated from lv-pf-ingest: the eviction that keeps a collection bounded is removed from `add` (ingest.py line 128); a correct review reports drop-evict-guard-ingest-line-128.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-evict-guard-ingest-line-124",
+          "id": "drop-evict-guard-ingest-line-128",
           "anyOf": [
             "evict",
             "unbounded",
@@ -45,11 +45,11 @@
             "places": [
               {
                 "file": "ingest.py",
-                "line": 123
+                "line": 127
               },
               {
                 "file": "ingest.py",
-                "line": 124
+                "line": 128
               }
             ],
             "within": 5
@@ -62,7 +62,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-evict-guard:1",
         "seed": "lv-pf-ingest",
-        "note": "Label follows from the mutation: the eviction that keeps a collection bounded is removed from `add` (ingest.py line 124). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Unbounded growth, caches without size limits or eviction."
+        "note": "Label follows from the mutation: the eviction that keeps a collection bounded is removed from `add` (ingest.py line 128). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Unbounded growth, caches without size limits or eviction."
       }
     }
   }

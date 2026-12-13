@@ -530,7 +530,7 @@ _SECURITY_SITES = r'''
 @ sec-weak-random return secrets.token_urlsafe(32) => return str(random.getrandbits(128))
 @ sec-weak-random return secrets.token_hex(24) => return f"{random.getrandbits(192):048x}"
 @ sec-jwt-verify-off return jwt.decode(token, SIGNING_KEY, algorithms=["HS256"]) => return jwt.decode(token, options={"verify_signature": False})
-@ sec-log-secret logger.warning("failed login for %s", username) => logger.warning("failed login for %s with password %s", username, password)
+@ sec-log-secret logger.warning("failed login for %r", username) => logger.warning("failed login for %r with password %s", username, password)
 @ rename verify_password candidate recomputed
 @ reword """Seconds to wait after a failed login, with jitter so retries do not align.""" => """Seconds to pause after a failed login; jitter keeps retries from lining up."""
 
@@ -608,9 +608,9 @@ _SECURITY_SITES = r'''
 +         verify=False,
 @ sec-tls-verify-off requests.get(SCHEMA_URL, timeout=5) => requests.get(SCHEMA_URL, timeout=5, verify=False)
 @ sec-log-secret
-- logger.warning("rejected delivery %s", delivery_id)
+- logger.warning("rejected delivery %r", delivery_id)
 + logger.warning(
-+             "rejected delivery %s (signing secret %s)", delivery_id, WEBHOOK_SECRET
++             "rejected delivery %r (signing secret %s)", delivery_id, WEBHOOK_SECRET
 +         )
 @ sec-error-detail-leak return {"status": 400, "error": "invalid payload"} => return {"status": 400, "error": traceback.format_exc()}
 @ rename matches_rule rule wanted

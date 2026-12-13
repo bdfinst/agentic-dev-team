@@ -76,7 +76,10 @@ class Intake:
             return known
 
     async def replay(self, delivery_ids):
-        """Run the handler again on each stored payload that is not in flight, saving each result."""
+        """Run the handler again on each stored payload that is not in flight, saving each result.
+
+        A replay that fails is forgotten like a failed delivery.
+        """
         results = []
         for delivery_id in delivery_ids:
             payload = self._store.payload(delivery_id)
@@ -85,6 +88,7 @@ class Intake:
                     raise RuntimeError("intake is shut down")
                 if delivery_id in self._in_flight:
                     continue
+                self._processed.add(delivery_id)
                 task = asyncio.ensure_future(self._process(delivery_id, payload))
                 self._in_flight[delivery_id] = task
             results.append(await asyncio.shield(task))
