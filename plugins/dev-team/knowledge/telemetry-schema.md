@@ -718,6 +718,10 @@ writes no row. Counts only: no tool output or file content is recorded, and
 `edits_by_file` holds file paths. Consent: unconditional (local file, never
 leaves the machine).
 
+**Consumer:** `scripts/tier_report.py` prints each signal's fire rate, start and
+dispatch tiers, escalated-attempt pass rate, and estimated added cost (joined to
+`cost-metering.jsonl`). Add `--json` for data.
+
 ## Benefit-measurement streams (#2201)
 
 **Added by #2201** (epic #2200, slice 0). Observational JSONL streams that
