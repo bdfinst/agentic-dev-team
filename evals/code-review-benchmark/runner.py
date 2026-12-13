@@ -294,6 +294,11 @@ def skip_record(
     }
 
 
+# Namespaced: a bare `/code-review` resolves to Claude Code's built-in review
+# skill (one model, no agent roster, returns a bare JSON list), not the plugin's.
+REVIEW_SKILL = "/dev-team:code-review"
+
+
 def _review_revision(
     dispatch_fn: Callable[[str, str], dict[str, Any]],
     review_dir: str,
@@ -302,7 +307,7 @@ def _review_revision(
     """Dispatch `/code-review --json` over `review_dir`, save the raw output
     verbatim to `raw_path`, and return `(dispatch_result, parsed review JSON
     or None)`. Shared by the buggy and fixed sides so both review identically."""
-    prompt = f"/code-review --path {review_dir} --json"
+    prompt = f"{REVIEW_SKILL} --path {review_dir} --json"
     dispatch_result = dispatch_fn(prompt, review_dir) or {}
     raw_path.write_text(dispatch_result.get("raw_stdout") or "", encoding="utf-8")
     return dispatch_result, _extract_review_json(dispatch_result.get("result_text"))

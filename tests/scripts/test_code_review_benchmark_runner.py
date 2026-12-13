@@ -41,6 +41,7 @@ def test_run_case_hit(tmp_path: Path) -> None:
         return True
 
     def dispatch_fn(prompt: str, cwd: str) -> dict[str, Any]:
+        assert prompt.startswith("/dev-team:code-review ")
         assert "--json" in prompt
         assert os.path.isdir(cwd)
         # Fix-only scope: only the ground-truth file should be present.
