@@ -14,7 +14,7 @@ Bugs 16, 19, 23, 26, and 27 touch no recognized source files and were skipped in
 | 5 | yes, $2.38 | yes, $1.92 |
 | 10 | yes, $3.17 | yes, $3.53 |
 | 14 | yes, $3.45 | yes, $5.56 |
-| Total | 4 of 5, $17.52 | 4 of 5, $15.66 |
+| Total | 4 of 5, $17.53 | 4 of 5, $15.66 |
 
 The fixed-revision false-positive rate is 5 of 5 in both arms.
 
@@ -26,6 +26,8 @@ The fixed-revision false-positive rate is 5 of 5 in both arms.
 | --- | --- | --- |
 | Live (now) | 0 of 27 | none |
 | As of the buggy commit | 2 of 27 | bug 1 (`churn`, `fix-churn`), bug 14 (`churn`) |
+
+The preflight runs every registered signal (`large-change`, `churn`, `fix-churn`, `owned-path`, `security-path`); only `churn` and `fix-churn` fired. The signals that read the dispatch itself (input size, verification, attempts) need a live dispatch and are not in the preflight.
 
 Counting every fix file instead, 22 of 27 cases fire, because `History.md` is touched by nearly every commit and trips `churn` and `fix-churn` alone. The review never examines it.
 
@@ -43,4 +45,4 @@ The cost was $2.92, against $4.11 (off) and $2.44 (on) in the sweep's two runs o
 
 ## Change-risk signals in this repository
 
-Over 8,438 tracked files and the 90 days to 2026-12-13: 77 files (0.9%) trip at least one of `churn`, `fix-churn`, and `owned-path`; 14 trip two (`churn` and `fix-churn`); none trip all three. The repository has no CODEOWNERS file, so `owned-path` never fires.
+Over 8,438 tracked files and the 90 days to 2026-12-13: 77 files (0.9%) trip at least one of `churn`, `fix-churn`, and `owned-path`; 14 trip two (`churn` and `fix-churn`); none trip all three. The repository has no CODEOWNERS file, so `owned-path` never fires. The count covers these three signals only; `large-change` and `security-path` are not in it.

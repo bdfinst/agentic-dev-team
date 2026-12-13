@@ -22,6 +22,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import shutil
 import sys
 import tempfile
 import time
@@ -41,12 +42,13 @@ from adapters.common import BenchmarkCase
 from tier_signals import contract
 
 REVIEW_AGENT = "correctness-review"
-REVIEW_SKILL = "code-review"
+REVIEW_SKILL_ID = "code-review"
 DEFAULT_CACHE = _HERE / ".cache"
 # Outside the repo so the project clones are never linted or scanned as repo files.
 PREFLIGHT_CLONES = Path.home() / ".cache" / "agentic-dev-team" / "benchmark-preflight"
 PREFLIGHT_RUN_ID = "preflight"
 NO_SOURCE_FILES_REASON = "no recognized source files"
+NO_HUNKS_REASON = "no ground-truth hunks"
 
 
 def fired_signal_ids(
@@ -59,8 +61,8 @@ def fired_signal_ids(
     model = escalate_tier.read_agent_model(REVIEW_AGENT)
     ctx = contract.Ctx(
         agent=REVIEW_AGENT,
-        skill=REVIEW_SKILL,
-        task_type=f"{REVIEW_AGENT}:{REVIEW_SKILL}",
+        skill=REVIEW_SKILL_ID,
+        task_type=f"{REVIEW_AGENT}:{REVIEW_SKILL_ID}",
         dispatch_kind=contract.DISPATCH_REVIEW,
         scope_files=tuple(scope_files),
         run_id=PREFLIGHT_RUN_ID,
@@ -87,6 +89,14 @@ def preflight_case(
 ) -> dict[str, Any]:
     """One row: the case's source files and the signals each clock fires."""
     hunks = bugsjs_adapter.ground_truth(case, str(clone_dir))
+    if not hunks:
+        return {
+            "bug_id": case.bug_id,
+            "files": [],
+            "live": [],
+            "as_of": [],
+            "skipped": NO_HUNKS_REASON,
+        }
     files = sorted(
         runner.recognized_source_files({h.file for h in hunks}, case.language)
     )
@@ -107,9 +117,14 @@ def ensure_clone(repo_url: str, clone_dir: Path) -> None:
     if (clone_dir / ".git").is_dir():
         return
     clone_dir.parent.mkdir(parents=True, exist_ok=True)
-    runner.git_stdout(
-        clone_dir.parent, "clone", "--quiet", "--", repo_url, str(clone_dir)
-    )
+    try:
+        runner.git_stdout(
+            clone_dir.parent, "clone", "--quiet", "--", repo_url, str(clone_dir)
+        )
+    except BaseException:
+        # A killed clone leaves a partial `.git` that the next run would reuse.
+        shutil.rmtree(clone_dir, ignore_errors=True)
+        raise
 
 
 def format_report(rows: list[dict[str, Any]]) -> str:

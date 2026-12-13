@@ -139,8 +139,10 @@ def test_the_benchmark_arms_and_env_var_are_the_flag_escalate_tier_reads() -> No
         Path(__file__).resolve().parents[2] / "plugins" / "dev-team" / "scripts" / "lib"
     )
     sys.path.insert(0, str(lib))
+    from tier_log import TIER_LOG_RELPATH
     from tier_signals import contract
 
+    assert runner.TIER_LOG_RELPATH == TIER_LOG_RELPATH
     assert runner.ESCALATION_ENV_VAR == contract.ESCALATION_ENV_VAR
     assert runner.CLOCK_ENV_VAR == contract.CLOCK_ENV_VAR
     assert (report.ARM_ON, report.ARM_OFF) == (
@@ -793,7 +795,7 @@ def test_scoped_review_dir_does_not_check_out_a_same_named_file_deeper_in_the_tr
     assert not (Path(scoped) / "lib").exists()
 
 
-def test_scoped_review_dir_falls_back_to_a_plain_copy_when_the_clone_fails(
+def test_scoped_review_dir_falls_back_to_a_plain_copy_when_git_is_unusable(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, private_tmp: Path
 ) -> None:
     checkout = _checkout_with_dated_commit(tmp_path)
@@ -806,6 +808,28 @@ def test_scoped_review_dir_falls_back_to_a_plain_copy_when_the_clone_fails(
     assert scoped is not None
     assert (Path(scoped) / "keep.js").is_file()
     assert not (Path(scoped) / ".git").exists()
+
+
+def test_scoped_review_dir_checks_out_a_file_named_with_pattern_characters(
+    tmp_path: Path, private_tmp: Path
+) -> None:
+    checkout = tmp_path / "checkout"
+    init_git_repo(checkout)
+    commit_file_at(checkout, "pages/[id].js", "named\n", COMMIT_TIME)
+    commit_file_at(checkout, "pages/i.js", "decoy\n", COMMIT_TIME)
+    scoped = runner._scoped_review_dir("fix-only", str(checkout), ["pages/[id].js"])
+    assert scoped is not None
+    assert sorted(p.name for p in (Path(scoped) / "pages").iterdir()) == ["[id].js"]
+
+
+def test_the_scoped_review_repo_carries_no_tags(
+    tmp_path: Path, private_tmp: Path
+) -> None:
+    checkout = _checkout_with_dated_commit(tmp_path)
+    runner.git_stdout(str(checkout), "-c", "tag.gpgsign=false", "tag", "Bug-1")
+    scoped = runner._scoped_review_dir("fix-only", str(checkout), ["keep.js"])
+    assert scoped is not None
+    assert runner.git_stdout(scoped, "tag") == ""
 
 
 def test_a_failed_clone_leaves_no_scoped_dir_behind(
@@ -889,12 +913,29 @@ def test_a_case_run_again_replaces_its_saved_tier_rows(tmp_path: Path) -> None:
     review_dir = _review_dir_with_tier_log(tmp_path, json.dumps({"agent": "a"}))
     other = _review_dir_with_tier_log(tmp_path / "other", json.dumps({"agent": "b"}))
     _save_rows(tmp_path, review_dir, "bugsjs-Express-1")
-    _save_rows(tmp_path, other, "bugsjs-Express-4")
+    _save_rows(tmp_path, other, "bugsjs-Express-1-fixed")
     rows = _save_rows(tmp_path, review_dir, "bugsjs-Express-1")
     assert sorted((r["case"], r["agent"]) for r in rows) == [
         ("bugsjs-Express-1", "a"),
-        ("bugsjs-Express-4", "b"),
+        ("bugsjs-Express-1-fixed", "b"),
     ]
+
+
+def test_a_review_revision_saves_the_dispatchs_tier_rows(tmp_path: Path) -> None:
+    review_dir = tmp_path / "review"
+    raw_dir = tmp_path / "results" / "raw"
+    raw_dir.mkdir(parents=True)
+
+    def dispatch(prompt: str, cwd: str) -> dict[str, Any]:
+        log = Path(cwd) / runner.TIER_LOG_RELPATH
+        log.parent.mkdir(parents=True)
+        log.write_text(json.dumps({"agent": "doc-review"}) + "\n", encoding="utf-8")
+        return {"raw_stdout": "", "result_text": None}
+
+    review_dir.mkdir()
+    runner._review_revision(dispatch, str(review_dir), raw_dir / "bugsjs-Express-1.txt")
+    saved = (tmp_path / "results" / "model-tiers.jsonl").read_text(encoding="utf-8")
+    assert json.loads(saved) == {"agent": "doc-review", "case": "bugsjs-Express-1"}
 
 
 def test_review_without_a_tier_log_saves_nothing(tmp_path: Path) -> None:

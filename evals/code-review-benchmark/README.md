@@ -271,7 +271,7 @@ python3 cli.py --dataset recorded-diff --diffs-dir fixtures/recorded-diffs
 
 Real per-case dispatch cost is real money — #974 measured $1.29 (a
 deliberately trivial single file) to $4.48 (a real Defects4J case) per
-`/code-review --json` dispatch. Three things make spend visible and
+`/dev-team:code-review --json` dispatch. Three things make spend visible and
 boundable instead of a surprise at the end of a long sweep:
 
 - **A running total on every progress line**: `[3/10] defects4j:Lang:23:
@@ -301,7 +301,7 @@ below.
 
 ## Per-lens `review-value.jsonl` rows (#2051)
 
-Every case that successfully dispatches `/code-review --json` also appends
+Every case that successfully dispatches `/dev-team:code-review --json` also appends
 one `review-value.jsonl` row **per lens the panel actually ran** — written
 straight from the parsed `agents[]` list (`runner.emit_review_value_rows()`),
 not by agent instruction. This is the fix for the collection bias #2019/
@@ -331,7 +331,7 @@ diffs, and neither dataset can ever supply one). `adapters/
 recorded_diff_adapter.py` instead loads a directory of **saved diffs** —
 most usefully real `/test-improve` Phase-5 diffs, which are test-only by
 construction under the default `refactor-mode: no-refactor` — and dispatches
-`/code-review --json` against them purely to emit real `diff_shape:
+`/dev-team:code-review --json` against them purely to emit real `diff_shape:
 "test-only"` `review-value.jsonl` rows. It has no ground-truth defect
 location, so it never scores recall (`runner.run_recorded_diff_case()`, not
 `runner.run_case()` — never written to `results.jsonl`/`skipped.jsonl`).
@@ -466,7 +466,7 @@ before.
 
 ### Narration instead of JSON (#967, #975, #999, #1002)
 
-A completed, otherwise-successful `/code-review --json` dispatch
+A completed, otherwise-successful `/dev-team:code-review --json` dispatch
 occasionally narrates having emitted its JSON payload instead of actually
 emitting it (e.g. "Aggregated JSON emitted to stdout per `--json` contract;
 run stops here" — no `{...}` object anywhere in the text). PR #975 hardened

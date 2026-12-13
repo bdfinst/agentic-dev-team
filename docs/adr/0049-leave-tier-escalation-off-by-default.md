@@ -29,7 +29,7 @@ BugsJS Express, bugs 1, 4, 5, 10, 14, 16, 19, 23, 26, 27, one worker per arm, bu
 
 | Arm | Scored cases | Catch rate | Fixed-revision false-positive rate | Cost |
 | --- | --- | --- | --- | --- |
-| off | 5 | 4/5 (80%) | 5/5 (100%) | $17.52 |
+| off | 5 | 4/5 (80%) | 5/5 (100%) | $17.53 |
 | on | 5 | 4/5 (80%) | 5/5 (100%) | $15.66 |
 
 - Two cases differ: bug 1 (hit off, miss on) and bug 4 (miss off, hit on). Catch rate and false-positive rate are equal. With five cases and run-to-run variance in both directions, neither difference is evidence.
@@ -37,7 +37,7 @@ BugsJS Express, bugs 1, 4, 5, 10, 14, 16, 19, 23, 26, 27, one worker per arm, bu
 - One dispatch of bug 1 with escalation on logged both signals firing for 12 of 12 agents, and 9 of 12 agents were raised to opus: the haiku agents by two tiers, the sonnet agents by one. Its cost was $2.92 against $2.44 and $4.11 for the sweep's two bug 1 runs, so the cost of raising is not separable from run-to-run variance at this size.
 - `tier_report.py` reports build-side dispatches only, and no `/build` run with escalation on exists on this machine. Fire rate, escalated-attempt pass rate, and added cost for `/build` are unmeasured.
 
-Change-risk signals, over the 8,438 tracked files of this repository and the last 90 days: 77 files (0.9%) trip at least one of `churn`, `fix-churn`, and `owned-path`, 14 trip two (`churn` and `fix-churn`), and none trip all three. This repository has no CODEOWNERS file, so `owned-path` never fires here.
+Change-risk signals, over the 8,438 tracked files of this repository and the last 90 days: 77 files (0.9%) trip at least one of `churn`, `fix-churn`, and `owned-path`, 14 trip two (`churn` and `fix-churn`), and none trip all three. This repository has no CODEOWNERS file, so `owned-path` never fires here. The preflight ran every registered signal over the 27 Express cases; only `churn` and `fix-churn` fired, so `large-change`, `owned-path` and `security-path` have a fire rate of 0 of 27. The count above covers the three history and ownership signals only.
 
 ## Decision
 

@@ -26,6 +26,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -162,10 +163,14 @@ def _agent_issues(agent: dict[str, Any]) -> list[dict[str, Any]] | None:
     return [i for i in issues if isinstance(i, dict)]
 
 
+def _empty_breakdown() -> dict[str, int]:
+    return dict.fromkeys(_SEVERITY_TO_BREAKDOWN_KEY.values(), 0)
+
+
 def _issue_tally(agent: dict[str, Any]) -> tuple[int, dict[str, int]]:
     """`(issues found, severity breakdown)` for an agent that reported a tally."""
     tally = agent.get("issues")
-    breakdown = {"errors": 0, "warnings": 0, "suggestions": 0}
+    breakdown = _empty_breakdown()
     if isinstance(tally, dict):
         for severity, count in tally.items():
             key = _SEVERITY_TO_BREAKDOWN_KEY.get(severity)
@@ -181,7 +186,7 @@ def _flatten_findings(review_json: dict[str, Any]) -> list[dict[str, Any]]:
     """Flatten the aggregated JSON's `agents[].issues[]` into scorable findings.
 
     When any agent reported `issues` as a tally instead of a list, its findings
-    are recovered from `topFindings[]` (credited to the agents that entry names)
+    are recovered from `topFindings[]` (credited to the first agent that entry names)
     so a contract-violating payload does not score as a clean review.
     """
     findings: list[dict[str, Any]] = []
@@ -272,7 +277,7 @@ def emit_review_value_rows(
                 issues_found, breakdown = _issue_tally(agent)
             else:
                 issues_found = len(issues)
-                breakdown = {"errors": 0, "warnings": 0, "suggestions": 0}
+                breakdown = _empty_breakdown()
                 for issue in issues:
                     key = _SEVERITY_TO_BREAKDOWN_KEY.get(issue.get("severity"))
                     if key:
@@ -370,7 +375,14 @@ def _build_scoped_repo(checkout_dir: str, files: list[str]) -> str:
     scoped = tempfile.mkdtemp(prefix="crb-scope-")
     try:
         git_stdout(
-            scoped, "clone", "--quiet", "--shared", "--no-checkout", checkout_dir, "."
+            scoped,
+            "clone",
+            "--quiet",
+            "--shared",
+            "--no-checkout",
+            "--no-tags",
+            checkout_dir,
+            ".",
         )
         git_stdout(
             scoped,
@@ -405,8 +417,13 @@ def _scoped_review_dir(scope: str, checkout_dir: str, files: list[str]) -> str |
     if (Path(checkout_dir) / ".git").exists():
         try:
             return _build_scoped_repo(checkout_dir, plain_files)
-        except (OSError, ProcessError):
-            pass  # no usable history: fall back to a plain copy
+        except (OSError, ProcessError) as exc:
+            # No usable history: the history signals cannot fire in this review.
+            print(
+                f"warning: no git history for {checkout_dir} ({exc}); "
+                "reviewing a plain copy",
+                file=sys.stderr,
+            )
     return _build_scoped_dir(checkout_dir, plain_files)
 
 
@@ -448,6 +465,8 @@ REVIEW_SKILL = "/dev-team:code-review"
 
 TIER_LOG_RELPATH = Path(".claude") / "metrics" / "model-tiers.jsonl"
 TIER_ROWS_FILE = "model-tiers.jsonl"
+# Cases run on worker threads and share one saved log.
+_TIER_ROWS_LOCK = threading.Lock()
 
 
 def _save_tier_rows(review_dir: str, raw_path: Path) -> None:
@@ -455,8 +474,9 @@ def _save_tier_rows(review_dir: str, raw_path: Path) -> None:
 
     The dispatch writes its tier decisions inside the review dir, which the
     runner deletes afterwards. Each row gets a `case` field (the raw file's
-    stem, `-fixed` for the fixed side) so `tier_report.py` can read the sweep
-    from one log. Rows already saved for the same case are replaced, so a case
+    stem, `-fixed` for the fixed side). The file is a harness artifact:
+    `tier_report.py` reads only unmodified rows under `.claude/metrics/`, so it
+    cannot read this file. Rows already saved for the same case are replaced, so a case
     that `--resume` runs again is not counted twice. A missing or unreadable
     log saves nothing."""
     try:
@@ -475,12 +495,13 @@ def _save_tier_rows(review_dir: str, raw_path: Path) -> None:
     if not new_rows:
         return
     saved_path = raw_path.parent.parent / TIER_ROWS_FILE
-    try:
-        earlier = saved_path.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError):
-        earlier = []
-    kept = [line for line in earlier if f'"case": {json.dumps(case)}' not in line]
-    saved_path.write_text("\n".join([*kept, *new_rows]) + "\n", encoding="utf-8")
+    with _TIER_ROWS_LOCK:
+        try:
+            earlier = saved_path.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeDecodeError):
+            earlier = []
+        kept = [line for line in earlier if f'"case": {json.dumps(case)}' not in line]
+        saved_path.write_text("\n".join([*kept, *new_rows]) + "\n", encoding="utf-8")
 
 
 def _review_revision(
@@ -488,7 +509,7 @@ def _review_revision(
     review_dir: str,
     raw_path: Path,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
-    """Dispatch `/code-review --json` over `review_dir`, save the raw output
+    """Dispatch `REVIEW_SKILL --json` over `review_dir`, save the raw output
     verbatim to `raw_path`, and return `(dispatch_result, parsed review JSON
     or None)`. Shared by the buggy and fixed sides so both review identically."""
     prompt = f"{REVIEW_SKILL} --path {review_dir} --json"
@@ -998,7 +1019,7 @@ def _apply_review_clock(env: dict[str, str], review_dir: str) -> None:
 
     The change-history signals count commits in the 90 days before "now", so a
     historical case reviewed today sees an empty window. A review dir that is
-    not a git repository leaves the clock alone."""
+    not a git repository leaves the clock unset, even if one was inherited."""
     try:
         env[CLOCK_ENV_VAR] = git_stdout(review_dir, "log", "-1", "--format=%ct", "HEAD")
     except (OSError, ProcessError):
