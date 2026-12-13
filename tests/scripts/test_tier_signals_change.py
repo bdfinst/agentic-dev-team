@@ -538,6 +538,8 @@ def test_git_fallback_counts_in_window_commits_when_the_clock_has_a_fraction(
     fractional = lambda: NOW + 0.5
     result = change_signals.change_risk(ctx_for(tmp_path, "src/a.py", clock=fractional))
     assert result is not None
+    assert "src/a.py" in result.evidence
+    assert result.kind == contract.KIND_STEP
 
 
 @pytest.mark.parametrize(
@@ -595,7 +597,10 @@ def test_git_fallback_counts_commits_whose_subject_is_not_valid_utf8(
             handle.write(f"{n}\n")
         git(repo, "add", "src/a.py")
         git(repo, "commit", "-F", str(message), when=NOW - (n + 1) * DAY)
-    assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is not None
+    result = change_signals.change_risk(ctx_for(tmp_path, "src/a.py"))
+    assert result is not None
+    assert "src/a.py" in result.evidence
+    assert result.kind == contract.KIND_STEP
 
 
 def test_codeowners_fallback_fires_in_a_git_repo_without_history(
