@@ -205,6 +205,7 @@ def _group_by(
     return grouped
 
 
+ESCALATION_HEADING = "## Tier escalation: on vs off"
 ARM_OFF = "off"
 ARM_ON = "on"
 ESCALATION_ARMS = (ARM_OFF, ARM_ON)
@@ -237,14 +238,18 @@ def _arm_reviews(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _signal_fire_counts(reviews: list[dict[str, Any]]) -> Counter[str]:
-    """Reviews in which each signal fired in at least one escalation entry."""
+    """Reviews in which each signal fired in at least one escalation entry.
+
+    `escalations` is model output: anything but a list of objects holding a
+    list of string signal ids is skipped."""
     fired: Counter[str] = Counter()
     for review in reviews:
-        signals = {
-            signal
-            for entry in review.get("escalations") or []
-            for signal in entry.get("signals") or []
-        }
+        escalations = review.get("escalations")
+        signals: set[str] = set()
+        for entry in escalations if isinstance(escalations, list) else []:
+            entry_signals = entry.get("signals") if isinstance(entry, dict) else None
+            if isinstance(entry_signals, list):
+                signals.update(s for s in entry_signals if isinstance(s, str))
         fired.update(signals)
     return fired
 
@@ -297,7 +302,7 @@ def _fmt_cost_delta(on: float, off: float) -> str:
 def _escalation_section(
     results: list[dict[str, Any]], skipped: list[dict[str, Any]], missing: list[str]
 ) -> list[str]:
-    lines = ["## Tier escalation: on vs off", ""]
+    lines = [ESCALATION_HEADING, ""]
     if missing:
         lines.append(f"Comparison unavailable: missing arm(s): {', '.join(missing)}.")
         lines.append("")

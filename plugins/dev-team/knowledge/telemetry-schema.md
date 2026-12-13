@@ -720,7 +720,9 @@ leaves the machine).
 
 **Consumer:** `scripts/tier_report.py` prints each signal's fire rate, start and
 dispatch tiers, escalated-attempt pass rate, and estimated added cost (joined to
-`cost-metering.jsonl`). Add `--json` for data.
+`cost-metering.jsonl`). It reports build rows only (`:build` and
+`:test-writing` task types) and counts other skills' rows apart. Add `--json`
+for data.
 
 ## Benefit-measurement streams (#2201)
 

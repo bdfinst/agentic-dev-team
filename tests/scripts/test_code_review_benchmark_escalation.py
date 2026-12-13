@@ -8,9 +8,11 @@ is missing).
 
 from __future__ import annotations
 
+import copy
 import json
 import subprocess
 import sys
+import types
 from pathlib import Path
 from typing import Any
 
@@ -23,17 +25,24 @@ if str(_HARNESS_DIR) not in sys.path:
 import cli
 import report
 import runner
+from _code_review_benchmark_test_helpers import (
+    CASE,
+    REVIEW_JSON,
+    RetryFakeIsolatedDispatch,
+    dispatch_result,
+    patch_run_dependencies,
+    seed_checkout,
+)
+from _code_review_benchmark_test_helpers import (
+    write_jsonl as _write_jsonl,
+)
 
+# The shared case plus the new-side line range the fixed-revision review needs.
 _CASE: dict[str, Any] = {
-    "dataset": "defects4j",
-    "project": "Lang",
-    "bug_id": "1",
-    "language": "java",
+    **CASE,
     "ground_truth_hunks": [
         {
-            "file": "src/Foo.java",
-            "start_line": 10,
-            "end_line": 12,
+            **CASE["ground_truth_hunks"][0],
             "new_start": 10,
             "new_end": 13,
             "new_count": 4,
@@ -47,69 +56,34 @@ _ESCALATION = {
     "startTier": "sonnet",
     "dispatchTier": "opus",
 }
+# What the fixed-revision dispatch reports: not the buggy dispatch's escalation.
+_FIXED_ESCALATION = {
+    "agentName": "correctness-review",
+    "signals": ["stall"],
+    "startTier": "sonnet",
+    "dispatchTier": "opus",
+}
 
 
 def _review_json(escalations: list[dict[str, Any]] | None) -> dict[str, Any]:
-    payload: dict[str, Any] = {
-        "overall": "warn",
-        "agents": [
-            {
-                "agentName": "correctness-review",
-                "status": "warn",
-                "issues": [
-                    {
-                        "severity": "error",
-                        "confidence": "high",
-                        "file": "src/Foo.java",
-                        "line": 11,
-                        "message": "missing assignment",
-                    }
-                ],
-                "summary": "1 issue",
-            }
-        ],
-    }
+    payload = copy.deepcopy(REVIEW_JSON)
     if escalations is not None:
         payload["escalations"] = escalations
     return payload
 
 
-def _dispatch_result(review_json: dict[str, Any]) -> dict[str, Any]:
-    text = json.dumps(review_json)
-    return {"raw_stdout": text, "result_text": text, "cost_usd": 1.0}
-
-
 def _seed_checkout(workdir: str) -> bool:
-    path = Path(workdir) / "src" / "Foo.java"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("stub\n", encoding="utf-8")
+    seed_checkout(workdir, ["src/Foo.java"])
     return True
 
 
-class _FakeIsolatedDispatch:
-    """Stand-in for the isolated-dispatch module: a base env that already
-    carries a stale `DEV_TEAM_TIER_ESCALATION=on` an operator exported."""
+class _StaleEscalationEnvDispatch(RetryFakeIsolatedDispatch):
+    """An isolated-dispatch fake whose base env already carries a stale
+    `DEV_TEAM_TIER_ESCALATION=on` an operator exported."""
 
-    def __init__(self, home: Path) -> None:
-        self._home = home
-
-    def make_cell_home(self) -> Path:
-        self._home.mkdir(exist_ok=True)
-        return self._home
-
-    def copy_auth_state(self, home: Path) -> bool:
-        return True
-
-    def new_session_id(self) -> str:
-        return "11111111-1111-1111-1111-111111111111"
-
-    def build_env(self, home: Path) -> dict[str, str]:
+    @staticmethod
+    def build_env(home: Path) -> dict[str, str]:
         return {"PATH": "/usr/bin", runner.ESCALATION_ENV_VAR: "on"}
-
-    def build_cmd(
-        self, prompt: str, session_id: str, model: str, cwd: str | None = None
-    ) -> list[str]:
-        return ["claude", "-p", prompt]
 
 
 def _dispatch_env(
@@ -118,7 +92,7 @@ def _dispatch_env(
     """The env the real dispatch closure hands to the `claude` subprocess."""
     seen: list[dict[str, str]] = []
     monkeypatch.setattr(
-        runner, "_load_isolated_dispatch", lambda: _FakeIsolatedDispatch(tmp_path / "h")
+        runner, "_load_isolated_dispatch", lambda: _StaleEscalationEnvDispatch
     )
 
     def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
@@ -127,7 +101,11 @@ def _dispatch_env(
             args=cmd, returncode=0, stdout=json.dumps({"result": "{}"})
         )
 
-    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    monkeypatch.setattr(
+        runner,
+        "subprocess",
+        types.SimpleNamespace(run=fake_run, TimeoutExpired=subprocess.TimeoutExpired),
+    )
     dispatch = runner.make_isolated_dispatch_fn(
         escalation=escalation, retry_on_unparseable=False
     )
@@ -188,16 +166,21 @@ def test_resume_counts_only_the_requested_arms_records(tmp_path: Path) -> None:
 def test_run_case_keeps_the_review_escalations_on_buggy_and_fixed_sides(
     tmp_path: Path,
 ) -> None:
-    review = _review_json([_ESCALATION])
+    replies = iter(
+        [
+            dispatch_result(_review_json([_ESCALATION])),
+            dispatch_result(_review_json([_FIXED_ESCALATION])),
+        ]
+    )
     record = runner.run_case(
         _CASE,
         checkout_fn=_seed_checkout,
         fixed_checkout_fn=_seed_checkout,
-        dispatch_fn=lambda prompt, cwd: _dispatch_result(review),
+        dispatch_fn=lambda prompt, cwd: next(replies),
         results_dir=tmp_path,
     )
     assert record["escalations"] == [_ESCALATION]
-    assert record["fixed_review"]["escalations"] == [_ESCALATION]
+    assert record["fixed_review"]["escalations"] == [_FIXED_ESCALATION]
 
 
 def test_run_case_omits_escalations_when_the_review_has_none_field(
@@ -206,7 +189,7 @@ def test_run_case_omits_escalations_when_the_review_has_none_field(
     record = runner.run_case(
         _CASE,
         checkout_fn=_seed_checkout,
-        dispatch_fn=lambda prompt, cwd: _dispatch_result(_review_json(None)),
+        dispatch_fn=lambda prompt, cwd: dispatch_result(_review_json(None)),
         results_dir=tmp_path,
     )
     assert "escalations" not in record
@@ -271,19 +254,23 @@ def _skip(bug_id: str, arm: str, cost: float) -> dict[str, Any]:
     }
 
 
-def _write_jsonl(path: Path, records: list[dict[str, Any]]) -> None:
-    path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+def _without_fixed_review(record: dict[str, Any]) -> dict[str, Any]:
+    del record["fixed_review"]
+    return record
 
 
-# Off arm: 1 of 4 cases hit, 1 of 4 fixed reviews flagged, cost 4 x 2.00 + 1.00.
+# Off arm: 1 of 4 cases hit; 3 fixed reviews completed (case 4 has none), 1 of
+# them flagged; cost 4 x 2.00 + 1.00. Its 7 scored reviews are 4 buggy + 3 fixed.
 _OFF_RESULTS = [
     _record("1", "off", hit=True, cost=2.0, false_positive=True),
     _record("2", "off", hit=False, cost=2.0, false_positive=False),
     _record("3", "off", hit=False, cost=2.0, false_positive=False),
-    _record("4", "off", hit=False, cost=2.0, false_positive=False),
+    _without_fixed_review(
+        _record("4", "off", hit=False, cost=2.0, false_positive=False)
+    ),
 ]
 # On arm: 3 of 4 hit, 2 of 4 fixed reviews flagged, cost 4 x 2.50 + 1.50. Of
-# the 8 scored reviews (4 buggy + 4 fixed): large-change fires in 4 (case 2
+# its 8 scored reviews (4 buggy + 4 fixed): large-change fires in 4 (case 2
 # lists it on two entries but counts once), change-risk in 2, and
 # gate-failed-twice in 2.
 _ON_RESULTS = [
@@ -334,7 +321,7 @@ def _two_arm_dir(tmp_path: Path) -> Path:
 
 def _escalation_section(text: str) -> list[str]:
     lines = text.splitlines()
-    start = lines.index("## Tier escalation: on vs off")
+    start = lines.index(report.ESCALATION_HEADING)
     end = next(
         (i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")),
         len(lines),
@@ -369,7 +356,7 @@ def test_two_arm_report_prints_the_off_arm_baseline_and_on_arm_figures(
 
     assert _figures(section, "Off-arm baseline: ") == {
         "catch": "25%",
-        "fp": "25%",
+        "fp": "33%",
         "cost": "$9.00",
     }
     assert _figures(section, "On arm: ") == {
@@ -384,7 +371,7 @@ def test_two_arm_report_gives_the_on_minus_off_delta(tmp_path: Path) -> None:
 
     assert _figures(section, "Delta (on - off): ") == {
         "catch": "+50.0 pp",
-        "fp": "+25.0 pp",
+        "fp": "+16.7 pp",
         "cost": "+$2.50",
     }
 
@@ -393,9 +380,9 @@ def test_two_arm_report_gives_each_signals_fire_rate_per_arm(tmp_path: Path) -> 
     section = _escalation_section(report.build_report(_two_arm_dir(tmp_path)))
 
     assert _fire_rates(section) == {
-        "change-risk": ("0/8 (0%)", "2/8 (25%)"),
-        "gate-failed-twice": ("0/8 (0%)", "2/8 (25%)"),
-        "large-change": ("0/8 (0%)", "4/8 (50%)"),
+        "change-risk": ("0/7 (0%)", "2/8 (25%)"),
+        "gate-failed-twice": ("0/7 (0%)", "2/8 (25%)"),
+        "large-change": ("0/7 (0%)", "4/8 (50%)"),
     }
 
 
@@ -417,6 +404,27 @@ def test_delta_is_negative_and_cost_signed_when_the_on_arm_is_cheaper(
         "fp": "-100.0 pp",
         "cost": "-$2.00",
     }
+
+
+def test_malformed_escalations_from_model_output_are_skipped(tmp_path: Path) -> None:
+    good = {"agentName": "a", "signals": ["change-risk"]}
+    on = _record("1", "on", hit=True, cost=1.0, false_positive=False)
+    on["escalations"] = [
+        "not-a-dict",
+        7,
+        {"signals": "large-change"},
+        {"signals": [["unhashable"], {"k": "v"}, 7, None]},
+        {"agentName": "no-signals"},
+        good,
+    ]
+    on["fixed_review"]["escalations"] = {"signals": ["large-change"]}
+    off = _record("1", "off", hit=True, cost=1.0, false_positive=False)
+    off["escalations"] = "garbage"
+    _write_jsonl(tmp_path / "results.jsonl", [off, on])
+
+    section = _escalation_section(report.build_report(tmp_path))
+
+    assert _fire_rates(section) == {"change-risk": ("0/2 (0%)", "1/2 (50%)")}
 
 
 def test_arm_with_no_completed_fixed_review_has_an_n_a_false_positive_delta(
@@ -441,7 +449,8 @@ def test_report_without_arm_info_has_no_escalation_section(tmp_path: Path) -> No
 
     text = report.build_report(tmp_path)
 
-    assert "## Tier escalation: on vs off" not in text.splitlines()
+    assert report.ESCALATION_HEADING not in text.splitlines()
+    assert "Off-arm baseline" not in text
     assert report.missing_escalation_arms(tmp_path) == []
 
 
@@ -495,27 +504,13 @@ def test_two_arm_report_exits_zero(tmp_path: Path) -> None:
 # --- cli wiring ---------------------------------------------------------------
 
 
-class _FakeCase:
-    def to_dict(self) -> dict[str, Any]:
-        return {**_CASE, "ground_truth_hunks": []}
-
-
 def _run_cli(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, extra: list[str]
 ) -> dict[str, Any]:
     """Drive `cli.main` with the dataset and dispatch loop faked; return what the
     cli handed to `make_isolated_dispatch_fn` and `run_pending`."""
     seen: dict[str, Any] = {}
-    monkeypatch.setattr(
-        cli.bootstrap,
-        "ensure_defects4j_home",
-        lambda explicit_home: {"home": "h", "bin": "defects4j", "env": {}},
-    )
-    monkeypatch.setattr(cli.defects4j_adapter, "detect", lambda home, bin: True)
-    monkeypatch.setattr(cli.defects4j_adapter, "list_projects", lambda home: ["Lang"])
-    monkeypatch.setattr(
-        cli.defects4j_adapter, "list_bugs", lambda project, home: [_FakeCase()]
-    )
+    patch_run_dependencies(monkeypatch)
 
     def fake_make_dispatch(**kwargs: Any):
         seen["dispatch"] = kwargs
@@ -576,7 +571,9 @@ def test_cli_report_only_exits_zero_with_both_arms(tmp_path: Path) -> None:
     assert exit_code == 0
 
 
-def test_cli_rejects_an_arm_for_the_recorded_diff_dataset(tmp_path: Path) -> None:
+def test_cli_rejects_an_arm_for_the_recorded_diff_dataset(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     with pytest.raises(SystemExit) as raised:
         cli.main(
             [
@@ -589,3 +586,5 @@ def test_cli_rejects_an_arm_for_the_recorded_diff_dataset(tmp_path: Path) -> Non
             ]
         )
     assert raised.value.code == 2
+    # The usage banner also lists the flag, so pin the error line itself.
+    assert "error: --escalation-arm" in capsys.readouterr().err

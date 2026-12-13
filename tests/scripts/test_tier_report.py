@@ -56,6 +56,7 @@ def decision(
     escalation: str = "on",
     agent: str = AGENT,
     task_type: str = TASK,
+    ignored: bool = False,
 ) -> dict:
     return {
         "ts": 1.0,
@@ -66,7 +67,7 @@ def decision(
         "start": start,
         "dispatch": dispatch,
         "failed_attempt_tier": None,
-        "escalatable": True,
+        "escalatable": not ignored,
         "escalation": escalation,
         "outcome": "ok",
         "signals": [
@@ -75,7 +76,7 @@ def decision(
                 "kind": "step",
                 "evidence": "",
                 "shadow": escalation != "on",
-                "ignored": False,
+                "ignored": ignored,
             }
             for s in signals
         ],
@@ -161,6 +162,8 @@ def test_each_signal_reports_fire_rate_pass_rate_and_added_cost(build_log) -> No
         "shadow": 1,
         "outcomes": 3,
         "recorders": 1,
+        "other_skill": 0,
+        "cost_rows_skipped": 0,
         "skipped": 0,
     }
     large = signal(report, "large-change")
@@ -178,6 +181,33 @@ def test_shadow_rows_are_reported_apart_from_live_rows(build_log) -> None:
 
     assert (large["shadow_fired"], large["shadow_fire_rate"]) == (1, 1.0)
     assert large["fired"] == 2  # the shadow row is not in the live count
+
+
+def test_rows_of_other_skills_are_excluded_and_counted_apart() -> None:
+    review = "correctness-review:code-review"
+    rows = [
+        decision("r1", ["large-change"]),
+        outcome("r1", "pass"),
+        decision("r2", ["large-change"], task_type="software-engineer:test-writing"),
+        decision("r3", ["change-risk"], agent="correctness-review", task_type=review),
+        decision("r3", ["change-risk"], agent="correctness-review", task_type=review),
+        outcome("r3", "fail", task_type=review),
+    ]
+
+    report = report_of(rows)
+
+    assert [s["signal"] for s in report["signals"]] == ["large-change"]
+    assert report["signals"][0]["fired"] == 2
+    assert report["census"] == {
+        "decisions": 2,
+        "live": 2,
+        "shadow": 0,
+        "outcomes": 1,
+        "recorders": 0,
+        "other_skill": 3,
+        "cost_rows_skipped": 0,
+        "skipped": 0,
+    }
 
 
 def test_signal_with_only_shadow_rows_has_no_live_rate() -> None:
@@ -282,14 +312,39 @@ def test_a_signal_that_did_not_raise_the_dispatch_is_not_an_escalated_attempt() 
     assert large["added_cost_usd"] is None
 
 
+def test_an_ignored_signal_counts_as_fired_but_never_raised_the_dispatch() -> None:
+    # A non-escalatable agent: the signal fires, the dispatch stays at start.
+    rows = [
+        decision("r1", ["large-change"], dispatch="sonnet", ignored=True),
+        outcome("r1", "pass"),
+    ]
+
+    large = signal(report_of(rows), "large-change")
+
+    assert (large["fired"], large["tiers"]) == (1, {"sonnet->sonnet": 1})
+    assert (large["escalated"], large["attempts"], large["added_cost_usd"]) == (
+        0,
+        0,
+        None,
+    )
+
+
 @pytest.mark.parametrize(
     "cost_rows",
     [
         [],
         [{"transcript": "t", "by_agent_type": {"dev-team:test-review": {}}}],
         [{"transcript": "t", "by_agent_type": "not-a-dict"}],
+        [{"transcript": "t", "by_agent_type": {AGENT: {}}}],
+        [{"transcript": "t", "by_agent_type": {AGENT: {"input_tokens": "many"}}}],
     ],
-    ids=["no-cost-log", "agent-absent-from-cost-log", "malformed-cost-row"],
+    ids=[
+        "no-cost-log",
+        "agent-absent-from-cost-log",
+        "malformed-cost-row",
+        "agent-bucket-empty",
+        "agent-bucket-non-numeric",
+    ],
 )
 def test_added_cost_is_none_when_the_agent_has_no_cost_data(cost_rows) -> None:
     rows = [decision("r1", ["large-change"]), outcome("r1", "pass")]
@@ -335,6 +390,45 @@ def test_agent_usage_comes_from_the_last_row_of_each_transcript() -> None:
     assert large["added_cost_usd"] == pytest.approx(2 * 2 * 2.0)
 
 
+@pytest.mark.parametrize("transcript", [["t1"], {"path": "t1"}], ids=["list", "dict"])
+def test_cost_row_with_an_unhashable_transcript_is_skipped_and_counted(
+    tmp_path: Path, transcript
+) -> None:
+    bad = {
+        "transcript": transcript,
+        "by_agent_type": {AGENT: {"input_tokens": 9_000_000}},
+    }
+    log = tmp_path / "usage.jsonl"
+    log.write_text(
+        "".join(json.dumps(r) + "\n" for r in (COST_ROWS[0], bad)), encoding="utf-8"
+    )
+
+    assert tier_report.read_cost_rows(log) == ([COST_ROWS[0]], 1)
+
+
+def test_cost_log_line_with_non_utf8_bytes_is_skipped_not_the_whole_log(
+    tmp_path: Path,
+) -> None:
+    log = tmp_path / "usage.jsonl"
+    log.write_bytes(b"\xff\xfe\n" + json.dumps(COST_ROWS[0]).encode() + b"\n")
+
+    assert tier_report.read_cost_rows(log) == ([COST_ROWS[0]], 1)
+
+
+def test_cost_log_with_non_utf8_bytes_does_not_crash_the_cli(tmp_path: Path) -> None:
+    write_log(tmp_path, [json.dumps(decision("r1", ["large-change"]))])
+    (tmp_path / "pricing.json").write_text(json.dumps(PRICING), encoding="utf-8")
+    cost_log = tmp_path / ".claude" / "metrics" / "cost-metering.jsonl"
+    cost_log.write_bytes(b"\xff\xfe not utf-8\n")
+
+    result = run_cli(tmp_path, "--json")
+
+    assert result.returncode == 0
+    payload = json.loads(result.stdout)
+    assert payload["census"]["cost_rows_skipped"] == 1
+    assert signal(payload, "large-change")["added_cost_usd"] is None
+
+
 def test_empty_log_reports_a_zero_census_and_no_signals() -> None:
     report = report_of([])
 
@@ -345,23 +439,30 @@ def test_empty_log_reports_a_zero_census_and_no_signals() -> None:
             "shadow": 0,
             "outcomes": 0,
             "recorders": 0,
+            "other_skill": 0,
+            "cost_rows_skipped": 0,
             "skipped": 0,
         },
         "signals": [],
     }
 
 
-def test_empty_log_text_prints_the_census_and_no_rates(tmp_path: Path) -> None:
-    result = run_cli(tmp_path)
+def signal_block(stdout: str) -> list[str]:
+    """The text report from its first `signal:` line on."""
+    lines = stdout.splitlines()
+    first = next(i for i, line in enumerate(lines) if line.startswith("signal:"))
+    return lines[first:]
 
-    assert result.returncode == 0
-    assert result.stdout.splitlines() == [
-        "Tier report",
-        "decisions: 0 (live 0, shadow 0)",
-        "outcomes: 0",
-        "recorder rows: 0",
-        "skipped lines: 0",
-    ]
+
+def test_empty_log_prints_zero_counts_and_no_signal_lines(tmp_path: Path) -> None:
+    text = run_cli(tmp_path)
+    data = run_cli(tmp_path, "--json")
+
+    assert (text.returncode, data.returncode) == (0, 0)
+    assert not [x for x in text.stdout.splitlines() if x.startswith("signal:")]
+    payload = json.loads(data.stdout)
+    assert payload["signals"] == []
+    assert set(payload["census"].values()) == {0}
 
 
 def test_text_prints_n_a_for_each_measure_with_no_data(tmp_path: Path) -> None:
@@ -370,12 +471,12 @@ def test_text_prints_n_a_for_each_measure_with_no_data(tmp_path: Path) -> None:
     result = run_cli(tmp_path)
 
     assert result.returncode == 0
-    assert result.stdout.splitlines()[6:] == [
+    assert signal_block(result.stdout) == [
         "signal: large-change",
         "  fire rate: 100% (1/1 live); shadow n/a (0/0)",
         "  tiers: sonnet->opus x1",
         "  escalated-attempt pass rate: n/a (0/0)",
-        "  added cost: n/a",
+        "  added cost (est.): n/a",
     ]
 
 
@@ -388,12 +489,12 @@ def test_text_prints_rates_and_cost_from_the_logs(tmp_path: Path) -> None:
     result = run_cli(tmp_path)
 
     # 1 decide row: usage is 2M in / 1M out; opus 2*5+1*25 less sonnet 2*3+1*15.
-    assert result.stdout.splitlines()[6:] == [
+    assert signal_block(result.stdout) == [
         "signal: large-change",
         "  fire rate: 100% (1/1 live); shadow n/a (0/0)",
         "  tiers: sonnet->opus x1",
         "  escalated-attempt pass rate: 100% (1/1)",
-        "  added cost: $14.0000",
+        "  added cost (est.): $14.0000",
     ]
 
 

@@ -10,14 +10,25 @@ Reads the tier log (`.claude/metrics/model-tiers.jsonl`) and the cost log
 - escalated-attempt pass rate: of the dispatches the signal raised, the share
   whose next attempt (the next outcome row of the same run and task type)
   passed. `n/a` when no raised dispatch has a next attempt.
-- added cost (estimate): per raised dispatch, the agent's mean per-dispatch
+- added cost (est.): per raised dispatch, the agent's mean per-dispatch
   usage priced at the dispatch tier minus the same usage at the start tier.
   The mean is the agent's usage in the cost log divided by its decide rows.
   `n/a` when any raised dispatch lacks usage or a price.
 
-A dispatch raised by several signals counts toward each of them. An empty log
-prints a census of zero counts and no rates. Lines that match no known row
-shape are skipped and counted.
+Only build rows count: task types ending in `:build` or `:test-writing`.
+`/code-review` writes decide and outcome rows to the same log under
+`<agent>:code-review`; the census counts those as `other-skill rows skipped`
+and they feed no signal.
+
+A dispatch raised by several signals counts toward each of them. A signal row
+marked `ignored` (an agent that cannot escalate) counts as fired, but its
+dispatch stays at the start tier, so it adds no escalated attempt or cost. An
+empty log prints a census of zero counts and no rates. Lines that match no known
+row shape are skipped and counted, as are cost-log lines that are not usable.
+
+Cost data is read through `hooks/lib/pricing.py`, not `cost_meter.py`'s
+reader: that reader is private, raises on non-UTF-8 bytes, and keeps rows of
+any shape, while this report must skip and count unusable lines.
 
 Usage: tier_report.py [--root DIR] [--cost-log FILE] [--pricing FILE] [--json]
 """
@@ -40,18 +51,33 @@ for _dir in (_SCRIPTS_DIR / "lib", _PLUGIN_DIR / "hooks" / "lib"):
 import tier_attempts
 import tier_log
 from pricing import cost, load_pricing, rate
+from tier_signals import contract
+from tier_signals.attempt_signals import TEST_WRITING_TASK_TYPE
 
 COST_LOG_RELPATH = Path(".claude") / "metrics" / "cost-metering.jsonl"
 DEFAULT_PRICING = _PLUGIN_DIR / "knowledge" / "model-pricing.json"
 ESCALATION_ON = "on"
 NOT_AVAILABLE = "n/a"
 TIER_ARROW = "->"
+# The last `:` part of a task type the build side writes (`<agent>:build`,
+# `<agent>:test-writing`); `/code-review` writes `<agent>:code-review`.
+BUILD_TASK_KINDS = (contract.DISPATCH_BUILD, TEST_WRITING_TASK_TYPE)
 USAGE_FIELDS = (
     "input_tokens",
     "output_tokens",
     "cache_creation_input_tokens",
     "cache_read_input_tokens",
 )
+
+
+def _is_other_skill_row(row: dict) -> bool:
+    """A decision or outcome row of a task type the build side does not write."""
+    task_type = row.get("task_type")
+    return (
+        tier_log.row_kind(row) in (tier_log.KIND_DECISION, tier_log.KIND_OUTCOME)
+        and isinstance(task_type, str)
+        and task_type.rsplit(":", 1)[-1] not in BUILD_TASK_KINDS
+    )
 
 
 def _is_usable_decision(row: dict) -> bool:
@@ -103,11 +129,11 @@ def _mean_usage_by_agent(cost_rows: list[dict], decisions: Counter) -> dict[str,
         for by_agent in latest.values():
             for name, usage in by_agent.items():
                 if isinstance(usage, dict) and name.rpartition(":")[2] == agent:
-                    found = True
                     for field in USAGE_FIELDS:
                         value = usage.get(field)
                         if isinstance(value, (int, float)):
                             totals[field] += value
+                            found = True
         if found:
             means[agent] = {f: totals[f] / dispatches for f in USAGE_FIELDS}
     return means
@@ -128,6 +154,8 @@ def _ratio(numerator: int, denominator: int) -> float | None:
 
 def build_report(rows: list[dict], cost_rows: list[dict], pricing: dict) -> dict:
     """The report as plain data. `rows` is every tier-log row in append order."""
+    other_skill = sum(1 for r in rows if _is_other_skill_row(r))
+    rows = [r for r in rows if not _is_other_skill_row(r)]
     pairs = pair_follow_ups(rows)
     decisions = [decision for decision, _ in pairs]
     live = [d for d in decisions if d["escalation"] == ESCALATION_ON]
@@ -191,6 +219,8 @@ def build_report(rows: list[dict], cost_rows: list[dict], pricing: dict) -> dict
             "shadow": shadow_total,
             "outcomes": outcomes,
             "recorders": recorders,
+            "other_skill": other_skill,
+            "cost_rows_skipped": 0,
             "skipped": 0,
         },
         "signals": report_signals,
@@ -208,7 +238,9 @@ def render_text(report: dict) -> str:
         f"decisions: {census['decisions']} (live {census['live']}, shadow {census['shadow']})",
         f"outcomes: {census['outcomes']}",
         f"recorder rows: {census['recorders']}",
+        f"other-skill rows skipped: {census['other_skill']}",
         f"skipped lines: {census['skipped']}",
+        f"skipped cost-log lines: {census['cost_rows_skipped']}",
     ]
     for item in report["signals"]:
         tiers = ", ".join(f"{pair} x{n}" for pair, n in item["tiers"].items())
@@ -223,25 +255,35 @@ def render_text(report: dict) -> str:
             f"  fire rate: {fire} {live_part}; shadow {shadow} {shadow_part}",
             f"  tiers: {tiers or NOT_AVAILABLE}",
             f"  escalated-attempt pass rate: {passed} ({item['passes']}/{item['attempts']})",
-            f"  added cost: {_format(item['added_cost_usd'], '${:.4f}')}",
+            f"  added cost (est.): {_format(item['added_cost_usd'], '${:.4f}')}",
         ]
     return "\n".join(lines) + "\n"
 
 
-def read_cost_rows(path: Path) -> list[dict]:
+def read_cost_rows(path: Path) -> tuple[list[dict], int]:
+    """The usable cost-log rows and the count of lines skipped.
+
+    A line is skipped when it is not UTF-8, not JSON, not an object, or its
+    `transcript` is not a string (it keys the per-session grouping)."""
     try:
-        text = path.read_text(encoding="utf-8")
+        data = path.read_bytes()
     except OSError:
-        return []
-    rows = []
-    for line in text.splitlines():
-        try:
-            row = json.loads(line)
-        except json.JSONDecodeError:
+        return [], 0
+    rows: list[dict] = []
+    skipped = 0
+    for raw in data.splitlines():
+        if not raw.strip():
             continue
-        if isinstance(row, dict):
+        try:
+            row = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            skipped += 1
+            continue
+        if isinstance(row, dict) and isinstance(row.get("transcript", ""), str):
             rows.append(row)
-    return rows
+        else:
+            skipped += 1
+    return rows, skipped
 
 
 def count_skipped(root: Path, counted: int) -> int:
@@ -275,13 +317,18 @@ def main(argv: list[str] | None = None) -> int:
 
     root = resolve_root(args.root)
     rows = tier_log.read_rows(root)
-    report = build_report(
-        rows,
-        read_cost_rows(args.cost_log or root / COST_LOG_RELPATH),
-        load_pricing(args.pricing),
+    cost_rows, cost_rows_skipped = read_cost_rows(
+        args.cost_log or root / COST_LOG_RELPATH
     )
+    report = build_report(rows, cost_rows, load_pricing(args.pricing))
     census = report["census"]
-    counted = census["decisions"] + census["outcomes"] + census["recorders"]
+    census["cost_rows_skipped"] = cost_rows_skipped
+    counted = (
+        census["decisions"]
+        + census["outcomes"]
+        + census["recorders"]
+        + census["other_skill"]
+    )
     census["skipped"] = count_skipped(root, counted)
     print(json.dumps(report, indent=2) if args.as_json else render_text(report), end="")
     return 0

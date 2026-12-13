@@ -12,73 +12,27 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 from typing import Any
 
 import pytest
-
-_HARNESS_DIR = Path(__file__).resolve().parents[2] / "evals" / "code-review-benchmark"
-if str(_HARNESS_DIR) not in sys.path:
-    sys.path.insert(0, str(_HARNESS_DIR))
-
-
 import runner
-
-_CASE: dict[str, Any] = {
-    "dataset": "defects4j",
-    "project": "Lang",
-    "bug_id": "1",
-    "language": "java",
-    "ground_truth_files": ["src/Foo.java"],
-    "ground_truth_hunks": [{"file": "src/Foo.java", "start_line": 10, "end_line": 12}],
-    "description": None,
-    "extra": {},
-}
-
-_REVIEW_JSON = {
-    "overall": "warn",
-    "agents": [
-        {
-            "agentName": "correctness-review",
-            "status": "warn",
-            "issues": [
-                {
-                    "severity": "error",
-                    "confidence": "high",
-                    "file": "src/Foo.java",
-                    "line": 11,
-                    "message": "missing assignment",
-                }
-            ],
-            "summary": "1 issue",
-        }
-    ],
-}
-
-
-def _seed_checkout(workdir: str, files) -> None:
-    for rel in files:
-        path = Path(workdir) / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("stub\n", encoding="utf-8")
-
-
-def _dispatch_result(
-    review_json: dict[str, Any] = _REVIEW_JSON, cost_usd: Any = 4.48
-) -> dict[str, Any]:
-    """A dispatch_fn return value shaped like the real `make_isolated_dispatch_fn`
-    output: both the raw wrapper stdout AND the already-extracted `result_text`
-    (the runner reads `result_text` directly; it does not re-parse `raw_stdout`),
-    plus `cost_usd` (#1000) — defaults to a real measured value (#974) so tests
-    exercise cost propagation by default rather than opting in."""
-    result_text = json.dumps(review_json)
-    return {
-        "raw_stdout": json.dumps({"result": result_text}),
-        "result_text": result_text,
-        "cost_usd": cost_usd,
-    }
+from _code_review_benchmark_test_helpers import (
+    CASE as _CASE,
+)
+from _code_review_benchmark_test_helpers import (
+    REVIEW_JSON as _REVIEW_JSON,
+)
+from _code_review_benchmark_test_helpers import (
+    RetryFakeIsolatedDispatch as _RetryFakeIsolatedDispatch,
+)
+from _code_review_benchmark_test_helpers import (
+    dispatch_result as _dispatch_result,
+)
+from _code_review_benchmark_test_helpers import (
+    seed_checkout as _seed_checkout,
+)
 
 
 def test_run_case_hit(tmp_path: Path) -> None:
@@ -614,39 +568,6 @@ def test_make_isolated_dispatch_fn_cost_usd_none_when_wrapper_unparseable(
     result = dispatch_fn("/code-review --json", str(tmp_path))
 
     assert result["cost_usd"] is None
-
-
-class _RetryFakeIsolatedDispatch:
-    """A `_load_isolated_dispatch()` fake that supports the `resume` kwarg
-    `build_cmd()` gained in Slice 1 — the pre-existing
-    `_FakeIsolatedDispatch` above predates that and deliberately isn't
-    reused here, so this class's `build_cmd` signature exactly matches the
-    real `isolated_dispatch.build_cmd`'s post-Slice-1 shape."""
-
-    SESSION_ID = "22222222-2222-2222-2222-222222222222"
-
-    @staticmethod
-    def make_cell_home():
-        return Path(tempfile.mkdtemp(prefix="crb-retry-fake-home-"))
-
-    @staticmethod
-    def copy_auth_state(home):
-        return True
-
-    @classmethod
-    def new_session_id(cls):
-        return cls.SESSION_ID
-
-    @staticmethod
-    def build_env(home):
-        return {}
-
-    @staticmethod
-    def build_cmd(prompt, session_id, model, cwd=None, resume=False):
-        cmd = ["claude", "-p", prompt]
-        cmd += ["--resume", session_id] if resume else ["--session-id", session_id]
-        cmd += ["--output-format", "json", "--model", model]
-        return cmd
 
 
 def _wrapper_stdout(result_text: str | None, is_error: bool = False) -> str:
