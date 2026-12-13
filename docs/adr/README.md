@@ -25,7 +25,7 @@
 * [23. Calibrate agent effort bands from the #1184 eval baseline](0023-calibrate-effort-bands-from-the-1184-eval-baseline.md)
 * [24. Keep the single model-routing map keyed by canonical model IDs](0024-keep-single-model-routing-map-keyed-by-canonical-model-ids.md)
 * [25. Allow versioned (dated-snapshot) model IDs in the routing map](0025-allow-versioned-model-ids-in-routing-map.md)
-* [26. Adopt native model:/effort: agent frontmatter, retire the band resolver](0026-adopt-native-model-effort-agent-frontmatter-retire-the-band-resolver.md)
+* [26. Adopt native model:/effort: agent frontmatter, retire the band resolver](0026-adopt-native-model-effort-agent-frontmatter-retire-the-band-resolver.md) (amended 2026-12-12: [starting-tier escalation](0026-adopt-native-model-effort-agent-frontmatter-retire-the-band-resolver.md#amendment-2026-12-12))
 * [27. Require and mechanically derive color on every agent](0027-require-and-mechanically-derive-color-on-every-agent.md)
 * [28. Require skills: preload and memory: project on matching agents](0028-require-skills-preload-and-memory-project-on-matching-agents.md)
 * [29. Code-modifying agent personas remain separate from software-engineer](0029-code-modifying-agent-personas-remain-separate-from-software-engineer.md)

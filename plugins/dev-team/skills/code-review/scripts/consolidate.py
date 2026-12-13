@@ -173,6 +173,7 @@ def consolidate(sections: list[dict]) -> dict:
     theme_counts: dict = {}  # agent -> total findings
     reduced_panel_slices: list = []
     dispatch_failures: list = []
+    escalations: list = []
     totals = {"errors": 0, "warnings": 0, "suggestions": 0}
 
     for section in sections:
@@ -182,6 +183,9 @@ def consolidate(sections: list[dict]) -> dict:
         section_dispatch_failures = section.get("dispatchFailures")
         if isinstance(section_dispatch_failures, list):
             dispatch_failures.extend(section_dispatch_failures)
+        section_escalations = section.get("escalations")
+        if isinstance(section_escalations, list):
+            escalations.extend(section_escalations)
         for finding in _findings_of(section):
             severity = finding.get("severity", _DEFAULT_SEVERITY)
             _tally_severity(totals, severity)
@@ -220,6 +224,7 @@ def consolidate(sections: list[dict]) -> dict:
         "recurringThemes": recurring_themes,
         "reducedPanelSlices": _sorted_ids(reduced_panel_slices),
         "dispatchFailures": dispatch_failures,
+        "escalations": escalations,
         "summary": (
             f"{overall.upper()} across {len(sections)} slices — "
             f"{totals['errors']} errors, {totals['warnings']} warnings, "

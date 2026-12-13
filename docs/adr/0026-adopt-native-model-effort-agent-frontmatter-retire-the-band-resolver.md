@@ -193,3 +193,42 @@ To keep the cost mechanical, `marketplace-dev:agent-create` (and
 new agent. The script appends a `keep` row with the agent's frontmatter values
 and its `evals/expected` fixture count and reason. It runs only in a repo that
 has `docs/model-effort-decisions.md`; in other repos the step does nothing.
+
+## Amendment (2026-12-12)
+
+The frontmatter `model:` value is the starting tier of a dispatch. It is no
+longer always the tier that runs. `plugins/dev-team/scripts/escalate_tier.py`
+can raise a dispatch one tier at a time (`haiku`, then `sonnet`, then `opus`)
+when a deterministic signal fires. The script never lowers a dispatch below the
+frontmatter value. It never changes `inherit` or a full model ID.
+
+Escalation is off by default. It runs only when `DEV_TEAM_TIER_ESCALATION` is
+exactly `on`. When it is off, the script records the signals that would have
+fired as shadow rows in `.claude/metrics/model-tiers.jsonl` and dispatches the
+frontmatter tier.
+
+The script discovers its signals from the directory
+`plugins/dev-team/scripts/lib/tier_signals/`: it loads every module there that
+exposes a `SIGNALS` list, so the set of signals is not a closed compiled list
+and a new module needs no registration. A module that fails to load is skipped
+and recorded in the decision row's `signal_errors`. `DEV_TEAM_TIER_SIGNALS_DIR`
+names another directory and exists for tests. The second check of the
+`--deep` refute pass runs only when escalation is on, so the default dispatch
+does not change.
+
+This is not the retired band resolver, for three reasons:
+
+- The resolver mapped an `effort:` band to a model on every dispatch, through a
+  PreToolUse hook and a routing map. The script reads `model:` directly and
+  adds no map, no hook on `Agent`, and no calibration subsystem.
+- The resolver chose the starting tier. The script keeps the frontmatter tier
+  as the start and only raises it on a closed list of signals that a program
+  can check (a size, a path, a count, a schema check, a test result). A model
+  never judges whether to escalate.
+- Every decision is a logged row with its evidence, so a wrong signal is
+  visible and removable. The resolver had no such record.
+
+The sync surface in the previous amendment is unchanged: frontmatter stays the
+single source of truth for `model:`, and
+[`docs/model-effort-decisions.md`](../model-effort-decisions.md) records the
+starting tier.

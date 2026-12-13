@@ -115,6 +115,114 @@ def test_write_section_cli_persists_dispatch_failures(tmp_path):
     ]
 
 
+_ESCALATION = {
+    "agentName": "arch-review",
+    "signals": ["gate-failed-twice"],
+    "startTier": "haiku",
+    "dispatchTier": "sonnet",
+}
+
+
+def _write_section_args(root, *extra):
+    return [
+        "write-section",
+        "--root",
+        root,
+        "--slice",
+        json.dumps(_slices()[0]),
+        "--findings",
+        "[]",
+        "--panel",
+        "correctness-review",
+        *extra,
+    ]
+
+
+def test_write_section_escalations_default_to_empty_list(tmp_path):
+    ledger.init_ledger(_slices(), cap=50, root=str(tmp_path))
+    path = ledger.write_section(
+        _slices()[0], [], panel=["correctness-review"], root=str(tmp_path)
+    )
+    assert json.loads(path.read_text())["escalations"] == []
+
+
+def test_write_section_persists_escalations(tmp_path):
+    ledger.init_ledger(_slices(), cap=50, root=str(tmp_path))
+    ledger.write_section(
+        _slices()[1],
+        [],
+        panel=["correctness-review"],
+        root=str(tmp_path),
+        escalations=[_ESCALATION],
+    )
+    artifact = json.loads(ledger.section_path(str(tmp_path), "0002").read_text())
+    assert artifact["escalations"] == [_ESCALATION]
+
+
+def test_write_section_escalations_never_leave_a_slice_pending(tmp_path):
+    ledger.init_ledger(_slices(), cap=50, root=str(tmp_path))
+    for s in _slices():
+        ledger.write_section(
+            s,
+            [],
+            panel=["correctness-review"],
+            root=str(tmp_path),
+            escalations=[_ESCALATION],
+        )
+    assert ledger.pending_slices(_slices(), str(tmp_path)) == []
+
+
+def test_write_section_cli_persists_escalations(tmp_path):
+    root = str(tmp_path)
+    ledger.init_ledger(_slices(), cap=50, root=root)
+    rc = ledger.main(
+        _write_section_args(root, "--escalations", json.dumps([_ESCALATION]))
+    )
+    assert rc == 0
+    artifact = json.loads(ledger.section_path(root, "0001").read_text())
+    assert artifact["escalations"] == [_ESCALATION]
+
+
+def test_write_section_cli_without_escalations_writes_empty_list(tmp_path):
+    root = str(tmp_path)
+    ledger.init_ledger(_slices(), cap=50, root=root)
+    assert ledger.main(_write_section_args(root)) == 0
+    artifact = json.loads(ledger.section_path(root, "0001").read_text())
+    assert artifact["escalations"] == []
+
+
+@pytest.mark.parametrize("value", ["{}", '"arch-review"', "7", "null"])
+def test_write_section_cli_rejects_escalations_that_is_not_a_list(
+    tmp_path, capsys, value
+):
+    root = str(tmp_path)
+    ledger.init_ledger(_slices(), cap=50, root=root)
+    rc = ledger.main(_write_section_args(root, "--escalations", value))
+    assert rc != 0
+    assert "--escalations must be a JSON list" in capsys.readouterr().err
+    assert not ledger.section_path(root, "0001").exists()
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {**_ESCALATION, "startTier": "sonnet"},
+        {**_ESCALATION, "signals": []},
+        {"agentName": "arch-review"},
+    ],
+    ids=["same-tier", "no-signals", "missing-fields"],
+)
+def test_write_section_cli_rejects_a_malformed_escalation_entry(
+    tmp_path, capsys, entry
+):
+    root = str(tmp_path)
+    ledger.init_ledger(_slices(), cap=50, root=root)
+    rc = ledger.main(_write_section_args(root, "--escalations", json.dumps([entry])))
+    assert rc == 2
+    assert "escalations[0]" in capsys.readouterr().err
+    assert not ledger.section_path(root, "0001").exists()
+
+
 def test_write_section_cli_without_dispatch_failures_writes_empty_list(tmp_path):
     root = str(tmp_path)
     ledger.init_ledger(_slices(), cap=50, root=root)

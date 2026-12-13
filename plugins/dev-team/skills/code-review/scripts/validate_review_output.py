@@ -270,6 +270,51 @@ def _validate_schema(parsed) -> str | None:
     return None
 
 
+def validate_escalations(aggregate) -> list[str]:
+    """Check the ``escalations`` array of an aggregated ``--json`` object.
+
+    The key is always present (an empty list when no tier signal fired). Each
+    entry names the reviewing ``agentName``, the ``signals`` that fired (a
+    non-empty list of signal ids, strings: the report keeps the ids, not the
+    ``{id, evidence}`` objects the tier log holds), and both tiers: ``startTier`` (the frontmatter
+    tier) and ``dispatchTier`` (the tier the dispatch ran at); the two always
+    differ, since a dispatch at its frontmatter tier has no entry.
+
+    ``ledger.py write-section --escalations`` calls this on a slice's list
+    (wrapped as ``{"escalations": [...]}``) before it writes the section. The
+    legacy aggregate is assembled from SKILL.md prose, so nothing in code
+    produces it; ``consolidate`` output is covered by its own tests and does
+    not call this.
+
+    Returns one error string per violation; ``[]`` when the array is valid.
+    """
+    if not isinstance(aggregate, dict) or "escalations" not in aggregate:
+        return ["escalations key missing"]
+    entries = aggregate["escalations"]
+    if not isinstance(entries, list):
+        return ["escalations is not an array"]
+    errors: list[str] = []
+    for i, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            errors.append(f"escalations[{i}] is not an object")
+            continue
+        for field in ("agentName", "startTier", "dispatchTier"):
+            value = entry.get(field)
+            if not isinstance(value, str) or not value:
+                errors.append(f"escalations[{i}].{field} missing or not a string")
+        signal_ids = entry.get("signals")
+        if not (
+            isinstance(signal_ids, list)
+            and signal_ids
+            and all(isinstance(sig_id, str) and sig_id for sig_id in signal_ids)
+        ):
+            errors.append(f"escalations[{i}].signals missing or not a list of ids")
+        start, dispatch = entry.get("startTier"), entry.get("dispatchTier")
+        if isinstance(start, str) and start and start == dispatch:
+            errors.append(f"escalations[{i}] startTier equals dispatchTier")
+    return errors
+
+
 def _success(shape: str) -> dict:
     return {"valid": True, "shape": shape, "extraction": shape, "error": None}
 

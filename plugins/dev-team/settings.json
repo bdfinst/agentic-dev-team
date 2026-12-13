@@ -382,6 +382,10 @@
           {
             "type": "command",
             "command": "sh hooks/py.sh hooks/acceptance_examination_recorder.py"
+          },
+          {
+            "type": "command",
+            "command": "sh hooks/py.sh hooks/tier_dispatch_recorder.py"
           }
         ]
       }

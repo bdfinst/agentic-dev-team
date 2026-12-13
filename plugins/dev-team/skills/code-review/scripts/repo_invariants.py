@@ -600,6 +600,12 @@ _TRANSCRIPT_PARSING_ALLOWLIST = {
         "deleted; the identifiers remain in this file's module docstring "
         "(Privacy boundary section) describing which fields it reads"
     ),
+    "plugins/dev-team/scripts/tier_report.py": (
+        "sums the usage totals (input/output/cache token counts) of "
+        "cost-metering.jsonl rows that cost_meter already wrote; it reads "
+        "the cost log, never a transcript record, and touches no "
+        "isSidechain/attributionAgent field"
+    ),
     "plugins/dev-team/hooks/subagent_completion_guard.py": (
         "reads only message.stop_reason and message.content off the LAST "
         "JSON row of a subagent's own transcript file -- never "
