@@ -31,19 +31,11 @@ file does not fire.
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
+import skill_bridge
 import tier_attempts
 from tier_signals import contract
-
-_MUTATION_SCRIPTS = (
-    Path(__file__).resolve().parents[3] / "skills" / "mutation-testing" / "scripts"
-)
-if str(_MUTATION_SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(_MUTATION_SCRIPTS))
-
-import mutation_report
 
 # --- Constants ---------------------------------------------------------------
 # Signal ids
@@ -117,14 +109,16 @@ def _break_threshold(report: dict) -> float:
 
 
 def _score_below_break(evidence_dir: Path) -> str | None:
-    report = mutation_report.load_report(evidence_dir / MUTATION_REPORT_FILE)
-    summary = mutation_report.score_data(report)
-    if not (summary.killed + summary.survived + summary.timeout + summary.no_coverage):
+    report = skill_bridge.load_mutation_report(evidence_dir / MUTATION_REPORT_FILE)
+    score = skill_bridge.mutation_score(report)
+    if not score.scored_mutants:
         return None
     threshold = _break_threshold(report)
-    if summary.reported_score >= threshold:
+    if score.reported_score >= threshold:
         return None
-    return f"mutation score {summary.reported_score:.1f} below break threshold {threshold:g}"
+    return (
+        f"mutation score {score.reported_score:.1f} below break threshold {threshold:g}"
+    )
 
 
 def _gate_blocked(evidence_dir: Path) -> bool:

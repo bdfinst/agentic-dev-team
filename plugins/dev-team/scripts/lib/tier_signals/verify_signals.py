@@ -17,20 +17,11 @@ highest reviewer.
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
+import skill_bridge
 import tier_ladder
 from tier_signals import contract
-
-_REVIEW_SCRIPTS = (
-    Path(__file__).resolve().parents[3] / "skills" / "code-review" / "scripts"
-)
-if str(_REVIEW_SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(_REVIEW_SCRIPTS))
-
-import finding_signature
-from verdicts import VERDICT_REFUTED
 
 VERDICT_FILE = "verdict.json"
 OUTPUTS_DIR = "outputs"
@@ -52,7 +43,7 @@ def refuted(ctx: contract.Ctx) -> contract.Result | None:
         return None
     tier = verdict.get("tier")
     if (
-        verdict.get("verdict") != VERDICT_REFUTED
+        verdict.get("verdict") != skill_bridge.VERDICT_REFUTED
         or verdict.get("final") is True
         or tier not in tier_ladder.LADDER
     ):
@@ -74,7 +65,7 @@ def _reviewer_view(path: Path) -> tuple[str, frozenset] | None:
     if not isinstance(issues, list):
         return None
     pairs = frozenset(
-        (finding_signature.signature(issue), str(issue.get("severity")))
+        (skill_bridge.finding_signature(issue), str(issue.get("severity")))
         for issue in issues
         if isinstance(issue, dict)
     )
