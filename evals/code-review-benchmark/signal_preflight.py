@@ -1,0 +1,168 @@
+"""Which tier-escalation signals would fire on each benchmark case, before any dispatch.
+
+Run before an escalation-arm sweep to keep only the cases whose files trip a
+signal; a case that trips none cannot tell the arms apart. Costs no model spend.
+
+For each case the preflight clones the project once into the cache, checks out
+the buggy revision, and runs the real `escalate_tier` signals over the fix's
+source files. It reports two clocks:
+
+- `live`: now, which is what a dispatch sees. The change-history signals look at
+  the 90 days before now, so a project whose bugs are years old cannot fire
+  `churn` or `fix-churn` live.
+- `as-of`: the buggy commit's date, which shows what the signals would catch on
+  a project with current history.
+
+Usage:
+    python3 signal_preflight.py --dataset bugsjs --project Express
+    python3 signal_preflight.py --dataset bugsjs --project Express --bug-ids 1,3
+"""
+
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+
+_HERE = Path(__file__).resolve().parent
+_SCRIPTS = _HERE.parents[1] / "plugins" / "dev-team" / "scripts"
+for _path in (_HERE, _SCRIPTS):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
+
+import escalate_tier
+from adapters import bugsjs_adapter
+from adapters.common import BenchmarkCase
+from tier_signals import contract
+
+REVIEW_AGENT = "correctness-review"
+REVIEW_SKILL = "code-review"
+DEFAULT_CACHE = _HERE / ".cache"
+GIT_TIMEOUT_SECONDS = 600
+
+
+def fired_signal_ids(
+    root: Path, scope_files: list[str], now: float, evidence_dir: Path
+) -> list[str]:
+    """Ids of the signals that fire for a review of `scope_files` at time `now`."""
+    signals, load_errors = escalate_tier.load_signals()
+    if load_errors:
+        raise RuntimeError(f"signal modules failed to load: {load_errors}")
+    model = escalate_tier.read_agent_model(REVIEW_AGENT)
+    ctx = contract.Ctx(
+        agent=REVIEW_AGENT,
+        skill=REVIEW_SKILL,
+        task_type=f"{REVIEW_AGENT}:{REVIEW_SKILL}",
+        dispatch_kind=contract.DISPATCH_REVIEW,
+        scope_files=tuple(scope_files),
+        run_id="preflight",
+        start_tier=model.declared,
+        failed_attempt_tier=None,
+        evidence_dir=evidence_dir,
+        clock=lambda: now,
+        root=root,
+        outcome_reader=list,
+    )
+    results, errors = escalate_tier.run_signals(signals, ctx)
+    if errors:
+        raise RuntimeError(f"signals raised: {errors}")
+    return sorted(result.id for result in results)
+
+
+def _git(args: list[str], cwd: Path) -> str:
+    done = subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=GIT_TIMEOUT_SECONDS,
+        check=False,
+    )
+    if done.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)}: {done.stderr.strip()}")
+    return done.stdout.strip()
+
+
+def commit_time(root: Path, ref: str) -> float:
+    """Committer time of `ref`, in epoch seconds."""
+    return float(_git(["log", "-1", "--format=%ct", ref], root))
+
+
+def preflight_case(
+    case: BenchmarkCase, clone_dir: Path, evidence_dir: Path, now: float
+) -> dict[str, Any]:
+    """One row: the case's source files and the signals each clock fires."""
+    hunks = bugsjs_adapter.ground_truth(case, str(clone_dir))
+    files = sorted({hunk.file for hunk in hunks})
+    row: dict[str, Any] = {"bug_id": case.bug_id, "files": files}
+    if not files:
+        return row | {"live": [], "as_of": [], "skipped": "no source files"}
+    buggy_ref = bugsjs_adapter._bug_ref(case, "buggy")
+    _git(["checkout", "--quiet", "--force", buggy_ref], clone_dir)
+    as_of = commit_time(clone_dir, buggy_ref)
+    return row | {
+        "live": fired_signal_ids(clone_dir, files, now, evidence_dir),
+        "as_of": fired_signal_ids(clone_dir, files, as_of, evidence_dir),
+    }
+
+
+def ensure_clone(repo_url: str, clone_dir: Path) -> None:
+    """Clone `repo_url` once; a later run reuses the clone."""
+    if (clone_dir / ".git").is_dir():
+        return
+    clone_dir.parent.mkdir(parents=True, exist_ok=True)
+    _git(["clone", "--quiet", repo_url, str(clone_dir)], clone_dir.parent)
+
+
+def format_report(rows: list[dict[str, Any]]) -> str:
+    lines = ["bug | files | live | as-of", "--- | --- | --- | ---"]
+    for row in rows:
+        live = ",".join(row["live"]) or "-"
+        as_of = ",".join(row["as_of"]) or "-"
+        note = f" ({row['skipped']})" if row.get("skipped") else ""
+        lines.append(f"{row['bug_id']} | {len(row['files'])}{note} | {live} | {as_of}")
+    live_hits = sum(1 for row in rows if row["live"])
+    as_of_hits = sum(1 for row in rows if row["as_of"])
+    lines.append(
+        f"cases: {len(rows)}; fire live: {live_hits}; fire as-of: {as_of_hits}"
+    )
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--dataset", choices=["bugsjs"], required=True)
+    parser.add_argument("--project", required=True)
+    parser.add_argument("--bug-ids", help="Comma-separated bug IDs; default all.")
+    parser.add_argument(
+        "--bugsjs-home", default=str(DEFAULT_CACHE / "bugsjs-bug-dataset")
+    )
+    parser.add_argument("--clone-dir", default=None)
+    args = parser.parse_args(argv)
+
+    cases = bugsjs_adapter.list_bugs(args.project, args.bugsjs_home)
+    if args.bug_ids:
+        wanted = {part.strip() for part in args.bug_ids.split(",")}
+        cases = [case for case in cases if case.bug_id in wanted]
+    if not cases:
+        print("no cases found", file=sys.stderr)
+        return 2
+    repo_url = (cases[0].extra or {}).get("repo_url")
+    if not repo_url:
+        print(f"no repository url for {args.project}", file=sys.stderr)
+        return 2
+    clone_dir = Path(args.clone_dir or DEFAULT_CACHE / "preflight" / args.project)
+    ensure_clone(repo_url, clone_dir)
+    now = time.time()
+    with tempfile.TemporaryDirectory() as evidence:
+        rows = [preflight_case(case, clone_dir, Path(evidence), now) for case in cases]
+    print(format_report(rows))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
