@@ -15,12 +15,22 @@ def weighted_average(scores: list[float], weights: list[float]) -> float:
     return total / weight_sum if weight_sum else 0.0
 
 
+def has_weight(mark: Mark) -> bool:
+    """Return whether the mark carries a positive weight."""
+    return mark.weight > 0
+
+
+def has_score_in_range(mark: Mark) -> bool:
+    """Return whether the score lies within 0-100."""
+    return 0 <= mark.score <= 100
+
+
 def check_mark(mark: Mark) -> list[str]:
     """Return the reasons a mark cannot be counted; empty when it can."""
     problems = []
-    if not 0 <= mark.score <= 100:
+    if not has_score_in_range(mark):
         problems.append("score is outside 0-100")
-    if mark.weight <= 0:
+    if not has_weight(mark):
         problems.append("weight must be positive")
     return problems
 
@@ -32,9 +42,9 @@ def class_average(course: Course) -> float:
     for mark in course.marks:
         if mark.is_excused:
             continue
-        if mark.weight <= 0:
+        if not has_weight(mark):
             continue
-        if not 0 <= mark.score <= 100:
+        if not has_score_in_range(mark):
             continue
         scores.append(mark.score)
         weights.append(mark.weight)
