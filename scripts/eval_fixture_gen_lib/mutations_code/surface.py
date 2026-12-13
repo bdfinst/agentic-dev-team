@@ -734,7 +734,7 @@ _DOC_SITES = r'''
 @ reword """Count whitespace-separated words. => """Count the words in a text, splitting on whitespace.
 
 ## lv-doc-retry-policy retry.py README.md
-@ doc-wrong-return float: A value between delay minus the spread and delay plus the spread. => float: The spread as an absolute number of seconds.
+@ doc-wrong-return float: A value between delay * (1 - spread) and delay * (1 + spread). => float: The spread as an absolute number of seconds.
 @ doc-wrong-raises ValueError: If attempt is less than 1. => IndexError: If attempt is less than 1.
 @ doc-wrong-default base_delay (float): Delay after the first failure, in seconds. Defaults to 0.5. => base_delay (float): Delay after the first failure, in seconds. Defaults to 1.0.
 @ doc-wrong-type policy (RetryPolicy): The policy that lists retryable types. => policy (dict): The policy that lists retryable types.

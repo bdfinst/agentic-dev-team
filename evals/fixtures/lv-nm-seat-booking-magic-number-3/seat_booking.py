@@ -45,9 +45,9 @@ def find_expired_holds(bookings: list[Booking], now: datetime) -> list[str]:
 
 
 def calculate_refund(booking: Booking, now: datetime) -> float:
-    """Compute the refund owed when a booking is cancelled at `now`."""
-    hours_before = (booking.created_at - now).total_seconds() / 3600
-    can_refund = booking.is_confirmed and hours_before >= REFUND_WINDOW_HOURS
+    """Compute the refund owed when a booking is cancelled at `now`; none after the window."""
+    hours_since_booking = (now - booking.created_at).total_seconds() / 3600
+    can_refund = booking.is_confirmed and hours_since_booking <= REFUND_WINDOW_HOURS
     if not can_refund:
         return 0.0
     return round(_subtotal(booking), ROUNDING_DIGITS)

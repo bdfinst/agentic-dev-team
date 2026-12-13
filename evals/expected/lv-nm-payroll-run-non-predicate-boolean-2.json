@@ -1,6 +1,6 @@
 {
   "fixture": "lv-nm-payroll-run-non-predicate-boolean-2",
-  "description": "Generated from lv-nm-payroll-run: boolean `is_eligible` in apply_bonus is renamed `check`; a correct review reports non-predicate-boolean-payroll_run-line-63.",
+  "description": "Generated from lv-nm-payroll-run: boolean `is_eligible` in calculate_bonus is renamed `check`; a correct review reports non-predicate-boolean-payroll_run-line-63.",
   "applicableAgents": [
     "naming-review"
   ],
@@ -35,7 +35,7 @@
           "near": {
             "names": [
               "is_eligible",
-              "apply_bonus"
+              "calculate_bonus"
             ],
             "places": [
               {
@@ -57,7 +57,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "non-predicate-boolean:2",
         "seed": "lv-nm-payroll-run",
-        "note": "Label follows from the mutation: boolean `is_eligible` in apply_bonus is renamed `check`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Conventions: booleans missing is/has/can/should)."
+        "note": "Label follows from the mutation: boolean `is_eligible` in calculate_bonus is renamed `check`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Conventions: booleans missing is/has/can/should)."
       }
     }
   }

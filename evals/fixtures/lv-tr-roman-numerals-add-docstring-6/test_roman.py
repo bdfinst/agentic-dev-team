@@ -51,3 +51,11 @@ def test_unknown_letters_are_not_a_numeral():
 def test_a_non_canonical_spelling_is_rejected():
     with pytest.raises(ValueError, match="non-canonical numeral"):
         from_roman("IIII")
+
+
+@pytest.mark.parametrize(
+    ("number", "numeral"),
+    [(5, "V"), (50, "L"), (100, "C"), (400, "CD"), (500, "D"), (900, "CM")],
+)
+def test_to_roman_writes_each_symbol_and_pair_from_the_table(number, numeral):
+    assert to_roman(number) == numeral

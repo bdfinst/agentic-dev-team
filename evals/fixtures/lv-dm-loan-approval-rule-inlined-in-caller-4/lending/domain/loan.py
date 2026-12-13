@@ -18,6 +18,8 @@ class Loan:
     def __init__(
         self, loan_id: str, requested_amount: float, monthly_income: float, monthly_debt: float
     ) -> None:
+        if monthly_income <= 0:
+            raise ValueError("monthly income must be positive")
         self._loan_id = loan_id
         self._requested_amount = requested_amount
         self._monthly_income = monthly_income
@@ -57,12 +59,14 @@ class Loan:
         return self.requested_amount * self.APPROVAL_FRACTION
 
     def is_affordable(self) -> bool:
-        return self.monthly_income > 0 and self.debt_ratio <= self.MAX_DEBT_RATIO
+        return self.debt_ratio <= self.MAX_DEBT_RATIO
 
     def monthly_headroom(self) -> float:
         return self.monthly_income * self.MAX_DEBT_RATIO - self.monthly_debt
 
     def approve(self) -> None:
+        if not self.is_submitted:
+            raise ValueError("only a submitted loan can be approved")
         if not self.is_affordable():
             raise ValueError("the applicant cannot afford this loan")
         self._status = LoanStatus.APPROVED

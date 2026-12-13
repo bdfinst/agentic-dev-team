@@ -59,3 +59,15 @@ def test_merge_keeps_ranges_with_a_gap_apart():
 def test_merging_nothing_is_rejected():
     with pytest.raises(ValueError, match="nothing to merge"):
         merge([])
+
+
+def test_a_range_wholly_before_another_does_not_overlap_it():
+    assert january(10, 20).overlaps(january(1, 5)) is False
+
+
+def test_contains_excludes_the_day_before_the_start():
+    assert january(10, 20).contains(date(2025, 1, 9)) is False
+
+
+def test_merge_absorbs_a_range_that_lies_inside_another():
+    assert merge([january(1, 20), january(5, 10)]) == [january(1, 20)]

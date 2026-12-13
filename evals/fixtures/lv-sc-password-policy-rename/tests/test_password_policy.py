@@ -46,6 +46,10 @@ def test_a_password_of_the_strong_length_is_rated_strong():
     assert strength(password_of(STRONG_LENGTH)) == "strong"
 
 
+def test_a_long_valid_password_is_rated_strong():
+    assert strength(password_of(24)) == "strong"
+
+
 def test_a_password_below_the_strong_length_is_rated_ok():
     assert strength(password_of(STRONG_LENGTH - 1)) == "ok"
 

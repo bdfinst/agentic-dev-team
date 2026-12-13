@@ -76,3 +76,9 @@ def test_unknown_coupon_is_rejected(cart):
 def test_removing_a_missing_sku_raises(cart):
     with pytest.raises(KeyError, match="no line for sku"):
         cart.remove("ghost")
+
+
+def test_a_coupon_discount_that_is_not_whole_cents_rounds_down(cart):
+    cart.add("pen", 335, quantity=3)
+    cart.apply_coupon("SAVE10")
+    assert cart.total_cents() == 905

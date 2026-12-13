@@ -47,7 +47,7 @@ def calculate_gpa(enrollments: list[Enrollment]) -> float:
     return round(quality_points / total_credits, ROUNDING_DIGITS)
 
 
-def check_standing(enrollments: list[Enrollment]) -> Standing:
+def compute_standing(enrollments: list[Enrollment]) -> Standing:
     """Check the academic standing implied by the grade point average."""
     gpa_value = calculate_gpa(enrollments)
     is_honors = gpa_value >= HONORS_GPA
@@ -65,7 +65,7 @@ def find_missing_credits(enrollments: list[Enrollment]) -> int:
     return max(remaining_credits, 0)
 
 
-def classify_load(enrollments: list[Enrollment]) -> Load:
+def compute_load(enrollments: list[Enrollment]) -> Load:
     """Return the load class from the credits taken this term."""
     term_credits = sum(enrollment.credits for enrollment in _counted(enrollments))
     has_full_load = term_credits >= FULL_TIME_CREDITS and term_credits > 0

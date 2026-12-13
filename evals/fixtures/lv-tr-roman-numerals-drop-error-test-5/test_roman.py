@@ -45,3 +45,11 @@ def test_an_empty_string_is_not_a_numeral():
 def test_unknown_letters_are_not_a_numeral():
     with pytest.raises(ValueError, match="invalid numeral"):
         from_roman("MCZ")
+
+
+@pytest.mark.parametrize(
+    ("number", "numeral"),
+    [(5, "V"), (50, "L"), (100, "C"), (400, "CD"), (500, "D"), (900, "CM")],
+)
+def test_to_roman_writes_each_symbol_and_pair_from_the_table(number, numeral):
+    assert to_roman(number) == numeral

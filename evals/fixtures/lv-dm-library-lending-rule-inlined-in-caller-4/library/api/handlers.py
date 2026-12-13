@@ -29,4 +29,4 @@ def post_loss(service: CheckoutService, checkout_id: str) -> dict:
 def quote_checkout(service: CheckoutService, checkout_id: str) -> dict:
     """Return what the first change would involve, without applying it."""
     checkout = service.find(checkout_id)
-    return {"renewable": checkout.renewals_left > 0 and not checkout.has_reservation, "loss_charge": checkout.loss_charge()}
+    return {"renewable": checkout.is_on_loan and checkout.renewals_left > 0 and not checkout.has_reservation, "loss_charge": checkout.loss_charge()}
