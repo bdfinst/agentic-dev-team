@@ -113,6 +113,65 @@ def test_one_unaccountable_file_poisons_the_whole_selection(mapping):
     assert refusal
 
 
+CORPUS_TESTS = ["tests/scripts/test_eval_fixture_gen.py"]
+
+
+def test_a_changed_corpus_file_selects_the_corpus_tests(mapping):
+    """Fixtures and expected files are never imported, so the map cannot list
+    them; the tests that read the corpus run instead."""
+    selected, refusal = impact_tests.select(
+        mapping,
+        ["evals/fixtures/lv-x/mod.py", "evals/expected/lv-x.json"],
+        CORPUS_TESTS,
+    )
+    assert refusal == ""
+    assert selected == CORPUS_TESTS
+
+
+def test_a_fixture_named_like_a_test_is_still_corpus(mapping):
+    selected, refusal = impact_tests.select(
+        mapping, ["evals/fixtures/lv-x/test_mod.py"], CORPUS_TESTS
+    )
+    assert refusal == ""
+    assert selected == CORPUS_TESTS
+
+
+def test_corpus_and_mapped_changes_union_their_tests(mapping):
+    selected, refusal = impact_tests.select(
+        mapping, ["evals/expected/lv-x.json", "scripts/thing.py"], CORPUS_TESTS
+    )
+    assert refusal == ""
+    assert selected == sorted([*CORPUS_TESTS, "tests/scripts/test_thing.py::test_c"])
+
+
+def test_a_corpus_file_beside_an_unmapped_file_still_refuses(mapping):
+    selected, refusal = impact_tests.select(
+        mapping, ["evals/expected/lv-x.json", "brand/new/file.py"], CORPUS_TESTS
+    )
+    assert selected == []
+    assert "absent from the impact map" in refusal
+
+
+def test_a_corpus_file_refuses_when_no_corpus_tests_exist(mapping):
+    selected, refusal = impact_tests.select(mapping, ["evals/expected/lv-x.json"], [])
+    assert selected == []
+    assert "absent from the impact map" in refusal
+
+
+def test_corpus_tests_are_found_by_pattern(tmp_path):
+    for rel in (
+        "tests/scripts/test_eval_fixture_gen_a.py",
+        "tests/scripts/lens_validation/test_metrics.py",
+        "tests/scripts/test_other.py",
+    ):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("", encoding="utf-8")
+    assert impact_tests.corpus_test_files(tmp_path) == [
+        "tests/scripts/lens_validation/test_metrics.py",
+        "tests/scripts/test_eval_fixture_gen_a.py",
+    ]
+
+
 # --- map loading ------------------------------------------------------------
 
 

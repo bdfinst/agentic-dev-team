@@ -91,6 +91,15 @@ GIT_TIMEOUT_SECONDS = 60
 TEST_FILE_PREFIX = "test_"
 TEST_FILE_INFIX = "_test."
 
+#: Generated eval corpus: fixtures and their expected-results files. No test
+#: imports them, so coverage contexts never reach them and the map can never
+#: list them. The tests that read the corpus are fixed by name instead.
+CORPUS_PREFIXES = ("evals/fixtures/", "evals/expected/")
+CORPUS_TEST_GLOBS = (
+    "tests/scripts/test_eval_fixture_*.py",
+    "tests/scripts/lens_validation/test_*.py",
+)
+
 EXIT_OK = 0
 EXIT_RUN_EVERYTHING = 2
 
@@ -385,18 +394,39 @@ def load_map(path: Path) -> dict[str, list[str]] | None:
     return {k: v for k, v in files.items() if isinstance(v, list)}
 
 
-def select(mapping: dict[str, list[str]], changed: list[str]) -> tuple[list[str], str]:
+def is_corpus_path(rel: str) -> bool:
+    return rel.startswith(CORPUS_PREFIXES)
+
+
+def corpus_test_files(root: Path) -> list[str]:
+    """The tests that read the eval corpus, as repo-relative paths."""
+    return sorted(
+        path.relative_to(root).as_posix()
+        for pattern in CORPUS_TEST_GLOBS
+        for path in root.glob(pattern)
+    )
+
+
+def select(
+    mapping: dict[str, list[str]],
+    changed: list[str],
+    corpus_tests: list[str] | None = None,
+) -> tuple[list[str], str]:
     """Return (test node ids, reason-if-refused).
 
     A non-empty reason means the caller must run the full suite: the selection
     is not trustworthy, and an empty list must never be read as "nothing to
-    run".
+    run". A changed corpus file selects `corpus_tests`; with none supplied it
+    refuses like any unmapped file.
     """
     if not changed:
         return [], "no changed files supplied"
 
     selected: set[str] = set()
     for rel in changed:
+        if corpus_tests and is_corpus_path(rel):
+            selected.update(corpus_tests)
+            continue
         if is_test_path(rel):
             return [], (
                 f"{rel} is a test file — a changed or newly added test must run "
@@ -594,7 +624,7 @@ def _run_select(args: argparse.Namespace, root: Path) -> int:
     except Refusal as refusal:
         return _refuse(str(refusal))
 
-    selected, reason = select(mapping, changed)
+    selected, reason = select(mapping, changed, corpus_test_files(root))
     if reason:
         return _refuse(reason)
 
