@@ -19,7 +19,6 @@ normalizes away the exact field (`result`) this harness needs.
 
 from __future__ import annotations
 
-import contextlib
 import importlib.util
 import json
 import re
@@ -468,8 +467,8 @@ def skip_record(
     }
 
 
-# Namespaced: a bare `/code-review` resolves to Claude Code's built-in review
-# skill (one model, no agent roster, returns a bare JSON list), not the plugin's.
+# Namespaced: a bare `/code-review` did not reach the plugin's agent roster in
+# the benchmark's dispatches (ADR 0049), so the prompt names the plugin's skill.
 REVIEW_SKILL = "/dev-team:code-review"
 
 
@@ -1045,8 +1044,14 @@ def _apply_review_clock(env: dict[str, str], review_dir: str) -> None:
     env.pop(CLOCK_ENV_VAR, None)
     if not (Path(review_dir) / ".git").exists():
         return
-    with contextlib.suppress(OSError, ProcessError):
+    try:
         env[CLOCK_ENV_VAR] = git_stdout(review_dir, "log", "-1", "--format=%ct", "HEAD")
+    except (OSError, ProcessError) as exc:
+        print(
+            f"warning: no commit date for {review_dir} ({exc}); "
+            "the history signals use the wall clock",
+            file=sys.stderr,
+        )
 
 
 def _apply_escalation_arm(env: dict[str, str], arm: str | None) -> None:

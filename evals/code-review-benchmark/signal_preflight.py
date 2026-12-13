@@ -117,8 +117,9 @@ def ensure_clone(repo_url: str, clone_dir: Path) -> None:
     """Clone `repo_url` once; a later run reuses the clone."""
     if (clone_dir / ".git").is_dir():
         return
-    if clone_dir.exists() and any(clone_dir.iterdir()):
-        raise RuntimeError(f"{clone_dir} exists, is not empty, and is not a clone")
+    existed = clone_dir.exists()
+    if existed and (not clone_dir.is_dir() or any(clone_dir.iterdir())):
+        raise RuntimeError(f"{clone_dir} exists and is not an empty directory")
     clone_dir.parent.mkdir(parents=True, exist_ok=True)
     try:
         runner.git_stdout(
@@ -132,8 +133,20 @@ def ensure_clone(repo_url: str, clone_dir: Path) -> None:
         )
     except BaseException:
         # A killed clone leaves a partial `.git` that the next run would reuse.
-        shutil.rmtree(clone_dir, ignore_errors=True)
+        _remove_partial_clone(clone_dir, keep_directory=existed)
         raise
+
+
+def _remove_partial_clone(clone_dir: Path, keep_directory: bool) -> None:
+    """Remove what a failed clone left; keep a directory the caller supplied."""
+    if not keep_directory:
+        shutil.rmtree(clone_dir, ignore_errors=True)
+        return
+    for entry in clone_dir.iterdir():
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry, ignore_errors=True)
+        else:
+            entry.unlink(missing_ok=True)
 
 
 def format_report(rows: list[dict[str, Any]]) -> str:

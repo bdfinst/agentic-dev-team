@@ -445,9 +445,9 @@ To measure model-tier escalation, run the same cases twice into one
 `escalation_arm` field. `--resume` counts only the requested arm's records.
 Each dispatch's tier decisions are saved to `<results-dir>/model-tiers.jsonl`,
 tagged with `case` and `arm`. A harness artifact: `tier_report.py` cannot read
-it. The `on` arm pins the signals' clock to the review directory's HEAD commit
-date (`DEV_TEAM_TIER_CLOCK`), so the history signals see a historical case's
-own history. `signal_preflight.py --dataset bugsjs --project Express` reports,
+it. Both arms pin the signals' clock to the review directory's HEAD commit date
+(`DEV_TEAM_TIER_CLOCK`), so the history signals see a historical case's own
+history; a dispatch with no arm leaves it unset. `signal_preflight.py --dataset bugsjs --project Express` reports,
 at no model cost, which signals fire for each case on the live clock and as of
 the buggy commit.
 

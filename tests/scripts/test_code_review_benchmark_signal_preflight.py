@@ -3,10 +3,16 @@
 from __future__ import annotations
 
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+
+_HARNESS_DIR = Path(__file__).resolve().parents[2] / "evals" / "code-review-benchmark"
+if str(_HARNESS_DIR) not in sys.path:
+    sys.path.insert(0, str(_HARNESS_DIR))
+
 import signal_preflight
 from _code_review_benchmark_test_helpers import commit_file_at, init_git_repo
 
@@ -160,6 +166,82 @@ def test_a_failed_clone_leaves_no_partial_clone_behind(
     with pytest.raises(subprocess.TimeoutExpired):
         signal_preflight.ensure_clone("https://example.invalid/x.git", clone_dir)
     assert not clone_dir.exists()
+
+
+def test_a_failed_clone_keeps_the_empty_directory_the_caller_supplied(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    clone_dir = tmp_path / "mine"
+    clone_dir.mkdir()
+
+    def killed_clone(cwd: Path, *args: str, **kwargs: object) -> str:
+        (clone_dir / ".git").mkdir()
+        raise subprocess.TimeoutExpired("git", 1)
+
+    monkeypatch.setattr(signal_preflight.runner, "git_stdout", killed_clone)
+    with pytest.raises(subprocess.TimeoutExpired):
+        signal_preflight.ensure_clone("https://example.invalid/x.git", clone_dir)
+    assert clone_dir.is_dir()
+    assert list(clone_dir.iterdir()) == []
+
+
+def test_fired_signal_ids_raises_when_the_signal_modules_fail_to_load(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        signal_preflight.escalate_tier, "load_signals", lambda: ([], {"x": "boom"})
+    )
+    with pytest.raises(RuntimeError):
+        signal_preflight.fired_signal_ids(tmp_path, ["a.js"], NOW, tmp_path)
+
+
+def test_fired_signal_ids_raises_when_a_signal_raises(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        signal_preflight.escalate_tier,
+        "run_signals",
+        lambda signals, ctx: ([], {"churn": "boom"}),
+    )
+    with pytest.raises(RuntimeError):
+        signal_preflight.fired_signal_ids(tmp_path, ["a.js"], NOW, tmp_path)
+
+
+def test_main_preflights_only_the_requested_bugs_and_prints_the_report(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    cases = [
+        SimpleNamespace(bug_id=bug, extra={"repo_url": "https://example.invalid/x.git"})
+        for bug in ("1", "2")
+    ]
+    monkeypatch.setattr(
+        signal_preflight.bugsjs_adapter, "list_bugs", lambda project, home: cases
+    )
+    cloned: list[Path] = []
+    monkeypatch.setattr(
+        signal_preflight,
+        "ensure_clone",
+        lambda url, clone_dir: cloned.append(clone_dir),
+    )
+    monkeypatch.setattr(
+        signal_preflight,
+        "preflight_case",
+        lambda case, clone_dir, evidence, now: {
+            "bug_id": case.bug_id,
+            "files": ["a.js"],
+            "live": [],
+            "as_of": ["churn"],
+        },
+    )
+    clone_dir = tmp_path / "clone"
+    argv = ["--dataset", "bugsjs", "--project", "Express", "--bug-ids", " 2 "]
+    assert signal_preflight.main([*argv, "--clone-dir", str(clone_dir)]) == 0
+    assert cloned == [clone_dir]
+    report = capsys.readouterr().out
+    assert "2 | 1 | - | churn" in report
+    assert "1 | 1" not in report
 
 
 def test_ensure_clone_refuses_a_non_empty_directory_that_is_not_a_clone(
