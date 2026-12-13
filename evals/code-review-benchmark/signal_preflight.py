@@ -44,6 +44,8 @@ from tier_signals import contract
 REVIEW_AGENT = "correctness-review"
 REVIEW_SKILL = "code-review"
 DEFAULT_CACHE = _HERE / ".cache"
+# Outside the repo so the project clones are never linted or scanned as repo files.
+PREFLIGHT_CLONES = Path.home() / ".cache" / "agentic-dev-team" / "benchmark-preflight"
 GIT_TIMEOUT_SECONDS = 600
 
 
@@ -159,7 +161,7 @@ def main(argv: list[str] | None = None) -> int:
     if not repo_url:
         print(f"no repository url for {args.project}", file=sys.stderr)
         return 2
-    clone_dir = Path(args.clone_dir or DEFAULT_CACHE / "preflight" / args.project)
+    clone_dir = Path(args.clone_dir or PREFLIGHT_CLONES / args.project)
     ensure_clone(repo_url, clone_dir)
     now = time.time()
     with tempfile.TemporaryDirectory() as evidence:
