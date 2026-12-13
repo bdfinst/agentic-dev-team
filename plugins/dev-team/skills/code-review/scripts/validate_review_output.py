@@ -279,9 +279,11 @@ def validate_escalations(aggregate) -> list[str]:
     tier) and ``dispatchTier`` (the tier the dispatch ran at); the two always
     differ, since a dispatch at its frontmatter tier has no entry.
 
-    This is the schema check for the aggregated ``--json`` object. The legacy
-    aggregate is assembled from SKILL.md prose, so nothing in code produces it;
-    ``consolidate`` output is covered by its own tests and does not call this.
+    ``ledger.py write-section --escalations`` calls this on a slice's list
+    (wrapped as ``{"escalations": [...]}``) before it writes the section. The
+    legacy aggregate is assembled from SKILL.md prose, so nothing in code
+    produces it; ``consolidate`` output is covered by its own tests and does
+    not call this.
 
     Returns one error string per violation; ``[]`` when the array is valid.
     """

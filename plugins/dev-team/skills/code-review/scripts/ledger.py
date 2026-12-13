@@ -29,6 +29,11 @@ if str(_LIB_DIR) not in sys.path:
 
 from atomic_state import locked_state
 
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+
+from validate_review_output import validate_escalations
+
 LEDGER_SCHEMA = "code-review-ledger/v1"
 SECTION_SCHEMA = "code-review-section/v1"
 
@@ -283,6 +288,13 @@ def main(argv: list[str] | None = None) -> int:
                 print(
                     "--escalations must be a JSON list, "
                     f"got {type(escalations).__name__}",
+                    file=sys.stderr,
+                )
+                return 2
+            problems = validate_escalations({"escalations": escalations})
+            if problems:
+                print(
+                    "--escalations is invalid: " + "; ".join(problems),
                     file=sys.stderr,
                 )
                 return 2
