@@ -18,6 +18,7 @@ complete row of a known kind.
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import sys
@@ -75,6 +76,17 @@ class DispatchKey(NamedTuple):
     run_id: str
     agent: str
     number: int
+
+
+def next_dispatch_key(prior_decisions: list[dict], run_id: str, agent: str) -> str:
+    """The key of `agent`'s next dispatch in `run_id`: one past the number of
+    decision rows `prior_decisions` holds for that run and agent."""
+    earlier = sum(
+        1
+        for row in prior_decisions
+        if row["run_id"] == run_id and row["agent"] == agent
+    )
+    return format_dispatch_key(DispatchKey(run_id, agent, earlier + 1))
 
 
 def format_dispatch_key(key: DispatchKey) -> str:
@@ -144,6 +156,12 @@ def append_decision_row(root: Path, build_row: Callable[[list[dict]], dict]) -> 
     except LockAcquisitionError as exc:
         raise OSError(str(exc)) from exc
     return row
+
+
+def lazy_rows(root: Path, kind: str) -> Callable[[], list[dict]]:
+    """A reader of the log's `kind` rows that scans the log on its first call
+    and returns that same read on every later call. Callers must not mutate it."""
+    return functools.cache(lambda: read_rows(root, kind))
 
 
 def read_rows(root: Path, kind: str | None = None) -> list[dict]:

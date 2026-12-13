@@ -818,6 +818,134 @@ def test_a_malformed_outputs_file_in_the_default_dir_still_fails(
     _assert_unreadable_and_nothing_logged(ws, ws.decide(ws.agent("eng", "sonnet")))
 
 
+def test_one_decide_reads_the_outcome_log_once_for_every_history_signal(
+    ws: Workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for _ in range(2):
+        tier_log.append_row(
+            ws.root,
+            {
+                "ts": time.time(),
+                "run_id": RUN_ID,
+                "task_type": "eng:code-review",
+                "tier": SONNET,
+                "result": "fail",
+            },
+        )
+    ws.agent("eng", SONNET)
+    evidence = ws.root / "evidence"
+    evidence.mkdir()
+    reads: list[str | None] = []
+    real_read_rows = tier_log.read_rows
+
+    def spy(root: Path, kind: str | None = None) -> list[dict]:
+        reads.append(kind)
+        return real_read_rows(root, kind)
+
+    monkeypatch.setattr(tier_log, "read_rows", spy)
+    monkeypatch.setenv("DEV_TEAM_AGENTS_DIR", str(ws.agents))
+    monkeypatch.delenv("DEV_TEAM_TIER_SIGNALS_DIR", raising=False)
+    monkeypatch.setenv(FLAG, "on")
+
+    exit_code = escalate_tier.main(
+        [
+            "decide",
+            "--root",
+            str(ws.root),
+            "--run-id",
+            RUN_ID,
+            "--agent",
+            "eng",
+            "--skill",
+            "code-review",
+            "--task-type",
+            "eng:code-review",
+            "--dispatch-kind",
+            "review",
+            "--evidence-dir",
+            str(evidence),
+        ]
+    )
+
+    assert exit_code == EXIT_OK
+    [row] = real_read_rows(ws.root, tier_log.KIND_DECISION)
+    assert {"prior-failure", "gate-failed-twice"} <= {s["id"] for s in row["signals"]}
+    assert reads.count(tier_log.KIND_OUTCOME) == 1
+
+
+def test_next_dispatch_key_counts_only_this_runs_decisions_of_this_agent() -> None:
+    prior = [
+        {"run_id": "r1", "agent": "eng"},
+        {"run_id": "r1", "agent": "eng"},
+        {"run_id": "r1", "agent": "other"},
+        {"run_id": "r2", "agent": "eng"},
+    ]
+    assert tier_log.next_dispatch_key(prior, "r1", "eng") == "r1:eng:3"
+    assert tier_log.next_dispatch_key([], "r1", "eng") == "r1:eng:1"
+
+
+def _decision_inputs(
+    *, stop: contract.Result | None = None, escalatable: bool = True, mode: str = "on"
+) -> dict:
+    ctx = contract.Ctx(
+        agent="eng",
+        skill="code-review",
+        task_type="eng:code-review",
+        dispatch_kind="review",
+        scope_files=(),
+        run_id=RUN_ID,
+        start_tier=SONNET,
+        failed_attempt_tier=None,
+        evidence_dir=Path("unused"),
+        clock=lambda: 0.0,
+    )
+    fired = contract.Result("big", contract.KIND_STEP, contract.BASE_START, None, "e")
+    results = [fired] + ([stop] if stop else [])
+    decision = escalate_tier.decide_tier(
+        start_tier=SONNET,
+        failed_attempt_tier=None,
+        results=results,
+        escalation_on=mode == "on",
+        escalatable=escalatable,
+    )
+    return {
+        "ts": 5.0,
+        "ctx": ctx,
+        "escalatable": escalatable,
+        "mode": mode,
+        "decision": decision,
+        "results": results,
+        "signal_errors": [],
+        "dispatch_key": f"{RUN_ID}:eng:1",
+    }
+
+
+def test_build_decision_row_has_exactly_the_decision_keys_and_the_dispatch() -> None:
+    row = escalate_tier.build_decision_row(**_decision_inputs())
+    assert tier_log.row_kind(row) == tier_log.KIND_DECISION
+    assert (row["start_tier"], row["dispatch_tier"], row["verdict"]) == (
+        SONNET,
+        OPUS,
+        "ok",
+    )
+    assert row["dispatch_key"] == f"{RUN_ID}:eng:1"
+
+
+def test_build_decision_row_marks_a_stop_verdict() -> None:
+    stop = contract.Result("full", contract.KIND_STOP, contract.BASE_START, None, "e")
+    row = escalate_tier.build_decision_row(**_decision_inputs(stop=stop))
+    assert (row["verdict"], row["dispatch_tier"]) == ("stop", SONNET)
+
+
+def test_build_decision_row_flags_signals_shadow_when_off_and_ignored_when_fixed() -> (
+    None
+):
+    row = escalate_tier.build_decision_row(
+        **_decision_inputs(escalatable=False, mode="off")
+    )
+    assert {(s["shadow"], s["ignored"]) for s in row["signals"]} == {(True, True)}
+
+
 CONCURRENT_DECIDES = 10
 
 

@@ -35,7 +35,6 @@ import sys
 from pathlib import Path
 
 import tier_attempts
-import tier_log
 from tier_signals import contract
 
 _MUTATION_SCRIPTS = (
@@ -96,7 +95,7 @@ def gate_failed_twice(ctx: contract.Ctx) -> contract.Result | None:
     """One tier up when this run's last two attempts both failed."""
     outcomes = [
         row
-        for row in tier_log.read_rows(ctx.root, tier_log.KIND_OUTCOME)
+        for row in ctx.outcome_rows()
         if row["run_id"] == ctx.run_id and row["task_type"] == ctx.task_type
     ]
     failed = tier_attempts.consecutive_failed_attempts(outcomes)

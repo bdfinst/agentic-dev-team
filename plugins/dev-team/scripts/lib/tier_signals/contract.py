@@ -10,6 +10,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import tier_log
+
 KIND_STEP = "step"
 KIND_FLOOR = "floor"
 KIND_STOP = "stop"
@@ -63,6 +65,15 @@ class Ctx:
     evidence_dir: Path
     clock: Callable[[], float]
     root: Path = field(default_factory=Path.cwd)
+    # Reads the log's outcome rows; the caller of a decision supplies one that
+    # scans the log once, so every history signal shares that read.
+    outcome_reader: Callable[[], list[dict]] | None = None
+
+    def outcome_rows(self) -> list[dict]:
+        """The tier log's outcome rows, in append order."""
+        if self.outcome_reader is not None:
+            return self.outcome_reader()
+        return tier_log.read_rows(self.root, tier_log.KIND_OUTCOME)
 
 
 @dataclass(frozen=True)

@@ -176,8 +176,14 @@ def decide_tier(
 # --- environment and files --------------------------------------------------
 
 
+def current_mode() -> str:
+    """`MODE_ON` when the escalation flag is exactly `on`, else `MODE_OFF`."""
+    on = os.environ.get(contract.ESCALATION_ENV_VAR) == contract.MODE_ON
+    return contract.MODE_ON if on else contract.MODE_OFF
+
+
 def escalation_is_on() -> bool:
-    return os.environ.get(contract.ESCALATION_ENV_VAR) == contract.MODE_ON
+    return current_mode() == contract.MODE_ON
 
 
 def read_agent_model(agent: str) -> tier_ladder.AgentModel:
@@ -285,15 +291,15 @@ def cmd_start_run(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def cmd_decide(args: argparse.Namespace) -> int:
-    root = tier_log.resolve_root(args.root)
-    model = read_agent_model(args.agent)
-    evidence_dir = args.evidence_dir or root / DEFAULT_EVIDENCE_RELPATH
-    if args.evidence_dir is not None or evidence_dir.is_dir():
-        check_evidence_dir(evidence_dir, whole_tree=args.evidence_dir is not None)
-    signals, load_errors = load_signals()
-
-    ctx = contract.Ctx(
+def build_ctx(
+    args: argparse.Namespace,
+    model: tier_ladder.AgentModel,
+    root: Path,
+    evidence_dir: Path,
+) -> contract.Ctx:
+    """What the signals may read about the dispatch `decide` was asked about.
+    The outcome log is scanned at most once, on the first signal that asks."""
+    return contract.Ctx(
         agent=args.agent,
         skill=args.skill,
         task_type=args.task_type,
@@ -305,58 +311,87 @@ def cmd_decide(args: argparse.Namespace) -> int:
         evidence_dir=evidence_dir,
         clock=time.time,
         root=root,
+        outcome_reader=tier_log.lazy_rows(root, tier_log.KIND_OUTCOME),
     )
+
+
+def build_decision_row(
+    *,
+    ts: float,
+    ctx: contract.Ctx,
+    escalatable: bool,
+    mode: str,
+    decision: Decision,
+    results: list[contract.Result],
+    signal_errors: list[dict],
+    dispatch_key: str,
+) -> dict:
+    """The decision-log row for one `decide`. `results` is every signal that
+    fired, logged whether or not it took effect: `shadow` when the mode is off,
+    `ignored` when the agent cannot escalate."""
+    return {
+        "ts": ts,
+        "run_id": ctx.run_id,
+        "task_type": ctx.task_type,
+        "dispatch_key": dispatch_key,
+        "agent": ctx.agent,
+        "start_tier": ctx.start_tier,
+        "dispatch_tier": decision.dispatch_tier,
+        "failed_attempt_tier": ctx.failed_attempt_tier,
+        "escalatable": escalatable,
+        "mode": mode,
+        "verdict": VERDICT_STOP if decision.stop is not None else VERDICT_OK,
+        "signals": log_signals(
+            results, shadow=mode != contract.MODE_ON, ignored=not escalatable
+        ),
+        "signal_errors": signal_errors,
+    }
+
+
+def cmd_decide(args: argparse.Namespace) -> int:
+    root = tier_log.resolve_root(args.root)
+    model = read_agent_model(args.agent)
+    evidence_dir = args.evidence_dir or root / DEFAULT_EVIDENCE_RELPATH
+    if args.evidence_dir is not None or evidence_dir.is_dir():
+        check_evidence_dir(evidence_dir, whole_tree=args.evidence_dir is not None)
+    signals, load_errors = load_signals()
+
+    ctx = build_ctx(args, model, root, evidence_dir)
     results, run_errors = run_signals(signals, ctx)
-    signal_errors = load_errors + run_errors
-    escalation_on = escalation_is_on()
-    mode = contract.MODE_ON if escalation_on else contract.MODE_OFF
+    mode = current_mode()
     decision = decide_tier(
-        start_tier=model.declared,
-        failed_attempt_tier=args.failed_attempt_tier,
+        start_tier=ctx.start_tier,
+        failed_attempt_tier=ctx.failed_attempt_tier,
         results=results,
-        escalation_on=escalation_on,
+        escalation_on=mode == contract.MODE_ON,
         escalatable=model.escalatable,
     )
 
-    stopped = decision.stop is not None
-
     def build_row(prior_decisions: list[dict]) -> dict:
-        prior = [
-            row
-            for row in prior_decisions
-            if row["run_id"] == args.run_id and row["agent"] == args.agent
-        ]
-        return {
-            "ts": time.time(),
-            "run_id": args.run_id,
-            "task_type": args.task_type,
-            "dispatch_key": tier_log.format_dispatch_key(
-                tier_log.DispatchKey(args.run_id, args.agent, len(prior) + 1)
+        return build_decision_row(
+            ts=time.time(),
+            ctx=ctx,
+            escalatable=model.escalatable,
+            mode=mode,
+            decision=decision,
+            results=results,
+            signal_errors=load_errors + run_errors,
+            dispatch_key=tier_log.next_dispatch_key(
+                prior_decisions, ctx.run_id, ctx.agent
             ),
-            "agent": args.agent,
-            "start_tier": model.declared,
-            "dispatch_tier": decision.dispatch_tier,
-            "failed_attempt_tier": args.failed_attempt_tier,
-            "escalatable": model.escalatable,
-            "mode": mode,
-            "verdict": VERDICT_STOP if stopped else VERDICT_OK,
-            "signals": log_signals(
-                results, shadow=not escalation_on, ignored=not model.escalatable
-            ),
-            "signal_errors": signal_errors,
-        }
+        )
 
-    dispatch_key = tier_log.append_decision_row(root, build_row)["dispatch_key"]
+    row = tier_log.append_decision_row(root, build_row)
     _print_json(
         {
-            "agent": args.agent,
-            "start_tier": model.declared,
+            "agent": ctx.agent,
+            "start_tier": ctx.start_tier,
             "dispatch_tier": decision.dispatch_tier,
             "escalatable": model.escalatable,
             "mode": mode,
             "signals": [{"id": r.id, "evidence": r.evidence} for r in decision.fired],
-            "run_id": args.run_id,
-            "dispatch_key": dispatch_key,
+            "run_id": ctx.run_id,
+            "dispatch_key": row["dispatch_key"],
         }
     )
     if decision.stop is not None:

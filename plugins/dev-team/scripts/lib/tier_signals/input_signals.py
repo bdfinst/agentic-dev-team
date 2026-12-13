@@ -18,7 +18,6 @@ from pathlib import Path
 
 import tier_attempts
 import tier_ladder
-import tier_log
 from tier_signals import contract
 
 # Source: the Anthropic models overview
@@ -79,7 +78,7 @@ def prior_failure(ctx: contract.Ctx) -> contract.Result | None:
     oldest = ctx.clock() - PRIOR_WINDOW_DAYS * contract.SECONDS_PER_DAY
     failures = [
         row
-        for row in tier_log.read_rows(ctx.root, tier_log.KIND_OUTCOME)
+        for row in ctx.outcome_rows()
         if row["task_type"] == ctx.task_type
         and row["tier"] == ctx.start_tier
         and row["result"] == tier_attempts.RESULT_FAIL
