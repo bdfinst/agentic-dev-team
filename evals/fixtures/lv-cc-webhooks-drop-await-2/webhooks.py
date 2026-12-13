@@ -1,4 +1,7 @@
-"""Webhook intake: each delivery id is processed at most once, even when retried."""
+"""Webhook intake: each delivery id is processed at most once, even when retried.
+
+The one exception is `replay`, which an operator calls to run stored deliveries again.
+"""
 
 import asyncio
 
@@ -9,7 +12,8 @@ class Intake:
     `_lock` guards the claim of a delivery id (`_processed`, `_in_flight`),
     `accepted` and `_closed`. The handler and the save run as one task outside
     the lock, so a retry that arrives mid-flight waits for that task instead of
-    reading the store early.
+    reading the store early. The stored result of a repeated id is loaded under the lock, so
+    `shutdown` cannot close the store mid-load.
     """
 
     def __init__(self, handler, store):
@@ -49,8 +53,8 @@ class Intake:
                 self.accepted += 1
                 task = asyncio.ensure_future(self._process(delivery_id, payload))
                 self._in_flight[delivery_id] = task
-        if task is None:
-            return await self._store.load(delivery_id)
+            elif task is None:
+                return await self._store.load(delivery_id)
         return await asyncio.shield(task)
 
     async def receive_many(self, deliveries):

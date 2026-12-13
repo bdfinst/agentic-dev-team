@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-webhooks-drop-await-7",
-  "description": "Generated from lv-cc-webhooks: `await` is removed from the call to `asyncio.shield` in `replay` (webhooks.py line 94); a correct review reports drop-await-webhooks-line-94.",
+  "description": "Generated from lv-cc-webhooks: `await` is removed from the call to `asyncio.shield` in `replay` (webhooks.py line 98); a correct review reports drop-await-webhooks-line-98.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-await-webhooks-line-94",
+          "id": "drop-await-webhooks-line-98",
           "anyOf": [
             "await",
             "unawaited",
@@ -41,7 +41,7 @@
             "places": [
               {
                 "file": "webhooks.py",
-                "line": 94
+                "line": 98
               }
             ],
             "within": 5
@@ -54,7 +54,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-await:7",
         "seed": "lv-cc-webhooks",
-        "note": "Label follows from the mutation: `await` is removed from the call to `asyncio.shield` in `replay` (webhooks.py line 94). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
+        "note": "Label follows from the mutation: `await` is removed from the call to `asyncio.shield` in `replay` (webhooks.py line 98). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
       }
     }
   }
