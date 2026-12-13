@@ -6,17 +6,29 @@ evidence directory. A missing or unreadable file means the signal does not fire.
 first (`check_evidence_dir`), so a malformed `risk.json` exits 2 before any
 signal runs; the unparseable-file handling here covers direct calls only.
 
-`change-risk` reads `risk.json` (saved `get_risk` output) in one of these shapes:
+Three signals read a scope file's history. Each is one rule and fires on its
+own:
+
+- `churn`: a scope file's commit count is greater than
+  `CHURN_COMMITS_THRESHOLD`. The count comes from `risk.json` (saved `get_risk`
+  output) when that file exists, else from the git log of the last `WINDOW_DAYS`.
+- `fix-churn`: a scope file has more than `FIX_COMMITS_THRESHOLD` fix commits
+  (subject starts with `fix`) in the git log of the last `WINDOW_DAYS`.
+- `owned-path`: a scope file matches a non-catch-all CODEOWNERS pattern.
+
+`fix-churn` and `owned-path` read git and CODEOWNERS whether or not `risk.json`
+exists; only the source of `churn`'s count depends on it.
+
+`risk.json` has one of these shapes:
 
     {"src/a.py": {"churn": 9}, "src/b.py": 2}      path -> number or {"churn": n}
     [{"path": "src/a.py", "churn": 9}, ...]       list of entries
     {"files": <either shape above>}                wrapper object
 
 An entry's count is its `churn` or `commits_90d` field: an int or float, not a
-bool. The signal fires for a scope file whose count is greater than `CHURN_COMMITS_THRESHOLD`.
-Entries without a path or a numeric count are skipped. When the file exists but no shape matches, the
-signal does not fire and the git/CODEOWNERS fallback is not tried. The fallback
-runs only when `risk.json` is absent.
+bool. Entries without a path or a numeric count are skipped. When the file
+exists but is unreadable or no shape matches, `churn` does not fire and does not
+read git.
 """
 
 from __future__ import annotations
@@ -61,7 +73,9 @@ CODEOWNERS_PATHS = (
     "CODEOWNERS",
     "docs/CODEOWNERS",
 )  # GitHub order
-CHANGE_RISK_ID = "change-risk"
+CHURN_ID = "churn"
+FIX_CHURN_ID = "fix-churn"
+OWNED_PATH_ID = "owned-path"
 
 SECURITY_PATH_ID = "security-path"
 # Words that mark authentication, authorization, secrets, and crypto code. A path
@@ -162,36 +176,15 @@ def _risk_rows(data: object) -> list[tuple[str, float]] | None:
     return rows
 
 
-def change_risk(ctx: contract.Ctx) -> contract.Result | None:
-    scope = [path_patterns.normalize_path(path) for path in ctx.scope_files]
-    try:
-        text = (ctx.evidence_dir / RISK_FILE).read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return _risk_from_git_and_codeowners(ctx, scope)
-    except (OSError, UnicodeDecodeError):
-        return None
-    try:
-        rows = _risk_rows(json.loads(text))
-    except ValueError:
-        return None
-    hot = [
-        (path, count)
-        for path, count in rows or []
-        if path in scope and count > CHURN_COMMITS_THRESHOLD
-    ]
-    return _change_risk_result(
-        [
-            f"{path}: {count} commits (limit {CHURN_COMMITS_THRESHOLD})"
-            for path, count in hot
-        ]
-    )
+def _scope(ctx: contract.Ctx) -> list[str]:
+    return [path_patterns.normalize_path(path) for path in ctx.scope_files]
 
 
-def _change_risk_result(reasons: list[str]) -> contract.Result | None:
+def _step_result(signal_id: str, reasons: list[str]) -> contract.Result | None:
     if not reasons:
         return None
     return contract.Result(
-        id=CHANGE_RISK_ID,
+        id=signal_id,
         kind=contract.KIND_STEP,
         base=contract.BASE_START,
         tier=None,
@@ -199,27 +192,68 @@ def _change_risk_result(reasons: list[str]) -> contract.Result | None:
     )
 
 
-def _risk_from_git_and_codeowners(
-    ctx: contract.Ctx, scope: list[str]
-) -> contract.Result | None:
-    root = ctx.root
-    patterns = [p for p in read_codeowners_patterns(root) if not _is_catch_all(p)]
-    now = ctx.clock()
-    history = window_history(root, scope, now)
-    reasons = []
-    for path in scope:
-        commits, fixes = history[path]
-        if commits > CHURN_COMMITS_THRESHOLD:
-            reasons.append(
-                f"{path}: {commits} commits in {WINDOW_DAYS}d (limit {CHURN_COMMITS_THRESHOLD})"
-            )
-        if fixes > FIX_COMMITS_THRESHOLD:
-            reasons.append(
-                f"{path}: {fixes} fix commits in {WINDOW_DAYS}d (limit {FIX_COMMITS_THRESHOLD})"
-            )
-        if path_patterns.match_path_patterns(patterns, path):
-            reasons.append(f"{path}: matches a non-catch-all CODEOWNERS pattern")
-    return _change_risk_result(reasons)
+def _history(ctx: contract.Ctx, scope: list[str]) -> dict[str, tuple[int, int]]:
+    """Per scope file, `(commits, fix commits)`; one git read serves every signal."""
+    return ctx.memo(
+        "window-history", lambda: window_history(ctx.root, scope, ctx.clock())
+    )
+
+
+def churn(ctx: contract.Ctx) -> contract.Result | None:
+    scope = _scope(ctx)
+    try:
+        text = (ctx.evidence_dir / RISK_FILE).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        history = _history(ctx, scope)
+        return _step_result(
+            CHURN_ID,
+            [
+                f"{path}: {history[path][0]} commits in {WINDOW_DAYS}d "
+                f"(limit {CHURN_COMMITS_THRESHOLD})"
+                for path in scope
+                if history[path][0] > CHURN_COMMITS_THRESHOLD
+            ],
+        )
+    except (OSError, UnicodeDecodeError):
+        return None
+    try:
+        rows = _risk_rows(json.loads(text))
+    except ValueError:
+        return None
+    return _step_result(
+        CHURN_ID,
+        [
+            f"{path}: {count} commits (limit {CHURN_COMMITS_THRESHOLD})"
+            for path, count in rows or []
+            if path in scope and count > CHURN_COMMITS_THRESHOLD
+        ],
+    )
+
+
+def fix_churn(ctx: contract.Ctx) -> contract.Result | None:
+    scope = _scope(ctx)
+    history = _history(ctx, scope)
+    return _step_result(
+        FIX_CHURN_ID,
+        [
+            f"{path}: {history[path][1]} fix commits in {WINDOW_DAYS}d "
+            f"(limit {FIX_COMMITS_THRESHOLD})"
+            for path in scope
+            if history[path][1] > FIX_COMMITS_THRESHOLD
+        ],
+    )
+
+
+def owned_path(ctx: contract.Ctx) -> contract.Result | None:
+    patterns = [p for p in read_codeowners_patterns(ctx.root) if not _is_catch_all(p)]
+    return _step_result(
+        OWNED_PATH_ID,
+        [
+            f"{path}: matches a non-catch-all CODEOWNERS pattern"
+            for path in _scope(ctx)
+            if path_patterns.match_path_patterns(patterns, path)
+        ],
+    )
 
 
 REVIEW_CONTEXT_FILE = "REVIEW-CONTEXT.md"
@@ -380,4 +414,4 @@ def _is_catch_all(pattern: str) -> bool:
     return bool(pattern) and not pattern.strip("*/")
 
 
-SIGNALS = [large_change, change_risk, security_path]
+SIGNALS = [large_change, churn, fix_churn, owned_path, security_path]

@@ -231,8 +231,8 @@ def test_rows_of_other_skills_are_excluded_and_counted_apart() -> None:
         decision("r1", ["large-change"]),
         outcome("r1", "pass"),
         decision("r2", ["large-change"], task_type="software-engineer:test-writing"),
-        decision("r3", ["change-risk"], agent="correctness-review", task_type=review),
-        decision("r3", ["change-risk"], agent="correctness-review", task_type=review),
+        decision("r3", ["churn"], agent="correctness-review", task_type=review),
+        decision("r3", ["churn"], agent="correctness-review", task_type=review),
         outcome("r3", "fail", task_type=review),
     ]
 

@@ -195,7 +195,7 @@ def test_numstat_rejects_a_non_ascii_digit_count_without_raising() -> None:
     assert change_signals.parse_numstat("\u00b2\t1\tf.py\n") is None
 
 
-# --- change-risk: saved get_risk output ---------------------------------------
+# --- churn: saved get_risk output ---------------------------------------
 
 HOT = CHURN_COMMITS_THRESHOLD + 1
 
@@ -204,20 +204,20 @@ def risk_decide(tmp_path: Path, risk: object, scope: tuple[str, ...] = ("src/a.p
     return decide(tmp_path, risk_text=json.dumps(risk), scope_files=scope)
 
 
-def test_change_risk_fires_on_a_scope_file_above_churn_and_names_it(
+def test_churn_fires_on_a_scope_file_above_churn_and_names_it(
     tmp_path: Path,
 ) -> None:
     risk = {"src/a.py": {"churn": HOT}, "src/unrelated.py": {"churn": 99}}
     output = risk_decide(tmp_path, risk)
-    assert fired(output, "change-risk")
-    assert "src/a.py" in evidence_of(output, "change-risk")
-    assert "unrelated" not in evidence_of(output, "change-risk")
+    assert fired(output, "churn")
+    assert "src/a.py" in evidence_of(output, "churn")
+    assert "unrelated" not in evidence_of(output, "churn")
     assert output["dispatch_tier"] == "opus"
 
 
-def test_change_risk_ignores_a_hot_file_outside_the_scope(tmp_path: Path) -> None:
+def test_churn_ignores_a_hot_file_outside_the_scope(tmp_path: Path) -> None:
     output = risk_decide(tmp_path, {"src/other.py": {"churn": 99}})
-    assert not fired(output, "change-risk")
+    assert not fired(output, "churn")
 
 
 @pytest.mark.parametrize(
@@ -225,11 +225,9 @@ def test_change_risk_ignores_a_hot_file_outside_the_scope(tmp_path: Path) -> Non
     [CHURN_COMMITS_THRESHOLD, float(CHURN_COMMITS_THRESHOLD)],
     ids=["int", "float"],
 )
-def test_change_risk_does_not_fire_at_the_churn_limit(
-    tmp_path: Path, count: float
-) -> None:
+def test_churn_does_not_fire_at_the_churn_limit(tmp_path: Path, count: float) -> None:
     output = risk_decide(tmp_path, {"src/a.py": {"churn": count}})
-    assert not fired(output, "change-risk")
+    assert not fired(output, "churn")
     assert output["dispatch_tier"] == "sonnet"
 
 
@@ -256,10 +254,8 @@ def test_change_risk_does_not_fire_at_the_churn_limit(
         "wrapped-map",
     ],
 )
-def test_change_risk_accepts_each_documented_risk_shape(
-    tmp_path: Path, risk: object
-) -> None:
-    assert fired(risk_decide(tmp_path, risk), "change-risk")
+def test_churn_accepts_each_documented_risk_shape(tmp_path: Path, risk: object) -> None:
+    assert fired(risk_decide(tmp_path, risk), "churn")
 
 
 @pytest.mark.parametrize(
@@ -267,7 +263,7 @@ def test_change_risk_accepts_each_documented_risk_shape(
     ["42", '"text"', "null", '{"src/a.py": "9"}', '{"src/a.py": true}'],
     ids=["number", "string", "null", "string-count", "bool-count"],
 )
-def test_change_risk_treats_a_wrong_shaped_risk_file_as_no_fire_and_skips_the_fallback(
+def test_a_wrong_shaped_risk_file_stops_churn_but_not_the_other_rules(
     tmp_path: Path, risk_text: str
 ) -> None:
     output = decide(
@@ -276,44 +272,61 @@ def test_change_risk_treats_a_wrong_shaped_risk_file_as_no_fire_and_skips_the_fa
         scope_files=("src/a.py",),
         repo_files={"CODEOWNERS": "src/ @team\n"},
     )
-    assert not fired(output, "change-risk")
-    assert output["dispatch_tier"] == "sonnet"
+    assert not fired(output, "churn")
+    assert fired(output, "owned-path")
 
 
 @pytest.mark.parametrize("risk_text", ["", "not json"], ids=["empty", "garbage"])
-def test_change_risk_treats_an_unparseable_risk_file_as_no_fire_and_skips_the_fallback(
+def test_an_unparseable_risk_file_stops_churn_without_reading_git(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, risk_text: str
 ) -> None:
     plain = tmp_path / "plain"
     plain.mkdir()
-    (plain / "CODEOWNERS").write_text("src/ @team\n", encoding="utf-8")
     monkeypatch.chdir(plain)
     ctx = ctx_for(tmp_path, "src/a.py")
     (ctx.evidence_dir / "risk.json").write_text(risk_text, encoding="utf-8")
-    assert change_signals.change_risk(ctx) is None
+
+    def no_git(*args: object, **kwargs: object) -> None:
+        raise AssertionError("git was read")
+
+    monkeypatch.setattr(change_signals.subprocess, "run", no_git)
+    assert change_signals.churn(ctx) is None
 
 
-def test_change_risk_skips_a_bad_entry_but_keeps_the_good_ones(tmp_path: Path) -> None:
+def test_owned_path_fires_with_a_risk_file_that_names_no_hot_file(
+    tmp_path: Path,
+) -> None:
+    output = decide(
+        tmp_path,
+        risk_text=json.dumps({"src/a.py": 1}),
+        scope_files=("src/a.py",),
+        repo_files={"CODEOWNERS": "src/ @team\n"},
+    )
+    assert fired(output, "owned-path")
+    assert not fired(output, "churn")
+
+
+def test_churn_skips_a_bad_entry_but_keeps_the_good_ones(tmp_path: Path) -> None:
     risk = [
         {"churn": 99},
         {"path": "src/a.py"},
         "junk",
         {"path": "src/a.py", "churn": HOT},
     ]
-    assert fired(risk_decide(tmp_path, risk), "change-risk")
+    assert fired(risk_decide(tmp_path, risk), "churn")
 
 
-def test_change_risk_fires_for_build_dispatches_too(tmp_path: Path) -> None:
+def test_churn_fires_for_build_dispatches_too(tmp_path: Path) -> None:
     output = decide(
         tmp_path,
         dispatch_kind="build",
         risk_text=json.dumps({"src/a.py": HOT}),
         scope_files=("src/a.py",),
     )
-    assert fired(output, "change-risk")
+    assert fired(output, "churn")
 
 
-# --- change-risk: CODEOWNERS fallback through the CLI --------------------------
+# --- owned-path: CODEOWNERS fallback through the CLI --------------------------
 
 
 @pytest.mark.parametrize(
@@ -347,15 +360,15 @@ def test_change_risk_fires_for_build_dispatches_too(tmp_path: Path) -> None:
         "commented-out",
     ],
 )
-def test_change_risk_fallback_counts_only_non_catch_all_codeowners_matches(
+def test_owned_path_counts_only_non_catch_all_codeowners_matches(
     tmp_path: Path, relative: str, text: str, scope: str, fires: bool
 ) -> None:
     output = decide(tmp_path, scope_files=(scope,), repo_files={relative: text})
-    assert fired(output, "change-risk") is fires
+    assert fired(output, "owned-path") is fires
     assert output["dispatch_tier"] == ("opus" if fires else "sonnet")
 
 
-def test_change_risk_reads_codeowners_in_github_order(tmp_path: Path) -> None:
+def test_owned_path_reads_codeowners_in_github_order(tmp_path: Path) -> None:
     output = decide(
         tmp_path,
         scope_files=("src/a.py",),
@@ -365,10 +378,10 @@ def test_change_risk_reads_codeowners_in_github_order(tmp_path: Path) -> None:
             "docs/CODEOWNERS": "lib/ @team\n",
         },
     )
-    assert fired(output, "change-risk")
+    assert fired(output, "owned-path")
 
 
-def test_change_risk_reads_only_the_first_codeowners_file_found(tmp_path: Path) -> None:
+def test_owned_path_reads_only_the_first_codeowners_file_found(tmp_path: Path) -> None:
     output = decide(
         tmp_path,
         scope_files=("src/a.py",),
@@ -377,15 +390,15 @@ def test_change_risk_reads_only_the_first_codeowners_file_found(tmp_path: Path) 
             "CODEOWNERS": "src/ @team\n",
         },
     )
-    assert not fired(output, "change-risk")
+    assert not fired(output, "owned-path")
     assert output["dispatch_tier"] == "sonnet"
 
 
-def test_change_risk_does_not_fire_without_codeowners_or_git_and_exits_zero(
+def test_owned_path_does_not_fire_without_codeowners_or_git_and_exits_zero(
     tmp_path: Path,
 ) -> None:
     output = decide(tmp_path, scope_files=("src/a.py",))
-    assert not fired(output, "change-risk")
+    assert not fired(output, "owned-path")
     assert output["dispatch_tier"] == "sonnet"
 
 
@@ -400,15 +413,15 @@ def test_decide_reads_codeowners_from_root_when_cwd_is_elsewhere(
         repo_files={"CODEOWNERS": "src/ @team\n"},
         cwd=elsewhere,
     )
-    assert fired(output, "change-risk")
+    assert fired(output, "owned-path")
 
 
-def test_change_risk_without_scope_files_does_not_fire(tmp_path: Path) -> None:
+def test_owned_path_without_scope_files_does_not_fire(tmp_path: Path) -> None:
     output = decide(tmp_path, repo_files={"CODEOWNERS": "src/ @team\n"})
-    assert not fired(output, "change-risk")
+    assert not fired(output, "owned-path")
 
 
-# --- change-risk: git log fallback with an injected clock ----------------------
+# --- churn: git log fallback with an injected clock ----------------------
 
 NOW = 1_800_000_000.0  # fixed clock; commits are dated relative to it
 
@@ -469,48 +482,46 @@ def commits_in_window(
         commit(repo, path, f"{subject} {n}", NOW - (n + 1) * DAY)
 
 
-def test_git_fallback_fires_when_commits_in_the_window_exceed_churn(
+def test_git_history_fires_when_commits_in_the_window_exceed_churn(
     repo: Path, tmp_path: Path
 ) -> None:
     commits_in_window(repo, "src/a.py", CHURN_COMMITS_THRESHOLD + 1)
-    result = change_signals.change_risk(ctx_for(tmp_path, "src/a.py"))
+    result = change_signals.churn(ctx_for(tmp_path, "src/a.py"))
     assert result is not None
     assert "src/a.py" in result.evidence
     assert result.kind == contract.KIND_STEP
     assert result.base == contract.BASE_START
 
 
-def test_git_fallback_does_not_fire_at_the_churn_limit(
+def test_git_history_does_not_fire_at_the_churn_limit(
     repo: Path, tmp_path: Path
 ) -> None:
     commits_in_window(repo, "src/a.py", CHURN_COMMITS_THRESHOLD)
-    assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
+    assert change_signals.churn(ctx_for(tmp_path, "src/a.py")) is None
 
 
 @pytest.mark.parametrize("subject", ["fix(core): bug", "Fix: bug", "FIX: bug"])
-def test_git_fallback_fires_when_fix_commits_exceed_the_fix_limit(
+def test_git_history_fires_when_fix_commits_exceed_the_fix_limit(
     repo: Path, tmp_path: Path, subject: str
 ) -> None:
     commits_in_window(repo, "src/a.py", FIX_COMMITS_THRESHOLD + 1, subject=subject)
-    result = change_signals.change_risk(ctx_for(tmp_path, "src/a.py"))
+    result = change_signals.fix_churn(ctx_for(tmp_path, "src/a.py"))
     assert result is not None
     assert "fix" in result.evidence
 
 
-def test_git_fallback_does_not_fire_at_the_fix_limit(
-    repo: Path, tmp_path: Path
-) -> None:
+def test_git_history_does_not_fire_at_the_fix_limit(repo: Path, tmp_path: Path) -> None:
     commits_in_window(repo, "src/a.py", FIX_COMMITS_THRESHOLD, subject="Fix: bug")
-    assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
+    assert change_signals.fix_churn(ctx_for(tmp_path, "src/a.py")) is None
 
 
-def test_git_fallback_does_not_count_subjects_that_only_start_with_fix_letters(
+def test_git_history_does_not_count_subjects_that_only_start_with_fix_letters(
     repo: Path, tmp_path: Path
 ) -> None:
     commits_in_window(
         repo, "src/a.py", FIX_COMMITS_THRESHOLD + 1, subject="fixture: data"
     )
-    assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
+    assert change_signals.fix_churn(ctx_for(tmp_path, "src/a.py")) is None
 
 
 @pytest.mark.parametrize(
@@ -518,29 +529,29 @@ def test_git_fallback_does_not_count_subjects_that_only_start_with_fix_letters(
     [(0, True), (-1, False), (-3600, False)],
     ids=["on-the-edge", "one-second-before", "an-hour-before"],
 )
-def test_git_fallback_counts_commits_from_the_window_edge_inward(
+def test_git_history_counts_commits_from_the_window_edge_inward(
     repo: Path, tmp_path: Path, offset: int, counted: bool
 ) -> None:
     for n in range(CHURN_COMMITS_THRESHOLD + 1):
         commit(repo, "src/a.py", f"feat: edge {n}", NOW - WINDOW_DAYS * DAY + offset)
-    result = change_signals.change_risk(ctx_for(tmp_path, "src/a.py"))
+    result = change_signals.churn(ctx_for(tmp_path, "src/a.py"))
     assert (result is not None) is counted
 
 
-def test_git_fallback_ignores_commits_dated_after_the_clock(
+def test_git_history_ignores_commits_dated_after_the_clock(
     repo: Path, tmp_path: Path
 ) -> None:
     for n in range(CHURN_COMMITS_THRESHOLD + 1):
         commit(repo, "src/a.py", f"feat: future {n}", NOW + (n + 1) * DAY)
-    assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
+    assert change_signals.churn(ctx_for(tmp_path, "src/a.py")) is None
 
 
-def test_git_fallback_counts_in_window_commits_when_the_clock_has_a_fraction(
+def test_git_history_counts_in_window_commits_when_the_clock_has_a_fraction(
     repo: Path, tmp_path: Path
 ) -> None:
     commits_in_window(repo, "src/a.py", CHURN_COMMITS_THRESHOLD + 1)
     fractional = lambda: NOW + 0.5
-    result = change_signals.change_risk(ctx_for(tmp_path, "src/a.py", clock=fractional))
+    result = change_signals.churn(ctx_for(tmp_path, "src/a.py", clock=fractional))
     assert result is not None
     assert "src/a.py" in result.evidence
     assert result.kind == contract.KIND_STEP
@@ -551,7 +562,7 @@ def test_git_fallback_counts_in_window_commits_when_the_clock_has_a_fraction(
     [FileNotFoundError("git"), subprocess.TimeoutExpired("git", 30)],
     ids=["git-missing", "git-timeout"],
 )
-def test_git_fallback_does_not_fire_when_git_cannot_run(
+def test_git_history_does_not_fire_when_git_cannot_run(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception
 ) -> None:
     commits_in_window(repo, "src/a.py", CHURN_COMMITS_THRESHOLD + 1)
@@ -560,26 +571,24 @@ def test_git_fallback_does_not_fire_when_git_cannot_run(
         raise failure
 
     monkeypatch.setattr(change_signals.subprocess, "run", broken)
-    assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
+    assert change_signals.churn(ctx_for(tmp_path, "src/a.py")) is None
 
 
-def test_git_fallback_measures_the_window_from_the_injected_clock(
+def test_git_history_measures_the_window_from_the_injected_clock(
     repo: Path, tmp_path: Path
 ) -> None:
     commits_in_window(repo, "src/a.py", CHURN_COMMITS_THRESHOLD + 1)
     later = lambda: NOW + (WINDOW_DAYS + 1) * DAY
-    assert (
-        change_signals.change_risk(ctx_for(tmp_path, "src/a.py", clock=later)) is None
-    )
+    assert change_signals.churn(ctx_for(tmp_path, "src/a.py", clock=later)) is None
 
 
-def test_git_fallback_counts_only_the_scope_files(repo: Path, tmp_path: Path) -> None:
+def test_git_history_counts_only_the_scope_files(repo: Path, tmp_path: Path) -> None:
     commits_in_window(repo, "src/busy.py", CHURN_COMMITS_THRESHOLD + 1)
     commit(repo, "src/quiet.py", "feat: once", NOW - DAY)
-    assert change_signals.change_risk(ctx_for(tmp_path, "src/quiet.py")) is None
+    assert change_signals.churn(ctx_for(tmp_path, "src/quiet.py")) is None
 
 
-def test_git_fallback_reads_the_history_once_for_all_scope_files(
+def test_git_history_reads_the_history_once_for_all_scope_files(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     commits_in_window(repo, "src/a.py", CHURN_COMMITS_THRESHOLD + 1)
@@ -594,9 +603,7 @@ def test_git_fallback_reads_the_history_once_for_all_scope_files(
 
     monkeypatch.setattr(subprocess, "run", counting_run)
 
-    result = change_signals.change_risk(
-        ctx_for(tmp_path, "src/a.py", "src/b.py", "src/c.py")
-    )
+    result = change_signals.churn(ctx_for(tmp_path, "src/a.py", "src/b.py", "src/c.py"))
 
     assert len(git_calls) == 1
     assert result is not None
@@ -604,16 +611,47 @@ def test_git_fallback_reads_the_history_once_for_all_scope_files(
     assert "src/b.py" not in result.evidence
 
 
-def test_git_fallback_is_skipped_when_a_risk_file_exists(
+def test_git_history_is_skipped_when_a_risk_file_exists(
     repo: Path, tmp_path: Path
 ) -> None:
     commits_in_window(repo, "src/a.py", CHURN_COMMITS_THRESHOLD + 1)
     ctx = ctx_for(tmp_path, "src/a.py")
     (ctx.evidence_dir / "risk.json").write_text('{"src/a.py": 1}', encoding="utf-8")
-    assert change_signals.change_risk(ctx) is None
+    assert change_signals.churn(ctx) is None
 
 
-def test_git_fallback_counts_commits_whose_subject_is_not_valid_utf8(
+def test_fix_churn_reads_git_even_when_a_risk_file_exists(
+    repo: Path, tmp_path: Path
+) -> None:
+    commits_in_window(repo, "src/a.py", FIX_COMMITS_THRESHOLD + 1, subject="fix: bug")
+    ctx = ctx_for(tmp_path, "src/a.py")
+    (ctx.evidence_dir / "risk.json").write_text('{"src/a.py": 1}', encoding="utf-8")
+    result = change_signals.fix_churn(ctx)
+    assert result is not None
+    assert (result.id, result.kind, result.base) == ("fix-churn", "step", "start")
+
+
+def test_churn_and_fix_churn_share_one_git_read(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commits_in_window(repo, "src/a.py", CHURN_COMMITS_THRESHOLD + 1, subject="fix: x")
+    real_run = subprocess.run
+    git_calls: list[list[str]] = []
+
+    def counting_run(command, *args, **kwargs):
+        if command[0] == "git":
+            git_calls.append(command)
+        return real_run(command, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", counting_run)
+    ctx = ctx_for(tmp_path, "src/a.py")
+
+    assert change_signals.churn(ctx) is not None
+    assert change_signals.fix_churn(ctx) is not None
+    assert len(git_calls) == 1
+
+
+def test_git_history_counts_commits_whose_subject_is_not_valid_utf8(
     repo: Path, tmp_path: Path
 ) -> None:
     git(repo, "config", "i18n.commitEncoding", "latin1")
@@ -626,28 +664,28 @@ def test_git_fallback_counts_commits_whose_subject_is_not_valid_utf8(
             handle.write(f"{n}\n")
         git(repo, "add", "src/a.py")
         git(repo, "commit", "-F", str(message), when=NOW - (n + 1) * DAY)
-    result = change_signals.change_risk(ctx_for(tmp_path, "src/a.py"))
+    result = change_signals.churn(ctx_for(tmp_path, "src/a.py"))
     assert result is not None
     assert "src/a.py" in result.evidence
     assert result.kind == contract.KIND_STEP
 
 
-def test_codeowners_fallback_fires_in_a_git_repo_without_history(
+def test_owned_path_fires_in_a_git_repo_without_history(
     repo: Path, tmp_path: Path
 ) -> None:
     (repo / "CODEOWNERS").write_text("src/ @team\n", encoding="utf-8")
-    result = change_signals.change_risk(ctx_for(tmp_path, "src/a.py"))
+    result = change_signals.owned_path(ctx_for(tmp_path, "src/a.py"))
     assert result is not None
     assert "CODEOWNERS" in result.evidence
 
 
-def test_change_risk_fallback_in_a_non_git_directory_does_not_fire(
+def test_churn_fallback_in_a_non_git_directory_does_not_fire(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     plain = tmp_path / "plain"
     plain.mkdir()
     monkeypatch.chdir(plain)
-    assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
+    assert change_signals.churn(ctx_for(tmp_path, "src/a.py")) is None
 
 
 # --- security-path ---------------------------------------------------------------

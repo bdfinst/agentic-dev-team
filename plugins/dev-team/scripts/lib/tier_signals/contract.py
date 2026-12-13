@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import tier_log
 
@@ -68,12 +69,20 @@ class Ctx:
     # Reads the log's outcome rows; the caller of a decision supplies one that
     # scans the log once, so every history signal shares that read.
     outcome_reader: Callable[[], list[dict]] | None = None
+    # Values one signal computed for this decision, kept for the others.
+    memos: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
 
     def outcome_rows(self) -> list[dict]:
         """The tier log's outcome rows, in append order."""
         if self.outcome_reader is not None:
             return self.outcome_reader()
         return tier_log.read_rows(self.root, tier_log.KIND_OUTCOME)
+
+    def memo(self, key: str, compute: Callable[[], Any]) -> Any:
+        """The value `compute` returned for `key` on this decision's first ask."""
+        if key not in self.memos:
+            self.memos[key] = compute()
+        return self.memos[key]
 
 
 @dataclass(frozen=True)

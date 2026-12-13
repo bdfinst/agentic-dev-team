@@ -1136,7 +1136,9 @@ def test_stub_signals_sort_by_module_name_so_ties_resolve_deterministically(
 
 SHIPPED_SIGNAL_IDS = {
     "large-change",
-    "change-risk",
+    "churn",
+    "fix-churn",
+    "owned-path",
     "security-path",
     "schema-invalid",
     "gate-failed-twice",

@@ -46,7 +46,7 @@ def _case() -> dict[str, Any]:
 
 _ESCALATION = {
     "agentName": "correctness-review",
-    "signals": ["large-change", "change-risk"],
+    "signals": ["large-change", "churn"],
     "startTier": "sonnet",
     "dispatchTier": "opus",
 }
@@ -279,7 +279,7 @@ _OFF_RESULTS = [
 ]
 # On arm: 3 of 4 hit, 2 of 4 fixed reviews flagged, cost 4 x 2.50 + 1.50. Of
 # its 8 scored reviews (4 buggy + 4 fixed): large-change fires in 4 (case 2
-# lists it on two entries but counts once), change-risk in 2, and
+# lists it on two entries but counts once), churn in 2, and
 # gate-failed-twice in 2.
 _ON_RESULTS = [
     _record(
@@ -288,8 +288,8 @@ _ON_RESULTS = [
         hit=True,
         cost=2.5,
         false_positive=True,
-        escalations=[["large-change", "change-risk"]],
-        fixed_escalations=[["large-change", "change-risk"]],
+        escalations=[["large-change", "churn"]],
+        fixed_escalations=[["large-change", "churn"]],
     ),
     _record(
         "2",
@@ -388,7 +388,7 @@ def test_two_arm_report_gives_each_signals_fire_rate_per_arm(tmp_path: Path) -> 
     section = _escalation_section(report.build_report(_two_arm_dir(tmp_path)))
 
     assert _fire_rates(section) == {
-        "change-risk": ("0/7 (0%)", "2/8 (25%)"),
+        "churn": ("0/7 (0%)", "2/8 (25%)"),
         "gate-failed-twice": ("0/7 (0%)", "2/8 (25%)"),
         "large-change": ("0/7 (0%)", "4/8 (50%)"),
     }
@@ -414,7 +414,7 @@ def test_delta_is_negative_and_cost_signed_when_the_on_arm_is_cheaper(
     }
 
 
-_GOOD_ESCALATION = {"agentName": "a", "signals": ["change-risk"]}
+_GOOD_ESCALATION = {"agentName": "a", "signals": ["churn"]}
 
 
 @pytest.mark.parametrize(
@@ -444,7 +444,7 @@ def test_a_malformed_escalation_entry_is_skipped_and_its_neighbours_count(
 
     section = _escalation_section(report.build_report(tmp_path))
 
-    assert _fire_rates(section) == {"change-risk": ("0/2 (0%)", "1/2 (50%)")}
+    assert _fire_rates(section) == {"churn": ("0/2 (0%)", "1/2 (50%)")}
 
 
 @pytest.mark.parametrize(
@@ -464,7 +464,7 @@ def test_escalations_that_are_not_a_list_are_skipped_on_both_review_sides(
 
     section = _escalation_section(report.build_report(tmp_path))
 
-    assert _fire_rates(section) == {"change-risk": ("0/2 (0%)", "1/2 (50%)")}
+    assert _fire_rates(section) == {"churn": ("0/2 (0%)", "1/2 (50%)")}
 
 
 def test_arm_with_no_completed_fixed_review_has_an_n_a_false_positive_delta(
