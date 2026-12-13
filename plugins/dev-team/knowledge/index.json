@@ -2191,7 +2191,7 @@
       "anchor": "retry-after-a-validator-failure"
     },
     "Verification under `--deep`": {
-      "summary": "**Second check.** When a verifier returns a valid REFUTED verdict, save `{\"verdict\": \"REFUTED\", \"tier\": \"<dispatch of that verifier>\", \"final\": false}` as a file.",
+      "summary": "**Second check.** Run it only when the `decide` that chose the first verifier's tier printed `escalation` `on`.",
       "anchor": "verification-under-deep"
     }
   },

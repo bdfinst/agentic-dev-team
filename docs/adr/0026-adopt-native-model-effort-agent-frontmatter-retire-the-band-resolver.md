@@ -207,6 +207,15 @@ exactly `on`. When it is off, the script records the signals that would have
 fired as shadow rows in `.claude/metrics/model-tiers.jsonl` and dispatches the
 frontmatter tier.
 
+The script discovers its signals from the directory
+`plugins/dev-team/scripts/lib/tier_signals/`: it loads every module there that
+exposes a `SIGNALS` list, so the set of signals is not a closed compiled list
+and a new module needs no registration. A module that fails to load is skipped
+and recorded in the decision row's `signal_errors`. `DEV_TEAM_TIER_SIGNALS_DIR`
+names another directory and exists for tests. The second check of the
+`--deep` refute pass runs only when escalation is on, so the default dispatch
+does not change.
+
 This is not the retired band resolver, for three reasons:
 
 - The resolver mapped an `effort:` band to a model on every dispatch, through a

@@ -141,14 +141,19 @@ def test_skill_copy_with_a_literal_model_fails_the_scan(literal_call, expected):
     assert foreign_model_values(copy) == [expected]
 
 
-# contract-pin: command: the second check runs for every valid REFUTED verdict, escalation on or off
-def test_second_check_does_not_depend_on_the_escalation_flag():
-    unit = normalized_unit(PROTOCOL_PATH, "- **Second check.**")
+# contract-pin: command: the second check runs only when the first verifier's decide printed escalation on
+def test_second_check_runs_only_when_escalation_is_on():
+    protocol = normalized_unit(PROTOCOL_PATH, "- **Second check.**")
     assert (
-        "Run the second check for every valid REFUTED first verdict. "
-        "It does not depend on the escalation flag."
-    ) in unit
-    assert "Run the second check only when" not in unit
+        "Run it only when the `decide` that chose the first verifier's tier "
+        "printed `escalation` `on`."
+    ) in protocol
+    refute_pass = normalized_unit(
+        CODE_REVIEW_DIR / "references" / "refute-pass.md", "**Second check.**"
+    )
+    assert "Only when the first verifier's `decide` printed `escalation` `on`" in (
+        refute_pass
+    )
 
 
 # contract-pin: frontmatter: other skills still say not to override the frontmatter model

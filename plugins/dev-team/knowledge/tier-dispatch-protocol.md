@@ -38,6 +38,8 @@ Run the script as `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/escalate_tier.py" <sub
 
 The flag `DEV_TEAM_TIER_ESCALATION` is read by the script only. With the flag off, `decide` prints `dispatch` equal to `start`, so this path is the same with the flag on or off.
 
+`decide` discovers its signals from the directory `scripts/lib/tier_signals/`: it loads every module there that exposes a `SIGNALS` list, so the set of signals is not a compiled list and a new module joins without a registration. A module that fails to load is skipped and logged in `signal_errors`. `DEV_TEAM_TIER_SIGNALS_DIR` names another directory; it exists for tests.
+
 ## Values per caller
 
 | Caller | `--skill` | `--task-type` | `--dispatch-kind` |
@@ -76,5 +78,5 @@ When no reply came, no `validator.exit` exists, no signal fires, and the retry r
 
 ## Verification under `--deep`
 
-- **Second check.** When a verifier returns a valid REFUTED verdict, save `{"verdict": "REFUTED", "tier": "<dispatch of that verifier>", "final": false}` as a file. Run `collect` with `--copy verdict.json=<file>`, then `decide` for `finding-verifier`. Run the second check for every valid REFUTED first verdict. It does not depend on the escalation flag. Dispatch it at the printed `dispatch`. When `signals` holds `refuted` (escalation on), that is one tier above the first verifier. With escalation off, `signals` is empty and `dispatch` is the frontmatter tier. The second verdict replaces the first and stands. The report lists the first verdict as superseded. Save the second verdict with `"final": true`.
+- **Second check.** Run it only when the `decide` that chose the first verifier's tier printed `escalation` `on`. With `escalation` `off`, run no second check: the first verdict stands and the dispatch is the same as without escalation. When `escalation` is `on` and a verifier returns a valid REFUTED verdict, save `{"verdict": "REFUTED", "tier": "<dispatch of that verifier>", "final": false}` as a file. Run `collect` with `--copy verdict.json=<file>`, then `decide` for `finding-verifier`. `signals` holds `refuted`, and the printed `dispatch` is one tier above the first verifier. Dispatch the second check at that tier. The second verdict replaces the first and stands. The report lists the first verdict as superseded. Save the second verdict with `"final": true`.
 - **Disagreement.** When two reviewer replies cover the same scope, save each as `{"tier": "<dispatch of that reviewer>", "issues": [...]}` with `--copy outputs/<n>.json=<file>` before `decide` for the verifier. When the printed `signals` list holds `disagreement`, the `dispatch` is one tier above the higher reviewer. Dispatch the verifier at that tier.
