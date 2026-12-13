@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-pricing-inline-hoisted-query-2",
-  "description": "Generated from lv-pf-pricing: the value of `percent`, queried once before the loop, is queried on every pass (pricing.py line 77); a correct review reports inline-hoisted-query-pricing-line-77.",
+  "description": "Generated from lv-pf-pricing: the value of `percent`, queried once before the loop, is queried on every pass (pricing.py line 84); a correct review reports inline-hoisted-query-pricing-line-84.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "inline-hoisted-query-pricing-line-77",
+          "id": "inline-hoisted-query-pricing-line-84",
           "anyOf": [
             "n+1",
             "each iteration",
@@ -47,7 +47,7 @@
             "places": [
               {
                 "file": "pricing.py",
-                "line": 77
+                "line": 84
               }
             ],
             "within": 5
@@ -60,7 +60,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "inline-hoisted-query:2",
         "seed": "lv-pf-pricing",
-        "note": "Label follows from the mutation: the value of `percent`, queried once before the loop, is queried on every pass (pricing.py line 77). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. N+1 patterns, database queries inside loops."
+        "note": "Label follows from the mutation: the value of `percent`, queried once before the loop, is queried on every pass (pricing.py line 84). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. N+1 patterns, database queries inside loops."
       }
     }
   }

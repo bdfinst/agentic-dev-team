@@ -12,6 +12,7 @@ PRICES_SQL = "SELECT sku, price FROM price WHERE sku IN ({marks})"
 CURRENCY_SQL = "SELECT factor FROM currency WHERE code = ?"
 RATE_URL = "https://rates.example/v1/{region}"
 RATE_TIMEOUT = 4
+RATE_MAX_BYTES = 64
 CACHE_LIMIT = 256
 HISTORY = 50
 BATCH = 500
@@ -24,9 +25,15 @@ def cents(amount):
 
 
 def fetch_rate(region):
-    """Current tax rate for `region` from the rates service; gives up after RATE_TIMEOUT seconds."""
+    """Current tax rate for `region` from the rates service; gives up after RATE_TIMEOUT seconds.
+
+    Raise ValueError when the reply is longer than RATE_MAX_BYTES.
+    """
     with urlopen(RATE_URL.format(region=region), timeout=RATE_TIMEOUT) as reply:
-        return float(reply.read())
+        body = reply.read(RATE_MAX_BYTES + 1)
+    if len(body) > RATE_MAX_BYTES:
+        raise ValueError("the rate reply is longer than RATE_MAX_BYTES")
+    return float(body)
 
 
 class RateCache:
