@@ -8,9 +8,11 @@ carries a discriminator key:
 - outcome: one per finished attempt (pass or fail at a tier).
 - recorder: one per dispatch, written by the SubagentStop recorder.
 
-Appends go through `atomic_state.append_line_locked` (a decision row, through
-`append_decision_row`), so concurrent writers never interleave bytes within a
-line. Reads skip any line that is not a
+A decision row is appended through `append_decision_row`, under a strict lock
+that fails the write when it cannot be taken. Outcome and recorder rows go
+through `atomic_state.append_line_locked`, a best-effort lock: if the lock
+cannot be taken the append proceeds unlocked, so concurrent writers can in
+rare cases interleave bytes within a line. Reads skip any line that is not a
 complete row of a known kind.
 """
 

@@ -8,8 +8,9 @@ to the start tier when the caller names none).
 valid; any other status (a validator crash) or an unreadable file does not fire.
 
 `gate-failed-twice` counts consecutive `fail` outcome rows (written by
-`record-outcome`) for `ctx.run_id`, through the same counter `next-attempt`
-uses. A gate is tests or typecheck; either failing makes the attempt fail.
+`record-outcome`) for `ctx.run_id` and `ctx.task_type`, through the same
+counter `next-attempt` uses. A gate is tests or typecheck; either failing makes
+the attempt fail.
 
 `weak-tests` applies only to a test-writing dispatch: a task type whose last
 `:`-separated part is `test-writing`. It fires when `mutation.json` (a
@@ -98,7 +99,7 @@ def gate_failed_twice(ctx: contract.Ctx) -> contract.Result | None:
     outcomes = [
         row
         for row in tier_log.read_rows(ctx.root or Path.cwd(), tier_log.KIND_OUTCOME)
-        if row["run_id"] == ctx.run_id
+        if row["run_id"] == ctx.run_id and row["task_type"] == ctx.task_type
     ]
     failed = tier_attempts.consecutive_failed_attempts(outcomes)
     if failed < CONSECUTIVE_FAILURES:

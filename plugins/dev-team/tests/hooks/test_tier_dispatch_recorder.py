@@ -14,8 +14,12 @@ from pathlib import Path
 _HOOKS_DIR = Path(__file__).resolve().parents[2] / "hooks"
 if str(_HOOKS_DIR) not in sys.path:
     sys.path.insert(0, str(_HOOKS_DIR))
+_TESTS_LIB = Path(__file__).resolve().parents[1] / "lib"
+if str(_TESTS_LIB) not in sys.path:
+    sys.path.insert(0, str(_TESTS_LIB))
 
 import tier_dispatch_recorder as recorder  # type: ignore[import-not-found]
+from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 
 _HOOK_PY = Path(__file__).resolve().parents[2] / "hooks" / "tier_dispatch_recorder.py"
 _LOG_REL = Path(".claude") / "metrics" / "model-tiers.jsonl"
@@ -76,12 +80,20 @@ def _run(tmp_path: Path, rows: list[dict], raw_tail: str = "") -> dict | None:
     return _invoke(tmp_path, str(transcript))
 
 
-def _invoke(tmp_path: Path, transcript_path: str) -> dict | None:
+def _invoke(
+    tmp_path: Path,
+    transcript_path: str,
+    *,
+    cwd: Path | None = None,
+    agent_id: str | None = None,
+) -> dict | None:
     payload = {
         "transcript_path": transcript_path,
-        "cwd": str(tmp_path),
+        "cwd": str(cwd or tmp_path),
         "session_id": "s",
     }
+    if agent_id is not None:
+        payload["agent_id"] = agent_id
     proc = subprocess.run(
         [sys.executable, str(_HOOK_PY)],
         input=json.dumps(payload),
@@ -260,3 +272,62 @@ def test_split_rows_of_a_no_edit_request_count_once():
         {"type": "assistant", "requestId": "req_1", "message": {"content": []}},
     ]
     assert recorder.count_dispatch(rows)["no_change_turns"] == 1
+
+
+def _write_transcript(path: Path, rows: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+
+def test_the_row_lands_under_the_git_toplevel_when_the_payload_cwd_is_a_subdir(
+    tmp_path,
+):
+    repo = tmp_path / "repo"
+    subdir = repo / "pkg" / "inner"
+    subdir.mkdir(parents=True)
+    subprocess.run(
+        ["git", "init", "-q"],
+        cwd=repo,
+        env=hermetic_git_env(home=tmp_path),
+        check=True,
+        capture_output=True,
+    )
+    transcript = tmp_path / "agent.jsonl"
+    _write_transcript(transcript, [_dispatch_row(), _read("r")])
+
+    _invoke(repo, str(transcript), cwd=subdir)
+
+    assert (repo / _LOG_REL).is_file()
+    assert not (subdir / _LOG_REL).exists()
+
+
+def test_a_cwd_outside_any_repo_falls_back_to_the_cwd(tmp_path):
+    transcript = tmp_path / "agent.jsonl"
+    _write_transcript(transcript, [_dispatch_row(), _read("r")])
+    assert _invoke(tmp_path, str(transcript))["dispatch_key"] == _KEY
+
+
+def test_the_real_subagent_stop_shape_finds_the_subagent_transcript(tmp_path):
+    parent = tmp_path / "session-1.jsonl"
+    _write_transcript(parent, [_user_row("parent turn")])
+    child = tmp_path / "session-1" / "subagents" / "agent-abc123.jsonl"
+    _write_transcript(child, [_dispatch_row(), _edit("e", "/src/a.py")])
+
+    record = _invoke(tmp_path, str(parent), agent_id="abc123")
+
+    assert record["dispatch_key"] == _KEY
+    assert record["edits_by_file"] == {"/src/a.py": 1}
+
+
+def test_a_transcript_with_no_marker_is_not_loaded_in_full(tmp_path, monkeypatch):
+    transcript = tmp_path / "agent.jsonl"
+    _write_transcript(transcript, [_dispatch_row(key=None), _read("r")])
+
+    def fail_on_full_load(path):
+        raise AssertionError("the whole transcript was loaded")
+
+    monkeypatch.setattr(
+        recorder.subagent_transcript, "read_transcript_records", fail_on_full_load
+    )
+    recorder.process({"transcript_path": str(transcript), "cwd": str(tmp_path)})
+    assert not (tmp_path / _LOG_REL).exists()

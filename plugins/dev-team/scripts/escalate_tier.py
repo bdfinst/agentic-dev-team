@@ -6,7 +6,8 @@ Subcommands:
   decide          choose the tier for one dispatch; log the decision
   record-outcome  log a finished attempt (pass or fail at a tier)
   next-attempt    the next tier for a step's retry, or `handoff`
-  collect         write the evidence files `decide` reads
+  collect         write the evidence files `decide` reads (with
+                  `--recorder-key`, the previous attempt's recorder counts)
 
 Exit codes: 0 ok, 2 unreadable or malformed input (no row written), 3 stop
 (no tier window holds the input).
@@ -58,6 +59,7 @@ OUTCOME_STOP = "stop"
 
 DEFAULT_COLLECT_BASE = "origin/main...HEAD"
 NUMSTAT_FILE = "numstat.txt"
+RECORDER_FILE = "recorder.json"
 INPUT_SIZE_FILE = "input.size"
 DEFAULT_EVIDENCE_RELPATH = Path(".claude") / "metrics" / "tier-evidence"
 SIGNAL_MODULES_NOT_SIGNALS = frozenset({"__init__", "contract"})
@@ -351,13 +353,23 @@ def cmd_record_outcome(args: argparse.Namespace) -> int:
 
 
 def cmd_next_attempt(args: argparse.Namespace) -> int:
-    outcomes = [
-        row
-        for row in tier_log.read_rows(resolve_root(args.root), tier_log.KIND_OUTCOME)
-        if row["run_id"] == args.run_id and args.task_type in (None, row["task_type"])
+    root = resolve_root(args.root)
+
+    def in_run(row: dict) -> bool:
+        return row["run_id"] == args.run_id and args.task_type in (
+            None,
+            row["task_type"],
+        )
+
+    outcomes = [r for r in tier_log.read_rows(root, tier_log.KIND_OUTCOME) if in_run(r)]
+    decisions = [
+        r for r in tier_log.read_rows(root, tier_log.KIND_DECISION) if in_run(r)
     ]
+    start = decisions[0]["start"] if decisions else None
     try:
-        following = tier_attempts.next_attempt_for_run(outcomes, escalation_is_on())
+        following = tier_attempts.next_attempt_for_run(
+            outcomes, escalation_is_on(), start
+        )
     except ValueError as exc:
         raise UnreadableInput(str(exc)) from exc
     _print_json({"action": following.action, "tier": following.tier})
@@ -374,10 +386,28 @@ def _parse_copy(spec: str, out_dir: Path) -> tuple[Path, Path]:
     return destination, Path(source)
 
 
+def _recorder_evidence(root: Path, dispatch_key: str) -> str | None:
+    """The `recorder.json` text for the dispatch `dispatch_key` names: the
+    counts of its latest recorder row, or None when the hook wrote none."""
+    rows = [
+        row
+        for row in tier_log.read_rows(root, tier_log.KIND_RECORDER)
+        if row["dispatch_key"] == dispatch_key
+    ]
+    if not rows:
+        return None
+    counts = {k: v for k, v in rows[-1].items() if k != "dispatch_key"}
+    return json.dumps(counts)
+
+
 def cmd_collect(args: argparse.Namespace) -> int:
     copies = [_parse_copy(spec, args.out) for spec in args.copy]
+    if args.base.startswith("-"):
+        raise UnreadableInput(
+            f"--base must be a git revision, not an option: {args.base!r}"
+        )
     git = subprocess.run(
-        ["git", "diff", "--numstat", "-M", args.base],
+        ["git", "diff", "--numstat", "-M", "--end-of-options", args.base],
         capture_output=True,
         text=True,
         check=False,
@@ -394,6 +424,13 @@ def cmd_collect(args: argparse.Namespace) -> int:
         for destination, source in copies:
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)
+        recorder = (
+            _recorder_evidence(resolve_root(args.root), args.recorder_key)
+            if args.recorder_key
+            else None
+        )
+        if recorder is not None:
+            (args.out / RECORDER_FILE).write_text(recorder, encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         raise UnreadableInput(str(exc)) from exc
     return EXIT_OK
@@ -439,7 +476,7 @@ def build_parser() -> argparse.ArgumentParser:
     following.add_argument("--run-id", required=True)
     following.add_argument("--task-type", default=None)
 
-    collect = add("collect", cmd_collect, root=False)
+    collect = add("collect", cmd_collect)
     collect.add_argument(
         "--dispatch-kind",
         choices=contract.DISPATCH_KINDS,
@@ -450,6 +487,11 @@ def build_parser() -> argparse.ArgumentParser:
     collect.add_argument("--base", default=DEFAULT_COLLECT_BASE)
     collect.add_argument("--input-file", action="append", type=Path, default=[])
     collect.add_argument("--copy", action="append", default=[])
+    collect.add_argument(
+        "--recorder-key",
+        default=None,
+        help="dispatch key of the attempt just finished; copies its recorder counts",
+    )
     return parser
 
 

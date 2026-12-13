@@ -7,11 +7,13 @@
     Output: one recorder row in `.claude/metrics/model-tiers.jsonl`, written
         through `scripts/lib/tier_log.py` (which owns the schema):
         `dispatch_key`, `failed_calls`, `edits_by_file`, `no_change_turns`.
+        The log sits under the git toplevel of the payload `cwd` (else `cwd`),
+        the root `escalate_tier.py` resolves, so `decide` reads these rows.
     Posture: advisory and fail-open. A dispatch whose first turn carries no
         `TIER_KEY_MARKER_PREFIX` line is not a tier-escalated dispatch: write
-        nothing. A missing or unreadable transcript, or any error, writes
-        nothing and exits 0. A truncated last line is skipped; the readable
-        lines still count.
+        nothing, without reading past the first row. A missing or unreadable
+        transcript, or any error, writes nothing and exits 0. A truncated
+        last line is skipped; the readable lines still count.
 
 ## Counts
 
@@ -33,6 +35,7 @@ Stdlib-only. See ADR 0014, ADR 0015.
 
 from __future__ import annotations
 
+import subprocess
 import sys
 from pathlib import Path
 
@@ -62,6 +65,7 @@ for _p in (_PLUGIN_SCRIPTS_DIR, _PLUGIN_SCRIPTS_DIR / "lib"):
         sys.path.insert(0, str(_p))
 
 import tier_log  # type: ignore[import-not-found]
+from session_log.records import iter_file_records  # type: ignore[import-not-found]
 from session_log.signals import EDIT_TOOLS  # type: ignore[import-not-found]
 from stdin_json import read_stdin_json, resolve_cwd  # type: ignore[import-not-found]
 
@@ -127,6 +131,31 @@ def count_dispatch(records: list[dict]) -> dict:
     }
 
 
+def _first_record(path: Path) -> dict | None:
+    """The first JSON-object row of `path`, read without loading the rest."""
+    for row in iter_file_records(path):
+        if isinstance(row, dict):
+            return row
+    return None
+
+
+def resolve_root(cwd: str) -> Path:
+    """The git toplevel of `cwd`, else `cwd`: the root `escalate_tier.py`
+    resolves, so recorder rows land in the log `decide` reads."""
+    try:
+        git = subprocess.run(
+            ["git", "-C", cwd, "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return Path(cwd)
+    toplevel = git.stdout.strip()
+    return Path(toplevel) if git.returncode == 0 and toplevel else Path(cwd)
+
+
 def process(payload: dict) -> None:
     """Write one recorder row, or nothing. Never raises past the caller's guard."""
     transcript_path = payload.get("transcript_path")
@@ -135,14 +164,18 @@ def process(payload: dict) -> None:
     transcript = subagent_transcript.resolve_subagent_transcript(
         Path(transcript_path), payload.get("agent_id")
     )
+    first = _first_record(transcript)
+    if first is None:
+        return
+    key = dispatch_key(subagent_transcript.first_turn_text([first]))
+    if key is None:
+        return
     records = subagent_transcript.read_transcript_records(transcript)
     if not records:
         return
-    key = dispatch_key(subagent_transcript.first_turn_text(records))
-    if key is None:
-        return
     tier_log.append_row(
-        resolve_cwd(payload), {"dispatch_key": key, **count_dispatch(records)}
+        resolve_root(resolve_cwd(payload)),
+        {"dispatch_key": key, **count_dispatch(records)},
     )
 
 

@@ -82,7 +82,12 @@ def write_validator_exit(tmp_path: Path, status: str) -> None:
 
 
 def record(
-    tmp_path: Path, results: list[str], *, run_id: str = RUN_ID, tier: str = "sonnet"
+    tmp_path: Path,
+    results: list[str],
+    *,
+    run_id: str = RUN_ID,
+    tier: str = "sonnet",
+    task_type: str = TASK_TYPE,
 ) -> None:
     root = tmp_path / "repo"
     root.mkdir(exist_ok=True)
@@ -92,7 +97,7 @@ def record(
             {
                 "ts": float(n),
                 "run_id": run_id,
-                "task_type": TASK_TYPE,
+                "task_type": task_type,
                 "tier": tier,
                 "result": result,
             },
@@ -146,6 +151,22 @@ def test_a_passed_attempt_ends_the_run(tmp_path: Path) -> None:
 def test_failures_do_not_carry_into_a_new_run(tmp_path: Path) -> None:
     record(tmp_path, ["fail", "fail"], run_id="previous-run")
     assert decide(tmp_path, run_id="new-run")["fired"] == []
+
+
+def test_another_task_types_failures_in_the_same_run_do_not_count(
+    tmp_path: Path,
+) -> None:
+    record(tmp_path, ["fail", "fail"], task_type="worker:test-writing")
+    assert decide(tmp_path)["fired"] == []
+
+
+def test_failures_of_the_decided_task_type_count_amid_another_types_rows(
+    tmp_path: Path,
+) -> None:
+    record(tmp_path, ["fail"], task_type=TASK_TYPE)
+    record(tmp_path, ["pass"], task_type="worker:test-writing")
+    record(tmp_path, ["fail"], task_type=TASK_TYPE)
+    assert decide(tmp_path)["fired"] == ["gate-failed-twice"]
 
 
 def test_failures_of_different_gates_count_together(tmp_path: Path) -> None:

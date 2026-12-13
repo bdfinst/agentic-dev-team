@@ -66,11 +66,6 @@ def refuted(ctx: contract.Ctx) -> contract.Result | None:
     )
 
 
-def final_verdict(first: dict, second: dict | None = None) -> str:
-    """The verdict that stands: the second check's when one ran, else the first's."""
-    return str((second or first)["verdict"])
-
-
 def _reviewer_view(path: Path) -> tuple[str, frozenset] | None:
     output = _read_json(path)
     if not isinstance(output, dict) or output.get("tier") not in tier_ladder.LADDER:

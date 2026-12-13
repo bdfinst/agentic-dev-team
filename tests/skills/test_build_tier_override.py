@@ -225,7 +225,8 @@ def test_protocol_commands_are_parameterized_by_skill_and_share_one_task_type():
     assert "--skill <skill>" in commands
     assert "--skill code-review" not in commands
     assert set(TASK_TYPE_RE.findall(commands)) == {"<agent>:<skill>"}
-    assert len(TASK_TYPE_RE.findall(commands)) == 2  # decide and record-outcome
+    # decide, record-outcome, and next-attempt
+    assert len(TASK_TYPE_RE.findall(commands)) == 3
 
 
 def test_protocol_names_the_task_type_of_each_caller_in_a_mapping():
@@ -328,18 +329,23 @@ def test_repair_loop_passes_the_failed_tier_on_next_attempt_exit_two():
     ) in unit, f"{TIER_PER_ATTEMPT_ANCHOR}: exit 2 gives no --failed-attempt-tier rule"
 
 
-# contract-pin: command: the test-writing dispatch runs the build skill values and its own start-run
-def test_test_writing_dispatch_names_build_values_and_its_own_run():
+# contract-pin: command: the test-writing dispatch runs the build skill values and shares the step's run
+def test_test_writing_dispatch_names_build_values_and_shares_the_run():
     unit = normalized_unit(BUILD_SKILL, TEST_WRITING_ANCHOR)
     assert "`--skill build`, `--dispatch-kind build`," in unit, (
         f"{TEST_WRITING_ANCHOR}: --skill/--dispatch-kind not named"
     )
-    assert "It gets its own `start-run`" in unit, (
-        f"{TEST_WRITING_ANCHOR}: no separate run"
+    assert "It shares the step's run" in unit, f"{TEST_WRITING_ANCHOR}: run not shared"
+    assert "both filter by task type" in unit, (
+        f"{TEST_WRITING_ANCHOR}: the reason the run can be shared is missing"
     )
-    assert "`gate-failed-twice` filters by run ID only" in unit, (
-        f"{TEST_WRITING_ANCHOR}: the reason for the separate run is missing"
-    )
+    assert "its own `start-run`" not in unit
+
+
+# contract-pin: command: the retry's collect names the failed attempt's dispatch key
+def test_repair_loop_passes_the_failed_attempts_recorder_key():
+    unit = tier_per_attempt_unit()
+    assert "`--recorder-key <dispatch_key of the failed attempt>`" in unit
 
 
 def test_tier_handling_is_folded_into_the_one_failure_signature_loop():

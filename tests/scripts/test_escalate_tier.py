@@ -391,7 +391,13 @@ class Workspace:
             drop_env=drop_env,
         )
 
-    def record(self, tier: str, result: str, run_id: str = RUN_ID) -> None:
+    def record(
+        self,
+        tier: str,
+        result: str,
+        run_id: str = RUN_ID,
+        task_type: str = "a:b",
+    ) -> None:
         done = self.run(
             "record-outcome",
             "--root",
@@ -399,7 +405,7 @@ class Workspace:
             "--run-id",
             run_id,
             "--task-type",
-            "a:b",
+            task_type,
             "--tier",
             tier,
             "--result",
@@ -408,14 +414,19 @@ class Workspace:
         assert done.returncode == EXIT_OK, done.stderr
 
     def next_attempt(
-        self, run_id: str = RUN_ID, escalation: str | None = "on"
+        self,
+        run_id: str = RUN_ID,
+        escalation: str | None = "on",
+        task_type: str | None = None,
     ) -> subprocess.CompletedProcess:
+        task_args = ["--task-type", task_type] if task_type else []
         return self.run(
             "next-attempt",
             "--root",
             str(self.root),
             "--run-id",
             run_id,
+            *task_args,
             escalation=escalation,
         )
 
@@ -1009,6 +1020,37 @@ def test_attempt_sequence_by_start_tier(
     assert (out["action"], out["tier"]) == expected
 
 
+def test_an_attempt_dispatched_at_opus_by_decide_that_fails_hands_off(
+    ws: Workspace,
+) -> None:
+    # Attempt 2 ran at opus because a signal raised it, so the count alone
+    # (2 failures from a sonnet start) would wrongly send a third attempt.
+    ws.decide(ws.agent("eng", SONNET))
+    ws.record(SONNET, "fail")
+    ws.record(OPUS, "fail")
+    out = _out(ws.next_attempt())
+    assert (out["action"], out["tier"]) == ("handoff", OPUS)
+
+
+def test_a_first_attempt_floored_to_opus_that_fails_hands_off(ws: Workspace) -> None:
+    # The first outcome is at opus, but the agent started at sonnet, so a raise
+    # reached opus and the next failure is the hand-off.
+    ws.decide(ws.agent("eng", SONNET))
+    ws.record(OPUS, "fail")
+    out = _out(ws.next_attempt())
+    assert (out["action"], out["tier"]) == ("handoff", OPUS)
+
+
+def test_the_start_tier_comes_from_the_matching_task_type_decision(
+    ws: Workspace,
+) -> None:
+    ws.decide(ws.agent("eng", SONNET))
+    ws.decide(ws.agent("other", OPUS))
+    ws.record(OPUS, "fail", task_type="other:code-review")
+    out = _out(ws.next_attempt(task_type="other:code-review"))
+    assert (out["action"], out["tier"]) == ("tier", OPUS)
+
+
 def test_next_attempt_with_escalation_off_keeps_the_failed_tier_and_never_hands_off(
     ws: Workspace,
 ) -> None:
@@ -1127,6 +1169,30 @@ def test_collect_writes_numstat_input_size_and_copies(
     assert (out / "outputs" / "1.json").read_text() == '{"v": 1}'
 
 
+def test_collect_rejects_a_base_that_git_would_read_as_an_option(
+    repo_with_rename_and_edit: Path, tmp_path: Path
+) -> None:
+    planted = tmp_path / "planted.txt"
+    done = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "collect",
+            "--out",
+            str(tmp_path / "evidence"),
+            f"--base=--output={planted}",
+        ],
+        capture_output=True,
+        text=True,
+        cwd=repo_with_rename_and_edit,
+        check=False,
+    )
+    assert done.returncode == EXIT_UNREADABLE
+    assert done.stderr.startswith("escalate_tier:"), done.stderr
+    assert not planted.exists()
+    assert not (tmp_path / "evidence").exists()
+
+
 @pytest.mark.parametrize(
     "extra",
     [
@@ -1164,3 +1230,133 @@ def test_collect_with_unusable_input_exits_2(
     assert done.stderr.startswith("escalate_tier:"), done.stderr
     assert "usage:" not in done.stderr
     assert not escape_target.exists()
+
+
+# --- collect --recorder-key -------------------------------------------------
+
+RECORDER_HOOK = (
+    REPO_ROOT / "plugins" / "dev-team" / "hooks" / "tier_dispatch_recorder.py"
+)
+
+
+def _failing_subagent_transcript(path: Path, dispatch_key: str, failures: int) -> None:
+    rows = [
+        {
+            "type": "user",
+            "message": {
+                "role": "user",
+                "content": f"Implement step 1.\nTier dispatch key: {dispatch_key}\n",
+            },
+        }
+    ]
+    for n in range(failures):
+        call = f"call-{n}"
+        rows.append(
+            {
+                "type": "assistant",
+                "message": {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "id": call,
+                            "name": "Bash",
+                            "input": {"command": "x"},
+                        }
+                    ],
+                },
+            }
+        )
+        rows.append(
+            {
+                "type": "user",
+                "message": {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": call,
+                            "is_error": True,
+                            "content": "x",
+                        }
+                    ],
+                },
+            }
+        )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+
+def test_the_recorder_row_of_a_failed_attempt_reaches_the_retry_decision(
+    ws: Workspace, tmp_path: Path
+) -> None:
+    shipped = ("DEV_TEAM_TIER_SIGNALS_DIR",)
+    first = _out(ws.decide(ws.agent("eng", SONNET), drop_env=shipped))
+    parent = tmp_path / "session-1.jsonl"
+    parent.write_text("{}\n", encoding="utf-8")
+    _failing_subagent_transcript(
+        tmp_path / "session-1" / "subagents" / "agent-a1.jsonl",
+        first["dispatch_key"],
+        failures=5,
+    )
+    hook = subprocess.run(
+        [sys.executable, str(RECORDER_HOOK)],
+        input=json.dumps(
+            {"transcript_path": str(parent), "agent_id": "a1", "cwd": str(ws.root)}
+        ),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert hook.returncode == 0, hook.stderr
+
+    _git(ws.root, "init", "-q")
+    _git(ws.root, "commit", "-q", "--allow-empty", "-m", "base")
+    evidence = tmp_path / "retry-evidence"
+    collected = ws.run(
+        "collect",
+        "--root",
+        str(ws.root),
+        "--out",
+        str(evidence),
+        "--base",
+        "HEAD",
+        "--recorder-key",
+        first["dispatch_key"],
+    )
+    assert collected.returncode == EXIT_OK, collected.stderr
+
+    retry = _out(
+        ws.decide(
+            "eng",
+            "--evidence-dir",
+            str(evidence),
+            "--failed-attempt-tier",
+            SONNET,
+            drop_env=shipped,
+        )
+    )
+    assert [s["id"] for s in retry["signals"]] == ["tool-errors"]
+    assert retry["dispatch"] == OPUS
+
+
+def test_collect_with_an_unrecorded_key_writes_no_recorder_file(
+    ws: Workspace, tmp_path: Path
+) -> None:
+    _git(ws.root, "init", "-q")
+    _git(ws.root, "commit", "-q", "--allow-empty", "-m", "base")
+    evidence = tmp_path / "evidence"
+    collected = ws.run(
+        "collect",
+        "--root",
+        str(ws.root),
+        "--out",
+        str(evidence),
+        "--base",
+        "HEAD",
+        "--recorder-key",
+        "run-1:eng:1",
+    )
+    assert collected.returncode == EXIT_OK, collected.stderr
+    assert (evidence / "numstat.txt").exists()
+    assert not (evidence / "recorder.json").exists()

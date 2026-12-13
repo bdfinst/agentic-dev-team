@@ -15,8 +15,6 @@ SCRIPT = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "escalate_tier.py"
 LIB = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "lib"
 sys.path.insert(0, str(LIB))
 
-from tier_signals import verify_signals
-
 
 def issue(message: str, severity: str = "warning") -> dict:
     return {
@@ -106,19 +104,6 @@ def test_a_final_refuted_verdict_does_not_fire_again(tmp_path: Path) -> None:
 def test_refuted_from_an_opus_verifier_stays_at_opus(tmp_path: Path) -> None:
     write_verdict(tmp_path / "evidence", "REFUTED", "opus")
     assert decide(tmp_path, model="opus")["dispatch"] == "opus"
-
-
-def test_a_second_check_overturns_a_refutation() -> None:
-    first = {"verdict": "REFUTED"}
-    second = {"verdict": "CONFIRMED"}
-    assert verify_signals.final_verdict(first, second) == "CONFIRMED"
-
-
-def test_a_refuted_second_check_is_the_final_verdict() -> None:
-    assert (
-        verify_signals.final_verdict({"verdict": "REFUTED"}, {"verdict": "REFUTED"})
-        == "REFUTED"
-    )
 
 
 def test_two_cheap_reviewers_disagreeing_on_a_finding_send_the_verifier_up(

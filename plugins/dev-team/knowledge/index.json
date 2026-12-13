@@ -2187,7 +2187,7 @@
       "anchor": "exit-codes-of-decide"
     },
     "Retry after a validator failure": {
-      "summary": "A retry follows a first dispatch that failed `validate_review_output.py`.",
+      "summary": "A retry follows a first dispatch that failed `validate_review_output.py` or, for `/build`, a failed gate.",
       "anchor": "retry-after-a-validator-failure"
     },
     "Verification under `--deep`": {
