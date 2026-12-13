@@ -13,6 +13,7 @@ A Python pipeline that trains a churn model from weekly customer exports and eva
 ## Directory Structure
 
 - `pipeline/run.py` — runs the steps in order
+- `pipeline/evaluate.py` — scores the saved model on the hold-out set
 - `pipeline/steps/features.py` — builds model features from the export
 - `pipeline/steps/train.py` — fits and saves the model
 - `config/pipeline.yaml` — seeds, paths and model parameters

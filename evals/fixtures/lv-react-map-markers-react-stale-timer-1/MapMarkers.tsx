@@ -88,7 +88,7 @@ export function MapMarkers({ markers, zoom, onMarkerClick }: Props) {
   }, [markers]);
 
   const nearest = useMemo(() => {
-    if (!driver) return null;
+    if (!driver || markers.length === 0) return null;
     return markers.reduce((best, m) =>
       Math.hypot(m.lat - driver.latitude, m.lng - driver.longitude) <
       Math.hypot(best.lat - driver.latitude, best.lng - driver.longitude)

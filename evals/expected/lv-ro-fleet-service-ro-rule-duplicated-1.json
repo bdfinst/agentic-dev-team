@@ -1,6 +1,6 @@
 {
   "fixture": "lv-ro-fleet-service-ro-rule-duplicated-1",
-  "description": "Generated from lv-ro-fleet-service: a business rule that a helper already holds is written out again at fleet.py line 58; a correct review reports ro-rule-duplicated-fleet-line-58.",
+  "description": "Generated from lv-ro-fleet-service: a business rule that a helper already holds is written out again at fleet.py line 59; a correct review reports ro-rule-duplicated-fleet-line-59.",
   "applicableAgents": [
     "refactor-opportunity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "ro-rule-duplicated-fleet-line-58",
+          "id": "ro-rule-duplicated-fleet-line-59",
           "anyOf": [
             "duplicat",
             "same rule",
@@ -41,7 +41,7 @@
             "places": [
               {
                 "file": "fleet.py",
-                "line": 58
+                "line": 59
               }
             ],
             "within": 5
@@ -54,7 +54,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "ro-rule-duplicated:1",
         "seed": "lv-ro-fleet-service",
-        "note": "Label follows from the mutation: a business rule that a helper already holds is written out again at fleet.py line 58. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § Critical (fix now)."
+        "note": "Label follows from the mutation: a business rule that a helper already holds is written out again at fleet.py line 59. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § Critical (fix now)."
       }
     }
   }

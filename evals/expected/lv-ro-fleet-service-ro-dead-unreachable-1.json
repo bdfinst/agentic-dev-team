@@ -1,6 +1,6 @@
 {
   "fixture": "lv-ro-fleet-service-ro-dead-unreachable-1",
-  "description": "Generated from lv-ro-fleet-service: a statement follows a return, so it can never run at fleet.py line 102; a correct review reports ro-dead-unreachable-fleet-line-102.",
+  "description": "Generated from lv-ro-fleet-service: a statement follows a return, so it can never run at fleet.py line 103; a correct review reports ro-dead-unreachable-fleet-line-103.",
   "applicableAgents": [
     "refactor-opportunity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "ro-dead-unreachable-fleet-line-102",
+          "id": "ro-dead-unreachable-fleet-line-103",
           "anyOf": [
             "unreachable",
             "dead code",
@@ -40,7 +40,7 @@
             "places": [
               {
                 "file": "fleet.py",
-                "line": 102
+                "line": 103
               }
             ],
             "within": 5
@@ -53,7 +53,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "ro-dead-unreachable:1",
         "seed": "lv-ro-fleet-service",
-        "note": "Label follows from the mutation: a statement follows a return, so it can never run at fleet.py line 102. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § High (this session)."
+        "note": "Label follows from the mutation: a statement follows a return, so it can never run at fleet.py line 103. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § High (this session)."
       }
     }
   }

@@ -28,18 +28,19 @@ def days_since_service(vehicle: Vehicle, today: date) -> int:
     return (today - vehicle.last_service_on).days
 
 
-def service_due(vehicle: Vehicle, today: date) -> bool:
+def service_reached(vehicle: Vehicle, today: date, km_margin: int, days_margin: int) -> bool:
     return (
-        km_since_service(vehicle) >= SERVICE_KM
-        or days_since_service(vehicle, today) >= SERVICE_DAYS
+        km_since_service(vehicle) >= SERVICE_KM - km_margin
+        or days_since_service(vehicle, today) >= SERVICE_DAYS - days_margin
     )
+
+
+def service_due(vehicle: Vehicle, today: date) -> bool:
+    return service_reached(vehicle, today, 0, 0)
 
 
 def service_soon(vehicle: Vehicle, today: date) -> bool:
-    return (
-        km_since_service(vehicle) >= SERVICE_KM - WARNING_KM
-        or days_since_service(vehicle, today) >= SERVICE_DAYS - WARNING_DAYS
-    )
+    return service_reached(vehicle, today, WARNING_KM, WARNING_DAYS)
 
 
 def should_retire(vehicle: Vehicle) -> bool:

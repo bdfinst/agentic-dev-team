@@ -3,6 +3,8 @@
 Written during an autonomous /build run (commit "build: late fee policy").
 """
 
+# Policy P0: the daily fee per item type is set by the library board: 25 cents for a book,
+# 1 dollar for a dvd and 3 dollars for a tool.
 PER_DAY_CENTS = {"book": 25, "dvd": 100, "tool": 300}
 
 

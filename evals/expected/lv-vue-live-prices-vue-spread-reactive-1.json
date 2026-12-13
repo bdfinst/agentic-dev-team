@@ -1,6 +1,6 @@
 {
   "fixture": "lv-vue-live-prices-vue-spread-reactive-1",
-  "description": "Generated from lv-vue-live-prices: reactive object spread into a new object, which stops tracking at useLivePrices.ts line 63; a correct review reports vue-spread-reactive-useLivePrices-line-63.",
+  "description": "Generated from lv-vue-live-prices: reactive object spread into a new object, which stops tracking at useLivePrices.ts line 68; a correct review reports vue-spread-reactive-useLivePrices-line-68.",
   "applicableAgents": [
     "vue-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "vue-spread-reactive-useLivePrices-line-63",
+          "id": "vue-spread-reactive-useLivePrices-line-68",
           "anyOf": [
             "spread",
             "reactivity",
@@ -39,7 +39,7 @@
             "places": [
               {
                 "file": "useLivePrices.ts",
-                "line": 63
+                "line": 68
               }
             ],
             "within": 5
@@ -52,7 +52,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "vue-spread-reactive:1",
         "seed": "lv-vue-live-prices",
-        "note": "Label follows from the mutation: reactive object spread into a new object, which stops tracking at useLivePrices.ts line 63. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: reactive object spread into a new object, which stops tracking at useLivePrices.ts line 68. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
       }
     }
   }

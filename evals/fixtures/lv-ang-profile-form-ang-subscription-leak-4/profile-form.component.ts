@@ -63,12 +63,15 @@ export class ProfileFormComponent implements OnInit, OnDestroy {
       this.errors = [...this.errors, message];
       this.cdr.markForCheck();
     });
-    this.draftSub = this.form.valueChanges.pipe(debounceTime(2000)).subscribe((draft) => {
-      this.profiles.saveDraft(draft).subscribe((at) => {
+    this.draftSub = this.form.valueChanges
+      .pipe(
+        debounceTime(2000),
+        switchMap((draft) => this.profiles.saveDraft(draft)),
+      )
+      .subscribe((at) => {
         this.savedAt = at;
         this.cdr.markForCheck();
       });
-    });
   }
 
   addSkill(skill: string): void {

@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-search-results-react-missing-dep-2",
-  "description": "Generated from lv-react-search-results: useEffect reads a value its dependency array leaves out at SearchResults.tsx line 105; a correct review reports react-missing-dep-SearchResults-line-105.",
+  "description": "Generated from lv-react-search-results: useEffect reads a value its dependency array leaves out at SearchResults.tsx line 107; a correct review reports react-missing-dep-SearchResults-line-107.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-missing-dep-SearchResults-line-105",
+          "id": "react-missing-dep-SearchResults-line-107",
           "anyOf": [
             "dependency",
             "dependencies",
@@ -36,7 +36,7 @@
             "places": [
               {
                 "file": "SearchResults.tsx",
-                "line": 105
+                "line": 107
               }
             ],
             "within": 5
@@ -49,7 +49,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-missing-dep:2",
         "seed": "lv-react-search-results",
-        "note": "Label follows from the mutation: useEffect reads a value its dependency array leaves out at SearchResults.tsx line 105. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: useEffect reads a value its dependency array leaves out at SearchResults.tsx line 107. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }

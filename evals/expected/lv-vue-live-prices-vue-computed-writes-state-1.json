@@ -1,6 +1,6 @@
 {
   "fixture": "lv-vue-live-prices-vue-computed-writes-state-1",
-  "description": "Generated from lv-vue-live-prices: computed getter writes reactive state at useLivePrices.ts line 69; a correct review reports vue-computed-writes-state-useLivePrices-line-69.",
+  "description": "Generated from lv-vue-live-prices: computed getter writes reactive state at useLivePrices.ts line 74; a correct review reports vue-computed-writes-state-useLivePrices-line-74.",
   "applicableAgents": [
     "vue-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "vue-computed-writes-state-useLivePrices-line-69",
+          "id": "vue-computed-writes-state-useLivePrices-line-74",
           "anyOf": [
             "writes",
             "write",
@@ -37,7 +37,7 @@
             "places": [
               {
                 "file": "useLivePrices.ts",
-                "line": 69
+                "line": 74
               }
             ],
             "within": 5
@@ -50,7 +50,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "vue-computed-writes-state:1",
         "seed": "lv-vue-live-prices",
-        "note": "Label follows from the mutation: computed getter writes reactive state at useLivePrices.ts line 69. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: computed getter writes reactive state at useLivePrices.ts line 74. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
       }
     }
   }

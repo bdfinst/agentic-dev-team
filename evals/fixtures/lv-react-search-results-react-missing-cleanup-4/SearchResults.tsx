@@ -70,7 +70,9 @@ export function SearchResults({ endpoint, initialQuery, onSelect }: Props) {
         setProducts(body);
         setLoading(false);
       })
-      .catch(() => undefined);
+      .catch((error) => {
+        if (error.name !== "AbortError") setLoading(false);
+      });
     return () => {
       controller.abort();
     };
@@ -94,7 +96,7 @@ export function SearchResults({ endpoint, initialQuery, onSelect }: Props) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "/") setQuery("");
+      if (event.key === "/" && !(event.target instanceof HTMLInputElement)) setQuery("");
     };
     window.addEventListener("keydown", onKey);
     

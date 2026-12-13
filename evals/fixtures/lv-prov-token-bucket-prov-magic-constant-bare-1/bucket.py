@@ -27,6 +27,7 @@ class TokenBucket:
 
 
 def retry_after_ms(missing_milli: int) -> int:
+    # The divisor is the ADR-0018 refill rate of 5 milli-tokens per millisecond.
     return -(-missing_milli // 5)
 
 

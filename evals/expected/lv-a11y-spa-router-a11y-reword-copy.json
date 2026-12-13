@@ -1,6 +1,6 @@
 {
   "fixture": "lv-a11y-spa-router-a11y-reword-copy",
-  "description": "Generated from lv-a11y-spa-router: wording of app.html line 36 changed, meaning kept; a correct review reports nothing.",
+  "description": "Generated from lv-a11y-spa-router: wording of app.html line 37 changed, meaning kept; a correct review reports nothing.",
   "applicableAgents": [
     "a11y-review"
   ],
@@ -21,7 +21,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "a11y-reword-copy",
         "seed": "lv-a11y-spa-router",
-        "note": "Label follows from the mutation: wording of app.html line 36 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
+        "note": "Label follows from the mutation: wording of app.html line 37 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
       }
     }
   }

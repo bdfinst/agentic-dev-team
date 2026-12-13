@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-video-player-react-callback-unmemoized-1",
-  "description": "Generated from lv-react-video-player: callback passed to a memoized child is recreated on every render at VideoPlayer.tsx line 94; a correct review reports react-callback-unmemoized-VideoPlayer-line-94.",
+  "description": "Generated from lv-react-video-player: callback passed to a memoized child is recreated on every render at VideoPlayer.tsx line 95; a correct review reports react-callback-unmemoized-VideoPlayer-line-95.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-callback-unmemoized-VideoPlayer-line-94",
+          "id": "react-callback-unmemoized-VideoPlayer-line-95",
           "anyOf": [
             "usecallback",
             "memo",
@@ -37,7 +37,7 @@
             "places": [
               {
                 "file": "VideoPlayer.tsx",
-                "line": 94
+                "line": 95
               }
             ],
             "within": 5
@@ -50,7 +50,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-callback-unmemoized:1",
         "seed": "lv-react-video-player",
-        "note": "Label follows from the mutation: callback passed to a memoized child is recreated on every render at VideoPlayer.tsx line 94. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: callback passed to a memoized child is recreated on every render at VideoPlayer.tsx line 95. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }

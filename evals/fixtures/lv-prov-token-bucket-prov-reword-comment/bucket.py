@@ -28,6 +28,7 @@ class TokenBucket:
 
 def retry_after_ms(missing_milli: int) -> int:
     # Rule TB1: round the wait up to a whole millisecond, so a client never retries early.
+    # The divisor is the ADR-0018 refill rate of 5 milli-tokens per millisecond.
     return -(-missing_milli // 5)
 
 

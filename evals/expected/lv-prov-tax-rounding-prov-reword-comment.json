@@ -1,6 +1,6 @@
 {
   "fixture": "lv-prov-tax-rounding-prov-reword-comment",
-  "description": "Generated from lv-prov-tax-rounding: wording of tax.py line 28 changed, meaning kept; a correct review reports nothing.",
+  "description": "Generated from lv-prov-tax-rounding: wording of tax.py line 29 changed, meaning kept; a correct review reports nothing.",
   "applicableAgents": [
     "ai-provenance-review"
   ],
@@ -21,7 +21,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "prov-reword-comment",
         "seed": "lv-prov-tax-rounding",
-        "note": "Label follows from the mutation: wording of tax.py line 28 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
+        "note": "Label follows from the mutation: wording of tax.py line 29 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
       }
     }
   }

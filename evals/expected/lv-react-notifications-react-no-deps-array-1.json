@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-notifications-react-no-deps-array-1",
-  "description": "Generated from lv-react-notifications: useEffect has no dependency array, so it runs after every render at NotificationCenter.tsx line 72; a correct review reports react-no-deps-array-NotificationCenter-line-72.",
+  "description": "Generated from lv-react-notifications: useEffect has no dependency array, so it runs after every render at NotificationCenter.tsx line 73; a correct review reports react-no-deps-array-NotificationCenter-line-73.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-no-deps-array-NotificationCenter-line-72",
+          "id": "react-no-deps-array-NotificationCenter-line-73",
           "anyOf": [
             "dependency array",
             "no dependency",
@@ -36,7 +36,7 @@
             "places": [
               {
                 "file": "NotificationCenter.tsx",
-                "line": 72
+                "line": 73
               }
             ],
             "within": 5
@@ -49,7 +49,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-no-deps-array:1",
         "seed": "lv-react-notifications",
-        "note": "Label follows from the mutation: useEffect has no dependency array, so it runs after every render at NotificationCenter.tsx line 72. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: useEffect has no dependency array, so it runs after every render at NotificationCenter.tsx line 73. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }

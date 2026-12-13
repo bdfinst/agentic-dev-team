@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-checkout-wizard-react-callback-unmemoized-1",
-  "description": "Generated from lv-react-checkout-wizard: callback passed to a memoized child is recreated on every render at CheckoutWizard.tsx line 92; a correct review reports react-callback-unmemoized-CheckoutWizard-line-92.",
+  "description": "Generated from lv-react-checkout-wizard: callback passed to a memoized child is recreated on every render at CheckoutWizard.tsx line 101; a correct review reports react-callback-unmemoized-CheckoutWizard-line-101.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-callback-unmemoized-CheckoutWizard-line-92",
+          "id": "react-callback-unmemoized-CheckoutWizard-line-101",
           "anyOf": [
             "usecallback",
             "memo",
@@ -37,7 +37,7 @@
             "places": [
               {
                 "file": "CheckoutWizard.tsx",
-                "line": 92
+                "line": 101
               }
             ],
             "within": 5
@@ -50,7 +50,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-callback-unmemoized:1",
         "seed": "lv-react-checkout-wizard",
-        "note": "Label follows from the mutation: callback passed to a memoized child is recreated on every render at CheckoutWizard.tsx line 92. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: callback passed to a memoized child is recreated on every render at CheckoutWizard.tsx line 101. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }

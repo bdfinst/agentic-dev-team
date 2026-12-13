@@ -243,8 +243,8 @@ _REFACTOR_SITES = r'''
 +     rate = BASE_RATE_CENTS + zone_rate(order.zone)
 +     weight_g = total_weight_g(order.parcels)
 @ ro-dead-commented-code [lines]
--     missing = (FREE_SHIPPING_MIN_CENTS - basket_cents) / 100
-+     missing = (FREE_SHIPPING_MIN_CENTS - basket_cents) / 100
+-     missing = free_shipping_gap_cents(basket_cents, plan) / 100
++     missing = free_shipping_gap_cents(basket_cents, plan) / 100
 +     # missing = max(missing, 0)
 @ ro-dead-unreachable [lines]
 -     return surcharge

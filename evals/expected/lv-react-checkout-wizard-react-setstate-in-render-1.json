@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-checkout-wizard-react-setstate-in-render-1",
-  "description": "Generated from lv-react-checkout-wizard: state set directly in the component body, during render at CheckoutWizard.tsx line 96; a correct review reports react-setstate-in-render-CheckoutWizard-line-96.",
+  "description": "Generated from lv-react-checkout-wizard: state set directly in the component body, during render at CheckoutWizard.tsx line 105; a correct review reports react-setstate-in-render-CheckoutWizard-line-105.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-setstate-in-render-CheckoutWizard-line-96",
+          "id": "react-setstate-in-render-CheckoutWizard-line-105",
           "anyOf": [
             "render",
             "during render",
@@ -35,7 +35,7 @@
             "places": [
               {
                 "file": "CheckoutWizard.tsx",
-                "line": 96
+                "line": 105
               }
             ],
             "within": 5
@@ -48,7 +48,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-setstate-in-render:1",
         "seed": "lv-react-checkout-wizard",
-        "note": "Label follows from the mutation: state set directly in the component body, during render at CheckoutWizard.tsx line 96. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: state set directly in the component body, during render at CheckoutWizard.tsx line 105. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }

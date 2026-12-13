@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-checkout-wizard-react-stale-timer-1",
-  "description": "Generated from lv-react-checkout-wizard: timer callback reads state captured at mount instead of using an updater at CheckoutWizard.tsx line 70; a correct review reports react-stale-timer-CheckoutWizard-line-70.",
+  "description": "Generated from lv-react-checkout-wizard: timer callback reads state captured at mount instead of using an updater at CheckoutWizard.tsx line 75; a correct review reports react-stale-timer-CheckoutWizard-line-75.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-stale-timer-CheckoutWizard-line-70",
+          "id": "react-stale-timer-CheckoutWizard-line-75",
           "anyOf": [
             "stale",
             "closure",
@@ -36,7 +36,7 @@
             "places": [
               {
                 "file": "CheckoutWizard.tsx",
-                "line": 70
+                "line": 75
               }
             ],
             "within": 5
@@ -49,7 +49,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-stale-timer:1",
         "seed": "lv-react-checkout-wizard",
-        "note": "Label follows from the mutation: timer callback reads state captured at mount instead of using an updater at CheckoutWizard.tsx line 70. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: timer callback reads state captured at mount instead of using an updater at CheckoutWizard.tsx line 75. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }

@@ -1,6 +1,6 @@
 {
   "fixture": "lv-prov-tax-rounding-prov-magic-constant-bare-3",
-  "description": "Generated from lv-prov-tax-rounding: inline magic number with its explanatory comment removed at tax.py line 38; a correct review reports prov-magic-constant-bare-tax-line-38.",
+  "description": "Generated from lv-prov-tax-rounding: inline magic number with its explanatory comment removed at tax.py line 39; a correct review reports prov-magic-constant-bare-tax-line-39.",
   "applicableAgents": [
     "ai-provenance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "prov-magic-constant-bare-tax-line-38",
+          "id": "prov-magic-constant-bare-tax-line-39",
           "anyOf": [
             "magic",
             "constant",
@@ -41,11 +41,11 @@
             "places": [
               {
                 "file": "tax.py",
-                "line": 37
+                "line": 38
               },
               {
                 "file": "tax.py",
-                "line": 38
+                "line": 39
               }
             ],
             "within": 5
@@ -58,7 +58,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "prov-magic-constant-bare:3",
         "seed": "lv-prov-tax-rounding",
-        "note": "Label follows from the mutation: inline magic number with its explanatory comment removed at tax.py line 38. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Regeneration-risk candidates."
+        "note": "Label follows from the mutation: inline magic number with its explanatory comment removed at tax.py line 39. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Regeneration-risk candidates."
       }
     }
   }

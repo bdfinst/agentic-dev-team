@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-search-results-react-no-deps-array-1",
-  "description": "Generated from lv-react-search-results: useEffect has no dependency array, so it runs after every render at SearchResults.tsx line 93; a correct review reports react-no-deps-array-SearchResults-line-93.",
+  "description": "Generated from lv-react-search-results: useEffect has no dependency array, so it runs after every render at SearchResults.tsx line 95; a correct review reports react-no-deps-array-SearchResults-line-95.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-no-deps-array-SearchResults-line-93",
+          "id": "react-no-deps-array-SearchResults-line-95",
           "anyOf": [
             "dependency array",
             "no dependency",
@@ -36,7 +36,7 @@
             "places": [
               {
                 "file": "SearchResults.tsx",
-                "line": 93
+                "line": 95
               }
             ],
             "within": 5
@@ -49,7 +49,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-no-deps-array:1",
         "seed": "lv-react-search-results",
-        "note": "Label follows from the mutation: useEffect has no dependency array, so it runs after every render at SearchResults.tsx line 93. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: useEffect has no dependency array, so it runs after every render at SearchResults.tsx line 95. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }

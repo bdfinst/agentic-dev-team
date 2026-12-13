@@ -10,7 +10,8 @@ from backoff import (
     total_budget_ms,
 )
 
-# Rule RT5: the gateway contract names these four statuses as the retryable ones.
+# Rule RT5: the gateway contract names 429, 502, 503 and 504 as the retryable statuses;
+# these samples pair two of them (429, 503) with two that are not (500, 404).
 SAMPLE_STATUSES = (429, 500, 503, 404)
 
 

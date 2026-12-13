@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-notifications-react-setstate-in-render-1",
-  "description": "Generated from lv-react-notifications: state set directly in the component body, during render at NotificationCenter.tsx line 79; a correct review reports react-setstate-in-render-NotificationCenter-line-79.",
+  "description": "Generated from lv-react-notifications: state set directly in the component body, during render at NotificationCenter.tsx line 81; a correct review reports react-setstate-in-render-NotificationCenter-line-81.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-setstate-in-render-NotificationCenter-line-79",
+          "id": "react-setstate-in-render-NotificationCenter-line-81",
           "anyOf": [
             "render",
             "during render",
@@ -35,7 +35,7 @@
             "places": [
               {
                 "file": "NotificationCenter.tsx",
-                "line": 79
+                "line": 81
               }
             ],
             "within": 5
@@ -48,7 +48,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-setstate-in-render:1",
         "seed": "lv-react-notifications",
-        "note": "Label follows from the mutation: state set directly in the component body, during render at NotificationCenter.tsx line 79. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: state set directly in the component body, during render at NotificationCenter.tsx line 81. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }

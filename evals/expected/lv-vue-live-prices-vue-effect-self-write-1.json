@@ -1,6 +1,6 @@
 {
   "fixture": "lv-vue-live-prices-vue-effect-self-write-1",
-  "description": "Generated from lv-vue-live-prices: watchEffect writes a ref it also reads at useLivePrices.ts line 93; a correct review reports vue-effect-self-write-useLivePrices-line-93.",
+  "description": "Generated from lv-vue-live-prices: watchEffect writes a ref it also reads at useLivePrices.ts line 98; a correct review reports vue-effect-self-write-useLivePrices-line-98.",
   "applicableAgents": [
     "vue-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "vue-effect-self-write-useLivePrices-line-93",
+          "id": "vue-effect-self-write-useLivePrices-line-98",
           "anyOf": [
             "infinite",
             "loop",
@@ -36,11 +36,11 @@
             "places": [
               {
                 "file": "useLivePrices.ts",
-                "line": 93
+                "line": 98
               },
               {
                 "file": "useLivePrices.ts",
-                "line": 94
+                "line": 99
               }
             ],
             "within": 5
@@ -53,7 +53,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "vue-effect-self-write:1",
         "seed": "lv-vue-live-prices",
-        "note": "Label follows from the mutation: watchEffect writes a ref it also reads at useLivePrices.ts line 93. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: watchEffect writes a ref it also reads at useLivePrices.ts line 98. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
       }
     }
   }

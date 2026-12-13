@@ -41,6 +41,7 @@ def byte_restore(data: bytes) -> bytes:
     return bytes(out)
 
 
+# Spec section 2: version 2 is the current frame layout; version 1 had no checksum.
 def encode(sequence: int, payload: bytes, version: int = 2, flags: int = 0) -> bytes:
     header = HEADER.pack(version, flags, len(payload), sequence)
     body = byte_stuff(header + payload + bytes([checksum(payload)]))

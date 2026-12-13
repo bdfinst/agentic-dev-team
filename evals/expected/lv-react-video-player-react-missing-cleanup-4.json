@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-video-player-react-missing-cleanup-4",
-  "description": "Generated from lv-react-video-player: timer, listener or subscription opened in an effect and never released at VideoPlayer.tsx line 91; a correct review reports react-missing-cleanup-VideoPlayer-line-91.",
+  "description": "Generated from lv-react-video-player: timer, listener or subscription opened in an effect and never released at VideoPlayer.tsx line 92; a correct review reports react-missing-cleanup-VideoPlayer-line-92.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-missing-cleanup-VideoPlayer-line-91",
+          "id": "react-missing-cleanup-VideoPlayer-line-92",
           "anyOf": [
             "cleanup",
             "clean up",
@@ -38,7 +38,7 @@
             "places": [
               {
                 "file": "VideoPlayer.tsx",
-                "line": 91
+                "line": 92
               }
             ],
             "within": 5
@@ -51,7 +51,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-missing-cleanup:4",
         "seed": "lv-react-video-player",
-        "note": "Label follows from the mutation: timer, listener or subscription opened in an effect and never released at VideoPlayer.tsx line 91. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: timer, listener or subscription opened in an effect and never released at VideoPlayer.tsx line 92. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }

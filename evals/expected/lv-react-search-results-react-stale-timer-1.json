@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-search-results-react-stale-timer-1",
-  "description": "Generated from lv-react-search-results: timer callback reads state captured at mount instead of using an updater at SearchResults.tsx line 85; a correct review reports react-stale-timer-SearchResults-line-85.",
+  "description": "Generated from lv-react-search-results: timer callback reads state captured at mount instead of using an updater at SearchResults.tsx line 87; a correct review reports react-stale-timer-SearchResults-line-87.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-stale-timer-SearchResults-line-85",
+          "id": "react-stale-timer-SearchResults-line-87",
           "anyOf": [
             "stale",
             "closure",
@@ -36,7 +36,7 @@
             "places": [
               {
                 "file": "SearchResults.tsx",
-                "line": 85
+                "line": 87
               }
             ],
             "within": 5
@@ -49,7 +49,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-stale-timer:1",
         "seed": "lv-react-search-results",
-        "note": "Label follows from the mutation: timer callback reads state captured at mount instead of using an updater at SearchResults.tsx line 85. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: timer callback reads state captured at mount instead of using an updater at SearchResults.tsx line 87. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }

@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-checkout-wizard-react-missing-cleanup-2",
-  "description": "Generated from lv-react-checkout-wizard: timer, listener or subscription opened in an effect and never released at CheckoutWizard.tsx line 65; a correct review reports react-missing-cleanup-CheckoutWizard-line-65.",
+  "description": "Generated from lv-react-checkout-wizard: timer, listener or subscription opened in an effect and never released at CheckoutWizard.tsx line 70; a correct review reports react-missing-cleanup-CheckoutWizard-line-70.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-missing-cleanup-CheckoutWizard-line-65",
+          "id": "react-missing-cleanup-CheckoutWizard-line-70",
           "anyOf": [
             "cleanup",
             "clean up",
@@ -38,11 +38,11 @@
             "places": [
               {
                 "file": "CheckoutWizard.tsx",
-                "line": 64
+                "line": 69
               },
               {
                 "file": "CheckoutWizard.tsx",
-                "line": 65
+                "line": 70
               }
             ],
             "within": 5
@@ -55,7 +55,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-missing-cleanup:2",
         "seed": "lv-react-checkout-wizard",
-        "note": "Label follows from the mutation: timer, listener or subscription opened in an effect and never released at CheckoutWizard.tsx line 65. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: timer, listener or subscription opened in an effect and never released at CheckoutWizard.tsx line 70. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }

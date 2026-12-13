@@ -40,7 +40,12 @@ export function useQuotes(symbols: Ref<string[]>) {
   onUnmounted(() => ticker.close());
 
   const latest = computed(() => Object.values(quotes).sort((a, b) => b.at - a.at)[0] ?? null);
-  const stale = computed(() => connected.value && latest.value !== null && Date.now() - latest.value.at > 30000);
+  const now = ref(Date.now());
+  const clock = setInterval(() => {
+    now.value = Date.now();
+  }, 5000);
+  onUnmounted(() => clearInterval(clock));
+  const stale = computed(() => connected.value && latest.value !== null && now.value - latest.value.at > 30000);
   return { quotes, connected, errors, latest, stale };
 }
 

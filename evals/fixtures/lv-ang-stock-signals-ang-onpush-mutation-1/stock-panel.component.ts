@@ -36,7 +36,7 @@ export class StockPanelComponent implements AfterViewInit, OnDestroy {
   readonly reorders = signal(0);
   readonly filters = signal({ category: "all", onlyLow: false });
   readonly trail = signal<string[]>([]);
-  lastSync = "never";
+  lastSync = new Date(0).toISOString();
   visible = 0;
   notes: string[] = [];
   held: Record<string, number> = {};
@@ -76,7 +76,7 @@ export class StockPanelComponent implements AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit(): void {
-    this.lastSync = new Date(0).toISOString();
+    this.cdr.markForCheck();
   }
 
   receive(sku: string, quantity: number): void {

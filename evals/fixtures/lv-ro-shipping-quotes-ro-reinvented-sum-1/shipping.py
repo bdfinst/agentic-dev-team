@@ -113,7 +113,7 @@ def banner(basket_cents: int, plan: str) -> str:
         return "Free shipping on this order"
     if plan == "basic":
         return "Upgrade your plan for free shipping"
-    missing = (FREE_SHIPPING_MIN_CENTS - basket_cents) / 100
+    missing = free_shipping_gap_cents(basket_cents, plan) / 100
     return f"Add {missing:.2f} more for free shipping"
 
 

@@ -403,7 +403,8 @@ _PROVENANCE_SITES = r"""
 @ prov-magic-assertion-uncited [lines]
 -     # Rule RT2: 250 + 500 + 1000 + 2000 = 3750 ms.
 @ prov-fixture-value-bare [lines]
-- # Rule RT5: the gateway contract names these four statuses as the retryable ones.
+- # Rule RT5: the gateway contract names 429, 502, 503 and 504 as the retryable statuses;
+- # these samples pair two of them (429, 503) with two that are not (500, 404).
 
 ## lv-prov-tax-rounding tax.py
 @ prov-rationale-drop [lines]

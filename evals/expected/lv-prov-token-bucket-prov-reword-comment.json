@@ -1,6 +1,6 @@
 {
   "fixture": "lv-prov-token-bucket-prov-reword-comment",
-  "description": "Generated from lv-prov-token-bucket: wording of bucket.py line 40 changed, meaning kept; a correct review reports nothing.",
+  "description": "Generated from lv-prov-token-bucket: wording of bucket.py line 41 changed, meaning kept; a correct review reports nothing.",
   "applicableAgents": [
     "ai-provenance-review"
   ],
@@ -21,7 +21,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "prov-reword-comment",
         "seed": "lv-prov-token-bucket",
-        "note": "Label follows from the mutation: wording of bucket.py line 40 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
+        "note": "Label follows from the mutation: wording of bucket.py line 41 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
       }
     }
   }

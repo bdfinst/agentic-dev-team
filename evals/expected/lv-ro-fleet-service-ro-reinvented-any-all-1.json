@@ -1,6 +1,6 @@
 {
   "fixture": "lv-ro-fleet-service-ro-reinvented-any-all-1",
-  "description": "Generated from lv-ro-fleet-service: a hand-written loop with an early return computes what any() or all() computes at fleet.py line 86; a correct review reports ro-reinvented-any-all-fleet-line-86.",
+  "description": "Generated from lv-ro-fleet-service: a hand-written loop with an early return computes what any() or all() computes at fleet.py line 87; a correct review reports ro-reinvented-any-all-fleet-line-87.",
   "applicableAgents": [
     "refactor-opportunity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "ro-reinvented-any-all-fleet-line-86",
+          "id": "ro-reinvented-any-all-fleet-line-87",
           "anyOf": [
             "any()",
             "all()",
@@ -41,11 +41,11 @@
             "places": [
               {
                 "file": "fleet.py",
-                "line": 86
+                "line": 87
               },
               {
                 "file": "fleet.py",
-                "line": 89
+                "line": 90
               }
             ],
             "within": 5
@@ -58,7 +58,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "ro-reinvented-any-all:1",
         "seed": "lv-ro-fleet-service",
-        "note": "Label follows from the mutation: a hand-written loop with an early return computes what any() or all() computes at fleet.py line 86. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § Use the platform (suggestion)."
+        "note": "Label follows from the mutation: a hand-written loop with an early return computes what any() or all() computes at fleet.py line 87. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § Use the platform (suggestion)."
       }
     }
   }
