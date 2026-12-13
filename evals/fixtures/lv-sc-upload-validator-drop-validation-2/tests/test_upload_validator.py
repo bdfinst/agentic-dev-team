@@ -48,10 +48,7 @@ def test_a_stored_name_is_lower_case_with_hyphens_for_spaces():
 
 def test_a_long_name_is_cut_to_the_maximum_length_and_keeps_its_extension():
     _, body = upload([("a" * 146 + ".png", 10)])
-    assert (len(body["stored"][0]), body["stored"][0].endswith(".png")) == (
-        MAX_NAME_LENGTH,
-        True,
-    )
+    assert body["stored"] == ["a" * (MAX_NAME_LENGTH - len(".png")) + ".png"]
 
 
 @pytest.mark.parametrize(

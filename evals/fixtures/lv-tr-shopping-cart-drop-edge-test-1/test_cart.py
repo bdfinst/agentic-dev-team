@@ -74,6 +74,6 @@ def test_removing_a_missing_sku_raises(cart):
 
 
 def test_a_coupon_discount_that_is_not_whole_cents_rounds_down(cart):
-    cart.add("pen", 335, quantity=3)
+    cart.add("pen", 333, quantity=3)
     cart.apply_coupon("SAVE10")
-    assert cart.total_cents() == 905
+    assert cart.total_cents() == 900
