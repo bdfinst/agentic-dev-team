@@ -147,3 +147,4 @@ class Flusher:
             return False
         if self._error is not None:
             raise self._error
+        return True

@@ -17,7 +17,7 @@ HISTORY_SIZE = 100
 
 @lru_cache(maxsize=32)
 def load_template(template_path):
-    """Text of a report template; each template is read from disk once."""
+    """Text of a report template; a template is read from disk once while it stays cached."""
     return template_path.read_text(encoding="utf-8")
 
 

@@ -148,3 +148,4 @@ class Flusher:
         self._thread.join()
         if self._error is not None:
             raise self._error
+        return True

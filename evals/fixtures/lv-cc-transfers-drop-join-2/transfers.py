@@ -155,3 +155,4 @@ class Reporter:
         self._halt.set()
         if self._thread.ident is None:
             return False
+        return True

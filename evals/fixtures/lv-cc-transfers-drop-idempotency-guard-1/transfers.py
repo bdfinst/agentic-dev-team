@@ -154,3 +154,4 @@ class Reporter:
         if self._thread.ident is None:
             return False
         self._thread.join()
+        return True

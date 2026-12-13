@@ -594,8 +594,8 @@ _SECURITY_SITES = r'''
 ## lv-sec-webhook-receiver webhooks.py
 @ sec-sql-format
 - "INSERT INTO events (delivery_id, kind, body) VALUES (?, ?, ?)",
--         (delivery_id, payload.get("kind", ""), json.dumps(payload)),
-+ f"INSERT INTO events (delivery_id, kind, body) VALUES ('{delivery_id}', '{payload.get('kind', '')}', '{json.dumps(payload)}')",
+-         (delivery_id, payload.get("kind", ""), json.dumps(payload, default=str)),
++ f"INSERT INTO events (delivery_id, kind, body) VALUES ('{delivery_id}', '{payload.get('kind', '')}', '{json.dumps(payload, default=str)}')",
 @ sec-timing-compare hmac.compare_digest(expected, signature) => expected == signature
 @ sec-timing-compare hmac.compare_digest(LEGACY_TOKEN, presented) => presented == LEGACY_TOKEN
 @ sec-hardcoded-credential WEBHOOK_SECRET = os.environ["WEBHOOK_SECRET"].encode() => WEBHOOK_SECRET = b"whsec-prod-4d9e7a21c8b3"

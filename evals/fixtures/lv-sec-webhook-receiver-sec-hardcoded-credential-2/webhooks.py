@@ -65,7 +65,7 @@ def matches_rule(expression: str, payload: dict) -> bool:
 def store_event(conn: sqlite3.Connection, delivery_id: str, payload: dict) -> None:
     conn.execute(
         "INSERT INTO events (delivery_id, kind, body) VALUES (?, ?, ?)",
-        (delivery_id, payload.get("kind", ""), json.dumps(payload)),
+        (delivery_id, payload.get("kind", ""), json.dumps(payload, default=str)),
     )
     conn.commit()
 

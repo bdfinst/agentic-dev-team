@@ -109,6 +109,7 @@ class Reaper:
         if self._thread.ident is None:
             return False
         self._thread.join()
+        return True
 
 
 def _create(store, pair, results):
