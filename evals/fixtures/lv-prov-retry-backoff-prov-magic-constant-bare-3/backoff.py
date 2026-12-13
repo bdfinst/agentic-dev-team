@@ -3,6 +3,7 @@
 Written during an autonomous /build run (commit "build: gateway retries").
 """
 
+# Rule RT5: the gateway contract lists these statuses as retryable.
 RETRYABLE_STATUS = frozenset({429, 502, 503, 504})
 
 

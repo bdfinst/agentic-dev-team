@@ -1,6 +1,6 @@
 {
   "fixture": "lv-vue-live-prices-vue-destructure-reactive-1",
-  "description": "Generated from lv-vue-live-prices: reactive object destructured into plain, non-reactive copies at useLivePrices.ts line 49; a correct review reports vue-destructure-reactive-useLivePrices-line-49.",
+  "description": "Generated from lv-vue-live-prices: reactive object destructured into plain, non-reactive copies at useLivePrices.ts line 54; a correct review reports vue-destructure-reactive-useLivePrices-line-54.",
   "applicableAgents": [
     "vue-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "vue-destructure-reactive-useLivePrices-line-49",
+          "id": "vue-destructure-reactive-useLivePrices-line-54",
           "anyOf": [
             "destructur",
             "reactivity",
@@ -39,7 +39,7 @@
             "places": [
               {
                 "file": "useLivePrices.ts",
-                "line": 49
+                "line": 54
               }
             ],
             "within": 5
@@ -52,7 +52,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "vue-destructure-reactive:1",
         "seed": "lv-vue-live-prices",
-        "note": "Label follows from the mutation: reactive object destructured into plain, non-reactive copies at useLivePrices.ts line 49. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: reactive object destructured into plain, non-reactive copies at useLivePrices.ts line 54. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
       }
     }
   }

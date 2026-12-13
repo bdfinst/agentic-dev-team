@@ -1,6 +1,6 @@
 {
   "fixture": "lv-ro-fleet-service-ro-reinvented-minmax-1",
-  "description": "Generated from lv-ro-fleet-service: a hand-written scan computes what min() or max() computes at fleet.py line 74; a correct review reports ro-reinvented-minmax-fleet-line-74.",
+  "description": "Generated from lv-ro-fleet-service: a hand-written scan computes what min() or max() computes at fleet.py line 75; a correct review reports ro-reinvented-minmax-fleet-line-75.",
   "applicableAgents": [
     "refactor-opportunity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "ro-reinvented-minmax-fleet-line-74",
+          "id": "ro-reinvented-minmax-fleet-line-75",
           "anyOf": [
             "min()",
             "max()",
@@ -42,11 +42,11 @@
             "places": [
               {
                 "file": "fleet.py",
-                "line": 74
+                "line": 75
               },
               {
                 "file": "fleet.py",
-                "line": 78
+                "line": 79
               }
             ],
             "within": 5
@@ -59,7 +59,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "ro-reinvented-minmax:1",
         "seed": "lv-ro-fleet-service",
-        "note": "Label follows from the mutation: a hand-written scan computes what min() or max() computes at fleet.py line 74. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § Use the platform (suggestion)."
+        "note": "Label follows from the mutation: a hand-written scan computes what min() or max() computes at fleet.py line 75. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § Use the platform (suggestion)."
       }
     }
   }

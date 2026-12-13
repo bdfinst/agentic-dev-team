@@ -76,7 +76,7 @@ export class StockPanelComponent implements AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit(): void {
-    this.lastSync = new Date(0).toISOString();
+    this.cdr.markForCheck();
   }
 
   receive(sku: string, quantity: number): void {

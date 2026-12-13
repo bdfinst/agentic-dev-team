@@ -71,6 +71,7 @@
       }
       function resetAll() {
         document.querySelectorAll(".switch").forEach((el) => el.setAttribute("aria-checked", "false"));
+        document.getElementById("saveStatus").textContent = "All settings reset";
       }
       function sendTest() {
         document.getElementById("saveStatus").textContent = "Test notification sent";

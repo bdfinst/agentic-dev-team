@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-video-player-react-setstate-in-render-1",
-  "description": "Generated from lv-react-video-player: state set directly in the component body, during render at VideoPlayer.tsx line 98; a correct review reports react-setstate-in-render-VideoPlayer-line-98.",
+  "description": "Generated from lv-react-video-player: state set directly in the component body, during render at VideoPlayer.tsx line 99; a correct review reports react-setstate-in-render-VideoPlayer-line-99.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-setstate-in-render-VideoPlayer-line-98",
+          "id": "react-setstate-in-render-VideoPlayer-line-99",
           "anyOf": [
             "render",
             "during render",
@@ -35,7 +35,7 @@
             "places": [
               {
                 "file": "VideoPlayer.tsx",
-                "line": 98
+                "line": 99
               }
             ],
             "within": 5
@@ -48,7 +48,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-setstate-in-render:1",
         "seed": "lv-react-video-player",
-        "note": "Label follows from the mutation: state set directly in the component body, during render at VideoPlayer.tsx line 98. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: state set directly in the component body, during render at VideoPlayer.tsx line 99. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }

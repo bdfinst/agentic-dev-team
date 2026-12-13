@@ -378,8 +378,8 @@ _A11Y_SITES = r"""
 @ a11y-name-drop <button type="button" id="exportBtn" aria-label="Export results as CSV"> => <button type="button" id="exportBtn">
 @ a11y-name-drop <button type="button" class="sort-btn" aria-label="Sort by date"> => <button type="button" class="sort-btn">
 @ a11y-name-drop <button type="button" class="sort-btn" aria-label="Sort by total"> => <button type="button" class="sort-btn">
-@ a11y-svg-name-drop <svg role="img" aria-label="Shipped" width="14" => <svg role="img" width="14"
-@ a11y-svg-name-drop <svg role="img" aria-label="Delayed" width="14" => <svg role="img" width="14"
+@ a11y-svg-name-drop <svg role="img" aria-label="Check mark" width="14" => <svg role="img" width="14"
+@ a11y-svg-name-drop <svg role="img" aria-label="Warning mark" width="14" => <svg role="img" width="14"
 @ a11y-contrast-low .result-count { color: #595959; } => .result-count { color: #b0b0b0; }
 @ a11y-contrast-low .empty-note { color: #4d4d4d; } => .empty-note { color: #aaaaaa; }
 @ a11y-div-button <button type="button" id="saveSearch" class="link-btn" onclick="saveSearch()">Save this search</button> => <div id="saveSearch" class="link-btn" onclick="saveSearch()">Save this search</div>

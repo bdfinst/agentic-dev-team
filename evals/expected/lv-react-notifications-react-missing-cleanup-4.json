@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-notifications-react-missing-cleanup-4",
-  "description": "Generated from lv-react-notifications: timer, listener or subscription opened in an effect and never released at NotificationCenter.tsx line 66; a correct review reports react-missing-cleanup-NotificationCenter-line-66.",
+  "description": "Generated from lv-react-notifications: timer, listener or subscription opened in an effect and never released at NotificationCenter.tsx line 69; a correct review reports react-missing-cleanup-NotificationCenter-line-69.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-missing-cleanup-NotificationCenter-line-66",
+          "id": "react-missing-cleanup-NotificationCenter-line-69",
           "anyOf": [
             "cleanup",
             "clean up",
@@ -38,11 +38,11 @@
             "places": [
               {
                 "file": "NotificationCenter.tsx",
-                "line": 65
+                "line": 68
               },
               {
                 "file": "NotificationCenter.tsx",
-                "line": 66
+                "line": 69
               }
             ],
             "within": 5
@@ -55,7 +55,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-missing-cleanup:4",
         "seed": "lv-react-notifications",
-        "note": "Label follows from the mutation: timer, listener or subscription opened in an effect and never released at NotificationCenter.tsx line 66. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: timer, listener or subscription opened in an effect and never released at NotificationCenter.tsx line 69. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }

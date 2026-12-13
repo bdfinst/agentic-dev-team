@@ -403,7 +403,8 @@ _PROVENANCE_SITES = r"""
 @ prov-magic-assertion-uncited [lines]
 -     # Rule RT2: 250 + 500 + 1000 + 2000 = 3750 ms.
 @ prov-fixture-value-bare [lines]
-- # Rule RT5: the gateway contract names these four statuses as the retryable ones.
+- # Rule RT5: the gateway contract names 429, 502, 503 and 504 as the retryable statuses;
+- # these samples cover all four and add two that are not (500, 404).
 
 ## lv-prov-tax-rounding tax.py
 @ prov-rationale-drop [lines]
@@ -448,6 +449,7 @@ _PROVENANCE_SITES = r"""
 -         # second is exactly 5 milli-tokens per millisecond and no float is needed.
 @ prov-magic-constant-bare [lines]
 -     # Rule TB1: round the wait up to a whole millisecond, so a client never retries early.
+-     # The divisor is the ADR-0018 refill rate of 5 milli-tokens per millisecond.
 @ prov-magic-constant-bare [lines]
 -     # Rule TB2: keys are lower-cased and cut at 64 characters, the limit of the store.
 @ prov-magic-constant-bare [lines]

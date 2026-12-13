@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-notifications-react-empty-deps-1",
-  "description": "Generated from lv-react-notifications: dependency array emptied although the hook reads props or state at NotificationCenter.tsx line 42; a correct review reports react-empty-deps-NotificationCenter-line-42.",
+  "description": "Generated from lv-react-notifications: dependency array emptied although the hook reads props or state at NotificationCenter.tsx line 45; a correct review reports react-empty-deps-NotificationCenter-line-45.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-empty-deps-NotificationCenter-line-42",
+          "id": "react-empty-deps-NotificationCenter-line-45",
           "anyOf": [
             "empty",
             "dependency",
@@ -36,7 +36,7 @@
             "places": [
               {
                 "file": "NotificationCenter.tsx",
-                "line": 42
+                "line": 45
               }
             ],
             "within": 5
@@ -49,7 +49,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-empty-deps:1",
         "seed": "lv-react-notifications",
-        "note": "Label follows from the mutation: dependency array emptied although the hook reads props or state at NotificationCenter.tsx line 42. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: dependency array emptied although the hook reads props or state at NotificationCenter.tsx line 45. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }

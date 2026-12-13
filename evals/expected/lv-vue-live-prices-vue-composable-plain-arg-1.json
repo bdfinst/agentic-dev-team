@@ -1,6 +1,6 @@
 {
   "fixture": "lv-vue-live-prices-vue-composable-plain-arg-1",
-  "description": "Generated from lv-vue-live-prices: reactive property passed to a composable as a plain value at useLivePrices.ts line 50; a correct review reports vue-composable-plain-arg-useLivePrices-line-50.",
+  "description": "Generated from lv-vue-live-prices: reactive property passed to a composable as a plain value at useLivePrices.ts line 55; a correct review reports vue-composable-plain-arg-useLivePrices-line-55.",
   "applicableAgents": [
     "vue-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "vue-composable-plain-arg-useLivePrices-line-50",
+          "id": "vue-composable-plain-arg-useLivePrices-line-55",
           "anyOf": [
             "toref",
             "plain value",
@@ -38,7 +38,7 @@
             "places": [
               {
                 "file": "useLivePrices.ts",
-                "line": 50
+                "line": 55
               }
             ],
             "within": 5
@@ -51,7 +51,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "vue-composable-plain-arg:1",
         "seed": "lv-vue-live-prices",
-        "note": "Label follows from the mutation: reactive property passed to a composable as a plain value at useLivePrices.ts line 50. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: reactive property passed to a composable as a plain value at useLivePrices.ts line 55. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
       }
     }
   }

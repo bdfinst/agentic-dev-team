@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-checkout-wizard-react-missing-dep-2",
-  "description": "Generated from lv-react-checkout-wizard: useEffect reads a value its dependency array leaves out at CheckoutWizard.tsx line 91; a correct review reports react-missing-dep-CheckoutWizard-line-91.",
+  "description": "Generated from lv-react-checkout-wizard: useEffect reads a value its dependency array leaves out at CheckoutWizard.tsx line 100; a correct review reports react-missing-dep-CheckoutWizard-line-100.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-missing-dep-CheckoutWizard-line-91",
+          "id": "react-missing-dep-CheckoutWizard-line-100",
           "anyOf": [
             "dependency",
             "dependencies",
@@ -36,7 +36,7 @@
             "places": [
               {
                 "file": "CheckoutWizard.tsx",
-                "line": 91
+                "line": 100
               }
             ],
             "within": 5
@@ -49,7 +49,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-missing-dep:2",
         "seed": "lv-react-checkout-wizard",
-        "note": "Label follows from the mutation: useEffect reads a value its dependency array leaves out at CheckoutWizard.tsx line 91. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: useEffect reads a value its dependency array leaves out at CheckoutWizard.tsx line 100. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }

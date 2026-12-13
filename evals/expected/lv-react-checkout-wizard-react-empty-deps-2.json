@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-checkout-wizard-react-empty-deps-2",
-  "description": "Generated from lv-react-checkout-wizard: dependency array emptied although the hook reads props or state at CheckoutWizard.tsx line 81; a correct review reports react-empty-deps-CheckoutWizard-line-81.",
+  "description": "Generated from lv-react-checkout-wizard: dependency array emptied although the hook reads props or state at CheckoutWizard.tsx line 86; a correct review reports react-empty-deps-CheckoutWizard-line-86.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-empty-deps-CheckoutWizard-line-81",
+          "id": "react-empty-deps-CheckoutWizard-line-86",
           "anyOf": [
             "empty",
             "dependency",
@@ -36,7 +36,7 @@
             "places": [
               {
                 "file": "CheckoutWizard.tsx",
-                "line": 81
+                "line": 86
               }
             ],
             "within": 5
@@ -49,7 +49,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-empty-deps:2",
         "seed": "lv-react-checkout-wizard",
-        "note": "Label follows from the mutation: dependency array emptied although the hook reads props or state at CheckoutWizard.tsx line 81. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: dependency array emptied although the hook reads props or state at CheckoutWizard.tsx line 86. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }

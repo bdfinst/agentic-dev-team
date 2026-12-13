@@ -1,6 +1,6 @@
 {
   "fixture": "lv-prov-retry-backoff-prov-reword-comment",
-  "description": "Generated from lv-prov-retry-backoff: wording of backoff.py line 36 changed, meaning kept; a correct review reports nothing.",
+  "description": "Generated from lv-prov-retry-backoff: wording of backoff.py line 37 changed, meaning kept; a correct review reports nothing.",
   "applicableAgents": [
     "ai-provenance-review"
   ],
@@ -21,7 +21,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "prov-reword-comment",
         "seed": "lv-prov-retry-backoff",
-        "note": "Label follows from the mutation: wording of backoff.py line 36 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
+        "note": "Label follows from the mutation: wording of backoff.py line 37 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
       }
     }
   }

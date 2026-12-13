@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-checkout-wizard-react-whole-object-dep-1",
-  "description": "Generated from lv-react-checkout-wizard: dependency array holds a whole object when the hook reads one field at CheckoutWizard.tsx line 58; a correct review reports react-whole-object-dep-CheckoutWizard-line-58.",
+  "description": "Generated from lv-react-checkout-wizard: dependency array holds a whole object when the hook reads one field at CheckoutWizard.tsx line 63; a correct review reports react-whole-object-dep-CheckoutWizard-line-63.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-whole-object-dep-CheckoutWizard-line-58",
+          "id": "react-whole-object-dep-CheckoutWizard-line-63",
           "anyOf": [
             "whole object",
             "entire object",
@@ -37,7 +37,7 @@
             "places": [
               {
                 "file": "CheckoutWizard.tsx",
-                "line": 58
+                "line": 63
               }
             ],
             "within": 5
@@ -50,7 +50,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-whole-object-dep:1",
         "seed": "lv-react-checkout-wizard",
-        "note": "Label follows from the mutation: dependency array holds a whole object when the hook reads one field at CheckoutWizard.tsx line 58. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: dependency array holds a whole object when the hook reads one field at CheckoutWizard.tsx line 63. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }

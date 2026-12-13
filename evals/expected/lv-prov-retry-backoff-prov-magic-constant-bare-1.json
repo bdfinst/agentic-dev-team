@@ -1,6 +1,6 @@
 {
   "fixture": "lv-prov-retry-backoff-prov-magic-constant-bare-1",
-  "description": "Generated from lv-prov-retry-backoff: inline magic number with its explanatory comment removed at backoff.py line 16; a correct review reports prov-magic-constant-bare-backoff-line-16.",
+  "description": "Generated from lv-prov-retry-backoff: inline magic number with its explanatory comment removed at backoff.py line 17; a correct review reports prov-magic-constant-bare-backoff-line-17.",
   "applicableAgents": [
     "ai-provenance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "prov-magic-constant-bare-backoff-line-16",
+          "id": "prov-magic-constant-bare-backoff-line-17",
           "anyOf": [
             "magic",
             "constant",
@@ -41,11 +41,11 @@
             "places": [
               {
                 "file": "backoff.py",
-                "line": 15
+                "line": 16
               },
               {
                 "file": "backoff.py",
-                "line": 16
+                "line": 17
               }
             ],
             "within": 5
@@ -58,7 +58,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "prov-magic-constant-bare:1",
         "seed": "lv-prov-retry-backoff",
-        "note": "Label follows from the mutation: inline magic number with its explanatory comment removed at backoff.py line 16. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Regeneration-risk candidates."
+        "note": "Label follows from the mutation: inline magic number with its explanatory comment removed at backoff.py line 17. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Regeneration-risk candidates."
       }
     }
   }

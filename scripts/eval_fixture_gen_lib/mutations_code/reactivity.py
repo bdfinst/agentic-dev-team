@@ -660,12 +660,12 @@ _REACT_SITES = r"""
 @ react-whole-object-dep }, [apiBase, session?.userId]); ==> }, [apiBase, session]);
 @ react-context-unstable const value = useMemo(() => ({ session, signIn, signOut }), [session, signIn, signOut]); ==> const value = { session, signIn, signOut };
 @ react-setstate-in-render [lines]
--   const lastRefresh = useRef(0);
-+   const lastRefresh = useRef(0);
+-   const lastRefresh = useRef(Date.now());
++   const lastRefresh = useRef(Date.now());
 +   if (session && session.expiresAt < Date.now()) setSession(null);
 @ react-ref-write-in-render [lines]
--   const lastRefresh = useRef(0);
-+   const lastRefresh = useRef(0);
+-   const lastRefresh = useRef(Date.now());
++   const lastRefresh = useRef(Date.now());
 +   lastRefresh.current = session ? lastRefresh.current : 0;
 @ rename AuthProvider delay refreshDelayMs
 @ reword /** Holds the signed-in user, refreshes the access token before it expires and syncs sign-out across tabs. */ ==> /** Holds the signed-in user, renews the access token before it expires and syncs sign-out across tabs. */
@@ -917,7 +917,7 @@ _VUE_SITES = r"""
 @ vue-subscription-leak [lines]
 -   onUnmounted(() => ticker.close());
 @ vue-missing-value errors.value += 1; ==> errors += 1;
-@ vue-missing-value const stale = computed(() => connected.value && latest.value !== null && Date.now() - latest.value.at > 30000); ==> const stale = computed(() => connected && latest.value !== null && Date.now() - latest.value.at > 30000);
+@ vue-missing-value const stale = computed(() => connected.value && latest.value !== null && now.value - latest.value.at > 30000); ==> const stale = computed(() => connected && latest.value !== null && now.value - latest.value.at > 30000);
 @ vue-missing-value dirty.value = true; ==> dirty = true;
 @ vue-reactive-primitive const errors = ref(0); ==> const errors = reactive(0);
 @ vue-reactive-primitive const dirty = ref(false); ==> const dirty = reactive(false);
@@ -1295,8 +1295,10 @@ _ANGULAR_SITES = r"""
 -     this.cdr.markForCheck();
 +     this.notes.splice(this.notes.indexOf(note), 1);
 @ ang-expression-changed [lines]
--     this.lastSync = new Date(0).toISOString();
-+     this.lastSync = new Date(0).toISOString();
+-   ngAfterViewInit(): void {
+-     this.cdr.markForCheck();
++   ngAfterViewInit(): void {
++     this.cdr.markForCheck();
 +     this.visible = this.products().length;
 @ rename StockPanelComponent quantity delta
 @ reword /** Warehouse stock panel: products with a reorder threshold, a low-stock alert and a sync indicator. */ ==> /** Warehouse stock panel showing products, a reorder threshold, a low-stock alert and a sync indicator. */

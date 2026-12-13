@@ -1,6 +1,6 @@
 {
   "fixture": "lv-a11y-spa-router-a11y-announce-drop-1",
-  "description": "Generated from lv-a11y-spa-router: update to a live region no longer made at app.html line 51; a correct review reports a11y-announce-drop-app-line-51.",
+  "description": "Generated from lv-a11y-spa-router: update to a live region no longer made at app.html line 53; a correct review reports a11y-announce-drop-app-line-53.",
   "applicableAgents": [
     "a11y-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "a11y-announce-drop-app-line-51",
+          "id": "a11y-announce-drop-app-line-53",
           "anyOf": [
             "announce",
             "aria-live",
@@ -39,11 +39,11 @@
             "places": [
               {
                 "file": "app.html",
-                "line": 50
+                "line": 52
               },
               {
                 "file": "app.html",
-                "line": 51
+                "line": 53
               }
             ],
             "within": 5
@@ -56,7 +56,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "a11y-announce-drop:1",
         "seed": "lv-a11y-spa-router",
-        "note": "Label follows from the mutation: update to a live region no longer made at app.html line 51. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/a11y-review.md § Detect."
+        "note": "Label follows from the mutation: update to a live region no longer made at app.html line 53. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/a11y-review.md § Detect."
       }
     }
   }

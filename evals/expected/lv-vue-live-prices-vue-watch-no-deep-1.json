@@ -1,6 +1,6 @@
 {
   "fixture": "lv-vue-live-prices-vue-watch-no-deep-1",
-  "description": "Generated from lv-vue-live-prices: watch of a ref holding a nested object lacks deep: true at useLivePrices.ts line 92; a correct review reports vue-watch-no-deep-useLivePrices-line-92.",
+  "description": "Generated from lv-vue-live-prices: watch of a ref holding a nested object lacks deep: true at useLivePrices.ts line 97; a correct review reports vue-watch-no-deep-useLivePrices-line-97.",
   "applicableAgents": [
     "vue-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "vue-watch-no-deep-useLivePrices-line-92",
+          "id": "vue-watch-no-deep-useLivePrices-line-97",
           "anyOf": [
             "deep",
             "nested",
@@ -36,7 +36,7 @@
             "places": [
               {
                 "file": "useLivePrices.ts",
-                "line": 92
+                "line": 97
               }
             ],
             "within": 5
@@ -49,7 +49,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "vue-watch-no-deep:1",
         "seed": "lv-vue-live-prices",
-        "note": "Label follows from the mutation: watch of a ref holding a nested object lacks deep: true at useLivePrices.ts line 92. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: watch of a ref holding a nested object lacks deep: true at useLivePrices.ts line 97. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
       }
     }
   }

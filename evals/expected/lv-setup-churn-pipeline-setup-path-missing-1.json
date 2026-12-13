@@ -1,6 +1,6 @@
 {
   "fixture": "lv-setup-churn-pipeline-setup-path-missing-1",
-  "description": "Generated from lv-setup-churn-pipeline: CLAUDE.md names a file that does not exist at CLAUDE.md line 16; a correct review reports setup-path-missing-CLAUDE-line-16.",
+  "description": "Generated from lv-setup-churn-pipeline: CLAUDE.md names a file that does not exist at CLAUDE.md line 17; a correct review reports setup-path-missing-CLAUDE-line-17.",
   "applicableAgents": [
     "claude-setup-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "setup-path-missing-CLAUDE-line-16",
+          "id": "setup-path-missing-CLAUDE-line-17",
           "anyOf": [
             "does not exist",
             "doesn't exist",
@@ -38,7 +38,7 @@
             "places": [
               {
                 "file": "CLAUDE.md",
-                "line": 16
+                "line": 17
               }
             ],
             "within": 5
@@ -51,7 +51,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "setup-path-missing:1",
         "seed": "lv-setup-churn-pipeline",
-        "note": "Label follows from the mutation: CLAUDE.md names a file that does not exist at CLAUDE.md line 16. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/claude-setup-review.md § Detect — CLAUDE.md."
+        "note": "Label follows from the mutation: CLAUDE.md names a file that does not exist at CLAUDE.md line 17. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/claude-setup-review.md § Detect — CLAUDE.md."
       }
     }
   }

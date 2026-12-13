@@ -20,9 +20,14 @@ const AddressHint = memo(function AddressHint({ lookup }: { lookup: { postcode: 
   const [hint, setHint] = useState("");
 
   useEffect(() => {
-    fetch(`/api/postcodes/${lookup.postcode}`)
+    const controller = new AbortController();
+    fetch(`/api/postcodes/${lookup.postcode}`, { signal: controller.signal })
       .then((response) => response.text())
-      .then(setHint);
+      .then(setHint)
+      .catch((error) => {
+        if (error.name !== "AbortError") setHint("");
+      });
+    return () => controller.abort();
   }, [lookup]);
 
   return <small>{hint}</small>;
@@ -81,13 +86,17 @@ export function CheckoutWizard({ cartId, initial, onComplete, onCancel }: Props)
   }, [onCancel]);
 
   useEffect(() => {
-    if (idleSeconds > 600) onCancel();
+    if (idleSeconds === 600) onCancel();
   }, [idleSeconds, onCancel]);
 
   useEffect(() => {
     setSuggestions((current) => current.filter((s) => s.startsWith(address.line1.slice(0, 1))));
   }, [address.line1]);
 
+  const edit = (patch: Partial<Address>) => {
+    setIdleSeconds(0);
+    setAddress({ ...address, ...patch });
+  };
   const complete = useCallback(() => onComplete({ cartId, address }), [cartId, address, onComplete]);
   const next = useCallback(() => setStep((s) => Math.min(s + 1, 2)), []);
   const back = useCallback(() => setStep((s) => Math.max(s - 1, 0)), []);
@@ -104,8 +113,8 @@ export function CheckoutWizard({ cartId, initial, onComplete, onCancel }: Props)
 
   return (
     <StepContext.Provider value={stepContext}>
-      <input value={address.line1} onChange={(e) => setAddress({ ...address, line1: e.target.value })} />
-      <input value={address.postcode} onChange={(e) => setAddress({ ...address, postcode: e.target.value })} />
+      <input value={address.line1} onChange={(e) => edit({ line1: e.target.value })} />
+      <input value={address.postcode} onChange={(e) => edit({ postcode: e.target.value })} />
       <AddressHint lookup={lookup} />
       <ul>
         {suggestions.map((s) => (

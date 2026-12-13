@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-video-player-react-empty-deps-1",
-  "description": "Generated from lv-react-video-player: dependency array emptied although the hook reads props or state at VideoPlayer.tsx line 92; a correct review reports react-empty-deps-VideoPlayer-line-92.",
+  "description": "Generated from lv-react-video-player: dependency array emptied although the hook reads props or state at VideoPlayer.tsx line 93; a correct review reports react-empty-deps-VideoPlayer-line-93.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-empty-deps-VideoPlayer-line-92",
+          "id": "react-empty-deps-VideoPlayer-line-93",
           "anyOf": [
             "empty",
             "dependency",
@@ -36,7 +36,7 @@
             "places": [
               {
                 "file": "VideoPlayer.tsx",
-                "line": 92
+                "line": 93
               }
             ],
             "within": 5
@@ -49,7 +49,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-empty-deps:1",
         "seed": "lv-react-video-player",
-        "note": "Label follows from the mutation: dependency array emptied although the hook reads props or state at VideoPlayer.tsx line 92. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: dependency array emptied although the hook reads props or state at VideoPlayer.tsx line 93. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }

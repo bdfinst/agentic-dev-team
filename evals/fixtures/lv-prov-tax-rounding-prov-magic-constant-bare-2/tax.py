@@ -5,6 +5,7 @@ Written during an autonomous /build run (commit "build: invoice tax").
 
 from decimal import ROUND_HALF_EVEN, Decimal
 
+# Rule TX0: the state rates are 8.25% standard and 3.5% reduced, held in basis points.
 RATES_BASIS_POINTS = {"standard": 825, "reduced": 350, "exempt": 0}
 
 

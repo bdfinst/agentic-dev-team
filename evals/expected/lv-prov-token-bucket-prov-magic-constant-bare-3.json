@@ -1,6 +1,6 @@
 {
   "fixture": "lv-prov-token-bucket-prov-magic-constant-bare-3",
-  "description": "Generated from lv-prov-token-bucket: inline magic number with its explanatory comment removed at bucket.py line 45; a correct review reports prov-magic-constant-bare-bucket-line-45.",
+  "description": "Generated from lv-prov-token-bucket: inline magic number with its explanatory comment removed at bucket.py line 46; a correct review reports prov-magic-constant-bare-bucket-line-46.",
   "applicableAgents": [
     "ai-provenance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "prov-magic-constant-bare-bucket-line-45",
+          "id": "prov-magic-constant-bare-bucket-line-46",
           "anyOf": [
             "magic",
             "constant",
@@ -41,11 +41,11 @@
             "places": [
               {
                 "file": "bucket.py",
-                "line": 44
+                "line": 45
               },
               {
                 "file": "bucket.py",
-                "line": 45
+                "line": 46
               }
             ],
             "within": 5
@@ -58,7 +58,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "prov-magic-constant-bare:3",
         "seed": "lv-prov-token-bucket",
-        "note": "Label follows from the mutation: inline magic number with its explanatory comment removed at bucket.py line 45. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Regeneration-risk candidates."
+        "note": "Label follows from the mutation: inline magic number with its explanatory comment removed at bucket.py line 46. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Regeneration-risk candidates."
       }
     }
   }

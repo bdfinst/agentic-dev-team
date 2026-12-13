@@ -28,7 +28,7 @@ export function AuthProvider({ children, apiBase }: { children: ReactNode; apiBa
     return stored ? JSON.parse(stored) : null;
   });
   const [refreshFailures, setRefreshFailures] = useState(0);
-  const lastRefresh = useRef(0);
+  const lastRefresh = useRef(Date.now());
   lastRefresh.current = session ? lastRefresh.current : 0;
 
   const signOut = useCallback(() => {

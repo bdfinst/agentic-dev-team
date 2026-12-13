@@ -61,6 +61,17 @@
           event.preventDefault();
           selectTab(tab);
         }
+        const tabs = Array.from(document.querySelectorAll("[role=tab]"));
+        const moves = { ArrowRight: 1, ArrowLeft: -1 };
+        let next = null;
+        if (event.key in moves) next = (tabs.indexOf(tab) + moves[event.key] + tabs.length) % tabs.length;
+        if (event.key === "Home") next = 0;
+        if (event.key === "End") next = tabs.length - 1;
+        if (next !== null) {
+          event.preventDefault();
+          tabs[next].focus();
+          selectTab(tabs[next]);
+        }
       }
       function toggleFaq(id, trigger) {
         const open = trigger.getAttribute("aria-expanded") === "true";

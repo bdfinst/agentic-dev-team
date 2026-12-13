@@ -80,7 +80,8 @@ export function VideoPlayer({ videoId, src, autoplay, onEnded }: Props) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.code === "Space") {
+      const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
+      if (event.code === "Space" && !typing) {
         event.preventDefault();
         if (playing) videoRef.current?.pause();
         else videoRef.current?.play();

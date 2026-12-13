@@ -1,6 +1,6 @@
 {
   "fixture": "lv-ro-fleet-service-ro-helper-bypassed-1",
-  "description": "Generated from lv-ro-fleet-service: an inline expression repeats the body of a helper the module already defines at fleet.py line 94; a correct review reports ro-helper-bypassed-fleet-line-94.",
+  "description": "Generated from lv-ro-fleet-service: an inline expression repeats the body of a helper the module already defines at fleet.py line 95; a correct review reports ro-helper-bypassed-fleet-line-95.",
   "applicableAgents": [
     "refactor-opportunity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "ro-helper-bypassed-fleet-line-94",
+          "id": "ro-helper-bypassed-fleet-line-95",
           "anyOf": [
             "helper",
             "already defined",
@@ -40,7 +40,7 @@
             "places": [
               {
                 "file": "fleet.py",
-                "line": 94
+                "line": 95
               }
             ],
             "within": 5
@@ -53,7 +53,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "ro-helper-bypassed:1",
         "seed": "lv-ro-fleet-service",
-        "note": "Label follows from the mutation: an inline expression repeats the body of a helper the module already defines at fleet.py line 94. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § Use the platform (suggestion)."
+        "note": "Label follows from the mutation: an inline expression repeats the body of a helper the module already defines at fleet.py line 95. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § Use the platform (suggestion)."
       }
     }
   }

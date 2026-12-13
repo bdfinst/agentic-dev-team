@@ -31,13 +31,16 @@ const NoticeItem = memo(function NoticeItem({ notice, onOpen }: { notice: Notice
 });
 
 export function NotificationCenter({ store, feedUrl, userId, onOpen }: Props) {
-  const [notices, setNotices] = useState<Notice[]>(store.getState());
+  const [stored, setStored] = useState<Notice[]>(store.getState());
+  const [pushed, setPushed] = useState<Notice[]>([]);
   const [visible, setVisible] = useState(!document.hidden);
   const [pollCount, setPollCount] = useState(0);
   const [dismissed, setDismissed] = useState<string[]>([]);
 
+  const notices = useMemo(() => [...pushed, ...stored], [pushed, stored]);
+
   useEffect(() => {
-    const unsubscribe = store.subscribe(() => setNotices(store.getState()));
+    const unsubscribe = store.subscribe(() => setStored(store.getState()));
     return unsubscribe;
   }, []);
 
@@ -45,7 +48,7 @@ export function NotificationCenter({ store, feedUrl, userId, onOpen }: Props) {
     const source = new EventSource(`${feedUrl}?user=${userId}`);
     source.onmessage = (event) => {
       const notice: Notice = JSON.parse(event.data);
-      setNotices((prev) => [notice, ...prev]);
+      setPushed((prev) => [notice, ...prev]);
     };
     return () => {
       source.close();
