@@ -37,6 +37,8 @@ export function NotificationCenter({ store, feedUrl, userId, onOpen }: Props) {
   const [pollCount, setPollCount] = useState(0);
   const [dismissed, setDismissed] = useState<string[]>([]);
 
+  const notices = useMemo(() => [...pushed, ...stored], [pushed, stored]);
+
   useEffect(() => {
     const unsubscribe = store.subscribe(() => setStored(store.getState()));
     return unsubscribe;
@@ -76,7 +78,6 @@ export function NotificationCenter({ store, feedUrl, userId, onOpen }: Props) {
     setDismissed((ids) => ids.filter((id) => notices.some((n) => n.id === id)));
   }, [notices]);
 
-  const notices = useMemo(() => [...pushed, ...stored], [pushed, stored]);
   const unread = useMemo(() => notices.filter((n) => !n.read).length, [notices]);
   const visibleNotices = useMemo(() => notices.filter((n) => !dismissed.includes(n.id)), [notices, dismissed]);
   const badge = useMemo(() => ({ unread }), [unread]);

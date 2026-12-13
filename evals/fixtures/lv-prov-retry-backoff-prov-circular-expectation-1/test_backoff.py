@@ -11,8 +11,8 @@ from backoff import (
 )
 
 # Rule RT5: the gateway contract names 429, 502, 503 and 504 as the retryable statuses;
-# these samples pair two of them (429, 503) with two that are not (500, 404).
-SAMPLE_STATUSES = (429, 500, 503, 404)
+# these samples cover all four and add two that are not (500, 404).
+SAMPLE_STATUSES = (429, 502, 503, 504, 500, 404)
 
 
 def test_the_first_delay_is_250_ms():
@@ -41,7 +41,7 @@ def test_jitter_scales_below_the_cap():
 
 
 def test_only_the_named_statuses_are_retried():
-    assert [should_retry(s, 1) for s in SAMPLE_STATUSES] == [True, False, True, False]
+    assert [should_retry(s, 1) for s in SAMPLE_STATUSES] == [True, True, True, True, False, False]
 
 
 def test_the_fifth_attempt_is_the_last():

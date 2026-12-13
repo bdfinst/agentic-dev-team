@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-notifications-react-missing-cleanup-3",
-  "description": "Generated from lv-react-notifications: timer, listener or subscription opened in an effect and never released at NotificationCenter.tsx line 59; a correct review reports react-missing-cleanup-NotificationCenter-line-59.",
+  "description": "Generated from lv-react-notifications: timer, listener or subscription opened in an effect and never released at NotificationCenter.tsx line 61; a correct review reports react-missing-cleanup-NotificationCenter-line-61.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-missing-cleanup-NotificationCenter-line-59",
+          "id": "react-missing-cleanup-NotificationCenter-line-61",
           "anyOf": [
             "cleanup",
             "clean up",
@@ -38,7 +38,7 @@
             "places": [
               {
                 "file": "NotificationCenter.tsx",
-                "line": 59
+                "line": 61
               }
             ],
             "within": 5
@@ -51,7 +51,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-missing-cleanup:3",
         "seed": "lv-react-notifications",
-        "note": "Label follows from the mutation: timer, listener or subscription opened in an effect and never released at NotificationCenter.tsx line 59. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: timer, listener or subscription opened in an effect and never released at NotificationCenter.tsx line 61. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }

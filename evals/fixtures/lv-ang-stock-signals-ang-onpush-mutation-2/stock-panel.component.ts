@@ -36,7 +36,7 @@ export class StockPanelComponent implements AfterViewInit, OnDestroy {
   readonly reorders = signal(0);
   readonly filters = signal({ category: "all", onlyLow: false });
   readonly trail = signal<string[]>([]);
-  lastSync = new Date(0).toISOString();
+  lastSync = "never";
   visible = 0;
   notes: string[] = [];
   held: Record<string, number> = {};

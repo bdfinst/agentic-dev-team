@@ -43,7 +43,7 @@ export function useQuotes(symbols: Ref<string[]>) {
   const clock = setInterval(() => {
     now.value = Date.now();
   }, 5000);
-  onUnmounted(() => clearInterval(clock));
+  onScopeDispose(() => clearInterval(clock));
   const stale = computed(() => connected.value && latest.value !== null && now.value - latest.value.at > 30000);
   return { quotes, connected, errors, latest, stale };
 }

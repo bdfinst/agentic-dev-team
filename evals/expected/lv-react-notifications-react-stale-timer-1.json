@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-notifications-react-stale-timer-1",
-  "description": "Generated from lv-react-notifications: timer callback reads state captured at mount instead of using an updater at NotificationCenter.tsx line 65; a correct review reports react-stale-timer-NotificationCenter-line-65.",
+  "description": "Generated from lv-react-notifications: timer callback reads state captured at mount instead of using an updater at NotificationCenter.tsx line 67; a correct review reports react-stale-timer-NotificationCenter-line-67.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "react-stale-timer-NotificationCenter-line-65",
+          "id": "react-stale-timer-NotificationCenter-line-67",
           "anyOf": [
             "stale",
             "closure",
@@ -36,7 +36,7 @@
             "places": [
               {
                 "file": "NotificationCenter.tsx",
-                "line": 65
+                "line": 67
               }
             ],
             "within": 5
@@ -49,7 +49,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-stale-timer:1",
         "seed": "lv-react-notifications",
-        "note": "Label follows from the mutation: timer callback reads state captured at mount instead of using an updater at NotificationCenter.tsx line 65. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: timer callback reads state captured at mount instead of using an updater at NotificationCenter.tsx line 67. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }
