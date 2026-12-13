@@ -22,7 +22,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import subprocess
 import sys
 import tempfile
 import time
@@ -46,7 +45,8 @@ REVIEW_SKILL = "code-review"
 DEFAULT_CACHE = _HERE / ".cache"
 # Outside the repo so the project clones are never linted or scanned as repo files.
 PREFLIGHT_CLONES = Path.home() / ".cache" / "agentic-dev-team" / "benchmark-preflight"
-GIT_TIMEOUT_SECONDS = 600
+PREFLIGHT_RUN_ID = "preflight"
+NO_SOURCE_FILES_REASON = "no recognized source files"
 
 
 def fired_signal_ids(
@@ -63,7 +63,7 @@ def fired_signal_ids(
         task_type=f"{REVIEW_AGENT}:{REVIEW_SKILL}",
         dispatch_kind=contract.DISPATCH_REVIEW,
         scope_files=tuple(scope_files),
-        run_id="preflight",
+        run_id=PREFLIGHT_RUN_ID,
         start_tier=model.declared,
         failed_attempt_tier=None,
         evidence_dir=evidence_dir,
@@ -77,23 +77,9 @@ def fired_signal_ids(
     return sorted(result.id for result in results)
 
 
-def _git(args: list[str], cwd: Path) -> str:
-    done = subprocess.run(
-        ["git", *args],
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        timeout=GIT_TIMEOUT_SECONDS,
-        check=False,
-    )
-    if done.returncode != 0:
-        raise RuntimeError(f"git {' '.join(args)}: {done.stderr.strip()}")
-    return done.stdout.strip()
-
-
 def commit_time(root: Path, ref: str) -> float:
     """Committer time of `ref`, in epoch seconds."""
-    return float(_git(["log", "-1", "--format=%ct", ref], root))
+    return float(runner.git_stdout(root, "log", "-1", "--format=%ct", ref))
 
 
 def preflight_case(
@@ -106,9 +92,9 @@ def preflight_case(
     )
     row: dict[str, Any] = {"bug_id": case.bug_id, "files": files}
     if not files:
-        return row | {"live": [], "as_of": [], "skipped": "no recognized source files"}
-    buggy_ref = bugsjs_adapter._bug_ref(case, "buggy")
-    _git(["checkout", "--quiet", "--force", buggy_ref], clone_dir)
+        return row | {"live": [], "as_of": [], "skipped": NO_SOURCE_FILES_REASON}
+    buggy_ref = bugsjs_adapter.bug_ref(case, "buggy")
+    runner.git_stdout(clone_dir, "checkout", "--quiet", "--force", buggy_ref)
     as_of = commit_time(clone_dir, buggy_ref)
     return row | {
         "live": fired_signal_ids(clone_dir, files, now, evidence_dir),
@@ -121,7 +107,9 @@ def ensure_clone(repo_url: str, clone_dir: Path) -> None:
     if (clone_dir / ".git").is_dir():
         return
     clone_dir.parent.mkdir(parents=True, exist_ok=True)
-    _git(["clone", "--quiet", repo_url, str(clone_dir)], clone_dir.parent)
+    runner.git_stdout(
+        clone_dir.parent, "clone", "--quiet", "--", repo_url, str(clone_dir)
+    )
 
 
 def format_report(rows: list[dict[str, Any]]) -> str:

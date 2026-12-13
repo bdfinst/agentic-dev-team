@@ -2189,29 +2189,122 @@ def test_scoped_review_dir_full_repo_is_the_checkout_even_without_files(
     assert runner._scoped_review_dir("full-repo", str(tmp_path), []) == str(tmp_path)
 
 
-def test_flatten_findings_recovers_top_findings_when_issues_are_tallies() -> None:
-    review_json = {
-        "agents": [
-            {"agentName": "a", "issues": {"error": 0, "warning": 2}},
-            {"agentName": "b", "issues": 0},
-            {"agentName": "c", "issues": [{"file": "x.js", "line": 3, "message": "m"}]},
-            "not-an-agent",
-        ],
+def _tallied_review(**overrides: Any) -> dict[str, Any]:
+    review = {
+        "agents": [{"agentName": "a", "issues": {"error": 0, "warning": 2}}],
         "topFindings": [
-            {"file": "x.js", "line": 3, "message": "m", "agents": ["c"]},
-            {"file": "y.js", "line": 9, "message": "n", "agents": ["a", "b"]},
+            {
+                "file": "y.js",
+                "line": 9,
+                "message": "n",
+                "severity": "warning",
+                "confidence": "high",
+                "agents": ["a", "b"],
+            }
         ],
     }
-    findings = runner._flatten_findings(review_json)
-    assert [(f["file"], f["line"], f["agentName"]) for f in findings] == [
-        ("x.js", 3, "c"),
-        ("y.js", 9, "a"),
+    return {**review, **overrides}
+
+
+def test_flatten_findings_recovers_a_top_finding_when_issues_is_a_tally() -> None:
+    assert runner._flatten_findings(_tallied_review()) == [
+        {
+            "file": "y.js",
+            "line": 9,
+            "severity": "warning",
+            "confidence": "high",
+            "message": "n",
+            "agentName": "a",
+        }
     ]
 
 
+@pytest.mark.parametrize("tally", [0, {"error": 0}], ids=["count", "severity-tally"])
+def test_flatten_findings_treats_any_non_list_issues_as_a_tally(tally: Any) -> None:
+    review = _tallied_review(agents=[{"agentName": "a", "issues": tally}])
+    assert [f["file"] for f in runner._flatten_findings(review)] == ["y.js"]
+
+
+def test_flatten_findings_does_not_repeat_a_top_finding_an_agent_already_listed() -> (
+    None
+):
+    review = _tallied_review(
+        agents=[
+            {"agentName": "a", "issues": {"warning": 1}},
+            {
+                "agentName": "c",
+                "issues": [{"file": "y.js", "line": 9, "message": "n"}],
+            },
+        ]
+    )
+    assert [f["agentName"] for f in runner._flatten_findings(review)] == ["c"]
+
+
+def test_flatten_findings_skips_an_agent_entry_that_is_not_an_object() -> None:
+    review = {"agents": ["not-an-agent"], "topFindings": [{"file": "y.js"}]}
+    assert runner._flatten_findings(review) == []
+
+
 def test_flatten_findings_ignores_top_findings_when_every_agent_lists_issues() -> None:
-    review_json = {
+    review = {
         "agents": [{"agentName": "a", "issues": []}],
         "topFindings": [{"file": "y.js", "line": 9, "message": "n"}],
     }
-    assert runner._flatten_findings(review_json) == []
+    assert runner._flatten_findings(review) == []
+
+
+def test_flatten_findings_treats_an_agent_with_no_issues_key_as_having_none() -> None:
+    review = _tallied_review(agents=[{"agentName": "a"}])
+    assert runner._flatten_findings(review) == []
+
+
+def test_flatten_findings_credits_a_top_finding_with_no_agents_to_nobody() -> None:
+    review = _tallied_review(topFindings=[{"file": "y.js", "line": 9}])
+    assert runner._flatten_findings(review)[0]["agentName"] is None
+
+
+def test_review_value_rows_count_a_tallied_agent_by_its_tally(tmp_path: Path) -> None:
+    review = {
+        "agents": [
+            {"agentName": "tallied", "issues": {"error": 1, "warning": 2}},
+            {"agentName": "counted", "issues": 3},
+            {"agentName": "listed", "issues": [{"severity": "error"}]},
+            "not-an-agent",
+        ]
+    }
+    runner.emit_review_value_rows(
+        {"dataset": "d", "project": "p", "bug_id": "1"}, review, tmp_path
+    )
+    rows = _read_jsonl(tmp_path / "review-value.jsonl")
+    assert [
+        (r["agents_run"][0], r["issues_found"], r["severity_breakdown"]["errors"])
+        for r in rows
+    ] == [("tallied", 3, 1), ("counted", 3, 0), ("listed", 1, 1)]
+
+
+def test_source_filter_keeps_only_the_languages_source_files() -> None:
+    files = ["History.md", "lib/a.js", "lib/b.mjs", "package.json"]
+    assert runner.recognized_source_files(files, "javascript") == [
+        "lib/a.js",
+        "lib/b.mjs",
+    ]
+
+
+def test_source_filter_keeps_every_file_for_an_unmapped_language() -> None:
+    files = ["a.rs", "README.md"]
+    assert runner.recognized_source_files(files, "rust") == files
+
+
+@pytest.mark.parametrize(
+    ("files", "language", "touches_source"),
+    [
+        (["History.md"], "javascript", False),
+        (["lib/a.js"], "javascript", True),
+        (["README.md"], "rust", True),
+    ],
+    ids=["mapped-no-source", "mapped-with-source", "unmapped"],
+)
+def test_skip_check_skips_only_a_mapped_language_with_no_source(
+    files: list[str], language: str, touches_source: bool
+) -> None:
+    assert runner._touches_recognized_source(files, language) is touches_source

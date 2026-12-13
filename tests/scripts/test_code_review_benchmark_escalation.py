@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import tempfile
 import types
 from pathlib import Path
 from typing import Any
@@ -26,7 +27,9 @@ import report
 import runner
 from _code_review_benchmark_test_helpers import (
     RetryFakeIsolatedDispatch,
+    commit_file_at,
     dispatch_result,
+    init_git_repo,
     make_case,
     make_review_json,
     patch_run_dependencies,
@@ -81,7 +84,10 @@ class _StaleEscalationEnvDispatch(RetryFakeIsolatedDispatch):
 
 
 def _dispatch_env(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, escalation: str | None
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    escalation: str | None,
+    review_dir: Path | None = None,
 ) -> dict[str, str]:
     """The env the real dispatch closure hands to the `claude` subprocess."""
     seen: list[dict[str, str]] = []
@@ -103,7 +109,7 @@ def _dispatch_env(
     dispatch = runner.make_isolated_dispatch_fn(
         escalation=escalation, retry_on_unparseable=False
     )
-    dispatch("/code-review --json", str(tmp_path))
+    dispatch("/code-review --json", str(review_dir or tmp_path))
     return seen[0]
 
 
@@ -136,6 +142,7 @@ def test_the_benchmark_arms_and_env_var_are_the_flag_escalate_tier_reads() -> No
     from tier_signals import contract
 
     assert runner.ESCALATION_ENV_VAR == contract.ESCALATION_ENV_VAR
+    assert runner.CLOCK_ENV_VAR == contract.CLOCK_ENV_VAR
     assert (report.ARM_ON, report.ARM_OFF) == (
         contract.MODE_ON,
         contract.MODE_OFF,
@@ -733,51 +740,116 @@ def test_cli_single_arm_run_exits_zero_and_names_the_missing_arm(
     assert capsys.readouterr().err.splitlines()[-1].endswith("missing arm(s): on")
 
 
-def _git_repo_with_a_dated_commit(path: Path) -> None:
-    import os
-
-    path.mkdir()
-    env = {
-        **os.environ,
-        "GIT_AUTHOR_DATE": "1500000000 +0000",
-        "GIT_COMMITTER_DATE": "1500000000 +0000",
-        "GIT_AUTHOR_NAME": "t",
-        "GIT_AUTHOR_EMAIL": "t@example.com",
-        "GIT_COMMITTER_NAME": "t",
-        "GIT_COMMITTER_EMAIL": "t@example.com",
-    }
-    (path / "keep.js").write_text("a\n", encoding="utf-8")
-    (path / "other.js").write_text("b\n", encoding="utf-8")
-    subprocess.run(["git", "init", "-q"], cwd=path, check=True, env=env)
-    subprocess.run(["git", "add", "."], cwd=path, check=True, env=env)
-    subprocess.run(["git", "commit", "-q", "-m", "x"], cwd=path, check=True, env=env)
+COMMIT_TIME = 1500000000
 
 
-def test_scoped_review_dir_of_a_git_checkout_keeps_history_and_only_the_fix_files(
-    tmp_path: Path,
+@pytest.fixture
+def private_tmp(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """Point `tempfile` at a directory the test owns, so the scoped review dirs
+    the runner creates are visible to assertions and removed with `tmp_path`."""
+    sandbox = tmp_path / "tmp"
+    sandbox.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(sandbox))
+    return sandbox
+
+
+def _checkout_with_dated_commit(tmp_path: Path) -> Path:
+    checkout = tmp_path / "checkout"
+    init_git_repo(checkout)
+    commit_file_at(checkout, "keep.js", "a\n", COMMIT_TIME)
+    commit_file_at(checkout, "other.js", "b\n", COMMIT_TIME)
+    return checkout
+
+
+def test_scoped_review_dir_of_a_git_checkout_keeps_the_history(
+    tmp_path: Path, private_tmp: Path
+) -> None:
+    checkout = _checkout_with_dated_commit(tmp_path)
+    scoped = runner._scoped_review_dir("fix-only", str(checkout), ["keep.js"])
+    assert scoped is not None
+    assert runner.git_stdout(scoped, "log", "-1", "--format=%ct") == str(COMMIT_TIME)
+
+
+def test_scoped_review_dir_of_a_git_checkout_holds_only_the_fix_files(
+    tmp_path: Path, private_tmp: Path
+) -> None:
+    checkout = _checkout_with_dated_commit(tmp_path)
+    scoped = runner._scoped_review_dir("fix-only", str(checkout), ["keep.js"])
+    assert scoped is not None
+    assert sorted(p.name for p in Path(scoped).iterdir() if p.name != ".git") == [
+        "keep.js"
+    ]
+
+
+def test_scoped_review_dir_does_not_check_out_a_same_named_file_deeper_in_the_tree(
+    tmp_path: Path, private_tmp: Path
 ) -> None:
     checkout = tmp_path / "checkout"
-    _git_repo_with_a_dated_commit(checkout)
+    init_git_repo(checkout)
+    commit_file_at(checkout, "index.js", "root\n", COMMIT_TIME)
+    commit_file_at(checkout, "lib/router/index.js", "deep\n", COMMIT_TIME)
+    scoped = runner._scoped_review_dir("fix-only", str(checkout), ["index.js"])
+    assert scoped is not None
+    assert not (Path(scoped) / "lib").exists()
+
+
+def test_scoped_review_dir_falls_back_to_a_plain_copy_when_the_clone_fails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, private_tmp: Path
+) -> None:
+    checkout = _checkout_with_dated_commit(tmp_path)
+
+    def failing_clone(*args: Any, **kwargs: Any) -> None:
+        raise subprocess.CalledProcessError(128, "git")
+
+    monkeypatch.setattr(runner, "_run_process", failing_clone)
     scoped = runner._scoped_review_dir("fix-only", str(checkout), ["keep.js"])
     assert scoped is not None
     assert (Path(scoped) / "keep.js").is_file()
-    assert not (Path(scoped) / "other.js").exists()
-    log = subprocess.run(
-        ["git", "log", "-1", "--format=%ct"],
-        cwd=scoped,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.strip()
-    assert log == "1500000000"
+    assert not (Path(scoped) / ".git").exists()
+
+
+def test_a_failed_clone_leaves_no_scoped_dir_behind(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, private_tmp: Path
+) -> None:
+    checkout = _checkout_with_dated_commit(tmp_path)
+    real_run = subprocess.run
+    calls: list[str] = []
+
+    def fail_on_clone(cmd: list[str], **kwargs: Any) -> Any:
+        calls.append(cmd[1])
+        if cmd[1] == "clone":
+            raise subprocess.CalledProcessError(128, cmd)
+        return real_run(cmd, **kwargs)
+
+    monkeypatch.setattr(runner, "_run_process", fail_on_clone)
+    with pytest.raises(subprocess.CalledProcessError):
+        runner._build_scoped_repo(str(checkout), ["keep.js"])
+    assert "clone" in calls
+    assert list(private_tmp.iterdir()) == []
+
+
+@pytest.mark.parametrize("arm", ["on", "off"])
+def test_an_escalation_arm_dispatch_pins_the_clock_to_the_review_dirs_head_commit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, arm: str
+) -> None:
+    checkout = _checkout_with_dated_commit(tmp_path)
+    env = _dispatch_env(monkeypatch, tmp_path, arm, review_dir=checkout)
+    assert env[runner.CLOCK_ENV_VAR] == str(COMMIT_TIME)
+
+
+def test_a_dispatch_without_an_arm_leaves_the_clock_unset(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    checkout = _checkout_with_dated_commit(tmp_path)
+    env = _dispatch_env(monkeypatch, tmp_path, None, review_dir=checkout)
+    assert runner.CLOCK_ENV_VAR not in env
 
 
 def test_review_clock_is_the_review_dirs_head_commit_date(tmp_path: Path) -> None:
-    checkout = tmp_path / "checkout"
-    _git_repo_with_a_dated_commit(checkout)
+    checkout = _checkout_with_dated_commit(tmp_path)
     env: dict[str, str] = {}
     runner._apply_review_clock(env, str(checkout))
-    assert env == {runner.CLOCK_ENV_VAR: "1500000000"}
+    assert env == {runner.CLOCK_ENV_VAR: str(COMMIT_TIME)}
 
 
 def test_review_clock_is_left_unset_outside_a_git_repository(tmp_path: Path) -> None:
@@ -786,40 +858,47 @@ def test_review_clock_is_left_unset_outside_a_git_repository(tmp_path: Path) -> 
     assert runner.CLOCK_ENV_VAR not in env
 
 
+def _review_dir_with_tier_log(root: Path, *rows: str) -> Path:
+    review_dir = root / "review"
+    log = review_dir / ".claude" / "metrics" / "model-tiers.jsonl"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    return review_dir
+
+
+def _save_rows(tmp_path: Path, review_dir: Path, name: str) -> list[dict[str, Any]]:
+    raw_dir = tmp_path / "results" / "raw"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    runner._save_tier_rows(str(review_dir), raw_dir / f"{name}.txt")
+    saved = (tmp_path / "results" / "model-tiers.jsonl").read_text(encoding="utf-8")
+    return [json.loads(line) for line in saved.splitlines()]
+
+
 def test_review_saves_the_dispatchs_tier_rows_tagged_with_the_case(
     tmp_path: Path,
 ) -> None:
-    review_dir = tmp_path / "review"
-    log = review_dir / ".claude" / "metrics" / "model-tiers.jsonl"
-    log.parent.mkdir(parents=True)
-    log.write_text(
-        json.dumps({"agent": "doc-review", "mode": "on"}) + "\nnot json\n",
-        encoding="utf-8",
+    review_dir = _review_dir_with_tier_log(
+        tmp_path, json.dumps({"agent": "doc-review", "mode": "on"}), "not json"
     )
-    raw_dir = tmp_path / "results" / "raw"
-    raw_dir.mkdir(parents=True)
-    runner._review_revision(
-        lambda prompt, cwd: dispatch_result(make_review_json()),
-        str(review_dir),
-        raw_dir / "bugsjs-Express-1-fixed.txt",
-    )
-    saved = [
-        json.loads(line)
-        for line in (tmp_path / "results" / "model-tiers.jsonl")
-        .read_text(encoding="utf-8")
-        .splitlines()
-    ]
-    assert saved == [
+    assert _save_rows(tmp_path, review_dir, "bugsjs-Express-1-fixed") == [
         {"agent": "doc-review", "mode": "on", "case": "bugsjs-Express-1-fixed"}
+    ]
+
+
+def test_a_case_run_again_replaces_its_saved_tier_rows(tmp_path: Path) -> None:
+    review_dir = _review_dir_with_tier_log(tmp_path, json.dumps({"agent": "a"}))
+    other = _review_dir_with_tier_log(tmp_path / "other", json.dumps({"agent": "b"}))
+    _save_rows(tmp_path, review_dir, "bugsjs-Express-1")
+    _save_rows(tmp_path, other, "bugsjs-Express-4")
+    rows = _save_rows(tmp_path, review_dir, "bugsjs-Express-1")
+    assert sorted((r["case"], r["agent"]) for r in rows) == [
+        ("bugsjs-Express-1", "a"),
+        ("bugsjs-Express-4", "b"),
     ]
 
 
 def test_review_without_a_tier_log_saves_nothing(tmp_path: Path) -> None:
     raw_dir = tmp_path / "results" / "raw"
     raw_dir.mkdir(parents=True)
-    runner._review_revision(
-        lambda prompt, cwd: dispatch_result(make_review_json()),
-        str(tmp_path),
-        raw_dir / "bugsjs-Express-1.txt",
-    )
+    runner._save_tier_rows(str(tmp_path), raw_dir / "bugsjs-Express-1.txt")
     assert not (tmp_path / "results" / "model-tiers.jsonl").exists()

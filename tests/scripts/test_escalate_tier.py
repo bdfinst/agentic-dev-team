@@ -1635,3 +1635,39 @@ def test_signal_clock_uses_the_wall_clock_when_the_env_is_unset(
 ) -> None:
     monkeypatch.delenv(contract.CLOCK_ENV_VAR, raising=False)
     assert escalate_tier.signal_clock() is time.time
+
+
+def _decide_ctx(tmp_path: Path) -> contract.Ctx:
+    args = escalate_tier.build_parser().parse_args(
+        [
+            "decide",
+            "--run-id",
+            "r",
+            "--agent",
+            "correctness-review",
+            "--skill",
+            "code-review",
+            "--task-type",
+            "correctness-review:code-review",
+            "--dispatch-kind",
+            "review",
+            "--scope-file",
+            "a.js",
+        ]
+    )
+    model = escalate_tier.read_agent_model("correctness-review")
+    return escalate_tier.build_ctx(args, model, tmp_path, tmp_path)
+
+
+def test_decide_context_reads_the_pinned_clock(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(contract.CLOCK_ENV_VAR, "1500000000")
+    assert _decide_ctx(tmp_path).clock() == 1500000000.0
+
+
+def test_decide_context_uses_the_wall_clock_when_no_clock_is_pinned(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv(contract.CLOCK_ENV_VAR, raising=False)
+    assert _decide_ctx(tmp_path).clock is time.time

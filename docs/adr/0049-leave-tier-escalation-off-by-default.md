@@ -10,7 +10,7 @@ Accepted
 
 `DEV_TEAM_TIER_ESCALATION` raises a dispatch's model tier when a deterministic signal fires. It is off by default. This ADR decides whether that changes.
 
-Two instruments exist: the `/code-review` benchmark (`cli.py --escalation-arm off|on`, then `--report-only`) and `plugins/dev-team/scripts/tier_report.py`, which reads `.claude/metrics/model-tiers.jsonl`.
+This extends the escalation rules in the [ADR 0026 amendment (2026-12-12)](0026-adopt-native-model-effort-agent-frontmatter-retire-the-band-resolver.md#amendment-2026-12-12). Two instruments exist: the `/code-review` benchmark (`cli.py --escalation-arm off|on`, then `--report-only`) and `plugins/dev-team/scripts/tier_report.py`, which reads `.claude/metrics/model-tiers.jsonl`.
 
 The first live runs of the benchmark found four harness defects, all fixed before the measurement below:
 
@@ -22,6 +22,8 @@ The first live runs of the benchmark found four harness defects, all fixed befor
 `signal_preflight.py` runs the real signals over a case's recognized source files with no model spend.
 
 ## Measurement
+
+The raw tables are in [`docs/experiments/tier-escalation-benchmark.md`](../experiments/tier-escalation-benchmark.md).
 
 BugsJS Express, bugs 1, 4, 5, 10, 14, 16, 19, 23, 26, 27, one worker per arm, buggy and fixed revisions reviewed per case. Bugs 16, 19, 23, 26, and 27 touch no recognized source files and were skipped in both arms.
 
@@ -43,7 +45,7 @@ Leave `DEV_TEAM_TIER_ESCALATION` off by default.
 
 The benchmark shows no benefit and no harm, and it cannot show either. BugsJS Express offers one case where a signal fires on the files a reviewer examines, so five scored cases per arm test almost nothing about escalation.
 
-Cap the change-risk signals at one tier combined. A file that trips `churn`, `fix-churn`, and `owned-path` can today raise a dispatch three tiers. `churn` and `fix-churn` co-fire on every file that trips two (14 of 14), and on bug 1 they raised haiku agents two tiers to opus, so the three are not independent evidence. The cap is not implemented by this ADR.
+Do not change how the change-risk signals combine in this ADR. A file that trips `churn`, `fix-churn`, and `owned-path` can today raise a dispatch three tiers. `churn` and `fix-churn` co-fire on every file that trips two (14 of 14), and on bug 1 they raised haiku agents two tiers to opus, so the three are not independent evidence. Capping them at one tier combined is a follow-up recorded on #2685, which stays open for it.
 
 Revisit with cases whose source files carry recent change history, from a dataset other than BugsJS Express, and with a `/build` run with escalation on so `tier_report.py` has a log.
 
@@ -53,4 +55,4 @@ Revisit with cases whose source files carry recent change history, from a datase
 - The harness now measures the plugin's review, and its dispatches can fire the change signals. Earlier numbers from this harness, if any exist, came from the built-in review.
 - The decision rests on absence of evidence. A follow-up needs a case source with enough firing cases, found with `signal_preflight.py` before any spend.
 - `DEV_TEAM_TIER_CLOCK` is a shipped seam used only by the benchmark. Unset, it changes nothing.
-- The one-tier cap needs its own change and test.
+- Capping the change-risk signals at one tier combined is not decided or implemented here. It needs its own change and test, tracked on #2685.

@@ -2,40 +2,32 @@
 
 from __future__ import annotations
 
-import os
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
+import pytest
 import signal_preflight
+from _code_review_benchmark_test_helpers import commit_file_at, init_git_repo
 
 DAY = 86400
 NOW = 1_800_000_000.0
-
-
-def _commit(repo: Path, subject: str, when: float) -> None:
-    stamp = f"{int(when)} +0000"
-    env = {
-        **os.environ,
-        "GIT_AUTHOR_DATE": stamp,
-        "GIT_COMMITTER_DATE": stamp,
-        "GIT_AUTHOR_NAME": "t",
-        "GIT_AUTHOR_EMAIL": "t@example.com",
-        "GIT_COMMITTER_NAME": "t",
-        "GIT_COMMITTER_EMAIL": "t@example.com",
-    }
-    (repo / "a.js").write_text(f"{subject}\n", encoding="utf-8")
-    subprocess.run(["git", "add", "a.js"], cwd=repo, check=True, env=env)
-    subprocess.run(
-        ["git", "commit", "-q", "-m", subject], cwd=repo, check=True, env=env
-    )
+# Both change signals fire above 5 commits (3 fix commits) inside the 90-day
+# window, so six recent fix commits trip them and a window past them does not.
+COMMITS_PAST_THE_CHURN_LIMIT = 6
+DAYS_BEFORE_NOW_OF_THE_NEWEST_COMMIT = 10
 
 
 def _repo_with_fix_history(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
-    repo.mkdir()
-    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
-    for index in range(6):
-        _commit(repo, f"fix: change {index}", NOW - (10 + index) * DAY)
+    init_git_repo(repo)
+    for index in range(COMMITS_PAST_THE_CHURN_LIMIT):
+        commit_file_at(
+            repo,
+            "a.js",
+            f"fix: change {index}\n",
+            NOW - (DAYS_BEFORE_NOW_OF_THE_NEWEST_COMMIT + index) * DAY,
+        )
     return repo
 
 
@@ -55,31 +47,90 @@ def test_the_same_history_fires_nothing_once_the_window_has_moved_past_it(
     assert fired == []
 
 
-def test_report_counts_cases_that_fire_on_each_clock() -> None:
+def test_report_lists_each_case_and_counts_those_that_fire_on_each_clock() -> None:
     rows = [
         {"bug_id": "1", "files": ["a.js"], "live": [], "as_of": ["churn"]},
-        {"bug_id": "2", "files": ["b.js"], "live": [], "as_of": []},
+        {
+            "bug_id": "2",
+            "files": [],
+            "live": [],
+            "as_of": [],
+            "skipped": signal_preflight.NO_SOURCE_FILES_REASON,
+        },
     ]
-    assert signal_preflight.format_report(rows).endswith(
+    assert signal_preflight.format_report(rows) == (
+        "bug | files | live | as-of\n"
+        "--- | --- | --- | ---\n"
+        "1 | 1 | - | churn\n"
+        "2 | 0 (no recognized source files) | - | -\n"
         "cases: 2; fire live: 0; fire as-of: 1"
     )
 
 
-def test_source_filter_keeps_only_the_languages_source_files() -> None:
-    files = ["History.md", "lib/a.js", "lib/b.mjs", "package.json"]
-    assert signal_preflight.runner.recognized_source_files(files, "javascript") == [
-        "lib/a.js",
-        "lib/b.mjs",
-    ]
+def _tagged_repo(tmp_path: Path) -> Path:
+    """A repo whose `Bug-1` tag is a commit that touches `a.js` and `History.md`."""
+    repo = tmp_path / "clone"
+    init_git_repo(repo)
+    commit_file_at(repo, "a.js", "one\n", NOW - 400 * DAY)
+    for index in range(COMMITS_PAST_THE_CHURN_LIMIT):
+        commit_file_at(repo, "a.js", f"fix: later {index}\n", NOW - (300 - index) * DAY)
+    commit_file_at(repo, "History.md", "notes\n", NOW - 200 * DAY)
+    subprocess.run(["git", "tag", "Bug-1"], cwd=repo, check=True)
+    return repo
 
 
-def test_source_filter_keeps_every_file_for_an_unmapped_language() -> None:
-    files = ["a.rs", "README.md"]
-    assert signal_preflight.runner.recognized_source_files(files, "rust") == files
+def _case() -> SimpleNamespace:
+    return SimpleNamespace(bug_id="1", language="javascript")
 
 
-def test_skip_check_still_skips_only_a_mapped_language_with_no_source() -> None:
-    touches = signal_preflight.runner._touches_recognized_source
-    assert touches(["History.md"], "javascript") is False
-    assert touches(["lib/a.js"], "javascript") is True
-    assert touches(["README.md"], "rust") is True
+def test_preflight_case_fires_the_signals_on_the_buggy_commits_clock_only(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    repo = _tagged_repo(tmp_path)
+    monkeypatch.setattr(
+        signal_preflight.bugsjs_adapter,
+        "ground_truth",
+        lambda case, clone: [SimpleNamespace(file="a.js")],
+    )
+    row = signal_preflight.preflight_case(_case(), repo, tmp_path, NOW)
+    assert row["files"] == ["a.js"]
+    assert row["live"] == []
+    assert row["as_of"] == ["churn", "fix-churn"]
+
+
+def test_preflight_case_skips_a_case_whose_fix_touches_no_source_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    repo = _tagged_repo(tmp_path)
+    monkeypatch.setattr(
+        signal_preflight.bugsjs_adapter,
+        "ground_truth",
+        lambda case, clone: [SimpleNamespace(file="History.md")],
+    )
+    row = signal_preflight.preflight_case(_case(), repo, tmp_path, NOW)
+    assert row == {
+        "bug_id": "1",
+        "files": [],
+        "live": [],
+        "as_of": [],
+        "skipped": signal_preflight.NO_SOURCE_FILES_REASON,
+    }
+
+
+def test_main_exits_2_when_the_project_has_no_cases(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(signal_preflight.bugsjs_adapter, "list_bugs", lambda *a: [])
+    status = signal_preflight.main(["--dataset", "bugsjs", "--project", "Express"])
+    assert status == 2
+    assert "no cases found" in capsys.readouterr().err
+
+
+def test_main_exits_2_when_the_project_has_no_repository_url(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    case = SimpleNamespace(bug_id="1", extra={})
+    monkeypatch.setattr(signal_preflight.bugsjs_adapter, "list_bugs", lambda *a: [case])
+    status = signal_preflight.main(["--dataset", "bugsjs", "--project", "Express"])
+    assert status == 2
+    assert "no repository url" in capsys.readouterr().err

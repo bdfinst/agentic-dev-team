@@ -212,7 +212,10 @@ The script discovers its signals from the directory
 exposes a `SIGNALS` list, so the set of signals is not a closed compiled list
 and a new module needs no registration. A module that fails to load is skipped
 and recorded in the decision row's `signal_errors`. `DEV_TEAM_TIER_SIGNALS_DIR`
-names another directory and exists for tests. The second check of the
+names another directory and exists for tests. `DEV_TEAM_TIER_CLOCK` (epoch seconds)
+sets the time the change-history signals count back from; the benchmark sets it to a
+historical case's commit date ([ADR 0049](0049-leave-tier-escalation-off-by-default.md)),
+and unset it changes nothing. The second check of the
 `--deep` refute pass runs only when escalation is on, so the default dispatch
 does not change.
 
