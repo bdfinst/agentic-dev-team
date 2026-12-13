@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import time
@@ -23,18 +24,27 @@ NOW = 1_800_000_000.0
 # window, so six recent fix commits trip them and a window past them does not.
 COMMITS_PAST_THE_CHURN_LIMIT = 6
 DAYS_BEFORE_NOW_OF_THE_NEWEST_COMMIT = 10
+# `_bug_repo` timeline, in days before `now`: a seed commit, then the fix
+# commits, then one commit per bug, `BUG_COMMIT_GAP_DAYS` apart. Everything is
+# older than the 90-day live window, and the fix commits sit inside the window
+# that ends at the first bug's parent, so only the as-of clock fires.
+SEED_COMMIT_AGE_DAYS = 400
+NEWEST_FIX_COMMIT_AGE_DAYS = 295
+BUG_COMMIT_GAP_DAYS = 2
+
+
+def _add_fix_history(repo: Path, now: float, newest_age_days: int) -> None:
+    """`COMMITS_PAST_THE_CHURN_LIMIT` fix commits to `a.js`, oldest first, the
+    newest `newest_age_days` before `now`."""
+    for index in range(COMMITS_PAST_THE_CHURN_LIMIT):
+        age_days = newest_age_days + COMMITS_PAST_THE_CHURN_LIMIT - 1 - index
+        commit_file_at(repo, "a.js", f"fix: change {index}\n", now - age_days * DAY)
 
 
 def _repo_with_fix_history(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     init_git_repo(repo)
-    for index in range(COMMITS_PAST_THE_CHURN_LIMIT):
-        commit_file_at(
-            repo,
-            "a.js",
-            f"fix: change {index}\n",
-            NOW - (DAYS_BEFORE_NOW_OF_THE_NEWEST_COMMIT + index) * DAY,
-        )
+    _add_fix_history(repo, NOW, DAYS_BEFORE_NOW_OF_THE_NEWEST_COMMIT)
     return repo
 
 
@@ -74,32 +84,19 @@ def test_report_lists_each_case_and_counts_those_that_fire_on_each_clock() -> No
     )
 
 
-HISTORY_AGE_DAYS = 300  # the oldest fix commit; the newest is a few days younger
-
-
 def _git(repo: Path, *args: str) -> None:
     subprocess.run(["git", "-c", "tag.gpgsign=false", *args], cwd=repo, check=True)
 
 
 def _bug_repo(repo: Path, now: float, bugs: dict[str, str]) -> Path:
-    """A project repo: six `fix:` commits to `a.js`, then one commit per bug
-    touching the file named for it, tagged `Bug-<id>` (the dataset's fix tag).
-
-    Every commit is older than 90 days before `now`, so the history fires the
-    change signals as of a bug's parent commit and never on the live clock."""
+    """A project repo: a seed commit, the fix history, then one commit per bug
+    touching the file named for it, tagged `Bug-<id>` (the dataset's fix tag)."""
     init_git_repo(repo)
-    commit_file_at(repo, "a.js", "one\n", now - (HISTORY_AGE_DAYS + 100) * DAY)
-    for index in range(COMMITS_PAST_THE_CHURN_LIMIT):
-        commit_file_at(
-            repo,
-            "a.js",
-            f"fix: later {index}\n",
-            now - (HISTORY_AGE_DAYS - index) * DAY,
-        )
-    for offset, (bug_id, file) in enumerate(bugs.items(), start=10):
-        commit_file_at(
-            repo, file, f"fix: bug {bug_id}\n", now - (HISTORY_AGE_DAYS - offset) * DAY
-        )
+    commit_file_at(repo, "a.js", "one\n", now - SEED_COMMIT_AGE_DAYS * DAY)
+    _add_fix_history(repo, now, NEWEST_FIX_COMMIT_AGE_DAYS)
+    for position, (bug_id, file) in enumerate(bugs.items(), start=1):
+        age_days = NEWEST_FIX_COMMIT_AGE_DAYS - BUG_COMMIT_GAP_DAYS * position
+        commit_file_at(repo, file, f"fix: bug {bug_id}\n", now - age_days * DAY)
         _git(repo, "tag", f"Bug-{bug_id}")
     return repo
 
@@ -155,24 +152,51 @@ def test_ensure_clone_reuses_an_existing_clone(tmp_path: Path) -> None:
     assert (clone_dir / ".git").is_dir()
 
 
-def test_a_failed_clone_leaves_no_directory_behind(tmp_path: Path) -> None:
+def _hanging_git_on_path(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A `git` that, like a clone killed mid-way, creates the destination's
+    `.git` and then hangs until the clone timeout kills it."""
+    shim_dir = tmp_path / "shim"
+    shim_dir.mkdir()
+    shim = shim_dir / "git"
+    shim.write_text(
+        '#!/bin/sh\nfor dest; do :; done\nmkdir -p "$dest/.git/objects"\nexec sleep 30\n'
+    )
+    shim.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{shim_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(signal_preflight, "CLONE_TIMEOUT_SECONDS", 1)
+
+
+def test_a_clone_killed_by_the_timeout_leaves_no_partial_clone_behind(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _hanging_git_on_path(monkeypatch, tmp_path)
+    clone_dir = tmp_path / "clone"
+    with pytest.raises(subprocess.TimeoutExpired):
+        signal_preflight.ensure_clone("unused-url", clone_dir)
+    assert not clone_dir.exists()
+
+
+def test_a_clone_killed_by_the_timeout_keeps_the_empty_directory_the_caller_supplied(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _hanging_git_on_path(monkeypatch, tmp_path)
+    clone_dir = tmp_path / "mine"
+    clone_dir.mkdir()
+    with pytest.raises(subprocess.TimeoutExpired):
+        signal_preflight.ensure_clone("unused-url", clone_dir)
+    assert list(clone_dir.iterdir()) == []
+
+
+def test_a_clone_that_fails_outright_leaves_the_destination_as_it_found_it(
+    tmp_path: Path,
+) -> None:
     clone_dir = tmp_path / "clone"
     with pytest.raises(subprocess.CalledProcessError):
         signal_preflight.ensure_clone(str(tmp_path / "missing"), clone_dir)
     assert not clone_dir.exists()
 
 
-def test_a_failed_clone_keeps_the_empty_directory_the_caller_supplied(
-    tmp_path: Path,
-) -> None:
-    clone_dir = tmp_path / "mine"
-    clone_dir.mkdir()
-    with pytest.raises(subprocess.CalledProcessError):
-        signal_preflight.ensure_clone(str(tmp_path / "missing"), clone_dir)
-    assert list(clone_dir.iterdir()) == []
-
-
-def test_removing_a_partial_clone_deletes_a_directory_the_clone_created(
+def test_helper_removes_a_directory_the_clone_created(
     tmp_path: Path,
 ) -> None:
     clone_dir = tmp_path / "clone"
@@ -181,7 +205,7 @@ def test_removing_a_partial_clone_deletes_a_directory_the_clone_created(
     assert not clone_dir.exists()
 
 
-def test_removing_a_partial_clone_empties_but_keeps_a_supplied_directory(
+def test_helper_empties_but_keeps_a_supplied_directory_without_following_symlinks(
     tmp_path: Path,
 ) -> None:
     clone_dir = tmp_path / "mine"
