@@ -1,0 +1,62 @@
+{
+  "fixture": "lv-sql-catalog-postgres-sql-breaking-column-change-1",
+  "description": "Generated from lv-sql-catalog-postgres: column renamed or dropped while the previous release still uses it at migrations/003_catalog_search.sql line 33; a correct review reports sql-breaking-column-change-003_catalog_search-line-33.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sql-breaking-column-change-003_catalog_search-line-33",
+          "anyOf": [
+            "rename",
+            "drop column",
+            "dropped",
+            "breaking",
+            "expand",
+            "contract",
+            "backward",
+            "old code",
+            "previous release",
+            "rollback",
+            "data loss",
+            "sql.ddl.breaking-column-change"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "migrations/003_catalog_search.sql",
+                "line": 33
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-breaking-column-change:1",
+        "seed": "lv-sql-catalog-postgres",
+        "note": "Label follows from the mutation: column renamed or dropped while the previous release still uses it at migrations/003_catalog_search.sql line 33. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/sql-review.md § Detect."
+      }
+    }
+  }
+}

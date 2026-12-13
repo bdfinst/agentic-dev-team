@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-ca-orders-ca-deep-import-1",
+  "description": "Generated from lv-ca-orders: a component imported from its internal file although the barrel exports it at OrderBoard.tsx line 3; a correct review reports ca-deep-import-OrderBoard-line-3-1.",
+  "applicableAgents": [
+    "component-architecture-review"
+  ],
+  "agents": {
+    "component-architecture-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ca-deep-import-OrderBoard-line-3-1",
+          "anyOf": [
+            "barrel",
+            "deep",
+            "internal",
+            "directly",
+            "index",
+            "public entry"
+          ],
+          "severityAnyOf": [
+            "suggestion",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "OrderBoard.tsx",
+                "line": 3
+              },
+              {
+                "file": "OrderBoard.tsx",
+                "line": 4
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ca-deep-import:1",
+        "seed": "lv-ca-orders",
+        "note": "Label follows from the mutation: a component imported from its internal file although the barrel exports it at OrderBoard.tsx line 3. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/component-architecture-review.md § Detect."
+      }
+    }
+  }
+}

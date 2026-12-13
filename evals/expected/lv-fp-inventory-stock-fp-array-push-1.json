@@ -1,0 +1,61 @@
+{
+  "fixture": "lv-fp-inventory-stock-fp-array-push-1",
+  "description": "Generated from lv-fp-inventory-stock: push or an in-place write on an array the caller owns at inventory.ts line 18; a correct review reports fp-array-push-inventory-line-18.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-array-push-inventory-line-18",
+          "anyOf": [
+            "push",
+            "mutat",
+            "spread",
+            "immutab",
+            "in place",
+            "in-place",
+            "caller"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "inventory.ts",
+                "line": 18
+              },
+              {
+                "file": "inventory.ts",
+                "line": 19
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-array-push:1",
+        "seed": "lv-fp-inventory-stock",
+        "note": "Label follows from the mutation: push or an in-place write on an array the caller owns at inventory.ts line 18. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

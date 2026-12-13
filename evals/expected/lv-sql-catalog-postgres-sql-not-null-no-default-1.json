@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-sql-catalog-postgres-sql-not-null-no-default-1",
+  "description": "Generated from lv-sql-catalog-postgres: NOT NULL column added with no default at migrations/003_catalog_search.sql line 32; a correct review reports sql-not-null-no-default-003_catalog_search-line-32.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sql-not-null-no-default-003_catalog_search-line-32",
+          "anyOf": [
+            "not null",
+            "default",
+            "backfill",
+            "existing rows",
+            "fails",
+            "nullable",
+            "sql.ddl.not-null-without-default"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "migrations/003_catalog_search.sql",
+                "line": 32
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-not-null-no-default:1",
+        "seed": "lv-sql-catalog-postgres",
+        "note": "Label follows from the mutation: NOT NULL column added with no default at migrations/003_catalog_search.sql line 32. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/sql-review.md § Detect."
+      }
+    }
+  }
+}

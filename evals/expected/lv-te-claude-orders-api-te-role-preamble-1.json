@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-te-claude-orders-api-te-role-preamble-1",
+  "description": "Generated from lv-te-claude-orders-api: role preamble added to a prompt file at CLAUDE.md line 2; a correct review reports te-role-preamble-CLAUDE-line-2.",
+  "applicableAgents": [
+    "token-efficiency-review"
+  ],
+  "agents": {
+    "token-efficiency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "te-role-preamble-CLAUDE-line-2",
+          "anyOf": [
+            "role preamble",
+            "preamble",
+            "you are an",
+            "act as",
+            "as an expert",
+            "persona"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "CLAUDE.md",
+                "line": 2
+              },
+              {
+                "file": "CLAUDE.md",
+                "line": 3
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "te-role-preamble:1",
+        "seed": "lv-te-claude-orders-api",
+        "note": "Label follows from the mutation: role preamble added to a prompt file at CLAUDE.md line 2. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/token-efficiency-review.md § LLM-Native Validation."
+      }
+    }
+  }
+}

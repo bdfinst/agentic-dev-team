@@ -1,0 +1,66 @@
+{
+  "fixture": "lv-prov-token-bucket-prov-rationale-drop-1",
+  "description": "Generated from lv-prov-token-bucket: non-obvious production decision with its rationale comment removed at bucket.py line 15; a correct review reports prov-rationale-drop-bucket-line-15.",
+  "applicableAgents": [
+    "ai-provenance-review"
+  ],
+  "agents": {
+    "ai-provenance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "prov-rationale-drop-bucket-line-15",
+          "anyOf": [
+            "rationale",
+            "undocumented",
+            "no adr",
+            "non-obvious",
+            "unexplained",
+            "no comment",
+            "no explanation"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`refill`",
+              "refill(",
+              ".refill"
+            ],
+            "places": [
+              {
+                "file": "bucket.py",
+                "line": 14
+              },
+              {
+                "file": "bucket.py",
+                "line": 15
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "prov-rationale-drop:1",
+        "seed": "lv-prov-token-bucket",
+        "note": "Label follows from the mutation: non-obvious production decision with its rationale comment removed at bucket.py line 15. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Verification debt."
+      }
+    }
+  }
+}

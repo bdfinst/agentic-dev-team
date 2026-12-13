@@ -1,0 +1,66 @@
+{
+  "fixture": "lv-ro-coupon-engine-ro-reinvented-minmax-1",
+  "description": "Generated from lv-ro-coupon-engine: a hand-written scan computes what min() or max() computes at coupons.py line 59; a correct review reports ro-reinvented-minmax-coupons-line-59.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ro-reinvented-minmax-coupons-line-59",
+          "anyOf": [
+            "min()",
+            "max()",
+            "min/max",
+            "built-in",
+            "builtin",
+            "reinvent",
+            "hand-rolled",
+            "hand-written",
+            "scan"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "cheapest_unit_cents"
+            ],
+            "places": [
+              {
+                "file": "coupons.py",
+                "line": 59
+              },
+              {
+                "file": "coupons.py",
+                "line": 63
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-reinvented-minmax:1",
+        "seed": "lv-ro-coupon-engine",
+        "note": "Label follows from the mutation: a hand-written scan computes what min() or max() computes at coupons.py line 59. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § Use the platform (suggestion)."
+      }
+    }
+  }
+}

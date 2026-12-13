@@ -75,6 +75,9 @@ jobs:
       - name: Eval corpus integrity check
         run: bash scripts/ci-local.sh --only=chk_eval_corpus
 
+      - name: Lens-validation corpus minimums
+        run: bash scripts/ci-local.sh --only=chk_lens_validation
+
       - name: Grader, cache & integration-tier unit tests
         run: |
           python3 -m pytest tests/repo/test_eval_grader.py \

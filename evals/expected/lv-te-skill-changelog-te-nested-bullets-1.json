@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-te-skill-changelog-te-nested-bullets-1",
+  "description": "Generated from lv-te-skill-changelog: bullet nested more than two levels deep at SKILL.md line 29; a correct review reports te-nested-bullets-SKILL-line-29.",
+  "applicableAgents": [
+    "token-efficiency-review"
+  ],
+  "agents": {
+    "token-efficiency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "te-nested-bullets-SKILL-line-29",
+          "anyOf": [
+            "nested",
+            "nesting",
+            "too deep",
+            "flatten",
+            "hierarch",
+            "levels"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "SKILL.md",
+                "line": 29
+              },
+              {
+                "file": "SKILL.md",
+                "line": 31
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "te-nested-bullets:1",
+        "seed": "lv-te-skill-changelog",
+        "note": "Label follows from the mutation: bullet nested more than two levels deep at SKILL.md line 29. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/token-efficiency-review.md § LLM-Native Validation."
+      }
+    }
+  }
+}

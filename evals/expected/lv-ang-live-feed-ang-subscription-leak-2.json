@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-ang-live-feed-ang-subscription-leak-2",
+  "description": "Generated from lv-ang-live-feed: subscription is never ended when the component is destroyed at live-feed.component.ts line 41; a correct review reports ang-subscription-leak-live-feed.component-line-41.",
+  "applicableAgents": [
+    "angular-reactivity-review"
+  ],
+  "agents": {
+    "angular-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ang-subscription-leak-live-feed.component-line-41",
+          "anyOf": [
+            "takeuntil",
+            "unsubscribe",
+            "ngondestroy",
+            "leak",
+            "destroy",
+            "teardown",
+            "takeuntildestroyed"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "live-feed.component.ts",
+                "line": 41
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ang-subscription-leak:2",
+        "seed": "lv-ang-live-feed",
+        "note": "Label follows from the mutation: subscription is never ended when the component is destroyed at live-feed.component.ts line 41. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/angular-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

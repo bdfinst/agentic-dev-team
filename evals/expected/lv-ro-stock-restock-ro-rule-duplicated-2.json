@@ -1,0 +1,63 @@
+{
+  "fixture": "lv-ro-stock-restock-ro-rule-duplicated-2",
+  "description": "Generated from lv-ro-stock-restock: a business rule that a helper already holds is written out again at restock.py line 103; a correct review reports ro-rule-duplicated-restock-line-103.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ro-rule-duplicated-restock-line-103",
+          "anyOf": [
+            "duplicat",
+            "same rule",
+            "same logic",
+            "reimplement",
+            "copy of",
+            "both copies",
+            "helper",
+            "instead of calling"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`urgent`",
+              "urgent(",
+              ".urgent"
+            ],
+            "places": [
+              {
+                "file": "restock.py",
+                "line": 103
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-rule-duplicated:2",
+        "seed": "lv-ro-stock-restock",
+        "note": "Label follows from the mutation: a business rule that a helper already holds is written out again at restock.py line 103. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § Critical (fix now)."
+      }
+    }
+  }
+}

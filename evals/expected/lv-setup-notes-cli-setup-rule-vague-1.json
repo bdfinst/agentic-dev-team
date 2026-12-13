@@ -1,0 +1,55 @@
+{
+  "fixture": "lv-setup-notes-cli-setup-rule-vague-1",
+  "description": "Generated from lv-setup-notes-cli: rule too vague to act on at CLAUDE.md line 36; a correct review reports setup-rule-vague-CLAUDE-line-36.",
+  "applicableAgents": [
+    "claude-setup-review"
+  ],
+  "agents": {
+    "claude-setup-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "setup-rule-vague-CLAUDE-line-36",
+          "anyOf": [
+            "vague",
+            "actionable",
+            "unclear",
+            "not specific",
+            "subjective"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "CLAUDE.md",
+                "line": 36
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "setup-rule-vague:1",
+        "seed": "lv-setup-notes-cli",
+        "note": "Label follows from the mutation: rule too vague to act on at CLAUDE.md line 36. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/claude-setup-review.md § Detect — CLAUDE.md."
+      }
+    }
+  }
+}

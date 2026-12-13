@@ -1,0 +1,59 @@
+{
+  "fixture": "lv-vue-alerts-panel-vue-destructure-reactive-2",
+  "description": "Generated from lv-vue-alerts-panel: reactive object destructured into plain, non-reactive copies at AlertsPanel.vue line 18; a correct review reports vue-destructure-reactive-AlertsPanel-line-18.",
+  "applicableAgents": [
+    "vue-reactivity-review"
+  ],
+  "agents": {
+    "vue-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "vue-destructure-reactive-AlertsPanel-line-18",
+          "anyOf": [
+            "destructur",
+            "reactivity",
+            "lose",
+            "loses",
+            "lost",
+            "plain",
+            "torefs",
+            "non-reactive",
+            "not reactive"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "AlertsPanel.vue",
+                "line": 18
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vue-destructure-reactive:2",
+        "seed": "lv-vue-alerts-panel",
+        "note": "Label follows from the mutation: reactive object destructured into plain, non-reactive copies at AlertsPanel.vue line 18. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

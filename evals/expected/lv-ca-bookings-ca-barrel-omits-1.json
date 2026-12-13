@@ -1,0 +1,61 @@
+{
+  "fixture": "lv-ca-bookings-ca-barrel-omits-1",
+  "description": "Generated from lv-ca-bookings: a shared component dropped from the library barrel at ui/index.ts line 3; a correct review reports ca-barrel-omits-index-line-3.",
+  "applicableAgents": [
+    "component-architecture-review"
+  ],
+  "agents": {
+    "component-architecture-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ca-barrel-omits-index-line-3",
+          "anyOf": [
+            "barrel",
+            "index",
+            "re-export",
+            "reexport",
+            "export",
+            "public entry",
+            "omit",
+            "missing from"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "ui/index.ts",
+                "line": 3
+              },
+              {
+                "file": "ui/feedback.tsx",
+                "line": 16
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ca-barrel-omits:1",
+        "seed": "lv-ca-bookings",
+        "note": "Label follows from the mutation: a shared component dropped from the library barrel at ui/index.ts line 3. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/component-architecture-review.md § Detect."
+      }
+    }
+  }
+}

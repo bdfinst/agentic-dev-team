@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-vue-profile-editor-vue-composable-plain-arg-2",
+  "description": "Generated from lv-vue-profile-editor: reactive property passed to a composable as a plain value at ProfileEditor.vue line 27; a correct review reports vue-composable-plain-arg-ProfileEditor-line-27.",
+  "applicableAgents": [
+    "vue-reactivity-review"
+  ],
+  "agents": {
+    "vue-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "vue-composable-plain-arg-ProfileEditor-line-27",
+          "anyOf": [
+            "toref",
+            "plain value",
+            "current value",
+            "not reactive",
+            "reactivity",
+            "lose",
+            "loses",
+            "ref"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "ProfileEditor.vue",
+                "line": 27
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vue-composable-plain-arg:2",
+        "seed": "lv-vue-profile-editor",
+        "note": "Label follows from the mutation: reactive property passed to a composable as a plain value at ProfileEditor.vue line 27. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

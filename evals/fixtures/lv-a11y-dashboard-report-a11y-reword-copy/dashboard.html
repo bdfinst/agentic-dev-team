@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Quarterly report</title>
+    <style>
+      body { background: #ffffff; color: #1a1a1a; font-family: system-ui, sans-serif; }
+      :focus-visible { outline: 3px solid #005fcc; outline-offset: 2px; }
+      .muted { color: #595959; }
+      .caption { color: #4a4a4a; }
+      .delta-down { color: #a30000; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Quarterly report</h1>
+      <nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/reports">Reports</a> / Q3</nav>
+    </header>
+
+    <main>
+      <p id="refreshNote" class="muted" role="status" aria-live="polite">Updated 2 minutes ago</p>
+      <button type="button" id="refreshBtn" aria-label="Refresh figures">
+        <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-2-4" stroke="currentColor" fill="none" /></svg>
+      </button>
+
+      <section aria-labelledby="revTitle">
+        <h2 id="revTitle">Revenue</h2>
+        <h3>By region</h3>
+        <img src="revenue-region.png" alt="Bar chart: North 4.1 million, South 3.2 million, West 2.7 million" width="480" height="240" />
+        <p class="caption">Figures in millions of dollars.</p>
+        <table>
+          <caption>Revenue by region</caption>
+          <thead><tr><th scope="col">Region</th><th scope="col">Revenue</th><th scope="col">Change</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">North</th><td>4.1</td><td>+6%</td></tr>
+            <tr><th scope="row">South</th><td>3.2</td><td class="delta-down">-2%</td></tr>
+            <tr><th scope="row">West</th><td>2.7</td><td>+1%</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section aria-labelledby="churnTitle">
+        <h2 id="churnTitle">Churn</h2>
+        <h3>By plan</h3>
+        <p>Churn on Pro fell to 2.1 percent while churn on Free rose to 5.4 percent.</p>
+        <h3>Reasons</h3>
+        <p>Price and missing integrations were the top two reasons given.</p>
+      </section>
+
+      <aside aria-label="Reading tip"><p>Open the table view for exact values.</p></aside>
+    </main>
+
+    <footer><p class="muted">Prepared by the analytics team.</p></footer>
+  </body>
+</html>

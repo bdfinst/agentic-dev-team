@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-ang-stock-signals-ang-expression-changed-1",
+  "description": "Generated from lv-ang-stock-signals: bound state set in ngAfterViewInit at stock-panel.component.ts line 80; a correct review reports ang-expression-changed-stock-panel.component-line-80.",
+  "applicableAgents": [
+    "angular-reactivity-review"
+  ],
+  "agents": {
+    "angular-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ang-expression-changed-stock-panel.component-line-80",
+          "anyOf": [
+            "expressionchanged",
+            "ngafterviewinit",
+            "after it has been checked",
+            "check",
+            "dev-mode",
+            "dev mode",
+            "change detection"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "stock-panel.component.ts",
+                "line": 80
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ang-expression-changed:1",
+        "seed": "lv-ang-stock-signals",
+        "note": "Label follows from the mutation: bound state set in ngAfterViewInit at stock-panel.component.ts line 80. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/angular-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

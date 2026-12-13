@@ -1,0 +1,56 @@
+{
+  "fixture": "lv-a11y-article-blog-a11y-svg-name-drop-1",
+  "description": "Generated from lv-a11y-article-blog: SVG icon that carries information but has no accessible text at article.html line 47; a correct review reports a11y-svg-name-drop-article-line-47.",
+  "applicableAgents": [
+    "a11y-review"
+  ],
+  "agents": {
+    "a11y-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "a11y-svg-name-drop-article-line-47",
+          "anyOf": [
+            "svg",
+            "accessible text",
+            "aria-label",
+            "accessible name",
+            "text alternative",
+            "title"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "article.html",
+                "line": 47
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "a11y-svg-name-drop:1",
+        "seed": "lv-a11y-article-blog",
+        "note": "Label follows from the mutation: SVG icon that carries information but has no accessible text at article.html line 47. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/a11y-review.md § Detect."
+      }
+    }
+  }
+}

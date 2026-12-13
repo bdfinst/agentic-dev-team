@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-vue-alerts-panel-vue-missing-value-2",
+  "description": "Generated from lv-vue-alerts-panel: ref read without .value in script code at AlertsPanel.vue line 45; a correct review reports vue-missing-value-AlertsPanel-line-45.",
+  "applicableAgents": [
+    "vue-reactivity-review"
+  ],
+  "agents": {
+    "vue-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "vue-missing-value-AlertsPanel-line-45",
+          "anyOf": [
+            ".value",
+            "unwrap",
+            "ref",
+            "always truthy",
+            "not unwrapped",
+            "forgot",
+            "missing"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "AlertsPanel.vue",
+                "line": 45
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vue-missing-value:2",
+        "seed": "lv-vue-alerts-panel",
+        "note": "Label follows from the mutation: ref read without .value in script code at AlertsPanel.vue line 45. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

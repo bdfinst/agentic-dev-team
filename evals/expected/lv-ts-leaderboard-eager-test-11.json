@@ -1,0 +1,79 @@
+{
+  "fixture": "lv-ts-leaderboard-eager-test-11",
+  "description": "Generated from lv-ts-leaderboard: the test test_score_rows_parse_into_pairs merged into test_rendering_numbers_each_row, so one test checks two behaviors; a correct review reports eager-test-test_leaderboard-line-96.",
+  "applicableAgents": [
+    "test-smell-review"
+  ],
+  "agents": {
+    "test-smell-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests for test smells, test-double misuse and test-level placement. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "eager-test-test_leaderboard-line-96",
+          "anyOf": [
+            "eager test",
+            "multiple behaviors",
+            "multiple behaviours",
+            "more than one behavior",
+            "more than one behaviour",
+            "two behaviors",
+            "two behaviours",
+            "several behaviors",
+            "split test",
+            "does too much"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "smell",
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test_rendering_numbers_each_row",
+              "test_score_rows_parse_into_pairs"
+            ],
+            "places": [
+              {
+                "file": "test_leaderboard.py",
+                "line": 95
+              },
+              {
+                "file": "test_leaderboard.py",
+                "line": 96
+              },
+              {
+                "file": "test_leaderboard.py",
+                "line": 90
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "eager-test:11",
+        "seed": "lv-ts-leaderboard",
+        "note": "Label follows from the mutation: the test test_score_rows_parse_into_pairs merged into test_rendering_numbers_each_row, so one test checks two behaviors. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-smell-review.md § Detect (Code smells: Obscure Test, sub-type Eager Test)."
+      }
+    }
+  }
+}

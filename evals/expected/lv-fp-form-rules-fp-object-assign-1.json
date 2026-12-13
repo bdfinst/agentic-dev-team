@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-fp-form-rules-fp-object-assign-1",
+  "description": "Generated from lv-fp-form-rules: Object.assign into an existing object instead of a new target at rules.js line 41; a correct review reports fp-object-assign-rules-line-41.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-object-assign-rules-line-41",
+          "anyOf": [
+            "object.assign",
+            "assign",
+            "mutat",
+            "target",
+            "spread",
+            "caller",
+            "in place",
+            "in-place"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "rules.js",
+                "line": 41
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-object-assign:1",
+        "seed": "lv-fp-form-rules",
+        "note": "Label follows from the mutation: Object.assign into an existing object instead of a new target at rules.js line 41. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

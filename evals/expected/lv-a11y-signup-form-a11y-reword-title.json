@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-a11y-signup-form-a11y-reword-title",
+  "description": "Generated from lv-a11y-signup-form: wording of signup.html line 6 changed, meaning kept; a correct review reports nothing.",
+  "applicableAgents": [
+    "a11y-review"
+  ],
+  "agents": {
+    "a11y-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "a11y-reword-title",
+        "seed": "lv-a11y-signup-form",
+        "note": "Label follows from the mutation: wording of signup.html line 6 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

@@ -203,6 +203,56 @@ class TestFindingIds:
             "maxBySeverity.blocker: expected at most 0, got 1"
         ]
 
+    @pytest.mark.parametrize(
+        ("severity", "failures"),
+        [
+            ("suggestion", []),
+            ("error", ["maxFindings: expected at most 0, got 1"]),
+            ("critical", ["maxFindings: expected at most 0, got 1"]),
+            (None, ["maxFindings: expected at most 0, got 1"]),
+            (["warning"], ["maxFindings: expected at most 0, got 1"]),
+        ],
+    )
+    def test_ignored_severities_are_the_only_findings_the_cap_does_not_count(
+        self, severity, failures
+    ):
+        spec = {
+            "findingFields": ["issues"],
+            "maxFindings": 0,
+            "ignoreSeverities": ["suggestion"],
+        }
+        output = {"issues": [{"description": "x", "severity": severity}]}
+
+        assert grade_finding_ids(spec, output) == failures
+
+    def test_an_ignored_severity_does_not_use_up_a_non_zero_cap(self):
+        spec = {
+            "findingFields": ["issues"],
+            "maxFindings": 1,
+            "ignoreSeverities": ["suggestion"],
+        }
+        suggestion = {"description": "x", "severity": "suggestion"}
+        blocker = {"description": "x", "severity": "blocker"}
+
+        assert (
+            grade_finding_ids(spec, {"issues": [suggestion, suggestion, blocker]}) == []
+        )
+        assert grade_finding_ids(spec, {"issues": [suggestion, blocker, blocker]}) == [
+            "maxFindings: expected at most 1, got 2"
+        ]
+
+    def test_ignored_severities_do_not_loosen_the_per_severity_cap(self):
+        spec = {
+            "findingFields": ["issues"],
+            "ignoreSeverities": ["suggestion"],
+            "maxBySeverity": {"suggestion": 0},
+        }
+        output = {"issues": [{"description": "x", "severity": "suggestion"}]}
+
+        assert grade_finding_ids(spec, output) == [
+            "maxBySeverity.suggestion: expected at most 0, got 1"
+        ]
+
 
 class TestMatchedSeverity:
     def test_the_severity_of_the_finding_that_satisfied_an_expected_id_is_reported(

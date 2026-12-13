@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-prov-tax-rounding-prov-rename-local",
+  "description": "Generated from lv-prov-tax-rounding: `RATES_BASIS_POINTS` of module renamed to `TAX_RATE_BASIS_POINTS`; a correct review reports nothing.",
+  "applicableAgents": [
+    "ai-provenance-review"
+  ],
+  "agents": {
+    "ai-provenance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "prov-rename-local",
+        "seed": "lv-prov-tax-rounding",
+        "note": "Label follows from the mutation: `RATES_BASIS_POINTS` of module renamed to `TAX_RATE_BASIS_POINTS`. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-sql-loyalty-points-sql-positional-insert-1",
+  "description": "Generated from lv-sql-loyalty-points: INSERT without a column list, so values map to columns by position at points.sql line 37; a correct review reports sql-positional-insert-points-line-37.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sql-positional-insert-points-line-37",
+          "anyOf": [
+            "column list",
+            "positional",
+            "by position",
+            "column order",
+            "column count",
+            "name the columns",
+            "sql.schema.positional-insert"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "points.sql",
+                "line": 37
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-positional-insert:1",
+        "seed": "lv-sql-loyalty-points",
+        "note": "Label follows from the mutation: INSERT without a column list, so values map to columns by position at points.sql line 37. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/sql-review.md § Detect."
+      }
+    }
+  }
+}

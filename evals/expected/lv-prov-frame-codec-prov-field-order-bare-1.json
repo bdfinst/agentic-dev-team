@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-prov-frame-codec-prov-field-order-bare-1",
+  "description": "Generated from lv-prov-frame-codec: significant field order with its explanatory comment removed at codec.py line 11; a correct review reports prov-field-order-bare-codec-line-11.",
+  "applicableAgents": [
+    "ai-provenance-review"
+  ],
+  "agents": {
+    "ai-provenance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "prov-field-order-bare-codec-line-11",
+          "anyOf": [
+            "order",
+            "layout",
+            "wire format",
+            "serializ",
+            "schema",
+            "sequence"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "codec.py",
+                "line": 10
+              },
+              {
+                "file": "codec.py",
+                "line": 11
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "prov-field-order-bare:1",
+        "seed": "lv-prov-frame-codec",
+        "note": "Label follows from the mutation: significant field order with its explanatory comment removed at codec.py line 11. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Regeneration-risk candidates."
+      }
+    }
+  }
+}

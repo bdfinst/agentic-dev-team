@@ -48,7 +48,21 @@ from eval_fixture_gen_lib.core import (
     write_generated,
 )
 from eval_fixture_gen_lib.core import generate as generate_fixture
-from eval_fixture_gen_lib.mutations_code import design, runtime, surface, tests_family
+from eval_fixture_gen_lib.mutations_code import (
+    a11y_family,
+    design,
+    js_design,
+    provenance_family,
+    reactivity,
+    refactor_family,
+    runtime,
+    setup_family,
+    smell,
+    sql_family,
+    surface,
+    tests_family,
+    token_family,
+)
 from eval_graders.finding_ids import grade_finding_ids
 
 GENERATOR = REPO_ROOT / "scripts" / "eval_fixture_gen.py"
@@ -2229,10 +2243,34 @@ def test_the_real_corpus_holds_generated_fixtures_from_every_clean_seed() -> Non
         {stem for stems in design.SEED_STEMS.values() for stem in stems}
         | {stem for stem, *_ in runtime._CORPUS}
         | {spec.stem for spec in tests_family.SEED_SPECS}
+        | {spec.stem for spec in smell.SEED_SPECS}
+        | {
+            seed.stem
+            for seeds in (js_design.JS_FP_SEEDS, js_design.COMPONENT_SEEDS)
+            for seed in seeds
+        }
         | {
             spec.stem
             for table in (surface._SECURITY_SITES, surface._DOC_SITES)
             for spec in surface.parse_sites(table)
+        }
+        | {spec.stem for spec in surface.parse_sites(a11y_family._A11Y_SITES)}
+        | set(provenance_family.seed_specs())
+        | {spec.stem for spec in surface.parse_sites(token_family._TOKEN_SITES)}
+        | {
+            spec.stem
+            for table in (
+                reactivity._REACT_SITES,
+                reactivity._VUE_SITES,
+                reactivity._ANGULAR_SITES,
+            )
+            for spec in reactivity.parse_sites(table)
+        }
+        | {spec.stem for spec in sql_family.parse_sites(sql_family._SQL_SITES)}
+        | {spec.stem for spec in setup_family.parse_sites(setup_family._SETUP_SITES)}
+        | {
+            spec.stem
+            for spec in refactor_family.parse_sites(refactor_family._REFACTOR_SITES)
         }
     )
 

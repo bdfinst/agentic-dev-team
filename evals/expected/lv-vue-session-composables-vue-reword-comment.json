@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-vue-session-composables-vue-reword-comment",
+  "description": "Generated from lv-vue-session-composables: wording of useSession.ts line 1 changed, meaning kept; a correct review reports nothing.",
+  "applicableAgents": [
+    "vue-reactivity-review"
+  ],
+  "agents": {
+    "vue-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vue-reword-comment",
+        "seed": "lv-vue-session-composables",
+        "note": "Label follows from the mutation: wording of useSession.ts line 1 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

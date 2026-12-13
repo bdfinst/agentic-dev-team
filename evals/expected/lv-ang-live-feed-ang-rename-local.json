@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-ang-live-feed-ang-rename-local",
+  "description": "Generated from lv-ang-live-feed: `idle` of LiveFeedComponent renamed to `idleTimer`; a correct review reports nothing.",
+  "applicableAgents": [
+    "angular-reactivity-review"
+  ],
+  "agents": {
+    "angular-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ang-rename-local",
+        "seed": "lv-ang-live-feed",
+        "note": "Label follows from the mutation: `idle` of LiveFeedComponent renamed to `idleTimer`. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

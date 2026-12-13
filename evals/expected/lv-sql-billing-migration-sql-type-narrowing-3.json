@@ -1,0 +1,61 @@
+{
+  "fixture": "lv-sql-billing-migration-sql-type-narrowing-3",
+  "description": "Generated from lv-sql-billing-migration: column type changed to one that holds fewer values at migrations/002_billing_expand.sql line 43; a correct review reports sql-type-narrowing-002_billing_expand-line-43.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sql-type-narrowing-002_billing_expand-line-43",
+          "anyOf": [
+            "narrow",
+            "truncat",
+            "shorter",
+            "smaller",
+            "fewer",
+            "out of range",
+            "data loss",
+            "lossy",
+            "shrink",
+            "reduc",
+            "sql.ddl.type-narrowing"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "migrations/002_billing_expand.sql",
+                "line": 43
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-type-narrowing:3",
+        "seed": "lv-sql-billing-migration",
+        "note": "Label follows from the mutation: column type changed to one that holds fewer values at migrations/002_billing_expand.sql line 43. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/sql-review.md § Detect."
+      }
+    }
+  }
+}
