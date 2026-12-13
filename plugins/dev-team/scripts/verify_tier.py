@@ -40,13 +40,18 @@ import re
 import sys
 from pathlib import Path
 
+_LIB_DIR = Path(__file__).resolve().parent / "lib"
+if str(_LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(_LIB_DIR))
+
+import agent_frontmatter
+
 # scripts/verify_tier.py -> scripts -> plugin root
 _PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 _AGENTS_DIR = _PLUGIN_ROOT / "agents"
 
 _VERIFY_MODEL_RE = re.compile(r"^\s*Verify-model\s*:\s*(\S+)\s*$", re.IGNORECASE)
 _VERIFY_EFFORT_RE = re.compile(r"^\s*Verify-effort\s*:\s*(\S+)\s*$", re.IGNORECASE)
-_FM_MODEL_RE = re.compile(r"^\s*model\s*:\s*(\S+)\s*$")
 _FM_EFFORT_RE = re.compile(r"^\s*effort\s*:\s*(\S+)\s*$")
 
 #: Same closed enums the official contract declares for `model:`/`effort:`
@@ -84,7 +89,7 @@ def resolve(text: str, agent: str = "") -> dict:
     frontmatter, body = _split(text)
     errors = []
 
-    discovery_model = _first(_FM_MODEL_RE, frontmatter) or "inherit"
+    discovery_model = agent_frontmatter.read_model(text) or "inherit"
     discovery_effort = _first(_FM_EFFORT_RE, frontmatter) or "inherit"
 
     verify_model = _first(_VERIFY_MODEL_RE, body)

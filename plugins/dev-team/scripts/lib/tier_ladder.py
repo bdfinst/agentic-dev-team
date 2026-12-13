@@ -6,18 +6,15 @@ a ladder tier can be escalated; `inherit` and full model IDs stay as declared.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
+
+import agent_frontmatter
 
 HAIKU = "haiku"
 SONNET = "sonnet"
 OPUS = "opus"
 
 LADDER: tuple[str, ...] = (HAIKU, SONNET, OPUS)
-
-_FRONTMATTER_DELIMITER = "---"
-_MODEL_LINE = re.compile(r"^model:\s*(?P<value>.*?)\s*$")
-_QUOTES = "\"'"
 
 
 @dataclass(frozen=True)
@@ -52,15 +49,7 @@ def parse_agent_model(agent_markdown: str) -> AgentModel:
 
     Raises ValueError when there is no frontmatter block or no `model:` line.
     """
-    lines = agent_markdown.splitlines()
-    if not lines or lines[0].strip() != _FRONTMATTER_DELIMITER:
-        raise ValueError("agent file has no frontmatter")
-    for line in lines[1:]:
-        if line.strip() == _FRONTMATTER_DELIMITER:
-            break
-        match = _MODEL_LINE.match(line)
-        if match:
-            declared = match.group("value").strip(_QUOTES)
-            if declared:
-                return AgentModel(declared)
-    raise ValueError("agent frontmatter has no model")
+    declared = agent_frontmatter.read_model(agent_markdown)
+    if declared is None:
+        raise ValueError("agent file has no frontmatter model")
+    return AgentModel(declared)
