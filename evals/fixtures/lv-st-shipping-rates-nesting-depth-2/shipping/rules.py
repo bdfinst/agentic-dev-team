@@ -39,7 +39,7 @@ def check_parcel(parcel: Parcel) -> list[str]:
 
 
 def base_total(parcels: list[Parcel]) -> float:
-    """Sum the weight-based charge of every shippable parcel."""
+    """Sum the weight-based charge of every served, weighed, non-oversized parcel."""
     total = 0.0
     for parcel in parcels:
         if not has_weight(parcel):

@@ -30,7 +30,7 @@ def check_item(item: Item) -> list[str]:
 
 
 def total_cases_to_order(warehouse: Warehouse) -> int:
-    """Sum the cases needed by every item below its reorder point."""
+    """Sum the cases needed by every orderable item with a case size that is below its reorder point."""
     total = 0
     for item in warehouse.items:
         if item.is_discontinued:

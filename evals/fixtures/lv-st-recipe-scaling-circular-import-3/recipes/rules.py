@@ -35,7 +35,7 @@ def check_ingredient(ingredient: Ingredient) -> list[str]:
 
 
 def shopping_total(recipe: Recipe, servings: int) -> float:
-    """Sum the scaled amounts of every required ingredient."""
+    """Sum the scaled amounts of every required ingredient that has an amount and a unit."""
     factor = servings / recipe.servings
     total = 0.0
     for ingredient in recipe.ingredients:
