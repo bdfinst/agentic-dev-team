@@ -26,7 +26,7 @@ STRONGER_BASELINE_RULE = (
 )
 # The interval of a rate with no finding case to measure it on: it says nothing.
 NO_EVIDENCE_INTERVAL = (0.0, 1.0)
-# What a clean case's trials say when the arm reported a finding: a match is a clean answer.
+# What a clean case's trials say when the arm reported an error or warning: a match is a clean answer.
 _FLIPPED = {TrialKind.MATCH: TrialKind.MISS, TrialKind.MISS: TrialKind.MATCH}
 
 
@@ -98,7 +98,7 @@ class _Case:
         return tuple(t for t in self.trials.get(arm, ()) if not t.superseded)
 
     def outcome(self, arm: str) -> CaseOutcome:
-        """The arm's outcome; on a clean case, caught means it reported a finding."""
+        """The arm's outcome; on a clean case, caught means it reported an error or warning."""
         kinds = [trial.kind for trial in self.live(arm)]
         if self.clean:
             kinds = [_FLIPPED.get(kind, kind) for kind in kinds]
@@ -257,10 +257,10 @@ def _catch_count(findings: Iterable[_Graded], arm: str) -> int:
 
 
 def _false_positive_count(cleans: Iterable[_Graded], arm: str) -> int:
-    """The clean cases the arm reported a finding on.
+    """The clean cases the arm reported an error or warning on.
 
     `_Case.outcome` flips a clean case, so a caught clean case is one the arm
-    reported a finding on.
+    reported an error or warning on.
     """
     return sum(1 for _case, outcomes in cleans if outcomes[arm] is CaseOutcome.CAUGHT)
 

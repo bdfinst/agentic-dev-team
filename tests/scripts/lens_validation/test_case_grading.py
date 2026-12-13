@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
 import pytest
 from eval_graders.finding_ids import grade_finding_ids
@@ -56,9 +58,22 @@ VERDICT_ENTRY = {
 }
 
 
-def grade(grading: case_grading.CaseGrading, issues: list[dict]) -> list[str]:
+def grade(
+    grading: case_grading.CaseGrading, issues: list[dict], status: str = "fail"
+) -> list[str]:
     """Grade `issues` the way every arm's trial is graded: by the case's shared spec."""
-    return grade_finding_ids(grading.spec, {"status": "fail", "issues": issues})
+    return grade_finding_ids(grading.spec, {"status": status, "issues": issues})
+
+
+def max_findings_failures(
+    grading: case_grading.CaseGrading, issues: list[dict], status: str = "fail"
+) -> list[str]:
+    """The `maxFindings` failures only: a clean case fails for these and nothing else."""
+    return [
+        fail
+        for fail in grade(grading, issues, status)
+        if fail.startswith("maxFindings")
+    ]
 
 
 def test_generalist_finding_in_its_own_words_matches_the_lens_case():
@@ -117,14 +132,16 @@ def test_keywords_alone_leave_the_severity_unconstrained():
     assert grade(grading, [{**ERROR_FINDING, "severity": "suggestion"}]) == []
 
 
-def test_pass_verdict_is_a_clean_case_where_any_finding_is_a_false_positive():
+def test_pass_verdict_is_a_clean_case_where_an_error_is_a_false_positive():
     grading = case_grading.grading_spec(
         LENS, {"agents": {LENS: {"expectedStatus": "pass"}}}
     )
 
     assert grading.expects_no_finding
     assert grade(grading, []) == []
-    assert grade(grading, [ERROR_FINDING]) != []
+    assert max_findings_failures(grading, [ERROR_FINDING]) == [
+        "maxFindings: expected at most 0, got 1"
+    ]
 
 
 def test_verdict_block_with_no_keywords_cannot_be_derived():
@@ -145,21 +162,79 @@ def test_a_finding_ids_block_with_no_expected_findings_is_a_clean_case():
     grading = case_grading.grading_spec(LENS, {"agents": {LENS: block}})
 
     assert grading.expects_no_finding
-    assert grade(grading, [ERROR_FINDING]) != []
+    assert max_findings_failures(grading, [ERROR_FINDING]) == [
+        "maxFindings: expected at most 0, got 1"
+    ]
 
 
-def test_a_clean_finding_ids_block_ignores_its_own_caps_so_any_finding_is_a_false_positive():
+def test_a_clean_block_overrides_its_own_caps_and_ignored_severities():
     block = {
         **LENS_CASE_ENTRY["agents"][LENS],
         "expectedFindingIds": [],
-        "maxFindings": 3,
-        "maxBySeverity": {"suggestion": 3},
+        "maxFindings": 5,
+        "maxBySeverity": {"error": 5, "warning": 5, "suggestion": 0},
+        "ignoreSeverities": ["error", "warning"],
     }
 
     grading = case_grading.grading_spec(LENS, {"agents": {LENS: block}})
 
-    assert grade(grading, [{**ERROR_FINDING, "severity": "suggestion"}]) != []
+    assert max_findings_failures(grading, [ERROR_FINDING]) == [
+        "maxFindings: expected at most 0, got 1"
+    ]
+    assert max_findings_failures(
+        grading, [{**ERROR_FINDING, "severity": "warning"}]
+    ) == ["maxFindings: expected at most 0, got 1"]
+    assert grade(grading, [{**ERROR_FINDING, "severity": "suggestion"}]) == []
     assert grade(grading, []) == []
+
+
+def test_a_clean_block_that_expects_status_pass_accepts_a_report_of_suggestions():
+    block = {
+        **LENS_CASE_ENTRY["agents"][LENS],
+        "expectedFindingIds": [],
+        "expectedStatus": "pass",
+    }
+    suggestion = {**ERROR_FINDING, "severity": "suggestion"}
+
+    grading = case_grading.grading_spec(LENS, {"agents": {LENS: block}})
+
+    assert grade(grading, [suggestion], status="warn") == []
+    assert grade(grading, [], status="pass") == []
+    assert max_findings_failures(grading, [ERROR_FINDING]) == [
+        "maxFindings: expected at most 0, got 1"
+    ]
+
+
+@pytest.mark.parametrize(
+    "severity", ["critical", "Warning", "high", None, ["warning"], {"level": "error"}]
+)
+def test_a_severity_the_contract_does_not_name_is_a_false_positive(severity):
+    grading = case_grading.grading_spec(
+        LENS, {"agents": {LENS: {"expectedStatus": "pass"}}}
+    )
+    finding = {**ERROR_FINDING, "severity": severity}
+
+    assert max_findings_failures(grading, [finding]) == [
+        "maxFindings: expected at most 0, got 1"
+    ]
+
+
+def test_a_clean_block_keeps_its_required_fields_and_is_not_modified():
+    block = {
+        **LENS_CASE_ENTRY["agents"][LENS],
+        "expectedFindingIds": [],
+        "maxFindings": 5,
+        "ignoreSeverities": ["error"],
+        "expectedStatus": "pass",
+    }
+    original = copy.deepcopy(block)
+
+    grading = case_grading.grading_spec(LENS, {"agents": {LENS: block}})
+
+    assert block == original
+    assert grade_finding_ids(grading.spec, {"status": "pass"}) == [
+        "requiredFields: the output lacks the 'issues' field its contract requires"
+    ]
 
 
 def test_a_finding_ids_block_with_expected_findings_is_not_clean():
@@ -168,12 +243,19 @@ def test_a_finding_ids_block_with_expected_findings_is_not_clean():
     assert not grading.expects_no_finding
 
 
-def test_a_suggestion_on_a_clean_case_is_a_false_positive():
+def test_a_suggestion_on_a_clean_case_is_not_a_false_positive():
     grading = case_grading.grading_spec(
         LENS, {"agents": {LENS: {"expectedStatus": "pass"}}}
     )
 
-    assert grade(grading, [{**ERROR_FINDING, "severity": "suggestion"}]) != []
+    assert grade(grading, [{**ERROR_FINDING, "severity": "suggestion"}]) == []
+    assert max_findings_failures(
+        grading, [{**ERROR_FINDING, "severity": "warning"}]
+    ) == ["maxFindings: expected at most 0, got 1"]
+    suggestion = {**ERROR_FINDING, "severity": "suggestion"}
+    assert max_findings_failures(grading, [suggestion, ERROR_FINDING]) == [
+        "maxFindings: expected at most 0, got 1"
+    ]
 
 
 def test_keywords_spread_over_two_findings_do_not_match():

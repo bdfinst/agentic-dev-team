@@ -44,8 +44,8 @@ GLOSSARY = (
     (
         "Caught on a clean case",
         (
-            "The arm reported a finding on a case that has none: a false positive, "
-            "not a catch"
+            "The arm reported an error or warning on a case that expects none: a "
+            "false positive, not a catch"
         ),
     ),
     (

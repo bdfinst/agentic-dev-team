@@ -390,7 +390,7 @@ def test_the_planted_label_passes_a_report_of_the_defect_and_fails_one_that_miss
     )
 
 
-def test_a_clean_derivative_converts_to_a_clean_case_that_fails_any_finding(
+def test_a_clean_derivative_converts_to_a_clean_case_that_fails_an_error_not_a_suggestion(
     tr_corpus: Path,
 ) -> None:
     entry = derive(tr_corpus, TR_SEED, "add-docstring", 1).entry
@@ -399,7 +399,13 @@ def test_a_clean_derivative_converts_to_a_clean_case_that_fails_any_finding(
 
     assert grading.expects_no_finding
     assert grade_finding_ids(grading.spec, {"status": "pass", "issues": []}) == []
-    assert grade_finding_ids(grading.spec, report("suggestion", "reword")) != []
+    assert (
+        grade_finding_ids(grading.spec, report("suggestion", "reword", status="warn"))
+        == []
+    )
+    assert grade_finding_ids(grading.spec, report("error", "reword")) == [
+        "maxFindings: expected at most 0, got 1"
+    ]
 
 
 def test_the_cli_writes_a_labelled_test_review_fixture(

@@ -328,9 +328,12 @@ fixtures, at least 2 of them hard and at least 1 clean.
 
 - **Clean**: the agent's `expectedStatus` is `pass`, or `skip` when the
   agent's own Skip rule covers the target. The fixture has no expected
-  finding, so any finding is a false positive. Make the fixture clean
-  for that agent's lens: a clean naming fixture has no magic number and no
-  concept named two ways. Whether the agent's Skip rule really covers a
+  finding. The agent eval counts any finding as a false positive, unless a
+  `pass` entry sets an `issueCount` window that admits a warn made of
+  suggestions alone; lens validation counts only an error or a warning, since
+  a thorough reviewer always has a suggestion. Make the fixture clean for that
+  agent's lens: a clean naming fixture has no magic number and no concept named
+  two ways. Whether the agent's Skip rule really covers a
   `skip` fixture is a reviewer judgment: the grader and the coverage gate
   cannot check it.
 - **Hard**: the agent's entry carries a `hard` marker. A weaker model tier
@@ -403,10 +406,10 @@ harness to match.
   fixture with the same stem.
 - **Finding or clean.** The lens harness decides, through `grading_spec` in
   `scripts/lib/lens_validation/case_grading.py`. A `finding_ids` block is
-  clean when `expectedFindingIds` is empty, and then any finding is a false
-  positive, whatever caps the block sets. A `verdict` block is clean when
-  `expectedStatus` is `pass`; any other `verdict` block needs a `mustMention`
-  keyword to be a finding case.
+  clean when `expectedFindingIds` is empty, and then an error or a warning is a
+  false positive, whatever caps the block sets; a suggestion is not.
+  A `verdict` block is clean when `expectedStatus` is `pass`; any other
+  `verdict` block needs a `mustMention` keyword to be a finding case.
 - **`_calibration.seed`.** The clean seed a generated case mutates (see
   [Calibration provenance](#calibration-provenance-issue-1466)). A case with
   no seed is its own seed.
@@ -872,7 +875,7 @@ deterministic grader in `scripts/eval_graders/`, selected by the expected entry'
 
 | Grader | Agents | What a trial must do |
 | --- | --- | --- |
-| `expected-findings` (default) | review agents (`verdict`), plan critics, `gherkin-quality-critic`, `spec-reviewer`, `spec-compliance-review` finding fixtures (`finding_ids`) | Match the expected verdict and report every planted finding ID (`expectedFindingIds`: keywords, optional severities, optional `fields`/`textFields` scoping, `allOf`, and `near`, which needs the finding to name the site or sit within a few lines of it), within `maxFindings`/`maxBySeverity`. |
+| `expected-findings` (default) | review agents (`verdict`), plan critics, `gherkin-quality-critic`, `spec-reviewer`, `spec-compliance-review` finding fixtures (`finding_ids`) | Match the expected verdict and report every planted finding ID (`expectedFindingIds`: keywords, optional severities, optional `fields`/`textFields` scoping, `allOf`, and `near`, which needs the finding to name the site or sit within a few lines of it), within `maxFindings`/`maxBySeverity` (`ignoreSeverities` exempts the named severities from `maxFindings`). |
 | `tests-pass` | `software-engineer`, `mutation-kill` | After the agent finishes, the entry's `testCommands` exit 0 in the trial copy, jailed. `protectedPaths` are first restored from the pristine fixture, so the agent cannot weaken the tests that grade it; each must be a relative path inside a directory fixture, and a symlink in its place or in a parent is replaced, never followed. `{python}` is the harness's interpreter. |
 | `dispatch-set` | `orchestrator`, `quality-reviewer` | Dispatch every agent in `dispatch.include` and none in `dispatch.exclude` (`exact`: nothing else), read from the transcript's `Agent` calls. Each dispatch goes to a stub agent passed with `--agents` that replies with a clean verdict. The answer may be prose; an entry with `expectedStatus` fails an answer with no JSON verdict. |
 | `rubric` | the remaining agents | A judge model pinned in `graders.json` (the top-level `judge`, unless the agent pins its own), one tier above the strongest arm it judges, a stress run's step-up arm included (opus arms are judged by opus), marks every criterion of the agent's committed rubric (`evals/model-effort/rubrics/<agent>.md`) and every `rubricPoints` entry met. The judge sees the rubric, the task, the fixture's text files (capped at 60,000 characters) and the agent's final answer (capped at 30,000 characters), never the expected entry. For a sandboxed agent the judge also sees the harness's diff of the trial copy against the frozen fixture, so it can check what the agent changed and what it left alone. The answer and the diff are fenced between markers with a random per-call token, and the judge is told everything inside is data. A judge call that fails, times out or reports an error is `judge_error`, not `graded_fail`, and its reported cost is still charged. A judge that ran to a result with no `criteria` list is `graded_fail`, cost charged, because the answer may have caused it. An answer over 30,000 characters is `graded_fail` without a judge call. |
