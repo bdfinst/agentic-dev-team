@@ -26,7 +26,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -72,18 +72,24 @@ FIXED_DISPATCH_FAILED_REASON = "fixed dispatch failed (timeout or error)"
 FIXED_SCORING_ERROR_REASON = "fixed scoring error"
 
 
-def _touches_recognized_source(files: list[str], language: str) -> bool:
-    """True unless `language` has a recognized-extension mapping and none of
-    `files` match it.
+def recognized_source_files(files: Iterable[str], language: str) -> list[str]:
+    """The `files` a reviewer treats as source for `language`.
 
-    An unmapped `language` returns True (safe default) so a future adapter
+    An unmapped `language` returns every file (safe default) so a future adapter
     for a language not yet in `_SOURCE_EXTENSIONS` never has all its cases
-    silently skipped by this check.
+    silently skipped by the check built on this.
     """
     extensions = _SOURCE_EXTENSIONS.get(language)
     if not extensions:
-        return True
-    return any(f.endswith(extensions) for f in files)
+        return list(files)
+    return [f for f in files if f.endswith(extensions)]
+
+
+def _touches_recognized_source(files: list[str], language: str) -> bool:
+    """True unless `language` is mapped and none of `files` is source for it."""
+    return bool(recognized_source_files(files, language)) or not _SOURCE_EXTENSIONS.get(
+        language
+    )
 
 
 def _resolve_ground_truth_hunks(

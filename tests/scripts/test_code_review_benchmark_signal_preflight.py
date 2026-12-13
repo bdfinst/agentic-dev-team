@@ -63,3 +63,23 @@ def test_report_counts_cases_that_fire_on_each_clock() -> None:
     assert signal_preflight.format_report(rows).endswith(
         "cases: 2; fire live: 0; fire as-of: 1"
     )
+
+
+def test_source_filter_keeps_only_the_languages_source_files() -> None:
+    files = ["History.md", "lib/a.js", "lib/b.mjs", "package.json"]
+    assert signal_preflight.runner.recognized_source_files(files, "javascript") == [
+        "lib/a.js",
+        "lib/b.mjs",
+    ]
+
+
+def test_source_filter_keeps_every_file_for_an_unmapped_language() -> None:
+    files = ["a.rs", "README.md"]
+    assert signal_preflight.runner.recognized_source_files(files, "rust") == files
+
+
+def test_skip_check_still_skips_only_a_mapped_language_with_no_source() -> None:
+    touches = signal_preflight.runner._touches_recognized_source
+    assert touches(["History.md"], "javascript") is False
+    assert touches(["lib/a.js"], "javascript") is True
+    assert touches(["README.md"], "rust") is True

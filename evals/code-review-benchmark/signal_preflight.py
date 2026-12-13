@@ -99,8 +99,9 @@ def preflight_case(
 ) -> dict[str, Any]:
     """One row: the case's source files and the signals each clock fires."""
     hunks = bugsjs_adapter.ground_truth(case, str(clone_dir))
-    extensions = runner._SOURCE_EXTENSIONS[case.language]
-    files = sorted({h.file for h in hunks if h.file.endswith(extensions)})
+    files = sorted(
+        runner.recognized_source_files({h.file for h in hunks}, case.language)
+    )
     row: dict[str, Any] = {"bug_id": case.bug_id, "files": files}
     if not files:
         return row | {"live": [], "as_of": [], "skipped": "no recognized source files"}
