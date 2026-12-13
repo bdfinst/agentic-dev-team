@@ -95,6 +95,7 @@ def test_preflight_case_fires_the_signals_on_the_buggy_commits_clock_only(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     repo = _tagged_repo(tmp_path)
+    # double-waiver: B1 — reads the BugsJS dataset checkout and its git history
     monkeypatch.setattr(
         signal_preflight.bugsjs_adapter,
         "ground_truth",
@@ -110,6 +111,7 @@ def test_preflight_case_skips_a_case_whose_fix_touches_no_source_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     repo = _tagged_repo(tmp_path)
+    # double-waiver: B1 — reads the BugsJS dataset checkout and its git history
     monkeypatch.setattr(
         signal_preflight.bugsjs_adapter,
         "ground_truth",
@@ -128,6 +130,7 @@ def test_preflight_case_skips_a_case_whose_fix_touches_no_source_file(
 def test_preflight_case_skips_a_case_with_no_ground_truth_hunks(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    # double-waiver: B1 — reads the BugsJS dataset checkout and its git history
     monkeypatch.setattr(
         signal_preflight.bugsjs_adapter, "ground_truth", lambda case, clone: []
     )
@@ -146,6 +149,7 @@ def test_ensure_clone_makes_no_git_call_for_an_existing_clone(
 ) -> None:
     (tmp_path / "clone" / ".git").mkdir(parents=True)
     calls: list[tuple[object, ...]] = []
+    # double-waiver: B1 — git clone talks to the network
     monkeypatch.setattr(
         signal_preflight.runner, "git_stdout", lambda *args, **kw: calls.append(args)
     )
@@ -162,6 +166,7 @@ def test_a_failed_clone_leaves_no_partial_clone_behind(
         (clone_dir / ".git").mkdir(parents=True)
         raise subprocess.TimeoutExpired("git", 1)
 
+    # double-waiver: B1 — git clone talks to the network
     monkeypatch.setattr(signal_preflight.runner, "git_stdout", killed_clone)
     with pytest.raises(subprocess.TimeoutExpired):
         signal_preflight.ensure_clone("https://example.invalid/x.git", clone_dir)
@@ -178,6 +183,7 @@ def test_a_failed_clone_keeps_the_empty_directory_the_caller_supplied(
         (clone_dir / ".git").mkdir()
         raise subprocess.TimeoutExpired("git", 1)
 
+    # double-waiver: B1 — git clone talks to the network
     monkeypatch.setattr(signal_preflight.runner, "git_stdout", killed_clone)
     with pytest.raises(subprocess.TimeoutExpired):
         signal_preflight.ensure_clone("https://example.invalid/x.git", clone_dir)
@@ -185,25 +191,28 @@ def test_a_failed_clone_keeps_the_empty_directory_the_caller_supplied(
     assert list(clone_dir.iterdir()) == []
 
 
-def test_fired_signal_ids_raises_when_the_signal_modules_fail_to_load(
+def _signals_dir(tmp_path: Path, source: str) -> Path:
+    directory = tmp_path / "signals"
+    directory.mkdir()
+    (directory / "broken.py").write_text(source, encoding="utf-8")
+    return directory
+
+
+def test_fired_signal_ids_raises_when_a_signal_module_fails_to_load(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(
-        signal_preflight.escalate_tier, "load_signals", lambda: ([], {"x": "boom"})
-    )
-    with pytest.raises(RuntimeError):
+    directory = _signals_dir(tmp_path, "raise ImportError('boom')\n")
+    monkeypatch.setenv("DEV_TEAM_TIER_SIGNALS_DIR", str(directory))
+    with pytest.raises(RuntimeError, match="failed to load"):
         signal_preflight.fired_signal_ids(tmp_path, ["a.js"], NOW, tmp_path)
 
 
 def test_fired_signal_ids_raises_when_a_signal_raises(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(
-        signal_preflight.escalate_tier,
-        "run_signals",
-        lambda signals, ctx: ([], {"churn": "boom"}),
-    )
-    with pytest.raises(RuntimeError):
+    source = "def boom(ctx):\n    raise ValueError('boom')\n\nSIGNALS = [boom]\n"
+    monkeypatch.setenv("DEV_TEAM_TIER_SIGNALS_DIR", str(_signals_dir(tmp_path, source)))
+    with pytest.raises(RuntimeError, match="raised"):
         signal_preflight.fired_signal_ids(tmp_path, ["a.js"], NOW, tmp_path)
 
 
@@ -216,15 +225,18 @@ def test_main_preflights_only_the_requested_bugs_and_prints_the_report(
         SimpleNamespace(bug_id=bug, extra={"repo_url": "https://example.invalid/x.git"})
         for bug in ("1", "2")
     ]
+    # double-waiver: B1 — reads the BugsJS dataset checkout
     monkeypatch.setattr(
         signal_preflight.bugsjs_adapter, "list_bugs", lambda project, home: cases
     )
     cloned: list[Path] = []
+    # double-waiver: B1 — ensure_clone clones a project over the network
     monkeypatch.setattr(
         signal_preflight,
         "ensure_clone",
         lambda url, clone_dir: cloned.append(clone_dir),
     )
+    # double-waiver: B3 — preflight_case checks out a full project history per case
     monkeypatch.setattr(
         signal_preflight,
         "preflight_case",
@@ -258,6 +270,7 @@ def test_ensure_clone_refuses_a_non_empty_directory_that_is_not_a_clone(
 def test_main_exits_2_when_the_project_has_no_cases(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    # double-waiver: B1 — reads the BugsJS dataset checkout
     monkeypatch.setattr(signal_preflight.bugsjs_adapter, "list_bugs", lambda *a: [])
     status = signal_preflight.main(["--dataset", "bugsjs", "--project", "Express"])
     assert status == 2
@@ -268,6 +281,7 @@ def test_main_exits_2_when_the_project_has_no_repository_url(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     case = SimpleNamespace(bug_id="1", extra={})
+    # double-waiver: B1 — reads the BugsJS dataset checkout
     monkeypatch.setattr(signal_preflight.bugsjs_adapter, "list_bugs", lambda *a: [case])
     status = signal_preflight.main(["--dataset", "bugsjs", "--project", "Express"])
     assert status == 2

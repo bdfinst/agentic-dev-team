@@ -117,8 +117,10 @@ def ensure_clone(repo_url: str, clone_dir: Path) -> None:
     """Clone `repo_url` once; a later run reuses the clone."""
     if (clone_dir / ".git").is_dir():
         return
-    existed = clone_dir.exists()
-    if existed and (not clone_dir.is_dir() or any(clone_dir.iterdir())):
+    dir_existed_before_clone = clone_dir.exists()
+    if dir_existed_before_clone and (
+        not clone_dir.is_dir() or any(clone_dir.iterdir())
+    ):
         raise RuntimeError(f"{clone_dir} exists and is not an empty directory")
     clone_dir.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -133,13 +135,13 @@ def ensure_clone(repo_url: str, clone_dir: Path) -> None:
         )
     except BaseException:
         # A killed clone leaves a partial `.git` that the next run would reuse.
-        _remove_partial_clone(clone_dir, keep_directory=existed)
+        _remove_partial_clone(clone_dir, should_keep_directory=dir_existed_before_clone)
         raise
 
 
-def _remove_partial_clone(clone_dir: Path, keep_directory: bool) -> None:
+def _remove_partial_clone(clone_dir: Path, should_keep_directory: bool) -> None:
     """Remove what a failed clone left; keep a directory the caller supplied."""
-    if not keep_directory:
+    if not should_keep_directory:
         shutil.rmtree(clone_dir, ignore_errors=True)
         return
     for entry in clone_dir.iterdir():

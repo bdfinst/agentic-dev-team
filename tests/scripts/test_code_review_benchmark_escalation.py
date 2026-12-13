@@ -803,6 +803,7 @@ def test_scoped_review_dir_falls_back_to_a_plain_copy_when_git_is_unusable(
     def failing_git(*args: Any, **kwargs: Any) -> None:
         raise subprocess.CalledProcessError(128, "git")
 
+    # double-waiver: B1 — _run_process wraps the git subprocess
     monkeypatch.setattr(runner, "_run_process", failing_git)
     scoped = runner._scoped_review_dir("fix-only", str(checkout), ["keep.js"])
     assert scoped is not None
@@ -845,6 +846,7 @@ def test_a_failed_clone_leaves_no_scoped_dir_behind(
             raise subprocess.CalledProcessError(128, cmd)
         return real_run(cmd, **kwargs)
 
+    # double-waiver: B1 — _run_process wraps the git subprocess
     monkeypatch.setattr(runner, "_run_process", fail_on_clone)
     with pytest.raises(subprocess.CalledProcessError):
         runner._build_scoped_repo(str(checkout), ["keep.js"])
