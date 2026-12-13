@@ -23,7 +23,7 @@ def has_weight(parcel: Parcel) -> bool:
     return parcel.weight_kg > 0
 
 
-def is_served(parcel: Parcel) -> bool:
+def has_zone_rate(parcel: Parcel) -> bool:
     """Return whether the parcel's zone has a rate."""
     return parcel.zone in ZONE_RATES
 
@@ -33,7 +33,7 @@ def check_parcel(parcel: Parcel) -> list[str]:
     problems = []
     if not has_weight(parcel):
         problems.append("weight must be positive")
-    if not is_served(parcel):
+    if not has_zone_rate(parcel):
         problems.append(f"zone {parcel.zone} is not served")
     return problems
 
@@ -44,7 +44,7 @@ def base_total(parcels: list[Parcel]) -> float:
     for parcel in parcels:
         if not has_weight(parcel):
             continue
-        if not is_served(parcel):
+        if not has_zone_rate(parcel):
             continue
         if parcel.is_oversized:
             continue
@@ -56,7 +56,7 @@ def count_surcharged(parcels: list[Parcel]) -> int:
     """Count the shippable parcels that carry a handling surcharge."""
     count = 0
     for parcel in parcels:
-        if is_served(parcel):
+        if has_zone_rate(parcel):
             if has_weight(parcel):
                 if parcel.is_fragile or parcel.is_oversized:
                     count += 1
