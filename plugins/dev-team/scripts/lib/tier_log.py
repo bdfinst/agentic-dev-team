@@ -23,6 +23,7 @@ import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import NamedTuple
 
 _HOOKS_LIB_DIR = Path(__file__).resolve().parents[2] / "hooks" / "lib"
 if str(_HOOKS_LIB_DIR) not in sys.path:
@@ -43,12 +44,12 @@ DECISION_KEYS = (
     "task_type",
     "dispatch_key",
     "agent",
-    "start",
-    "dispatch",
+    "start_tier",
+    "dispatch_tier",
     "failed_attempt_tier",
     "escalatable",
-    "escalation",
-    "outcome",
+    "mode",
+    "verdict",
     "signals",
     "signal_errors",
 )
@@ -63,6 +64,31 @@ _KIND_BY_KEYS = {
 
 
 GIT_TIMEOUT_SECONDS = 10
+
+DISPATCH_KEY_SEPARATOR = ":"
+
+
+class DispatchKey(NamedTuple):
+    """The key of one dispatch: its run, its agent, and its 1-based number
+    among that agent's dispatches in the run."""
+
+    run_id: str
+    agent: str
+    number: int
+
+
+def format_dispatch_key(key: DispatchKey) -> str:
+    return DISPATCH_KEY_SEPARATOR.join((key.run_id, key.agent, str(key.number)))
+
+
+def parse_dispatch_key(text: str) -> DispatchKey | None:
+    """The key `text` spells (`<run_id>:<agent>:<n>`), or None when it is not one.
+    The run ID may hold the separator; the agent name and the number may not."""
+    head, _, number = text.rpartition(DISPATCH_KEY_SEPARATOR)
+    run_id, _, agent = head.rpartition(DISPATCH_KEY_SEPARATOR)
+    if not (run_id and agent and number.isascii() and number.isdecimal()):
+        return None
+    return DispatchKey(run_id, agent, int(number)) if int(number) >= 1 else None
 
 
 def resolve_root(root: Path | None = None, cwd: Path | str | None = None) -> Path:

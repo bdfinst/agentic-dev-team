@@ -6,7 +6,7 @@ Reads the tier log (`.claude/metrics/model-tiers.jsonl`) and the cost log
 - fire rate: decide rows where the signal fired / decide rows. Rows written
   with escalation off (shadow rows) are counted and reported apart from live
   rows, so a signal's live rate is not diluted by dispatches that never moved.
-- tiers: each `start -> dispatch` pair seen on live rows where it fired.
+- tiers: each `start_tier -> dispatch_tier` pair seen on live rows where it fired.
 - escalated-attempt pass rate: of the dispatches the signal raised, the share
   whose next attempt (the next outcome row of the same run and task type)
   passed. `n/a` when no raised dispatch has a next attempt.
@@ -56,7 +56,7 @@ COST_LOG_RELPATH = Path(".claude") / "metrics" / "cost-metering.jsonl"
 DEFAULT_PRICING = _PLUGIN_DIR / "knowledge" / "model-pricing.json"
 NOT_AVAILABLE = "n/a"
 TIER_ARROW = "->"
-# The last `:` part of a task type the build side writes (`<agent>:build`,
+# The kinds of task type the build side writes (`<agent>:build`,
 # `<agent>:test-writing`); `/code-review` writes `<agent>:code-review`.
 BUILD_TASK_KINDS = (contract.DISPATCH_BUILD, contract.TEST_WRITING_TASK_TYPE)
 USAGE_FIELDS = (
@@ -73,7 +73,7 @@ def _is_other_skill_row(row: dict) -> bool:
     return (
         tier_log.row_kind(row) in (tier_log.KIND_DECISION, tier_log.KIND_OUTCOME)
         and isinstance(task_type, str)
-        and task_type.rsplit(":", 1)[-1] not in BUILD_TASK_KINDS
+        and contract.task_kind(task_type) not in BUILD_TASK_KINDS
     )
 
 
@@ -83,7 +83,9 @@ def _is_usable_decision(row: dict) -> bool:
         isinstance(signals, list)
         and all(isinstance(s, dict) and isinstance(s.get("id"), str) for s in signals)
         and all(isinstance(row[k], str) for k in ("run_id", "task_type", "agent"))
-        and all(isinstance(row[k], str) for k in ("start", "dispatch", "escalation"))
+        and all(
+            isinstance(row[k], str) for k in ("start_tier", "dispatch_tier", "mode")
+        )
     )
 
 
@@ -143,12 +145,14 @@ def _agent_usage_totals(usage_by_transcript: list[dict], agent: str) -> Counter 
     return totals if found else None
 
 
-def _mean_usage_by_agent(cost_rows: list[dict], decisions: Counter) -> dict[str, dict]:
+def _mean_usage_by_agent(
+    cost_rows: list[dict], dispatches_by_agent: Counter
+) -> dict[str, dict]:
     """Per agent, its mean per-dispatch usage: the usage the cost log holds for
     the agent (last row of each transcript) over the agent's decide rows."""
     usage_by_transcript = _latest_usage_by_transcript(cost_rows)
     means: dict[str, dict] = {}
-    for agent, dispatches in decisions.items():
+    for agent, dispatches in dispatches_by_agent.items():
         totals = _agent_usage_totals(usage_by_transcript, agent)
         if totals is not None:
             means[agent] = {f: totals[f] / dispatches for f in USAGE_FIELDS}
@@ -157,8 +161,8 @@ def _mean_usage_by_agent(cost_rows: list[dict], decisions: Counter) -> dict[str,
 
 def _added_cost(decision: dict, means: dict[str, dict], pricing: dict) -> float | None:
     usage = means.get(decision["agent"])
-    start_rate = rate(pricing, decision["start"])
-    dispatch_rate = rate(pricing, decision["dispatch"])
+    start_rate = rate(pricing, decision["start_tier"])
+    dispatch_rate = rate(pricing, decision["dispatch_tier"])
     if usage is None or start_rate is None or dispatch_rate is None:
         return None
     return cost(usage, dispatch_rate, pricing) - cost(usage, start_rate, pricing)
@@ -184,7 +188,7 @@ def build_report(
     rows = [r for r in rows if not _is_other_skill_row(r)]
     pairs = pair_follow_ups(rows)
     decisions = [decision for decision, _ in pairs]
-    live = [d for d in decisions if d["escalation"] == contract.ESCALATION_ON]
+    live = [d for d in decisions if d["mode"] == contract.MODE_ON]
     means = _mean_usage_by_agent(cost_rows, Counter(d["agent"] for d in decisions))
 
     signals: dict[str, dict] = {}
@@ -205,15 +209,16 @@ def build_report(
         )
 
     for decision, outcome in pairs:
-        is_live = decision["escalation"] == contract.ESCALATION_ON
+        is_live = decision["mode"] == contract.MODE_ON
         for signal_id in {s["id"] for s in decision["signals"]}:
             item = entry(signal_id)
             if not is_live:
                 item["shadow_fired"] += 1
                 continue
             item["fired"] += 1
-            item["tiers"][f"{decision['start']}{TIER_ARROW}{decision['dispatch']}"] += 1
-            if decision["dispatch"] == decision["start"]:
+            pair = f"{decision['start_tier']}{TIER_ARROW}{decision['dispatch_tier']}"
+            item["tiers"][pair] += 1
+            if decision["dispatch_tier"] == decision["start_tier"]:
                 continue
             item["escalated"] += 1
             item["costs"].append(_added_cost(decision, means, pricing))
@@ -254,7 +259,7 @@ def build_report(
     }
 
 
-def _format(value: float | None, template: str) -> str:
+def _format_or_na(value: float | None, template: str) -> str:
     return NOT_AVAILABLE if value is None else template.format(value)
 
 
@@ -271,9 +276,9 @@ def render_text(report: dict) -> str:
     ]
     for item in report["signals"]:
         tiers = ", ".join(f"{pair} x{n}" for pair, n in item["tiers"].items())
-        fire = _format(item["fire_rate"], "{:.0%}")
-        shadow = _format(item["shadow_fire_rate"], "{:.0%}")
-        passed = _format(item["pass_rate"], "{:.0%}")
+        fire = _format_or_na(item["fire_rate"], "{:.0%}")
+        shadow = _format_or_na(item["shadow_fire_rate"], "{:.0%}")
+        passed = _format_or_na(item["pass_rate"], "{:.0%}")
         live_part = f"({item['fired']}/{census['live']} live)"
         shadow_part = f"({item['shadow_fired']}/{census['shadow']})"
         lines += [
@@ -282,7 +287,7 @@ def render_text(report: dict) -> str:
             f"  fire rate: {fire} {live_part}; shadow {shadow} {shadow_part}",
             f"  tiers: {tiers or NOT_AVAILABLE}",
             f"  escalated-attempt pass rate: {passed} ({item['passes']}/{item['attempts']})",
-            f"  added cost (est.): {_format(item['added_cost_usd'], '${:.4f}')}",
+            f"  added cost (est.): {_format_or_na(item['added_cost_usd'], '${:.4f}')}",
         ]
     return "\n".join(lines) + "\n"
 

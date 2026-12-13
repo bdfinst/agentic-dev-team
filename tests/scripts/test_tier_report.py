@@ -52,9 +52,9 @@ def decision(
     run_id: str,
     signals: list[str],
     *,
-    start: str = "sonnet",
-    dispatch: str = "opus",
-    escalation: str = "on",
+    start_tier: str = "sonnet",
+    dispatch_tier: str = "opus",
+    mode: str = "on",
     agent: str = AGENT,
     task_type: str = TASK,
     ignored: bool = False,
@@ -65,18 +65,18 @@ def decision(
         "task_type": task_type,
         "dispatch_key": f"{run_id}:{agent}:1",
         "agent": agent,
-        "start": start,
-        "dispatch": dispatch,
+        "start_tier": start_tier,
+        "dispatch_tier": dispatch_tier,
         "failed_attempt_tier": None,
         "escalatable": not ignored,
-        "escalation": escalation,
-        "outcome": "ok",
+        "mode": mode,
+        "verdict": "ok",
         "signals": [
             {
                 "id": s,
                 "kind": "step",
                 "evidence": "",
-                "shadow": escalation != "on",
+                "shadow": mode != "on",
                 "ignored": ignored,
             }
             for s in signals
@@ -157,9 +157,9 @@ def build_log() -> list[dict]:
         outcome("r1", "pass"),
         decision("r2", ["large-change", "prior-failure"]),
         outcome("r2", "fail"),
-        decision("r3", [], dispatch="sonnet"),
+        decision("r3", [], dispatch_tier="sonnet"),
         outcome("r3", "pass"),
-        decision("r4", ["large-change"], dispatch="sonnet", escalation="off"),
+        decision("r4", ["large-change"], dispatch_tier="sonnet", mode="off"),
         recorder("r1:software-engineer:1"),
     ]
 
@@ -253,9 +253,7 @@ def test_rows_of_other_skills_are_excluded_and_counted_apart() -> None:
 
 
 def test_signal_with_only_shadow_rows_has_no_live_rate() -> None:
-    only_shadow = [
-        decision("r1", ["large-change"], dispatch="sonnet", escalation="off")
-    ]
+    only_shadow = [decision("r1", ["large-change"], dispatch_tier="sonnet", mode="off")]
 
     large = signal(report_of(only_shadow), "large-change")
 
@@ -266,7 +264,7 @@ def test_signal_with_only_shadow_rows_has_no_live_rate() -> None:
 
 def test_report_lists_the_start_and_dispatch_tier_of_each_decide_row() -> None:
     rows = [
-        decision("r1", ["large-change"], start="sonnet", dispatch="opus"),
+        decision("r1", ["large-change"], start_tier="sonnet", dispatch_tier="opus"),
         recorder("r1:software-engineer:1"),  # unrelated row kinds are present
         outcome("other-run", "pass", task_type="x:y"),
     ]
@@ -278,9 +276,9 @@ def test_report_lists_the_start_and_dispatch_tier_of_each_decide_row() -> None:
 
 def test_tiers_count_each_start_dispatch_pair() -> None:
     rows = [
-        decision("r1", ["large-change"], start="sonnet", dispatch="opus"),
-        decision("r2", ["large-change"], start="sonnet", dispatch="opus"),
-        decision("r3", ["large-change"], start="haiku", dispatch="sonnet"),
+        decision("r1", ["large-change"], start_tier="sonnet", dispatch_tier="opus"),
+        decision("r2", ["large-change"], start_tier="sonnet", dispatch_tier="opus"),
+        decision("r3", ["large-change"], start_tier="haiku", dispatch_tier="sonnet"),
     ]
 
     assert signal(report_of(rows), "large-change")["tiers"] == {
@@ -343,7 +341,7 @@ def test_only_the_first_outcome_after_a_decision_is_its_attempt() -> None:
 
 def test_a_signal_that_did_not_raise_the_dispatch_is_not_an_escalated_attempt() -> None:
     rows = [
-        decision("r1", ["large-change"], start="opus", dispatch="opus"),
+        decision("r1", ["large-change"], start_tier="opus", dispatch_tier="opus"),
         outcome("r1", "pass"),
     ]
 
@@ -357,7 +355,7 @@ def test_a_signal_that_did_not_raise_the_dispatch_is_not_an_escalated_attempt() 
 def test_an_ignored_signal_counts_as_fired_but_never_raised_the_dispatch() -> None:
     # A non-escalatable agent: the signal fires, the dispatch stays at start.
     rows = [
-        decision("r1", ["large-change"], dispatch="sonnet", ignored=True),
+        decision("r1", ["large-change"], dispatch_tier="sonnet", ignored=True),
         outcome("r1", "pass"),
     ]
 
@@ -407,7 +405,9 @@ def test_one_raised_dispatch_without_cost_data_makes_the_signal_cost_none() -> N
 
 
 def test_added_cost_is_none_when_a_tier_has_no_price() -> None:
-    rows = [decision("r1", ["large-change"], start="haiku", dispatch="sonnet")]
+    rows = [
+        decision("r1", ["large-change"], start_tier="haiku", dispatch_tier="sonnet")
+    ]
 
     assert signal(report_of(rows), "large-change")["added_cost_usd"] is None
 

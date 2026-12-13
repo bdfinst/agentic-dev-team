@@ -12,6 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 _HOOKS_DIR = Path(__file__).resolve().parents[2] / "hooks"
 if str(_HOOKS_DIR) not in sys.path:
     sys.path.insert(0, str(_HOOKS_DIR))
@@ -207,6 +209,13 @@ def test_blank_key_marker_writes_nothing(tmp_path):
     )
 
 
+@pytest.mark.parametrize(
+    "key", ["not-a-key", "run-1:agent", "run-1:agent:0", "run-1:agent:x"]
+)
+def test_a_marker_whose_value_is_not_a_dispatch_key_writes_nothing(tmp_path, key):
+    assert _run(tmp_path, [_dispatch_row(key=key), _read("r")]) is None
+
+
 def test_garbage_stdin_exits_zero_and_writes_nothing(tmp_path):
     proc = subprocess.run(
         [sys.executable, str(_HOOK_PY)],
@@ -346,5 +355,5 @@ def test_a_transcript_with_no_marker_is_not_loaded_in_full(tmp_path, monkeypatch
     monkeypatch.setattr(
         recorder.subagent_transcript, "read_transcript_records", fail_on_full_load
     )
-    recorder.process({"transcript_path": str(transcript), "cwd": str(tmp_path)})
+    recorder.record_dispatch({"transcript_path": str(transcript), "cwd": str(tmp_path)})
     assert not (tmp_path / _LOG_REL).exists()

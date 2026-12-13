@@ -275,7 +275,8 @@ def validate_escalations(aggregate) -> list[str]:
 
     The key is always present (an empty list when no tier signal fired). Each
     entry names the reviewing ``agentName``, the ``signals`` that fired (a
-    non-empty list of ids), and both tiers: ``startTier`` (the frontmatter
+    non-empty list of signal ids, strings: the report keeps the ids, not the
+    ``{id, evidence}`` objects the tier log holds), and both tiers: ``startTier`` (the frontmatter
     tier) and ``dispatchTier`` (the tier the dispatch ran at); the two always
     differ, since a dispatch at its frontmatter tier has no entry.
 
@@ -301,11 +302,11 @@ def validate_escalations(aggregate) -> list[str]:
             value = entry.get(field)
             if not isinstance(value, str) or not value:
                 errors.append(f"escalations[{i}].{field} missing or not a string")
-        signals = entry.get("signals")
+        signal_ids = entry.get("signals")
         if not (
-            isinstance(signals, list)
-            and signals
-            and all(isinstance(sig, str) and sig for sig in signals)
+            isinstance(signal_ids, list)
+            and signal_ids
+            and all(isinstance(sig_id, str) and sig_id for sig_id in signal_ids)
         ):
             errors.append(f"escalations[{i}].signals missing or not a list of ids")
         start, dispatch = entry.get("startTier"), entry.get("dispatchTier")

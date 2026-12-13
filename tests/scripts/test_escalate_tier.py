@@ -133,12 +133,12 @@ def _decision_row(**overrides: object) -> dict:
         "task_type": "software-engineer:build",
         "dispatch_key": "run-1:software-engineer:1",
         "agent": "software-engineer",
-        "start": SONNET,
-        "dispatch": OPUS,
+        "start_tier": SONNET,
+        "dispatch_tier": OPUS,
         "failed_attempt_tier": None,
         "escalatable": True,
-        "escalation": "on",
-        "outcome": "ok",
+        "mode": "on",
+        "verdict": "ok",
         "signals": [
             {
                 "id": "security-path",
@@ -522,9 +522,9 @@ def _out(done: subprocess.CompletedProcess, expected: int = EXIT_OK) -> dict:
 def test_no_fired_signal_dispatches_the_frontmatter_tier(ws: Workspace) -> None:
     done = ws.decide(ws.agent("eng", SONNET))
     out = _out(done)
-    assert (out["dispatch"], out["signals"], out["escalation"]) == (SONNET, [], "on")
+    assert (out["dispatch_tier"], out["signals"], out["mode"]) == (SONNET, [], "on")
     [row] = ws.rows(tier_log.KIND_DECISION)
-    assert (row["dispatch"], row["signals"], row["outcome"]) == (SONNET, [], "ok")
+    assert (row["dispatch_tier"], row["signals"], row["verdict"]) == (SONNET, [], "ok")
 
 
 def test_every_decision_row_carries_the_full_schema_and_a_counted_dispatch_key(
@@ -556,26 +556,26 @@ def test_each_step_signal_raises_one_tier_capped_at_opus(
     for n in range(fired):
         ws.signal(f"step_{n}")
     out = _out(ws.decide(ws.agent("eng", start)))
-    assert out["dispatch"] == dispatch
+    assert out["dispatch_tier"] == dispatch
     assert [s["id"] for s in out["signals"]] == [f"step_{n}" for n in range(fired)]
 
 
 def test_a_floor_sets_a_tier_instead_of_a_step(ws: Workspace) -> None:
     ws.signal("security_path", kind=contract.KIND_FLOOR, tier=OPUS)
-    assert _out(ws.decide(ws.agent("eng", SONNET)))["dispatch"] == OPUS
+    assert _out(ws.decide(ws.agent("eng", SONNET)))["dispatch_tier"] == OPUS
 
 
 def test_a_floor_below_the_frontmatter_tier_never_lowers_the_dispatch(
     ws: Workspace,
 ) -> None:
     ws.signal("low_floor", kind=contract.KIND_FLOOR, tier=SONNET)
-    assert _out(ws.decide(ws.agent("eng", OPUS)))["dispatch"] == OPUS
+    assert _out(ws.decide(ws.agent("eng", OPUS)))["dispatch_tier"] == OPUS
 
 
 def test_a_step_and_a_floor_combine_by_maximum_not_by_sum(ws: Workspace) -> None:
     ws.signal("one_up")
     ws.signal("floor_sonnet", kind=contract.KIND_FLOOR, tier=SONNET)
-    assert _out(ws.decide(ws.agent("eng", HAIKU)))["dispatch"] == SONNET
+    assert _out(ws.decide(ws.agent("eng", HAIKU)))["dispatch_tier"] == SONNET
 
 
 def test_a_failed_attempt_base_raises_from_the_failed_tier_not_the_start(
@@ -583,7 +583,7 @@ def test_a_failed_attempt_base_raises_from_the_failed_tier_not_the_start(
 ) -> None:
     ws.signal("retry_up", base=contract.BASE_FAILED_ATTEMPT)
     out = _out(ws.decide(ws.agent("eng", HAIKU), "--failed-attempt-tier", SONNET))
-    assert out["dispatch"] == OPUS
+    assert out["dispatch_tier"] == OPUS
 
 
 def test_the_dispatch_is_the_highest_tier_across_bases(ws: Workspace) -> None:
@@ -591,7 +591,7 @@ def test_the_dispatch_is_the_highest_tier_across_bases(ws: Workspace) -> None:
     ws.signal("start_up_2")
     ws.signal("retry_up", base=contract.BASE_FAILED_ATTEMPT)
     out = _out(ws.decide(ws.agent("eng", HAIKU), "--failed-attempt-tier", HAIKU))
-    assert out["dispatch"] == OPUS  # start base: haiku+2; retry base: haiku+1
+    assert out["dispatch_tier"] == OPUS  # start base: haiku+2; retry base: haiku+1
 
 
 @pytest.mark.parametrize("declared", ["inherit", "claude-opus-4-1-20250805"])
@@ -601,14 +601,14 @@ def test_inherit_and_full_model_ids_are_never_changed(
     ws.signal("security_path", kind=contract.KIND_FLOOR, tier=OPUS)
     ws.signal("too_big", kind=contract.KIND_STOP)
     out = _out(ws.decide(ws.agent("eng", declared)))
-    assert (out["dispatch"], out["start"], out["escalatable"]) == (
+    assert (out["dispatch_tier"], out["start_tier"], out["escalatable"]) == (
         declared,
         declared,
         False,
     )
     assert out["signals"] == []
     [row] = ws.rows(tier_log.KIND_DECISION)
-    assert row["outcome"] == "ok"
+    assert row["verdict"] == "ok"
     assert [(s["id"], s["ignored"]) for s in row["signals"]] == [
         ("security_path", True),
         ("too_big", True),
@@ -630,14 +630,14 @@ def test_only_the_exact_value_on_turns_escalation_on(
 ) -> None:
     ws.signal("one_up")
     out = _out(ws.decide(ws.agent("eng", SONNET), escalation=value))
-    assert (out["dispatch"], out["escalation"]) == (dispatch, state)
+    assert (out["dispatch_tier"], out["mode"]) == (dispatch, state)
     assert len(ws.rows(tier_log.KIND_DECISION)) == 1
 
 
 def test_off_records_would_have_fired_signals_as_shadow(ws: Workspace) -> None:
     ws.signal("large_change", evidence="12 files")
     out = _out(ws.decide(ws.agent("eng", SONNET), escalation=None))
-    assert (out["dispatch"], out["start"]) == (SONNET, SONNET)
+    assert (out["dispatch_tier"], out["start_tier"]) == (SONNET, SONNET)
     [row] = ws.rows(tier_log.KIND_DECISION)
     [logged] = row["signals"]
     assert (logged["id"], logged["shadow"], logged["ignored"]) == (
@@ -670,7 +670,7 @@ def test_a_raising_signal_is_skipped_logged_and_the_others_still_apply(
     )
     ws.signal("one_up")
     out = _out(ws.decide(ws.agent("eng", HAIKU)))
-    assert out["dispatch"] == SONNET
+    assert out["dispatch_tier"] == SONNET
     [row] = ws.rows(tier_log.KIND_DECISION)
     [error] = row["signal_errors"]
     assert error["id"] == "broken"
@@ -682,7 +682,7 @@ def test_a_floor_signal_with_no_ladder_tier_is_skipped_as_an_error(
 ) -> None:
     ws.signal("bad_floor", kind=contract.KIND_FLOOR, tier=None)
     out = _out(ws.decide(ws.agent("eng", SONNET)))
-    assert out["dispatch"] == SONNET
+    assert out["dispatch_tier"] == SONNET
     assert [e["id"] for e in ws.rows(tier_log.KIND_DECISION)[0]["signal_errors"]] == [
         "bad_floor"
     ]
@@ -697,7 +697,7 @@ def test_a_stop_exits_3_naming_the_input_size_when_on(ws: Workspace) -> None:
     assert "900000" in done.stdout
     assert "900000" in done.stderr
     [row] = ws.rows(tier_log.KIND_DECISION)
-    assert (row["outcome"], row["dispatch"]) == ("stop", SONNET)
+    assert (row["verdict"], row["dispatch_tier"]) == ("stop", SONNET)
 
 
 def test_a_stop_dispatches_at_the_start_tier_with_exit_0_when_off(
@@ -707,7 +707,7 @@ def test_a_stop_dispatches_at_the_start_tier_with_exit_0_when_off(
     done = ws.decide(ws.agent("eng", SONNET), escalation=None)
     assert done.returncode == EXIT_OK
     [row] = ws.rows(tier_log.KIND_DECISION)
-    assert (row["outcome"], row["dispatch"]) == ("ok", SONNET)
+    assert (row["verdict"], row["dispatch_tier"]) == ("ok", SONNET)
     assert row["signals"][0]["shadow"] is True
 
 
@@ -745,19 +745,22 @@ def test_signals_read_the_evidence_dir_the_caller_names(
             "a.py",
         )
     )
-    assert (out["dispatch"], out["signals"][0]["evidence"]) == (SONNET, "('a.py',)")
+    assert (out["dispatch_tier"], out["signals"][0]["evidence"]) == (
+        SONNET,
+        "('a.py',)",
+    )
 
 
 def test_a_verifier_base_raises_from_the_failed_tier(ws: Workspace) -> None:
     ws.signal("verifier_up", base=contract.BASE_VERIFIER)
     out = _out(ws.decide(ws.agent("eng", "haiku"), "--failed-attempt-tier", "sonnet"))
-    assert out["dispatch"] == "opus"
+    assert out["dispatch_tier"] == "opus"
 
 
 def test_off_records_a_would_have_fired_floor_as_shadow(ws: Workspace) -> None:
     ws.signal("security_path", kind=contract.KIND_FLOOR, tier="opus")
     out = _out(ws.decide(ws.agent("eng", "sonnet"), escalation=None))
-    assert out["dispatch"] == "sonnet"
+    assert out["dispatch_tier"] == "sonnet"
     [logged] = ws.rows(tier_log.KIND_DECISION)[0]["signals"]
     assert (logged["id"], logged["kind"], logged["shadow"]) == (
         "security_path",
@@ -773,7 +776,7 @@ def test_a_step_or_stop_signal_carrying_a_tier_is_skipped_as_an_error(
 ) -> None:
     ws.signal("bad_tier", kind=kind, tier=tier)
     out = _out(ws.decide(ws.agent("eng", "haiku")))
-    assert out["dispatch"] == "haiku"
+    assert out["dispatch_tier"] == "haiku"
     [row] = ws.rows(tier_log.KIND_DECISION)
     assert [e["id"] for e in row["signal_errors"]] == ["bad_tier"]
     assert row["signals"] == []
@@ -793,7 +796,7 @@ def test_a_valid_default_evidence_dir_is_accepted(ws: Workspace) -> None:
     default_dir = ws.root / ".claude" / "metrics" / "tier-evidence"
     default_dir.mkdir(parents=True)
     (default_dir / "verdict.json").write_text("{}")
-    assert _out(ws.decide(ws.agent("eng", "sonnet")))["dispatch"] == "sonnet"
+    assert _out(ws.decide(ws.agent("eng", "sonnet")))["dispatch_tier"] == "sonnet"
 
 
 CONCURRENT_DECIDES = 10
@@ -863,7 +866,7 @@ def test_a_broken_signal_module_is_logged_and_skipped_not_fatal(
     ws.signal_module(filename, source)
     ws.signal("one_up")
     out = _out(ws.decide(ws.agent("eng", "haiku")))
-    assert out["dispatch"] == "sonnet"
+    assert out["dispatch_tier"] == "sonnet"
     [row] = ws.rows(tier_log.KIND_DECISION)
     [error] = row["signal_errors"]
     assert error["id"] == Path(filename).stem
@@ -1401,7 +1404,7 @@ def test_the_recorder_row_of_a_failed_attempt_reaches_the_retry_decision(
         )
     )
     assert [s["id"] for s in retry["signals"]] == ["tool-errors"]
-    assert retry["dispatch"] == OPUS
+    assert retry["dispatch_tier"] == OPUS
 
 
 def test_collect_with_an_unrecorded_key_writes_no_recorder_file(

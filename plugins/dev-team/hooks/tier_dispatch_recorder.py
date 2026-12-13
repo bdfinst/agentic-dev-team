@@ -72,12 +72,13 @@ TIER_KEY_MARKER_PREFIX = "Tier dispatch key: "
 
 
 def dispatch_key(first_turn_text: str | None) -> str | None:
-    """The key on the dispatch prompt's marker line, or None."""
+    """The key on the dispatch prompt's marker line, or None when the marker is
+    absent or its value is not a dispatch key."""
     for line in (first_turn_text or "").splitlines():
-        start = line.find(TIER_KEY_MARKER_PREFIX)
-        if start != -1:
-            key = line[start + len(TIER_KEY_MARKER_PREFIX) :].strip()
-            return key or None
+        marker_at = line.find(TIER_KEY_MARKER_PREFIX)
+        if marker_at != -1:
+            key = line[marker_at + len(TIER_KEY_MARKER_PREFIX) :].strip()
+            return key if tier_log.parse_dispatch_key(key) else None
     return None
 
 
@@ -152,7 +153,7 @@ def _first_record(path: Path) -> dict | None:
     return None
 
 
-def process(payload: dict) -> None:
+def record_dispatch(payload: dict) -> None:
     """Write one recorder row, or nothing. Never raises past the caller's guard."""
     transcript_path = payload.get("transcript_path")
     if not isinstance(transcript_path, str) or not transcript_path:
@@ -176,7 +177,7 @@ def process(payload: dict) -> None:
 
 
 def main() -> int:
-    process(read_stdin_json() or {})
+    record_dispatch(read_stdin_json() or {})
     return 0
 
 

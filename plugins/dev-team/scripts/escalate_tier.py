@@ -51,8 +51,8 @@ EXIT_STOP = 3
 AGENTS_DIR_ENV = "DEV_TEAM_AGENTS_DIR"
 SIGNALS_DIR_ENV = "DEV_TEAM_TIER_SIGNALS_DIR"
 
-OUTCOME_OK = "ok"
-OUTCOME_STOP = "stop"
+VERDICT_OK = "ok"
+VERDICT_STOP = "stop"
 
 DEFAULT_COLLECT_BASE = "origin/main...HEAD"
 DEFAULT_EVIDENCE_RELPATH = Path(".claude") / "metrics" / "tier-evidence"
@@ -67,16 +67,16 @@ class UnreadableInput(Exception):
 
 
 def combine_tiers(
-    start: str, failed_attempt_tier: str | None, results: list[contract.Result]
+    start_tier: str, failed_attempt_tier: str | None, results: list[contract.Result]
 ) -> str:
     """Per base: the base tier raised one step per step signal, then lifted by
-    floors. The dispatch is the highest of those and `start`."""
+    floors. The dispatch is the highest of those and `start_tier`."""
     base_tiers = {
-        contract.BASE_START: start,
-        contract.BASE_FAILED_ATTEMPT: failed_attempt_tier or start,
-        contract.BASE_VERIFIER: failed_attempt_tier or start,
+        contract.BASE_START: start_tier,
+        contract.BASE_FAILED_ATTEMPT: failed_attempt_tier or start_tier,
+        contract.BASE_VERIFIER: failed_attempt_tier or start_tier,
     }
-    candidates = [start]
+    candidates = [start_tier]
     for base in contract.BASES:
         fired = [r for r in results if r.base == base and r.kind != contract.KIND_STOP]
         if not fired:
@@ -140,34 +140,40 @@ def log_signals(
 
 @dataclass(frozen=True)
 class Decision:
-    dispatch: str
-    applied: list[contract.Result]
+    """`fired` is every signal that fired and took effect: empty when escalation
+    is off or the agent cannot escalate. With a stop it still lists every fired
+    signal, the stop included, though the dispatch stays at the start tier."""
+
+    dispatch_tier: str
+    fired: list[contract.Result]
     stop: contract.Result | None
 
 
 def decide_tier(
     *,
-    start: str,
+    start_tier: str,
     failed_attempt_tier: str | None,
     results: list[contract.Result],
     escalation_on: bool,
     escalatable: bool,
 ) -> Decision:
     """Apply the combination rule; with escalation off or an agent the ladder
-    cannot move, nothing applies and the dispatch stays at `start`."""
+    cannot move, nothing fires and the dispatch stays at `start_tier`."""
     if not (escalation_on and escalatable):
-        return Decision(start, [], None)
+        return Decision(start_tier, [], None)
     stop = next((r for r in results if r.kind == contract.KIND_STOP), None)
     if stop is not None:
-        return Decision(start, results, stop)
-    return Decision(combine_tiers(start, failed_attempt_tier, results), results, None)
+        return Decision(start_tier, results, stop)
+    return Decision(
+        combine_tiers(start_tier, failed_attempt_tier, results), results, None
+    )
 
 
 # --- environment and files --------------------------------------------------
 
 
 def escalation_is_on() -> bool:
-    return os.environ.get(contract.ESCALATION_ENV_VAR) == contract.ESCALATION_ON
+    return os.environ.get(contract.ESCALATION_ENV_VAR) == contract.MODE_ON
 
 
 def read_agent_model(agent: str) -> tier_ladder.AgentModel:
@@ -255,7 +261,7 @@ def cmd_decide(args: argparse.Namespace) -> int:
         dispatch_kind=args.dispatch_kind,
         scope_files=tuple(args.scope_file),
         run_id=args.run_id,
-        start=model.declared,
+        start_tier=model.declared,
         failed_attempt_tier=args.failed_attempt_tier,
         evidence_dir=evidence_dir,
         clock=time.time,
@@ -264,11 +270,9 @@ def cmd_decide(args: argparse.Namespace) -> int:
     results, run_errors = run_signals(signals, ctx)
     signal_errors = load_errors + run_errors
     escalation_on = escalation_is_on()
-    escalation_state = (
-        contract.ESCALATION_ON if escalation_on else contract.ESCALATION_OFF
-    )
+    mode = contract.MODE_ON if escalation_on else contract.MODE_OFF
     decision = decide_tier(
-        start=model.declared,
+        start_tier=model.declared,
         failed_attempt_tier=args.failed_attempt_tier,
         results=results,
         escalation_on=escalation_on,
@@ -287,14 +291,16 @@ def cmd_decide(args: argparse.Namespace) -> int:
             "ts": time.time(),
             "run_id": args.run_id,
             "task_type": args.task_type,
-            "dispatch_key": f"{args.run_id}:{args.agent}:{len(prior) + 1}",
+            "dispatch_key": tier_log.format_dispatch_key(
+                tier_log.DispatchKey(args.run_id, args.agent, len(prior) + 1)
+            ),
             "agent": args.agent,
-            "start": model.declared,
-            "dispatch": decision.dispatch,
+            "start_tier": model.declared,
+            "dispatch_tier": decision.dispatch_tier,
             "failed_attempt_tier": args.failed_attempt_tier,
             "escalatable": model.escalatable,
-            "escalation": escalation_state,
-            "outcome": OUTCOME_STOP if stopped else OUTCOME_OK,
+            "mode": mode,
+            "verdict": VERDICT_STOP if stopped else VERDICT_OK,
             "signals": log_signals(
                 results, shadow=not escalation_on, ignored=not model.escalatable
             ),
@@ -305,11 +311,11 @@ def cmd_decide(args: argparse.Namespace) -> int:
     _print_json(
         {
             "agent": args.agent,
-            "start": model.declared,
-            "dispatch": decision.dispatch,
+            "start_tier": model.declared,
+            "dispatch_tier": decision.dispatch_tier,
             "escalatable": model.escalatable,
-            "escalation": escalation_state,
-            "signals": [{"id": r.id, "evidence": r.evidence} for r in decision.applied],
+            "mode": mode,
+            "signals": [{"id": r.id, "evidence": r.evidence} for r in decision.fired],
             "run_id": args.run_id,
             "dispatch_key": dispatch_key,
         }
@@ -347,14 +353,14 @@ def cmd_next_attempt(args: argparse.Namespace) -> int:
     decisions = [
         r for r in tier_log.read_rows(root, tier_log.KIND_DECISION) if in_run(r)
     ]
-    start = decisions[0]["start"] if decisions else None
+    start_tier = decisions[0]["start_tier"] if decisions else None
     try:
-        following = tier_attempts.next_attempt_for_run(
-            outcomes, escalation_is_on(), start
+        next_step = tier_attempts.next_attempt_for_run(
+            outcomes, escalation_is_on(), start_tier
         )
     except ValueError as exc:
         raise UnreadableInput(str(exc)) from exc
-    _print_json({"action": following.action, "tier": following.tier})
+    _print_json({"action": next_step.action, "tier": next_step.tier})
     return EXIT_OK
 
 
@@ -427,16 +433,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="escalate_tier.py", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
-    def add(name: str, handler, *, root: bool = True) -> argparse.ArgumentParser:
+    def add_command(
+        name: str, handler, *, root: bool = True
+    ) -> argparse.ArgumentParser:
         sub = commands.add_parser(name)
         sub.set_defaults(handler=handler)
         if root:
             sub.add_argument("--root", type=Path, default=None)
         return sub
 
-    add("start-run", cmd_start_run, root=False)
+    add_command("start-run", cmd_start_run, root=False)
 
-    decide = add("decide", cmd_decide)
+    decide = add_command("decide", cmd_decide)
     decide.add_argument("--run-id", required=True)
     decide.add_argument("--agent", required=True)
     decide.add_argument("--skill", required=True)
@@ -450,17 +458,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--failed-attempt-tier", choices=tier_ladder.LADDER, default=None
     )
 
-    record = add("record-outcome", cmd_record_outcome)
+    record = add_command("record-outcome", cmd_record_outcome)
     record.add_argument("--run-id", required=True)
     record.add_argument("--task-type", required=True)
     record.add_argument("--tier", required=True)
     record.add_argument("--result", required=True, choices=tier_attempts.RESULTS)
 
-    following = add("next-attempt", cmd_next_attempt)
-    following.add_argument("--run-id", required=True)
-    following.add_argument("--task-type", default=None)
+    next_attempt = add_command("next-attempt", cmd_next_attempt)
+    next_attempt.add_argument("--run-id", required=True)
+    next_attempt.add_argument("--task-type", default=None)
 
-    collect = add("collect", cmd_collect)
+    collect = add_command("collect", cmd_collect)
     collect.add_argument(
         "--dispatch-kind",
         choices=contract.DISPATCH_KINDS,

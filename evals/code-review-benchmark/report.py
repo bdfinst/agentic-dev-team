@@ -245,17 +245,17 @@ def _arm_reviews(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def _signal_fire_counts(reviews: list[dict[str, Any]]) -> Counter[str]:
     """Reviews in which each signal fired in at least one escalation entry.
 
-    `escalations` is model output: anything but a list of objects holding a
-    list of string signal ids is skipped."""
+    `escalations` is model output: anything but a list of objects whose
+    `signals` key holds a list of string signal ids is skipped."""
     fired: Counter[str] = Counter()
     for review in reviews:
         escalations = review.get("escalations")
-        signals: set[str] = set()
+        signal_ids: set[str] = set()
         for entry in escalations if isinstance(escalations, list) else []:
-            entry_signals = entry.get("signals") if isinstance(entry, dict) else None
-            if isinstance(entry_signals, list):
-                signals.update(s for s in entry_signals if isinstance(s, str))
-        fired.update(signals)
+            entry_ids = entry.get("signals") if isinstance(entry, dict) else None
+            if isinstance(entry_ids, list):
+                signal_ids.update(s for s in entry_ids if isinstance(s, str))
+        fired.update(signal_ids)
     return fired
 
 
@@ -473,7 +473,7 @@ def report_missing_arms(results_dir: Any) -> list[str]:
     return missing
 
 
-def write_report_checked(results_dir: Any) -> int:
+def write_report_and_status(results_dir: Any) -> int:
     """Write the report; exit status 1 when an escalation arm is missing."""
     path = write_report(results_dir)
     print(f"Wrote {path}")
@@ -482,4 +482,4 @@ def write_report_checked(results_dir: Any) -> int:
 
 if __name__ == "__main__":
     target = sys.argv[1] if len(sys.argv) > 1 else "evals/code-review-benchmark/results"
-    raise SystemExit(write_report_checked(target))
+    raise SystemExit(write_report_and_status(target))

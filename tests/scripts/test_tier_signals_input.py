@@ -91,7 +91,7 @@ def test_input_at_the_window_does_not_fire_for_any_tier(
     done = run_decide(tmp_path, input_size=USABLE, model=model)
     assert done.returncode == 0, done.stderr
     assert fired_ids(done) == []
-    assert json.loads(done.stdout)["dispatch"] == model
+    assert json.loads(done.stdout)["dispatch_tier"] == model
 
 
 @pytest.mark.parametrize("model", ["haiku", "sonnet", "opus"])
@@ -110,19 +110,19 @@ def test_input_between_the_old_small_window_and_the_real_one_does_not_move(
     done = run_decide(tmp_path, input_size=500_000, model="sonnet")
     assert done.returncode == 0, done.stderr
     assert fired_ids(done) == []
-    assert json.loads(done.stdout)["dispatch"] == "sonnet"
+    assert json.loads(done.stdout)["dispatch_tier"] == "sonnet"
 
 
 def test_a_stop_writes_a_row_marked_stop(tmp_path: Path) -> None:
     run_decide(tmp_path, input_size=USABLE + 1)
     rows = tier_log.read_rows(tmp_path / "repo", tier_log.KIND_DECISION)
-    assert [row["outcome"] for row in rows] == ["stop"]
+    assert [row["verdict"] for row in rows] == ["stop"]
 
 
 def test_stop_does_not_fire_with_escalation_off(tmp_path: Path) -> None:
     done = run_decide(tmp_path, input_size=USABLE + 1, on=False)
     assert done.returncode == 0, done.stderr
-    assert json.loads(done.stdout)["dispatch"] == "sonnet"
+    assert json.loads(done.stdout)["dispatch_tier"] == "sonnet"
 
 
 @pytest.mark.parametrize("text", ["", "not-a-number", "12.5"])
@@ -145,7 +145,7 @@ def test_full_model_id_agent_is_never_changed(tmp_path: Path) -> None:
     assert done.returncode == 0, done.stderr
     out = json.loads(done.stdout)
     assert out["escalatable"] is False
-    assert out["dispatch"] == "claude-sonnet-5-5"
+    assert out["dispatch_tier"] == "claude-sonnet-5-5"
 
 
 def test_overflow_result_is_a_stop_on_the_start_base(tmp_path: Path) -> None:
@@ -156,7 +156,7 @@ def test_overflow_result_is_a_stop_on_the_start_base(tmp_path: Path) -> None:
         dispatch_kind="review",
         scope_files=(),
         run_id=RUN_ID,
-        start="sonnet",
+        start_tier="sonnet",
         failed_attempt_tier=None,
         evidence_dir=tmp_path,
         clock=lambda: 0.0,
@@ -188,7 +188,7 @@ def prior_failure_fires(tmp_path: Path, rows: list[dict]) -> bool:
         dispatch_kind="review",
         scope_files=(),
         run_id=RUN_ID,
-        start="sonnet",
+        start_tier="sonnet",
         failed_attempt_tier=None,
         evidence_dir=tmp_path,
         clock=lambda: NOW,
@@ -272,4 +272,4 @@ def test_prior_failure_raises_one_tier_through_decide(tmp_path: Path) -> None:
     done = run_decide(tmp_path)
     assert done.returncode == 0, done.stderr
     assert fired_ids(done) == ["prior-failure"]
-    assert json.loads(done.stdout)["dispatch"] == "opus"
+    assert json.loads(done.stdout)["dispatch_tier"] == "opus"

@@ -2191,7 +2191,7 @@
       "anchor": "retry-after-a-validator-failure"
     },
     "Verification under `--deep`": {
-      "summary": "**Second check.** Run it only when the `decide` that chose the first verifier's tier printed `escalation` `on`.",
+      "summary": "**Second check.** Run it only when the `decide` that chose the first verifier's tier printed `mode` `on`.",
       "anchor": "verification-under-deep"
     }
   },

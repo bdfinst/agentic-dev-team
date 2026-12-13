@@ -47,11 +47,13 @@ def consecutive_failed_attempts(outcomes: list[dict]) -> int:
     return count
 
 
-def next_attempt(start: str, failed_attempts: int, failed_tier: str) -> NextAttempt:
+def next_attempt(
+    start_tier: str, failed_attempts: int, failed_tier: str
+) -> NextAttempt:
     """What follows `failed_attempts` (>= 1) consecutive failures, the last of
-    which ran at `failed_tier`, for an agent that started at `start`."""
+    which ran at `failed_tier`, for an agent that started at `start_tier`."""
     handoff = failed_tier == OPUS and (
-        start != OPUS or failed_attempts >= ATTEMPTS_AT_START_TIER
+        start_tier != OPUS or failed_attempts >= ATTEMPTS_AT_START_TIER
     )
     if handoff:
         return NextAttempt(ACTION_HANDOFF, failed_tier)
@@ -61,9 +63,9 @@ def next_attempt(start: str, failed_attempts: int, failed_tier: str) -> NextAtte
 
 
 def next_attempt_for_run(
-    outcomes: list[dict], escalation_on: bool, start: str | None = None
+    outcomes: list[dict], escalation_on: bool, start_tier: str | None = None
 ) -> NextAttempt:
-    """Next action for one run's outcome rows. `start` is the agent's recorded
+    """Next action for one run's outcome rows. `start_tier` is the agent's recorded
     frontmatter tier; without it the first attempt's tier stands in. Raises
     ValueError when the run has no rows, already passed, or (escalation on) the
     start or the last attempt's tier is off the ladder."""
@@ -75,8 +77,8 @@ def next_attempt_for_run(
     failed_tier = outcomes[-1]["tier"]
     if not escalation_on:
         return NextAttempt(ACTION_TIER, failed_tier)
-    start = start or outcomes[0]["tier"]
-    for tier in (start, failed_tier):
+    start_tier = start_tier or outcomes[0]["tier"]
+    for tier in (start_tier, failed_tier):
         if tier not in LADDER:
             raise ValueError(f"run used a tier off the ladder: {tier!r}")
-    return next_attempt(start, failed_attempts, failed_tier)
+    return next_attempt(start_tier, failed_attempts, failed_tier)

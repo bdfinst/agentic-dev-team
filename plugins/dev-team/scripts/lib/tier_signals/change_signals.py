@@ -13,7 +13,7 @@ signal runs; the unparseable-file handling here covers direct calls only.
     {"files": <either shape above>}                wrapper object
 
 An entry's count is its `churn` or `commits_90d` field: an int or float, not a
-bool. The signal fires for a scope file whose count is greater than `CHURN_N`.
+bool. The signal fires for a scope file whose count is greater than `CHURN_COMMITS_THRESHOLD`.
 Entries without a path or a numeric count are skipped. When the file exists but no shape matches, the
 signal does not fire and the git/CODEOWNERS fallback is not tried. The fallback
 runs only when `risk.json` is absent.
@@ -37,8 +37,8 @@ from tier_signals import contract, path_patterns
 #   files per commit, p50/p75/p90/p95 = 10/20/53/108
 #   lines (added + deleted) per commit, p50/p75/p90/p95 = 680/2742/8431/13166
 # Both are set near p90, so "large" means the top decile of merged changes.
-FILES_N = 50
-LINES_N = 8000
+LARGE_CHANGE_FILES_THRESHOLD = 50
+LARGE_CHANGE_LINES_THRESHOLD = 8000
 
 LARGE_CHANGE_ID = "large-change"
 
@@ -49,10 +49,10 @@ LARGE_CHANGE_ID = "large-change"
 #   commits per file, p90/p95/p99 = 1/2/5
 #   commits per file among the 859 files touched twice or more, p50/p75/p90/p95 = 2/3/5/6
 #   fix commits (subject starts "fix") per file among the 475 files with a fix, p90/p95/p99 = 2/3/4
-# CHURN_N is the p99 of all files (also the p90 of re-edited files): 62 files exceed it.
-# FIX_N is the p95 of files with a fix: 13 files exceed it.
-CHURN_N = 5
-FIX_N = 3
+# CHURN_COMMITS_THRESHOLD is the p99 of all files (also the p90 of re-edited files): 62 files exceed it.
+# FIX_COMMITS_THRESHOLD is the p95 of files with a fix: 13 files exceed it.
+CHURN_COMMITS_THRESHOLD = 5
+FIX_COMMITS_THRESHOLD = 3
 WINDOW_DAYS = 90
 
 RISK_FILE = "risk.json"
@@ -126,14 +126,14 @@ def large_change(ctx: contract.Ctx) -> contract.Result | None:
     if totals is None:
         return None
     files, lines = totals
-    if files <= FILES_N and lines <= LINES_N:
+    if files <= LARGE_CHANGE_FILES_THRESHOLD and lines <= LARGE_CHANGE_LINES_THRESHOLD:
         return None
     return contract.Result(
         id=LARGE_CHANGE_ID,
         kind=contract.KIND_STEP,
         base=contract.BASE_START,
         tier=None,
-        evidence=f"{files} files (limit {FILES_N}), {lines} lines (limit {LINES_N})",
+        evidence=f"{files} files (limit {LARGE_CHANGE_FILES_THRESHOLD}), {lines} lines (limit {LARGE_CHANGE_LINES_THRESHOLD})",
     )
 
 
@@ -175,10 +175,15 @@ def change_risk(ctx: contract.Ctx) -> contract.Result | None:
     except ValueError:
         return None
     hot = [
-        (path, count) for path, count in rows or [] if path in scope and count > CHURN_N
+        (path, count)
+        for path, count in rows or []
+        if path in scope and count > CHURN_COMMITS_THRESHOLD
     ]
     return _change_risk_result(
-        [f"{path}: {count} commits (limit {CHURN_N})" for path, count in hot]
+        [
+            f"{path}: {count} commits (limit {CHURN_COMMITS_THRESHOLD})"
+            for path, count in hot
+        ]
     )
 
 
@@ -204,13 +209,13 @@ def _risk_from_git_and_codeowners(
     reasons = []
     for path in scope:
         commits, fixes = history[path]
-        if commits > CHURN_N:
+        if commits > CHURN_COMMITS_THRESHOLD:
             reasons.append(
-                f"{path}: {commits} commits in {WINDOW_DAYS}d (limit {CHURN_N})"
+                f"{path}: {commits} commits in {WINDOW_DAYS}d (limit {CHURN_COMMITS_THRESHOLD})"
             )
-        if fixes > FIX_N:
+        if fixes > FIX_COMMITS_THRESHOLD:
             reasons.append(
-                f"{path}: {fixes} fix commits in {WINDOW_DAYS}d (limit {FIX_N})"
+                f"{path}: {fixes} fix commits in {WINDOW_DAYS}d (limit {FIX_COMMITS_THRESHOLD})"
             )
         if path_patterns.match_path_patterns(patterns, path):
             reasons.append(f"{path}: matches a non-catch-all CODEOWNERS pattern")

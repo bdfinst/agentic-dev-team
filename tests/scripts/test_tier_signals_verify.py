@@ -82,7 +82,10 @@ def decide(tmp_path: Path, model: str = "sonnet") -> dict:
     )
     assert done.returncode == 0, done.stderr
     out = json.loads(done.stdout)
-    return {"dispatch": out["dispatch"], "fired": [s["id"] for s in out["signals"]]}
+    return {
+        "dispatch": out["dispatch_tier"],
+        "fired": [s["id"] for s in out["signals"]],
+    }
 
 
 def test_refuted_verdict_from_sonnet_sends_the_second_check_to_opus(

@@ -72,7 +72,10 @@ def decide(
     )
     assert done.returncode == 0, done.stderr
     out = json.loads(done.stdout)
-    return {"dispatch": out["dispatch"], "fired": [s["id"] for s in out["signals"]]}
+    return {
+        "dispatch": out["dispatch_tier"],
+        "fired": [s["id"] for s in out["signals"]],
+    }
 
 
 def write_validator_exit(tmp_path: Path, status: str) -> None:

@@ -269,7 +269,7 @@ def run(args: argparse.Namespace) -> int:
         )
 
     if args.report_only:
-        return report.write_report_checked(results_dir)
+        return report.write_report_and_status(results_dir)
 
     if args.dataset == "recorded-diff":
         return _run_recorded_diff(args, results_dir)

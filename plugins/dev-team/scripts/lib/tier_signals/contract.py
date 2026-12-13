@@ -24,7 +24,9 @@ DISPATCH_REVIEW = "review"
 DISPATCH_BUILD = "build"
 DISPATCH_KINDS: tuple[str, ...] = (DISPATCH_REVIEW, DISPATCH_BUILD)
 
-# The last `:` part of a build-side task type that writes tests.
+# A task type is `<agent>:<kind>`; the kind is the last `:` part. A build-side
+# task type that writes tests has the kind `test-writing`.
+TASK_TYPE_SEPARATOR = ":"
 TEST_WRITING_TASK_TYPE = "test-writing"
 
 # Evidence files `escalate_tier.py collect` writes and the signals read.
@@ -32,13 +34,18 @@ NUMSTAT_FILE = "numstat.txt"
 INPUT_SIZE_FILE = "input.size"
 RECORDER_FILE = "recorder.json"
 
-# The escalation flag: on only when the env var equals `ESCALATION_ON`. A
-# decision row records the flag state as `ESCALATION_ON` or `ESCALATION_OFF`.
+# The escalation flag: on only when the env var equals `MODE_ON`. A decision
+# row records the flag state as its `mode`, `MODE_ON` or `MODE_OFF`.
 ESCALATION_ENV_VAR = "DEV_TEAM_TIER_ESCALATION"
-ESCALATION_ON = "on"
-ESCALATION_OFF = "off"
+MODE_ON = "on"
+MODE_OFF = "off"
 
 SECONDS_PER_DAY = 86400
+
+
+def task_kind(task_type: str) -> str:
+    """The kind of a `<agent>:<kind>` task type: its last `:`-separated part."""
+    return task_type.rsplit(TASK_TYPE_SEPARATOR, 1)[-1]
 
 
 @dataclass(frozen=True)
@@ -51,7 +58,7 @@ class Ctx:
     dispatch_kind: str
     scope_files: tuple[str, ...]
     run_id: str
-    start: str
+    start_tier: str
     failed_attempt_tier: str | None
     evidence_dir: Path
     clock: Callable[[], float]

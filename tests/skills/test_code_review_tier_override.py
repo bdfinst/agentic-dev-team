@@ -112,17 +112,17 @@ def test_panel_dispatch_passes_the_printed_tier_placeholder():
     assert PLACEHOLDER in MODEL_PARAM_RE.findall(unit)
 
 
-# contract-pin: command: the second check runs only when the first verifier's decide printed escalation on
+# contract-pin: command: the second check runs only when the first verifier's decide printed mode on
 def test_second_check_runs_only_when_escalation_is_on():
     protocol = normalized_unit(PROTOCOL_PATH, "- **Second check.**")
     assert (
         "Run it only when the `decide` that chose the first verifier's tier "
-        "printed `escalation` `on`."
+        "printed `mode` `on`."
     ) in protocol
     refute_pass = normalized_unit(
         CODE_REVIEW_DIR / "references" / "refute-pass.md", "**Second check.**"
     )
-    assert "Only when the first verifier's `decide` printed `escalation` `on`" in (
+    assert "Only when the first verifier's `decide` printed `mode` `on`" in (
         refute_pass
     )
 

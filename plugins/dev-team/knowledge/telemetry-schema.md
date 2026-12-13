@@ -708,9 +708,14 @@ of a row is derived from its exact key set). Three row kinds:
 
 | Kind | Writer | Keys |
 |---|---|---|
-| decision | `scripts/escalate_tier.py decide` | `ts`, `run_id`, `task_type`, `dispatch_key`, `agent`, `start`, `dispatch`, `failed_attempt_tier`, `escalatable`, `escalation`, `outcome`, `signals`, `signal_errors` |
+| decision | `scripts/escalate_tier.py decide` | `ts`, `run_id`, `task_type`, `dispatch_key`, `agent`, `start_tier`, `dispatch_tier`, `failed_attempt_tier`, `escalatable`, `mode`, `verdict`, `signals`, `signal_errors` |
 | outcome | `scripts/escalate_tier.py record-outcome` | `ts`, `run_id`, `task_type`, `tier`, `result` |
 | recorder | `hooks/tier_dispatch_recorder.py` (`SubagentStop`) | `dispatch_key`, `failed_calls`, `edits_by_file`, `no_change_turns` |
+
+`mode` is `on` or `off`, the escalation flag at decision time. `verdict` is `ok`
+or `stop` (a stop signal fired and the dispatch was refused). `signals` holds
+one `{id, evidence, kind, shadow, ignored}` object per fired signal. An
+outcome row's `tier` is the tier the attempt ran at.
 
 The recorder reads the dispatch key from a line `Tier dispatch key: <key>` in
 the dispatch prompt (the subagent's first turn). A dispatch without that line

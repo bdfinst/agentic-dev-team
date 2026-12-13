@@ -117,7 +117,7 @@ def test_implementer_unit_names_skill_build_and_both_dispatch_kinds():
 def test_implementer_unit_passes_model_only_when_the_tier_differs():
     unit = normalized_unit(BUILD_SKILL, IMPLEMENTER_ANCHOR)
     assert (
-        "Pass `model: <dispatch tier>` only when `decide` prints a tier that differs"
+        "Pass `model: <dispatch tier>` only when `decide` prints a `dispatch_tier` that differs"
         in unit
     )
 
@@ -144,7 +144,10 @@ def test_implementer_unit_states_the_flag_off_shadow_row():
 # contract-pin: schema-field: the step report line names signals, start tier, and dispatch tier
 def test_step_report_line_names_signals_start_tier_and_dispatch_tier():
     unit = normalized_unit(BUILD_SKILL, REPORT_ANCHOR)
-    assert "`Escalation: <signals>; start <start>; dispatch <dispatch>`" in unit
+    assert (
+        "`Escalation: <signal ids>; start <start_tier>; dispatch <dispatch_tier>`"
+        in unit
+    )
 
 
 # contract-pin: schema-field: the step report notes tier-decision-unavailable and the input size
@@ -174,7 +177,7 @@ def test_step_report_line_points_to_the_protocol_exit_codes():
 def test_step_report_line_is_omitted_when_dispatch_equals_start():
     unit = normalized_unit(BUILD_SKILL, REPORT_ANCHOR)
     assert (
-        "When `decide` exits 0 with `dispatch` equal to `start` "
+        "When `decide` exits 0 with `dispatch_tier` equal to `start_tier` "
         "(always the case with `DEV_TEAM_TIER_ESCALATION` off), omit the line."
     ) in unit
 
@@ -230,7 +233,7 @@ def test_repair_loop_calls_the_attempt_commands_in_order():
             "[`tier-dispatch-protocol.md`](../../knowledge/tier-dispatch-protocol.md)"
             " with `--failed-attempt-tier <dispatch tier of the failed attempt>`"
         ),
-        "at the higher of `next-attempt`'s printed `tier` and the `dispatch` that `decide` prints",
+        "at the higher of `next-attempt`'s printed `tier` and the `dispatch_tier` that `decide` prints",
     ]
     positions = [unit.find(part) for part in order]
     assert -1 not in positions, dict(zip(order, positions, strict=True))
@@ -276,7 +279,7 @@ def test_repair_loop_records_attempt_one_at_the_initial_dispatch_tier():
 def test_repair_loop_dispatches_at_the_higher_of_next_attempt_and_decide():
     unit = tier_per_attempt_unit()
     assert (
-        "at the higher of `next-attempt`'s printed `tier` and the `dispatch` that "
+        "at the higher of `next-attempt`'s printed `tier` and the `dispatch_tier` that "
         "`decide` prints (other signals, such as `tool-errors` or `stall`, can raise "
         "`decide` above `next-attempt`)"
     ) in unit, f"{TIER_PER_ATTEMPT_ANCHOR}: no higher-of rule"

@@ -137,8 +137,8 @@ def test_the_benchmark_arms_and_env_var_are_the_flag_escalate_tier_reads() -> No
 
     assert runner.ESCALATION_ENV_VAR == contract.ESCALATION_ENV_VAR
     assert (report.ARM_ON, report.ARM_OFF) == (
-        contract.ESCALATION_ON,
-        contract.ESCALATION_OFF,
+        contract.MODE_ON,
+        contract.MODE_OFF,
     )
 
 

@@ -21,10 +21,10 @@ sys.path.insert(0, str(LIB))
 import tier_log
 from tier_signals import change_signals, contract
 
-FILES_N = change_signals.FILES_N
-LINES_N = change_signals.LINES_N
-CHURN_N = change_signals.CHURN_N
-FIX_N = change_signals.FIX_N
+LARGE_CHANGE_FILES_THRESHOLD = change_signals.LARGE_CHANGE_FILES_THRESHOLD
+LARGE_CHANGE_LINES_THRESHOLD = change_signals.LARGE_CHANGE_LINES_THRESHOLD
+CHURN_COMMITS_THRESHOLD = change_signals.CHURN_COMMITS_THRESHOLD
+FIX_COMMITS_THRESHOLD = change_signals.FIX_COMMITS_THRESHOLD
 WINDOW_DAYS = change_signals.WINDOW_DAYS
 DAY = 86400
 RUN_ID = "run-1"
@@ -133,9 +133,9 @@ def evidence_of(output: dict, signal_id: str) -> str:
 @pytest.mark.parametrize(
     ("files", "lines", "fires"),
     [
-        (FILES_N, LINES_N, False),
-        (FILES_N + 1, 1, True),
-        (2, LINES_N + 1, True),
+        (LARGE_CHANGE_FILES_THRESHOLD, LARGE_CHANGE_LINES_THRESHOLD, False),
+        (LARGE_CHANGE_FILES_THRESHOLD + 1, 1, True),
+        (2, LARGE_CHANGE_LINES_THRESHOLD + 1, True),
     ],
     ids=["at-thresholds", "files-over", "lines-over"],
 )
@@ -144,13 +144,17 @@ def test_large_change_fires_only_past_a_threshold(
 ) -> None:
     output = decide(tmp_path, numstat(files, lines, renames=min(renames, files - 1)))
     assert fired(output) is fires
-    assert output["dispatch"] == ("opus" if fires else "sonnet")
+    assert output["dispatch_tier"] == ("opus" if fires else "sonnet")
 
 
 def test_large_change_ignores_build_dispatches(tmp_path: Path) -> None:
-    output = decide(tmp_path, numstat(FILES_N + 1, LINES_N + 1), dispatch_kind="build")
+    output = decide(
+        tmp_path,
+        numstat(LARGE_CHANGE_FILES_THRESHOLD + 1, LARGE_CHANGE_LINES_THRESHOLD + 1),
+        dispatch_kind="build",
+    )
     assert not fired(output)
-    assert output["dispatch"] == "sonnet"
+    assert output["dispatch_tier"] == "sonnet"
 
 
 @pytest.mark.parametrize(
@@ -179,7 +183,7 @@ def test_large_change_stays_silent_on_missing_or_unparseable_numstat(
 ) -> None:
     output = decide(tmp_path, text)
     assert not fired(output)
-    assert output["dispatch"] == "sonnet"
+    assert output["dispatch_tier"] == "sonnet"
 
 
 def test_numstat_counts_added_plus_deleted_and_binary_as_a_file_without_lines() -> None:
@@ -193,7 +197,7 @@ def test_numstat_rejects_a_non_ascii_digit_count_without_raising() -> None:
 
 # --- change-risk: saved get_risk output ---------------------------------------
 
-HOT = CHURN_N + 1
+HOT = CHURN_COMMITS_THRESHOLD + 1
 
 
 def risk_decide(tmp_path: Path, risk: object, scope: tuple[str, ...] = ("src/a.py",)):
@@ -208,7 +212,7 @@ def test_change_risk_fires_on_a_scope_file_above_churn_and_names_it(
     assert fired(output, "change-risk")
     assert "src/a.py" in evidence_of(output, "change-risk")
     assert "unrelated" not in evidence_of(output, "change-risk")
-    assert output["dispatch"] == "opus"
+    assert output["dispatch_tier"] == "opus"
 
 
 def test_change_risk_ignores_a_hot_file_outside_the_scope(tmp_path: Path) -> None:
@@ -216,13 +220,17 @@ def test_change_risk_ignores_a_hot_file_outside_the_scope(tmp_path: Path) -> Non
     assert not fired(output, "change-risk")
 
 
-@pytest.mark.parametrize("count", [CHURN_N, float(CHURN_N)], ids=["int", "float"])
+@pytest.mark.parametrize(
+    "count",
+    [CHURN_COMMITS_THRESHOLD, float(CHURN_COMMITS_THRESHOLD)],
+    ids=["int", "float"],
+)
 def test_change_risk_does_not_fire_at_the_churn_limit(
     tmp_path: Path, count: float
 ) -> None:
     output = risk_decide(tmp_path, {"src/a.py": {"churn": count}})
     assert not fired(output, "change-risk")
-    assert output["dispatch"] == "sonnet"
+    assert output["dispatch_tier"] == "sonnet"
 
 
 @pytest.mark.parametrize(
@@ -231,7 +239,7 @@ def test_change_risk_does_not_fire_at_the_churn_limit(
         {"src/a.py": HOT},
         {"src/a.py": {"commits_90d": HOT}},
         {"src/a.py": float(HOT)},
-        [{"path": "src/a.py", "churn": CHURN_N + 0.5}],
+        [{"path": "src/a.py", "churn": CHURN_COMMITS_THRESHOLD + 0.5}],
         [{"path": "src/a.py", "churn": HOT}],
         [{"path": "./src/a.py", "commits_90d": HOT}],
         {"files": [{"path": "src/a.py", "churn": HOT}]},
@@ -269,7 +277,7 @@ def test_change_risk_treats_a_wrong_shaped_risk_file_as_no_fire_and_skips_the_fa
         repo_files={"CODEOWNERS": "src/ @team\n"},
     )
     assert not fired(output, "change-risk")
-    assert output["dispatch"] == "sonnet"
+    assert output["dispatch_tier"] == "sonnet"
 
 
 @pytest.mark.parametrize("risk_text", ["", "not json"], ids=["empty", "garbage"])
@@ -344,7 +352,7 @@ def test_change_risk_fallback_counts_only_non_catch_all_codeowners_matches(
 ) -> None:
     output = decide(tmp_path, scope_files=(scope,), repo_files={relative: text})
     assert fired(output, "change-risk") is fires
-    assert output["dispatch"] == ("opus" if fires else "sonnet")
+    assert output["dispatch_tier"] == ("opus" if fires else "sonnet")
 
 
 def test_change_risk_reads_codeowners_in_github_order(tmp_path: Path) -> None:
@@ -370,7 +378,7 @@ def test_change_risk_reads_only_the_first_codeowners_file_found(tmp_path: Path) 
         },
     )
     assert not fired(output, "change-risk")
-    assert output["dispatch"] == "sonnet"
+    assert output["dispatch_tier"] == "sonnet"
 
 
 def test_change_risk_does_not_fire_without_codeowners_or_git_and_exits_zero(
@@ -378,7 +386,7 @@ def test_change_risk_does_not_fire_without_codeowners_or_git_and_exits_zero(
 ) -> None:
     output = decide(tmp_path, scope_files=("src/a.py",))
     assert not fired(output, "change-risk")
-    assert output["dispatch"] == "sonnet"
+    assert output["dispatch_tier"] == "sonnet"
 
 
 def test_decide_reads_codeowners_from_root_when_cwd_is_elsewhere(
@@ -447,7 +455,7 @@ def ctx_for(tmp_path: Path, *scope: str, clock: Callable[[], float] = lambda: NO
         dispatch_kind="review",
         scope_files=scope,
         run_id=RUN_ID,
-        start="sonnet",
+        start_tier="sonnet",
         failed_attempt_tier=None,
         evidence_dir=evidence,
         clock=clock,
@@ -464,7 +472,7 @@ def commits_in_window(
 def test_git_fallback_fires_when_commits_in_the_window_exceed_churn(
     repo: Path, tmp_path: Path
 ) -> None:
-    commits_in_window(repo, "src/a.py", CHURN_N + 1)
+    commits_in_window(repo, "src/a.py", CHURN_COMMITS_THRESHOLD + 1)
     result = change_signals.change_risk(ctx_for(tmp_path, "src/a.py"))
     assert result is not None
     assert "src/a.py" in result.evidence
@@ -475,7 +483,7 @@ def test_git_fallback_fires_when_commits_in_the_window_exceed_churn(
 def test_git_fallback_does_not_fire_at_the_churn_limit(
     repo: Path, tmp_path: Path
 ) -> None:
-    commits_in_window(repo, "src/a.py", CHURN_N)
+    commits_in_window(repo, "src/a.py", CHURN_COMMITS_THRESHOLD)
     assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
 
 
@@ -483,7 +491,7 @@ def test_git_fallback_does_not_fire_at_the_churn_limit(
 def test_git_fallback_fires_when_fix_commits_exceed_the_fix_limit(
     repo: Path, tmp_path: Path, subject: str
 ) -> None:
-    commits_in_window(repo, "src/a.py", FIX_N + 1, subject=subject)
+    commits_in_window(repo, "src/a.py", FIX_COMMITS_THRESHOLD + 1, subject=subject)
     result = change_signals.change_risk(ctx_for(tmp_path, "src/a.py"))
     assert result is not None
     assert "fix" in result.evidence
@@ -492,14 +500,16 @@ def test_git_fallback_fires_when_fix_commits_exceed_the_fix_limit(
 def test_git_fallback_does_not_fire_at_the_fix_limit(
     repo: Path, tmp_path: Path
 ) -> None:
-    commits_in_window(repo, "src/a.py", FIX_N, subject="Fix: bug")
+    commits_in_window(repo, "src/a.py", FIX_COMMITS_THRESHOLD, subject="Fix: bug")
     assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
 
 
 def test_git_fallback_does_not_count_subjects_that_only_start_with_fix_letters(
     repo: Path, tmp_path: Path
 ) -> None:
-    commits_in_window(repo, "src/a.py", FIX_N + 1, subject="fixture: data")
+    commits_in_window(
+        repo, "src/a.py", FIX_COMMITS_THRESHOLD + 1, subject="fixture: data"
+    )
     assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
 
 
@@ -511,7 +521,7 @@ def test_git_fallback_does_not_count_subjects_that_only_start_with_fix_letters(
 def test_git_fallback_counts_commits_from_the_window_edge_inward(
     repo: Path, tmp_path: Path, offset: int, counted: bool
 ) -> None:
-    for n in range(CHURN_N + 1):
+    for n in range(CHURN_COMMITS_THRESHOLD + 1):
         commit(repo, "src/a.py", f"feat: edge {n}", NOW - WINDOW_DAYS * DAY + offset)
     result = change_signals.change_risk(ctx_for(tmp_path, "src/a.py"))
     assert (result is not None) is counted
@@ -520,7 +530,7 @@ def test_git_fallback_counts_commits_from_the_window_edge_inward(
 def test_git_fallback_ignores_commits_dated_after_the_clock(
     repo: Path, tmp_path: Path
 ) -> None:
-    for n in range(CHURN_N + 1):
+    for n in range(CHURN_COMMITS_THRESHOLD + 1):
         commit(repo, "src/a.py", f"feat: future {n}", NOW + (n + 1) * DAY)
     assert change_signals.change_risk(ctx_for(tmp_path, "src/a.py")) is None
 
@@ -528,7 +538,7 @@ def test_git_fallback_ignores_commits_dated_after_the_clock(
 def test_git_fallback_counts_in_window_commits_when_the_clock_has_a_fraction(
     repo: Path, tmp_path: Path
 ) -> None:
-    commits_in_window(repo, "src/a.py", CHURN_N + 1)
+    commits_in_window(repo, "src/a.py", CHURN_COMMITS_THRESHOLD + 1)
     fractional = lambda: NOW + 0.5
     result = change_signals.change_risk(ctx_for(tmp_path, "src/a.py", clock=fractional))
     assert result is not None
@@ -544,7 +554,7 @@ def test_git_fallback_counts_in_window_commits_when_the_clock_has_a_fraction(
 def test_git_fallback_does_not_fire_when_git_cannot_run(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception
 ) -> None:
-    commits_in_window(repo, "src/a.py", CHURN_N + 1)
+    commits_in_window(repo, "src/a.py", CHURN_COMMITS_THRESHOLD + 1)
 
     def broken(*args: object, **kwargs: object) -> None:
         raise failure
@@ -556,7 +566,7 @@ def test_git_fallback_does_not_fire_when_git_cannot_run(
 def test_git_fallback_measures_the_window_from_the_injected_clock(
     repo: Path, tmp_path: Path
 ) -> None:
-    commits_in_window(repo, "src/a.py", CHURN_N + 1)
+    commits_in_window(repo, "src/a.py", CHURN_COMMITS_THRESHOLD + 1)
     later = lambda: NOW + (WINDOW_DAYS + 1) * DAY
     assert (
         change_signals.change_risk(ctx_for(tmp_path, "src/a.py", clock=later)) is None
@@ -564,7 +574,7 @@ def test_git_fallback_measures_the_window_from_the_injected_clock(
 
 
 def test_git_fallback_counts_only_the_scope_files(repo: Path, tmp_path: Path) -> None:
-    commits_in_window(repo, "src/busy.py", CHURN_N + 1)
+    commits_in_window(repo, "src/busy.py", CHURN_COMMITS_THRESHOLD + 1)
     commit(repo, "src/quiet.py", "feat: once", NOW - DAY)
     assert change_signals.change_risk(ctx_for(tmp_path, "src/quiet.py")) is None
 
@@ -572,7 +582,7 @@ def test_git_fallback_counts_only_the_scope_files(repo: Path, tmp_path: Path) ->
 def test_git_fallback_reads_the_history_once_for_all_scope_files(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    commits_in_window(repo, "src/a.py", CHURN_N + 1)
+    commits_in_window(repo, "src/a.py", CHURN_COMMITS_THRESHOLD + 1)
     commits_in_window(repo, "src/b.py", 1)
     real_run = subprocess.run
     git_calls: list[list[str]] = []
@@ -597,7 +607,7 @@ def test_git_fallback_reads_the_history_once_for_all_scope_files(
 def test_git_fallback_is_skipped_when_a_risk_file_exists(
     repo: Path, tmp_path: Path
 ) -> None:
-    commits_in_window(repo, "src/a.py", CHURN_N + 1)
+    commits_in_window(repo, "src/a.py", CHURN_COMMITS_THRESHOLD + 1)
     ctx = ctx_for(tmp_path, "src/a.py")
     (ctx.evidence_dir / "risk.json").write_text('{"src/a.py": 1}', encoding="utf-8")
     assert change_signals.change_risk(ctx) is None
@@ -608,7 +618,7 @@ def test_git_fallback_counts_commits_whose_subject_is_not_valid_utf8(
 ) -> None:
     git(repo, "config", "i18n.commitEncoding", "latin1")
     message = tmp_path / "message.txt"
-    for n in range(CHURN_N + 1):
+    for n in range(CHURN_COMMITS_THRESHOLD + 1):
         message.write_bytes(b"feat: caf\xe9 %d\n" % n)
         target = repo / "src" / "a.py"
         target.parent.mkdir(exist_ok=True)
@@ -672,7 +682,7 @@ def test_security_path_default_globs_floor_a_sonnet_agent_at_opus(
 ) -> None:
     output = security_decide(tmp_path, path)
     assert fired(output, "security-path")
-    assert output["dispatch"] == "opus"
+    assert output["dispatch_tier"] == "opus"
     assert path.removeprefix("./") in evidence_of(output, "security-path")
 
 
@@ -692,7 +702,7 @@ def test_security_path_does_not_match_a_security_word_inside_a_longer_word(
 ) -> None:
     output = security_decide(tmp_path, path)
     assert not fired(output, "security-path")
-    assert output["dispatch"] == "sonnet"
+    assert output["dispatch_tier"] == "sonnet"
 
 
 def test_security_path_does_not_fire_for_scope_files_matching_no_rule(
@@ -700,7 +710,7 @@ def test_security_path_does_not_fire_for_scope_files_matching_no_rule(
 ) -> None:
     output = security_decide(tmp_path, "src/cart.py", "docs/readme.md")
     assert not fired(output, "security-path")
-    assert output["dispatch"] == "sonnet"
+    assert output["dispatch_tier"] == "sonnet"
 
 
 def test_security_path_without_scope_files_does_not_fire(tmp_path: Path) -> None:
@@ -739,7 +749,7 @@ def test_security_path_fires_on_a_review_context_security_path(
     )
     assert fired(output, "security-path")
     assert "REVIEW-CONTEXT.md" in evidence_of(output, "security-path")
-    assert output["dispatch"] == "opus"
+    assert output["dispatch_tier"] == "opus"
 
 
 @pytest.mark.parametrize("path", ["money/x.py", "cards/x.py"])
@@ -781,7 +791,7 @@ def test_decide_reads_review_context_from_root_when_cwd_is_elsewhere(
         cwd=elsewhere,
     )
     assert "REVIEW-CONTEXT.md" in evidence_of(output, "security-path")
-    assert output["dispatch"] == "opus"
+    assert output["dispatch_tier"] == "opus"
 
 
 @pytest.mark.parametrize(
@@ -823,7 +833,7 @@ def test_security_path_defaults_still_apply_when_review_context_lists_other_path
         repo_files={"REVIEW-CONTEXT.md": "Security paths: src/billing/\n"},
     )
     assert "default security words" in evidence_of(output, "security-path")
-    assert output["dispatch"] == "opus"
+    assert output["dispatch_tier"] == "opus"
 
 
 @pytest.mark.parametrize(
@@ -842,7 +852,7 @@ def test_security_path_without_a_review_context_list_uses_only_the_defaults(
     )
     assert "src/auth/handler.py" in evidence_of(output, "security-path")
     assert "billing" not in evidence_of(output, "security-path")
-    assert output["dispatch"] == "opus"
+    assert output["dispatch_tier"] == "opus"
 
 
 @pytest.mark.parametrize("declared", ["inherit", "claude-sonnet-4-5-20250929"])
@@ -850,7 +860,7 @@ def test_security_path_is_logged_but_never_changes_a_non_escalatable_agent(
     tmp_path: Path, declared: str
 ) -> None:
     output = security_decide(tmp_path, "src/auth/handler.py", model=declared)
-    assert output["dispatch"] == output["start"] == declared
+    assert output["dispatch_tier"] == output["start_tier"] == declared
     assert output["escalatable"] is False
     [row] = tier_log.read_rows(tmp_path / "repo", tier_log.KIND_DECISION)
     assert [(s["id"], s["ignored"]) for s in row["signals"]] == [

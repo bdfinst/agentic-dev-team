@@ -25,8 +25,8 @@ Run the script as `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/escalate_tier.py" <sub
 
    Take `<skill>` and `<kind>` from [Values per caller](#values-per-caller). `decide` reads its history by task type, so use the same `--task-type` value in step 5. An outcome recorded under another value never reaches `decide`.
 
-   It prints one JSON object: `start` (the frontmatter tier), `dispatch` (the tier to use), `escalatable`, `escalation` (`on` or `off`), `signals` (the signals that applied), and `dispatch_key`. Pass `--failed-attempt-tier` only on a retry, and only when `escalatable` is `true` in the first attempt's output. Its value is the `dispatch` of the attempt that failed.
-4. **Dispatch.** Add the line `Tier dispatch key: <dispatch_key>` to the dispatch prompt, next to the scope marker. Make the Agent call with `model: <dispatch tier>` only when `dispatch` differs from `start`. When they are equal, pass no `model` and the frontmatter applies. The `<dispatch tier>` is the printed `dispatch` value, never a tier name you wrote.
+   It prints one JSON object: `start_tier` (the frontmatter tier), `dispatch_tier` (the tier to use), `escalatable`, `mode` (`on` or `off`), `signals` (the signals that fired and took effect, as `{id, evidence}` objects), and `dispatch_key`. Pass `--failed-attempt-tier` only on a retry, and only when `escalatable` is `true` in the first attempt's output. Its value is the `dispatch_tier` of the attempt that failed.
+4. **Dispatch.** Add the line `Tier dispatch key: <dispatch_key>` to the dispatch prompt, next to the scope marker. Make the Agent call with `model: <dispatch tier>` only when `dispatch_tier` differs from `start_tier`. When they are equal, pass no `model` and the frontmatter applies. The `<dispatch tier>` is the printed `dispatch_tier` value, never a tier name you wrote.
 5. **Record the outcome.**
 
    ```bash
@@ -34,9 +34,9 @@ Run the script as `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/escalate_tier.py" <sub
    ```
 
    The result is `pass` when the reply is contract-valid and `fail` when it is invalid or missing.
-6. **Keep the decision.** When `dispatch` differs from `start`, keep `start`, `dispatch`, and `signals` for the report. The report names every escalation as an `escalations` entry ([`output-format.md`](../skills/code-review/output-format.md)).
+6. **Keep the decision.** When `dispatch_tier` differs from `start_tier`, keep `start_tier`, `dispatch_tier`, and the signal ids (the `id` of each `signals` object) for the report. The report names every escalation as an `escalations` entry with the keys `agentName`, `startTier`, `dispatchTier`, and `signals` (a list of signal ids) ([`output-format.md`](../skills/code-review/output-format.md)).
 
-The flag `DEV_TEAM_TIER_ESCALATION` is read by the script only. With the flag off, `decide` prints `dispatch` equal to `start`, so this path is the same with the flag on or off.
+The flag `DEV_TEAM_TIER_ESCALATION` is read by the script only. With the flag off, `decide` prints `dispatch_tier` equal to `start_tier`, so this path is the same with the flag on or off.
 
 `decide` discovers its signals from the directory `scripts/lib/tier_signals/`: it loads every module there that exposes a `SIGNALS` list, so the set of signals is not a compiled list and a new module joins without a registration. A module that fails to load is skipped and logged in `signal_errors`. `DEV_TEAM_TIER_SIGNALS_DIR` names another directory; it exists for tests.
 
@@ -70,13 +70,13 @@ A retry follows a first dispatch that failed `validate_review_output.py` or, for
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/escalate_tier.py" next-attempt --run-id <run-id> --task-type <agent>:<skill>
    ```
 
-   It prints `{"action": "tier"|"handoff", "tier": <tier>}`, from the tiers recorded by `record-outcome` and the agent's frontmatter tier. On `tier`, dispatch the retry at the higher of that `tier` and the `dispatch` that `decide` prints in step 4. On `handoff`, do not dispatch: the caller takes its dead-end path. With the flag off it prints the failed attempt's tier and never `handoff`. On exit 2 (no outcome row, a run that already passed, or a tier off the ladder such as `inherit`), retry at the failed attempt's tier.
-4. Run `decide` with `--failed-attempt-tier <dispatch of the attempt that failed>`, only when `escalatable` is `true`. Exit status 1 of the validator fires `schema-invalid`. With escalation on, the printed `dispatch` is one tier above the failed attempt.
-5. Dispatch the retry at the printed `dispatch` (the higher tier, when step 3 ran), with the prompt, context payload, and file scope of the first call.
+   It prints `{"action": "tier"|"handoff", "tier": <tier>}`, from the tiers recorded by `record-outcome` and the agent's frontmatter tier. On `tier`, dispatch the retry at the higher of that `tier` and the `dispatch_tier` that `decide` prints in step 4. On `handoff`, do not dispatch: the caller takes its dead-end path. With the flag off it prints the failed attempt's tier and never `handoff`. On exit 2 (no outcome row, a run that already passed, or a tier off the ladder such as `inherit`), retry at the failed attempt's tier.
+4. Run `decide` with `--failed-attempt-tier <dispatch_tier of the attempt that failed>`, only when `escalatable` is `true`. Exit status 1 of the validator fires `schema-invalid`. With escalation on, the printed `dispatch_tier` is one tier above the failed attempt.
+5. Dispatch the retry at the printed `dispatch_tier` (the higher tier, when step 3 ran), with the prompt, context payload, and file scope of the first call.
 
 When no reply came, no `validator.exit` exists, no signal fires, and the retry runs at the tier of the failed attempt. `validate_verdict.py` always exits 0, so a verifier retry follows the same rule: no signal, same tier.
 
 ## Verification under `--deep`
 
-- **Second check.** Run it only when the `decide` that chose the first verifier's tier printed `escalation` `on`. With `escalation` `off`, run no second check: the first verdict stands and the dispatch is the same as without escalation. When `escalation` is `on` and a verifier returns a valid REFUTED verdict, save `{"verdict": "REFUTED", "tier": "<dispatch of that verifier>", "final": false}` as a file. Run `collect` with `--copy verdict.json=<file>`, then `decide` for `finding-verifier`. `signals` holds `refuted`, and the printed `dispatch` is one tier above the first verifier. Dispatch the second check at that tier. The second verdict replaces the first and stands. The report lists the first verdict as superseded. Save the second verdict with `"final": true`.
-- **Disagreement.** When two reviewer replies cover the same scope, save each as `{"tier": "<dispatch of that reviewer>", "issues": [...]}` with `--copy outputs/<n>.json=<file>` before `decide` for the verifier. When the printed `signals` list holds `disagreement`, the `dispatch` is one tier above the higher reviewer. Dispatch the verifier at that tier.
+- **Second check.** Run it only when the `decide` that chose the first verifier's tier printed `mode` `on`. With `mode` `off`, run no second check: the first verdict stands and the dispatch is the same as without escalation. When `mode` is `on` and a verifier returns a valid REFUTED verdict, save `{"verdict": "REFUTED", "tier": "<dispatch_tier of that verifier>", "final": false}` as a file. Run `collect` with `--copy verdict.json=<file>`, then `decide` for `finding-verifier`. `signals` holds `refuted`, and the printed `dispatch_tier` is one tier above the first verifier. Dispatch the second check at that tier. The second verdict replaces the first and stands. The report lists the first verdict as superseded. Save the second verdict with `"final": true`.
+- **Disagreement.** When two reviewer replies cover the same scope, save each as `{"tier": "<dispatch_tier of that reviewer>", "issues": [...]}` with `--copy outputs/<n>.json=<file>` before `decide` for the verifier. When the printed `signals` list holds `disagreement`, the `dispatch_tier` is one tier above the higher reviewer. Dispatch the verifier at that tier.
