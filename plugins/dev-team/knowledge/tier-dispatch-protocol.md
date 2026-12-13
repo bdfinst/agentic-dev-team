@@ -6,7 +6,7 @@ Run the script as `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/escalate_tier.py" <sub
 
 ## One dispatch
 
-1. **Run ID.** Run `start-run` once per review run, or once per step for `/build`. Save the ID it prints. A later Bash call does not keep shell variables, so write the ID into each command.
+1. **Run ID.** Run `start-run` once per review run, or once per step for `/build`. Save the ID it prints. `start-run` also removes evidence directories under `.claude/metrics/tier-evidence/` that no dispatch touched for 14 days. A later Bash call does not keep shell variables, so write the ID into each command.
 2. **Collect.** Before each dispatch, run `collect` to write the evidence directory:
 
    ```bash

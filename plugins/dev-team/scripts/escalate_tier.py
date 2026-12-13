@@ -2,7 +2,7 @@
 when a deterministic signal fires.
 
 Subcommands:
-  start-run       print a new run ID
+  start-run       print a new run ID; remove evidence runs past the retention
   decide          choose the tier for one dispatch; log the decision
   record-outcome  log a finished attempt (pass or fail at a tier)
   next-attempt    the next tier for a step's retry, or `handoff`
@@ -56,6 +56,10 @@ VERDICT_STOP = "stop"
 
 DEFAULT_COLLECT_BASE = "origin/main...HEAD"
 DEFAULT_EVIDENCE_RELPATH = Path(".claude") / "metrics" / "tier-evidence"
+# `start-run` removes an evidence run directory not modified for this long.
+EVIDENCE_RETENTION_DAYS = 14
+# The subdirectory of an evidence dir that holds one reviewer reply per file.
+EVIDENCE_OUTPUTS_DIRNAME = "outputs"
 SIGNAL_MODULES_NOT_SIGNALS = frozenset({"__init__", "contract", "path_patterns"})
 
 
@@ -187,10 +191,21 @@ def read_agent_model(agent: str) -> tier_ladder.AgentModel:
         raise UnreadableInput(f"agent {agent}: {exc}") from exc
 
 
-def check_evidence_dir(evidence_dir: Path) -> None:
+def _json_files_in_use(evidence_dir: Path, *, whole_tree: bool) -> list[Path]:
+    """The JSON files a decision reads from `evidence_dir`: all of them under a
+    dir the caller named, only the dir's own files and its `outputs/` files under
+    the shared default dir (whose subdirectories belong to other runs)."""
+    if whole_tree:
+        return sorted(evidence_dir.rglob("*.json"))
+    own = evidence_dir.glob("*.json")
+    outputs = (evidence_dir / EVIDENCE_OUTPUTS_DIRNAME).glob("*.json")
+    return sorted([*own, *outputs])
+
+
+def check_evidence_dir(evidence_dir: Path, *, whole_tree: bool = True) -> None:
     if not evidence_dir.is_dir():
         raise UnreadableInput(f"evidence dir not found: {evidence_dir}")
-    for path in sorted(evidence_dir.rglob("*.json")):
+    for path in _json_files_in_use(evidence_dir, whole_tree=whole_tree):
         try:
             json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
@@ -241,7 +256,31 @@ def _print_json(payload: dict) -> None:
     print(json.dumps(payload))
 
 
+def prune_evidence(root: Path, now: float) -> None:
+    """Remove each evidence run directory under `root` not modified within
+    `EVIDENCE_RETENTION_DAYS`. Best effort: a directory that cannot be read or
+    removed stays. Loose files and symlinks are left alone."""
+    evidence_root = root / DEFAULT_EVIDENCE_RELPATH
+    oldest = now - EVIDENCE_RETENTION_DAYS * contract.SECONDS_PER_DAY
+    try:
+        entries = list(evidence_root.iterdir())
+    except OSError:
+        return
+    for entry in entries:
+        try:
+            stale = (
+                entry.is_dir()
+                and not entry.is_symlink()
+                and entry.stat().st_mtime < oldest
+            )
+            if stale:
+                shutil.rmtree(entry)
+        except OSError:
+            continue
+
+
 def cmd_start_run(args: argparse.Namespace) -> int:
+    prune_evidence(tier_log.resolve_root(args.root), time.time())
     print(new_run_id())
     return EXIT_OK
 
@@ -251,7 +290,7 @@ def cmd_decide(args: argparse.Namespace) -> int:
     model = read_agent_model(args.agent)
     evidence_dir = args.evidence_dir or root / DEFAULT_EVIDENCE_RELPATH
     if args.evidence_dir is not None or evidence_dir.is_dir():
-        check_evidence_dir(evidence_dir)
+        check_evidence_dir(evidence_dir, whole_tree=args.evidence_dir is not None)
     signals, load_errors = load_signals()
 
     ctx = contract.Ctx(
@@ -433,16 +472,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="escalate_tier.py", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
-    def add_command(
-        name: str, handler, *, root: bool = True
-    ) -> argparse.ArgumentParser:
+    def add_command(name: str, handler) -> argparse.ArgumentParser:
         sub = commands.add_parser(name)
         sub.set_defaults(handler=handler)
-        if root:
-            sub.add_argument("--root", type=Path, default=None)
+        sub.add_argument("--root", type=Path, default=None)
         return sub
 
-    add_command("start-run", cmd_start_run, root=False)
+    add_command("start-run", cmd_start_run)
 
     decide = add_command("decide", cmd_decide)
     decide.add_argument("--run-id", required=True)

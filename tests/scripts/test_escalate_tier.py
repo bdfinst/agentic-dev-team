@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import textwrap
+import time
 from pathlib import Path
 
 import pytest
@@ -799,6 +800,24 @@ def test_a_valid_default_evidence_dir_is_accepted(ws: Workspace) -> None:
     assert _out(ws.decide(ws.agent("eng", "sonnet")))["dispatch_tier"] == "sonnet"
 
 
+def test_a_malformed_file_under_another_run_does_not_fail_the_default_dir(
+    ws: Workspace,
+) -> None:
+    default_dir = ws.root / ".claude" / "metrics" / "tier-evidence"
+    (default_dir / "other-run" / "agent").mkdir(parents=True)
+    (default_dir / "other-run" / "agent" / "verdict.json").write_text("{not json")
+    assert _out(ws.decide(ws.agent("eng", "sonnet")))["dispatch_tier"] == "sonnet"
+
+
+def test_a_malformed_outputs_file_in_the_default_dir_still_fails(
+    ws: Workspace,
+) -> None:
+    outputs = ws.root / ".claude" / "metrics" / "tier-evidence" / "outputs"
+    outputs.mkdir(parents=True)
+    (outputs / "1.json").write_text("{not json")
+    _assert_unreadable_and_nothing_logged(ws, ws.decide(ws.agent("eng", "sonnet")))
+
+
 CONCURRENT_DECIDES = 10
 
 
@@ -1032,6 +1051,43 @@ def test_start_run_prints_a_distinct_id_each_call(ws: Workspace) -> None:
     ids = [ws.run("start-run").stdout.strip() for _ in range(2)]
     assert ids[0] != ids[1]
     assert all(re.fullmatch(r"\d{8}T\d{6}Z-[0-9a-f]{8}", i) for i in ids)
+
+
+def _evidence_run_dir(ws: Workspace, name: str, age_days: float) -> Path:
+    run_dir = ws.root / ".claude" / "metrics" / "tier-evidence" / name
+    (run_dir / "agent").mkdir(parents=True)
+    (run_dir / "agent" / "numstat.txt").write_text("1\t1\ta.py\n")
+    when = time.time() - age_days * contract.SECONDS_PER_DAY
+    os.utime(run_dir, (when, when))
+    return run_dir
+
+
+def test_start_run_removes_evidence_runs_older_than_the_retention(
+    ws: Workspace,
+) -> None:
+    days = escalate_tier.EVIDENCE_RETENTION_DAYS
+    stale = _evidence_run_dir(ws, "stale-run", days + 1)
+    fresh = _evidence_run_dir(ws, "fresh-run", days - 1)
+    done = ws.run("start-run", "--root", str(ws.root))
+    assert done.returncode == 0, done.stderr
+    assert (stale.exists(), fresh.exists()) == (False, True)
+
+
+def test_start_run_leaves_loose_files_in_the_evidence_root(ws: Workspace) -> None:
+    root = ws.root / ".claude" / "metrics" / "tier-evidence"
+    root.mkdir(parents=True)
+    loose = root / "input.size"
+    loose.write_text("5")
+    old = time.time() - 365 * contract.SECONDS_PER_DAY
+    os.utime(loose, (old, old))
+    ws.run("start-run", "--root", str(ws.root))
+    assert loose.exists()
+
+
+def test_start_run_without_an_evidence_root_still_prints_an_id(ws: Workspace) -> None:
+    done = ws.run("start-run", "--root", str(ws.root))
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip()
 
 
 def test_record_outcome_appends_an_outcome_row(ws: Workspace) -> None:
