@@ -398,11 +398,14 @@ def _review_fixed_revision(
             return _skipped_fixed_review(
                 FIXED_SCORING_ERROR_REASON, cost_usd, error=exc
             )
-        return {
+        fixed_review = {
             "findings": findings,
             "false_positive": scored["false_positive"],
             "cost_usd": cost_usd,
         }
+        if "escalations" in review_json:
+            fixed_review["escalations"] = review_json["escalations"]
+        return fixed_review
     finally:
         _remove_dirs(fixed_dir, review_dir)
 
@@ -528,6 +531,8 @@ def run_case(
             "test_verification": test_verification,
             "cost_usd": cost_usd,
         }
+        if "escalations" in review_json:
+            record["escalations"] = review_json["escalations"]
         if review_fixed and fixed_checkout_fn is not None:
             record["fixed_review"] = _review_fixed_revision(
                 ground_truth_hunks,
@@ -638,8 +643,11 @@ def case_key(record_or_case: dict[str, Any]) -> str:
     return f"{record_or_case['dataset']}:{record_or_case['project']}:{record_or_case['bug_id']}"
 
 
-def already_processed(results_dir: Any) -> set[str]:
-    """Keys already present in results.jsonl or skipped.jsonl — for `--resume`."""
+def already_processed(results_dir: Any, escalation_arm: str | None = None) -> set[str]:
+    """Keys already present in results.jsonl or skipped.jsonl — for `--resume`.
+
+    With `escalation_arm`, only that arm's records count, so resuming the `on`
+    arm does not skip cases only the `off` arm has run."""
     results_dir = Path(results_dir)
     seen: set[str] = set()
     for name in ("results.jsonl", "skipped.jsonl"):
@@ -655,12 +663,22 @@ def already_processed(results_dir: Any) -> set[str]:
                     record = json.loads(line)
                 except (json.JSONDecodeError, ValueError):
                     continue
+                if escalation_arm and record.get("escalation_arm") != escalation_arm:
+                    continue
                 seen.add(case_key(record))
     return seen
 
 
-def append_result(record: dict[str, Any], results_dir: Any) -> None:
-    """Append `record` to results.jsonl or skipped.jsonl, per its `skipped` flag."""
+def append_result(
+    record: dict[str, Any], results_dir: Any, escalation_arm: str | None = None
+) -> None:
+    """Append `record` to results.jsonl or skipped.jsonl, per its `skipped` flag.
+
+    `escalation_arm` stamps the record's `escalation_arm` field, which is how
+    the report tells the arms apart; every record the run writes (skips
+    included) passes through here, so none is left unstamped."""
+    if escalation_arm:
+        record = {**record, "escalation_arm": escalation_arm}
     results_dir = Path(results_dir)
     results_dir.mkdir(parents=True, exist_ok=True)
     name = "skipped.jsonl" if record.get("skipped") else "results.jsonl"
@@ -774,12 +792,28 @@ def _parse_dispatch_wrapper(raw_stdout: str) -> dict[str, Any]:
     return {"result_text": result_text, "is_error": is_error, "cost_usd": cost_usd}
 
 
+ESCALATION_ENV_VAR = "DEV_TEAM_TIER_ESCALATION"
+
+
+def _apply_escalation_arm(env: dict[str, str], arm: str | None) -> None:
+    """Set the tier-escalation flag in a dispatch's env for the benchmark arm.
+
+    `on` exports the flag as `on`; `off` removes it, so an operator's own
+    exported value cannot leak into the off arm. `None` (no arm) leaves the
+    env as the harness always had it."""
+    if arm == "on":
+        env[ESCALATION_ENV_VAR] = "on"
+    elif arm == "off":
+        env.pop(ESCALATION_ENV_VAR, None)
+
+
 def make_isolated_dispatch_fn(
     model: str = "sonnet",
     timeout: int = 1800,
     retry_on_unparseable: bool = True,
     retry_timeout: int | None = None,
     plugin_path: str | None = None,
+    escalation: str | None = None,
 ) -> Callable[[str, str], dict[str, Any]]:
     """Build the real, production `dispatch_fn` for `run_case`.
 
@@ -845,6 +879,10 @@ def make_isolated_dispatch_fn(
     over — see `_override_dev_team_plugin_path()`. Use this to verify a
     local branch's agent/skill change actually reaches the dispatch, rather
     than silently testing stale cached plugin content.
+
+    `escalation` (`"on"`, `"off"`, or `None`): the tier-escalation benchmark
+    arm. `"on"` exports `DEV_TEAM_TIER_ESCALATION=on` to every dispatch (retry
+    included); `"off"` removes the variable; `None` leaves the env alone.
     """
     isolated_dispatch = _load_isolated_dispatch()
     effective_retry_timeout = (
@@ -859,6 +897,7 @@ def make_isolated_dispatch_fn(
                 _override_dev_team_plugin_path(home, plugin_path)
             session_id = isolated_dispatch.new_session_id()
             env = isolated_dispatch.build_env(home)
+            _apply_escalation_arm(env, escalation)
             cmd = isolated_dispatch.build_cmd(prompt, session_id, model, cwd=cwd)
             try:
                 proc = subprocess.run(

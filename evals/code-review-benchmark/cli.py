@@ -8,6 +8,8 @@ Usage:
     python3 cli.py --dataset defects4j --project Lang --bug-ids 36,44,7
     python3 cli.py --dataset defects4j --max-cost-usd 50
     python3 cli.py --report-only
+    python3 cli.py --dataset defects4j --escalation-arm off
+    python3 cli.py --dataset defects4j --escalation-arm on
 
 Both dataset homes are auto-provisioned into a gitignored
 `evals/code-review-benchmark/.cache/` on first use — see README.md — unless
@@ -18,6 +20,7 @@ at an existing checkout, in which case that's used as-is.
 from __future__ import annotations
 
 import argparse
+import functools
 import os
 import random
 import sys
@@ -266,9 +269,7 @@ def run(args: argparse.Namespace) -> int:
         )
 
     if args.report_only:
-        path = report.write_report(results_dir)
-        print(f"Wrote {path}")
-        return 0
+        return report.write_report_checked(results_dir)
 
     if args.dataset == "recorded-diff":
         return _run_recorded_diff(args, results_dir)
@@ -344,13 +345,24 @@ def run(args: argparse.Namespace) -> int:
         )
         return 1
 
-    already = runner.already_processed(results_dir) if args.resume else set()
+    already = (
+        runner.already_processed(results_dir, args.escalation_arm)
+        if args.resume
+        else set()
+    )
     dispatch_fn = runner.make_isolated_dispatch_fn(
         model=args.model,
         timeout=args.timeout,
         retry_on_unparseable=not args.no_json_retry,
         retry_timeout=args.json_retry_timeout,
         plugin_path=dev_team_plugin_path,
+        escalation=args.escalation_arm,
+    )
+    # Stamping every appended record is what lets the report tell the arms apart.
+    append_fn = (
+        functools.partial(runner.append_result, escalation_arm=args.escalation_arm)
+        if args.escalation_arm
+        else None
     )
 
     pending = []
@@ -410,10 +422,14 @@ def run(args: argparse.Namespace) -> int:
         results_dir=results_dir,
         workers=args.workers,
         max_cost_usd=args.max_cost_usd,
+        append_fn=append_fn,
     )
 
     path = report.write_report(results_dir)
     print(f"Wrote {path} (total cost: ${total_cost:.2f})")
+    # One arm is run at a time, so the first arm's own run is not a failure;
+    # only `--report-only` exits nonzero for a missing arm.
+    report.report_missing_arms(results_dir)
     return 0
 
 
@@ -580,6 +596,17 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Only (re)generate report.md from existing results.",
     )
     parser.add_argument(
+        "--escalation-arm",
+        choices=[report.ARM_ON, report.ARM_OFF],
+        help=(
+            "Run one arm of the tier-escalation comparison: `on` dispatches "
+            "with DEV_TEAM_TIER_ESCALATION=on, `off` without it. Records are "
+            "stamped with the arm; run both arms into the same --results-dir, "
+            "then --report-only prints the on/off deltas and exits nonzero "
+            "while an arm is missing."
+        ),
+    )
+    parser.add_argument(
         "--dev-team-plugin-path",
         help=(
             "Override the dev-team plugin content the isolated /code-review "
@@ -601,6 +628,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.report_only and not args.dataset:
         parser.error("--dataset is required unless --report-only is set")
+    if args.escalation_arm and args.dataset == "recorded-diff":
+        parser.error("--escalation-arm does not apply to --dataset recorded-diff")
 
     return run(args)
 
