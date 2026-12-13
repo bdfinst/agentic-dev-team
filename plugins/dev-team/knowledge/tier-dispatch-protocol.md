@@ -54,7 +54,7 @@ The flag `DEV_TEAM_TIER_ESCALATION` is read by the script only. With the flag of
 | --- | --- | --- |
 | 0 | Tier chosen | Dispatch as in step 4. |
 | 2 | An input is unreadable or malformed. No row is written. | Dispatch at the frontmatter tier with no `model`. Report `tier-decision-unavailable` (`output-format.md`). Skip `record-outcome` for this dispatch. |
-| 3 | No tier window holds the input | Do not dispatch. Report the input size, from the `stop:` line on stderr, as a `dispatchFailures` entry (`output-format.md`). |
+| 3 | The input exceeds the usable context window (every tier has the same window, so no tier holds it) | Do not dispatch. Report the input size, from the `stop:` line on stderr, as a `dispatchFailures` entry (`output-format.md`). |
 
 Treat exit 1 of `decide` or `collect` (an OS error) as exit 2. A `collect` that exits 2 means `decide` has no evidence: handle it as exit 2.
 

@@ -12,9 +12,8 @@ from pathlib import Path
 
 KIND_STEP = "step"
 KIND_FLOOR = "floor"
-KIND_FIT = "fit"
 KIND_STOP = "stop"
-KINDS: tuple[str, ...] = (KIND_STEP, KIND_FLOOR, KIND_FIT, KIND_STOP)
+KINDS: tuple[str, ...] = (KIND_STEP, KIND_FLOOR, KIND_STOP)
 
 BASE_START = "start"
 BASE_FAILED_ATTEMPT = "failed_attempt"
@@ -61,7 +60,7 @@ class Ctx:
 
 @dataclass(frozen=True)
 class Result:
-    """A fired signal. `tier` is set for floor and fit kinds only."""
+    """A fired signal. `tier` is set for the floor kind only."""
 
     id: str
     kind: str

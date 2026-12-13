@@ -578,11 +578,6 @@ def test_a_step_and_a_floor_combine_by_maximum_not_by_sum(ws: Workspace) -> None
     assert _out(ws.decide(ws.agent("eng", HAIKU)))["dispatch"] == SONNET
 
 
-def test_a_fit_tier_lifts_the_dispatch_to_the_tier_that_fits(ws: Workspace) -> None:
-    ws.signal("fits", kind=contract.KIND_FIT, tier=OPUS)
-    assert _out(ws.decide(ws.agent("eng", HAIKU)))["dispatch"] == OPUS
-
-
 def test_a_failed_attempt_base_raises_from_the_failed_tier_not_the_start(
     ws: Workspace,
 ) -> None:
@@ -751,13 +746,6 @@ def test_signals_read_the_evidence_dir_the_caller_names(
         )
     )
     assert (out["dispatch"], out["signals"][0]["evidence"]) == (SONNET, "('a.py',)")
-
-
-def test_a_fit_below_the_frontmatter_tier_never_lowers_the_dispatch(
-    ws: Workspace,
-) -> None:
-    ws.signal("small_fit", kind=contract.KIND_FIT, tier="sonnet")
-    assert _out(ws.decide(ws.agent("eng", "opus")))["dispatch"] == "opus"
 
 
 def test_a_verifier_base_raises_from_the_failed_tier(ws: Workspace) -> None:

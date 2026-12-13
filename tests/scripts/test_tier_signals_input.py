@@ -25,8 +25,7 @@ DAY = 86400
 WINDOW = 7 * DAY
 PRIOR_FAILURES = 2
 NOW = 10_000_000.0
-SONNET_USABLE = input_signals.usable_chars("sonnet")
-OPUS_USABLE = input_signals.usable_chars("opus")
+USABLE = input_signals.usable_chars()
 
 
 def run_decide(
@@ -81,48 +80,47 @@ def fired_ids(done: subprocess.CompletedProcess[str]) -> list[str]:
     return [s["id"] for s in json.loads(done.stdout)["signals"]]
 
 
-def test_usable_window_is_forty_percent_of_the_window_in_chars() -> None:
-    assert input_signals.usable_chars("sonnet") == 320_000
-    assert input_signals.usable_chars("opus") == 1_600_000
+def test_usable_window_is_forty_percent_of_one_million_tokens_in_chars() -> None:
+    assert input_signals.usable_chars() == 1_000_000
 
 
-def test_input_at_the_start_tier_window_does_not_fire(tmp_path: Path) -> None:
-    done = run_decide(tmp_path, input_size=SONNET_USABLE)
+@pytest.mark.parametrize("model", ["haiku", "sonnet", "opus"])
+def test_input_at_the_window_does_not_fire_for_any_tier(
+    tmp_path: Path, model: str
+) -> None:
+    done = run_decide(tmp_path, input_size=USABLE, model=model)
+    assert done.returncode == 0, done.stderr
+    assert fired_ids(done) == []
+    assert json.loads(done.stdout)["dispatch"] == model
+
+
+@pytest.mark.parametrize("model", ["haiku", "sonnet", "opus"])
+def test_input_past_the_window_stops_with_exit_3_and_names_the_size(
+    tmp_path: Path, model: str
+) -> None:
+    size = USABLE + 1
+    done = run_decide(tmp_path, input_size=size, model=model)
+    assert done.returncode == 3
+    assert str(size) in done.stderr
+
+
+def test_input_between_the_old_small_window_and_the_real_one_does_not_move(
+    tmp_path: Path,
+) -> None:
+    done = run_decide(tmp_path, input_size=500_000, model="sonnet")
     assert done.returncode == 0, done.stderr
     assert fired_ids(done) == []
     assert json.loads(done.stdout)["dispatch"] == "sonnet"
 
 
-def test_input_one_past_the_start_window_moves_up_to_opus(tmp_path: Path) -> None:
-    done = run_decide(tmp_path, input_size=SONNET_USABLE + 1)
-    assert done.returncode == 0, done.stderr
-    assert fired_ids(done) == ["context-overflow"]
-    assert json.loads(done.stdout)["dispatch"] == "opus"
-
-
-def test_input_at_the_largest_window_still_fits_opus(tmp_path: Path) -> None:
-    done = run_decide(tmp_path, input_size=OPUS_USABLE)
-    assert done.returncode == 0, done.stderr
-    assert json.loads(done.stdout)["dispatch"] == "opus"
-
-
-def test_input_no_tier_holds_stops_with_exit_3_and_names_the_size(
-    tmp_path: Path,
-) -> None:
-    size = OPUS_USABLE + 1
-    done = run_decide(tmp_path, input_size=size)
-    assert done.returncode == 3
-    assert str(size) in done.stderr
-
-
 def test_a_stop_writes_a_row_marked_stop(tmp_path: Path) -> None:
-    run_decide(tmp_path, input_size=OPUS_USABLE + 1)
+    run_decide(tmp_path, input_size=USABLE + 1)
     rows = tier_log.read_rows(tmp_path / "repo", tier_log.KIND_DECISION)
     assert [row["outcome"] for row in rows] == ["stop"]
 
 
 def test_stop_does_not_fire_with_escalation_off(tmp_path: Path) -> None:
-    done = run_decide(tmp_path, input_size=OPUS_USABLE + 1, on=False)
+    done = run_decide(tmp_path, input_size=USABLE + 1, on=False)
     assert done.returncode == 0, done.stderr
     assert json.loads(done.stdout)["dispatch"] == "sonnet"
 
@@ -142,21 +140,15 @@ def test_missing_input_size_does_not_fire(tmp_path: Path) -> None:
     assert fired_ids(done) == []
 
 
-def test_opus_agent_over_its_window_stops(tmp_path: Path) -> None:
-    done = run_decide(tmp_path, input_size=OPUS_USABLE + 1, model="opus")
-    assert done.returncode == 3
-
-
 def test_full_model_id_agent_is_never_changed(tmp_path: Path) -> None:
-    done = run_decide(tmp_path, input_size=OPUS_USABLE + 1, model="claude-sonnet-5-5")
+    done = run_decide(tmp_path, input_size=USABLE + 1, model="claude-sonnet-5-5")
     assert done.returncode == 0, done.stderr
     out = json.loads(done.stdout)
     assert out["escalatable"] is False
     assert out["dispatch"] == "claude-sonnet-5-5"
 
 
-def test_signal_result_shapes(tmp_path: Path) -> None:
-    evidence = tmp_path
+def test_overflow_result_is_a_stop_on_the_start_base(tmp_path: Path) -> None:
     ctx = contract.Ctx(
         agent="worker",
         skill="s",
@@ -166,15 +158,12 @@ def test_signal_result_shapes(tmp_path: Path) -> None:
         run_id=RUN_ID,
         start="sonnet",
         failed_attempt_tier=None,
-        evidence_dir=evidence,
+        evidence_dir=tmp_path,
         clock=lambda: 0.0,
     )
-    (evidence / "input.size").write_text(str(SONNET_USABLE + 1), encoding="utf-8")
-    fit = input_signals.context_overflow(ctx)
-    assert (fit.kind, fit.tier, fit.base) == ("fit", "opus", "start")
-    (evidence / "input.size").write_text(str(OPUS_USABLE + 1), encoding="utf-8")
+    (tmp_path / "input.size").write_text(str(USABLE + 1), encoding="utf-8")
     stop = input_signals.context_overflow(ctx)
-    assert (stop.kind, stop.tier) == ("stop", None)
+    assert (stop.kind, stop.tier, stop.base) == ("stop", None, "start")
 
 
 def outcome_row(
@@ -272,12 +261,6 @@ def test_prior_failure_result_shape(tmp_path: Path) -> None:
     )
     result = input_signals.prior_failure(ctx)
     assert (result.kind, result.base, result.tier) == ("step", "start", None)
-
-
-def test_haiku_start_overflows_straight_to_opus(tmp_path: Path) -> None:
-    done = run_decide(tmp_path, input_size=SONNET_USABLE + 1, model="haiku")
-    assert done.returncode == 0, done.stderr
-    assert json.loads(done.stdout)["dispatch"] == "opus"
 
 
 def test_prior_failure_raises_one_tier_through_decide(tmp_path: Path) -> None:

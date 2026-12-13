@@ -70,7 +70,7 @@ def combine_tiers(
     start: str, failed_attempt_tier: str | None, results: list[contract.Result]
 ) -> str:
     """Per base: the base tier raised one step per step signal, then lifted by
-    floors and fits. The dispatch is the highest of those and `start`."""
+    floors. The dispatch is the highest of those and `start`."""
     base_tiers = {
         contract.BASE_START: start,
         contract.BASE_FAILED_ATTEMPT: failed_attempt_tier or start,
@@ -86,8 +86,7 @@ def combine_tiers(
             if result.kind == contract.KIND_STEP:
                 tier = tier_ladder.raise_one(tier)
         for result in fired:
-            lifts = result.kind in (contract.KIND_FLOOR, contract.KIND_FIT)
-            if lifts and result.tier is not None:
+            if result.kind == contract.KIND_FLOOR and result.tier is not None:
                 tier = tier_ladder.floor_to(tier, result.tier)
         candidates.append(tier)
     return reduce(tier_ladder.floor_to, candidates)
@@ -98,7 +97,7 @@ def _check_result(result: object) -> contract.Result | None:
         return None
     if not isinstance(result, contract.Result):
         raise TypeError(f"signal returned {type(result).__name__}, not Result")
-    if result.kind in (contract.KIND_FLOOR, contract.KIND_FIT):
+    if result.kind == contract.KIND_FLOOR:
         if result.tier not in tier_ladder.LADDER:
             raise ValueError(f"{result.kind} signal tier is not on the ladder")
     elif result.tier is not None:

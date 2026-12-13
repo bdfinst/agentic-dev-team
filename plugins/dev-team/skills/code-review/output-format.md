@@ -110,9 +110,9 @@ instead of an `escalations` entry:
   frontmatter tier. Append the sentence `tier-decision-unavailable: <agent>
   dispatched at its frontmatter tier.` to `summary`, one sentence per agent.
   There is no separate field, the same as the focus-list note below.
-- **Exit 3** (no tier window holds the input): the agent was never dispatched,
+- **Exit 3** (the input exceeds the usable context window): the agent was never dispatched,
   so it is a coverage gap. Add a `dispatchFailures` entry with
-  `"attempts": 0`, `"error": "tier-window-exceeded: input size <N>"`,
+  `"attempts": 0`, `"error": "context-window-exceeded: input size <N>"`,
   `"shape": null`, and `"extraction": null`, where `<N>` is the size from the
   `stop:` line `decide` printed. The non-empty
   `dispatchFailures` forces `overall: "fail"`, so the gap never reads as a pass.
@@ -506,7 +506,7 @@ lists each entry as `<agentName> (<signals, comma-separated>) <startTier> ->
 <dispatchTier>`, separated by `;`. Omit it on a run with no escalation. A `decide`
 exit 2 prints one `Note: tier-decision-unavailable: <agent> dispatched at its
 frontmatter tier.` line per agent below it. A `decide` exit 3 prints as a row in
-the **Dispatch Failures** table, whose `Error` cell reads `tier-window-exceeded:
+the **Dispatch Failures** table, whose `Error` cell reads `context-window-exceeded:
 input size <N>`.
 
 The **Dispatch Failures** section is present only when `dispatchFailures` is

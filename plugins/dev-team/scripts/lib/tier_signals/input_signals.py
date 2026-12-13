@@ -1,8 +1,10 @@
 """plugins/dev-team/scripts/lib/tier_signals/input_signals.py — input-size and history signals.
 
 `context-overflow` reads `input.size` (characters, written by
-`escalate_tier.py collect`). A missing, empty, or non-integer file means the
-signal does not fire.
+`escalate_tier.py collect`). It stops the dispatch when the input exceeds the
+usable part of the context window. Every ladder tier shares one window, so no
+tier holds an input another cannot: the signal never moves a dispatch up. A
+missing, empty, or non-integer file means the signal does not fire.
 
 `prior-failure` counts `fail` outcome rows (written by `record-outcome`) in the
 tier log for this task type at the start tier, inside the last
@@ -19,28 +21,23 @@ import tier_ladder
 import tier_log
 from tier_signals import contract
 
-# The 40% ceiling comes from the `context-loading-protocol` skill, which names
-# 200K and 1M windows. The repo records no per-alias window, so the table below
-# holds assumptions pending measurement, recorded 2026-12-12: haiku and sonnet
-# 200K, opus 1M. No source names these three aliases' windows. Measure each alias
-# (the largest input a dispatch at that tier accepts) and replace the figure with
-# the measured one and its source.
+# Source: the Anthropic models overview
+# (platform.claude.com/docs/en/models/overview), checked 2026-12-12: haiku 5.5,
+# sonnet 5.5, and opus 5.5 each have a 1M-token context window. The same
+# tokenizer gives about 2.5 characters per token, so the window is about 2.5M
+# characters. The 40% ceiling comes from the `context-loading-protocol` skill.
+CONTEXT_WINDOW_TOKENS = 1_000_000
 USABLE_FRACTION_PERCENT = 40
-CHARS_PER_TOKEN = 4
-TIER_WINDOW_TOKENS = {
-    tier_ladder.HAIKU: 200_000,
-    tier_ladder.SONNET: 200_000,
-    tier_ladder.OPUS: 1_000_000,
-}
+CHARS_PER_TOKEN = 2.5
 
 PRIOR_FAILURES = 2
 PRIOR_WINDOW_DAYS = 7
 CONTEXT_OVERFLOW_ID = "context-overflow"
 
 
-def usable_chars(tier: str) -> int:
-    """Characters of input a dispatch at `tier` may carry."""
-    return TIER_WINDOW_TOKENS[tier] * USABLE_FRACTION_PERCENT // 100 * CHARS_PER_TOKEN
+def usable_chars() -> int:
+    """Characters of input a dispatch at any ladder tier may carry."""
+    return int(CONTEXT_WINDOW_TOKENS * USABLE_FRACTION_PERCENT / 100 * CHARS_PER_TOKEN)
 
 
 def _read_input_size(evidence_dir: Path) -> int | None:
@@ -56,28 +53,17 @@ def _read_input_size(evidence_dir: Path) -> int | None:
 
 
 def context_overflow(ctx: contract.Ctx) -> contract.Result | None:
-    """Fit when the input exceeds the start tier's usable window; stop when no tier holds it."""
+    """Stop when the input exceeds the usable context window. Only a ladder
+    tier has a known window, so any other model is left alone."""
     size = _read_input_size(ctx.evidence_dir)
-    if size is None or ctx.start not in tier_ladder.LADDER:
+    if size is None or ctx.start not in tier_ladder.LADDER or size <= usable_chars():
         return None
-    if size <= usable_chars(ctx.start):
-        return None
-    for tier in tier_ladder.LADDER:
-        if size <= usable_chars(tier):
-            return contract.Result(
-                CONTEXT_OVERFLOW_ID,
-                contract.KIND_FIT,
-                contract.BASE_START,
-                tier,
-                f"input {size} chars exceeds {ctx.start} usable {usable_chars(ctx.start)}; "
-                f"{tier} holds it",
-            )
     return contract.Result(
         CONTEXT_OVERFLOW_ID,
         contract.KIND_STOP,
         contract.BASE_START,
         None,
-        f"input {size} chars exceeds every tier (largest usable {usable_chars(tier_ladder.OPUS)})",
+        f"input {size} chars exceeds the usable context window of {usable_chars()} chars",
     )
 
 
