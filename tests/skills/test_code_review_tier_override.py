@@ -7,10 +7,20 @@ Agent-call `model` parameter holds a tier name.
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pytest
+from _tier_dispatch_scan import (
+    EXEMPT_RE,
+    MARKER_RE,
+    MODEL_PARAM_RE,
+    PLACEHOLDER,
+    POINTER_RE,
+    foreign_model_values,
+    normalized_unit,
+    pointer_target,
+    unit_holding,
+)
 
 from _repo_root import REPO_ROOT
 
@@ -18,18 +28,6 @@ PLUGIN_ROOT = REPO_ROOT / "plugins" / "dev-team"
 SKILLS_DIR = PLUGIN_ROOT / "skills"
 CODE_REVIEW_DIR = SKILLS_DIR / "code-review"
 PROTOCOL_PATH = PLUGIN_ROOT / "knowledge" / "tier-dispatch-protocol.md"
-
-POINTER_RE = re.compile(r"Tier dispatch:\s+\[[^\]]+\]\(([^)#]+)(?:#[^)]*)?\)")
-EXEMPT_RE = re.compile(r"Tier dispatch exempt: (\S[^\n]*)")
-MARKER_RE = re.compile(r"Tier dispatch(?: exempt)?:")
-UNIT_START_RE = re.compile(r"^\s*(?:[-*]|\d+\.|\|)\s")
-#: The value written after `model:`, `model=` or `"model":` in a call example.
-MODEL_PARAM_RE = re.compile(
-    r"""\bmodel["'`]?\s*[:=]\s*["'`]?(<[^>]+>|[A-Za-z][\w.-]*)""",
-    re.IGNORECASE,
-)
-#: What an Agent call's `model` holds: the tier `escalate_tier.py decide` printed.
-PLACEHOLDER = "<dispatch tier>"
 
 POINTER = "pointer"
 EXEMPT = "exempt"
@@ -65,51 +63,19 @@ EXEMPT_SITES = [site for site in DISPATCH_SITES if site[2] == EXEMPT]
 MIN_EXEMPT_REASON_WORDS = 3
 
 
-def read_units(relative_path: str) -> list[str]:
-    """Split a markdown file into paragraphs, list items, and table rows.
-
-    A unit ends at a blank line or where the next list item or table row
-    starts, so a marker on one bullet never counts for a neighbouring bullet.
-    """
-    units: list[list[str]] = [[]]
-    text = (SKILLS_DIR / relative_path).read_text(encoding="utf-8")
-    for line in text.splitlines():
-        if not line.strip():
-            units.append([])
-        elif UNIT_START_RE.match(line) and units[-1]:
-            units.append([line])
-        else:
-            units[-1].append(line)
-    return ["\n".join(unit) for unit in units if unit]
-
-
-def unit_holding(relative_path: str, anchor: str) -> str:
-    holders = [unit for unit in read_units(relative_path) if anchor in unit]
-    assert len(holders) == 1, (
-        f"{relative_path}: {anchor!r} matches {len(holders)} units"
-    )
-    return holders[0]
-
-
-def pointer_target(unit: str, relative_path: str) -> Path | None:
-    match = POINTER_RE.search(unit)
-    if not match:
-        return None
-    return ((SKILLS_DIR / relative_path).parent / match.group(1)).resolve()
-
-
 # contract-pin: path: a pointer site links the shared protocol file and is not exempt
 @pytest.mark.parametrize(("relative_path", "anchor", "kind"), POINTER_SITES)
 def test_pointer_site_links_the_protocol_and_is_not_exempt(relative_path, anchor, kind):
-    unit = unit_holding(relative_path, anchor)
-    assert pointer_target(unit, relative_path) == PROTOCOL_PATH.resolve()
+    path = SKILLS_DIR / relative_path
+    unit = unit_holding(path, anchor)
+    assert pointer_target(unit, path) == PROTOCOL_PATH.resolve()
     assert not EXEMPT_RE.search(unit)
 
 
 # contract-pin: path: an exempt site states a reason and carries no pointer
 @pytest.mark.parametrize(("relative_path", "anchor", "kind"), EXEMPT_SITES)
 def test_exempt_site_states_a_reason_and_has_no_pointer(relative_path, anchor, kind):
-    unit = unit_holding(relative_path, anchor)
+    unit = unit_holding(SKILLS_DIR / relative_path, anchor)
     exempt = EXEMPT_RE.search(unit)
     assert exempt
     reason_words = [word for word in exempt.group(1).split() if word != "|"]
@@ -146,11 +112,6 @@ def test_every_tier_dispatch_marker_is_an_enumerated_site(path):
     assert len(markers) == len(listed)
 
 
-def foreign_model_values(text: str) -> list[str]:
-    """Every `model` parameter value that is not the printed-tier placeholder."""
-    return [value for value in MODEL_PARAM_RE.findall(text) if value != PLACEHOLDER]
-
-
 # contract-pin: path: no tier name sits in an Agent-call model parameter
 @pytest.mark.parametrize("path", model_scan_files(), ids=scan_id)
 def test_no_model_parameter_holds_a_non_placeholder_value(path):
@@ -160,7 +121,7 @@ def test_no_model_parameter_holds_a_non_placeholder_value(path):
 
 # contract-pin: path: the panel dispatch passes the printed tier placeholder
 def test_panel_dispatch_passes_the_printed_tier_placeholder():
-    unit = unit_holding("code-review/SKILL.md", "- **Model**:")
+    unit = unit_holding(CODE_REVIEW_DIR / "SKILL.md", "- **Model**:")
     assert PLACEHOLDER in MODEL_PARAM_RE.findall(unit)
 
 
@@ -182,7 +143,7 @@ def test_skill_copy_with_a_literal_model_fails_the_scan(literal_call, expected):
 
 # contract-pin: command: the second check runs for every valid REFUTED verdict, escalation on or off
 def test_second_check_does_not_depend_on_the_escalation_flag():
-    unit = " ".join(unit_holding(str(PROTOCOL_PATH), "- **Second check.**").split())
+    unit = normalized_unit(PROTOCOL_PATH, "- **Second check.**")
     assert (
         "Run the second check for every valid REFUTED first verdict. "
         "It does not depend on the escalation flag."

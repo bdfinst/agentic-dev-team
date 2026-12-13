@@ -4,6 +4,9 @@ Scans the /build skill files. Each listed site is either a pointer to
 `knowledge/tier-dispatch-protocol.md` or marked exempt with a reason, no
 Agent-call `model` parameter holds a tier name, and the step report names the
 escalation.
+
+speculative-build's exempt marker is owned by
+`test_code_review_tier_override.py`, which lists it in its `DISPATCH_SITES`.
 """
 
 from __future__ import annotations
@@ -13,6 +16,16 @@ import sys
 from pathlib import Path
 
 import pytest
+from _tier_dispatch_scan import (
+    EXEMPT_RE,
+    MARKER_RE,
+    PLACEHOLDER,
+    POINTER_RE,
+    foreign_model_values,
+    normalized_unit,
+    pointer_target,
+    unit_holding,
+)
 
 from _repo_root import REPO_ROOT
 
@@ -23,20 +36,10 @@ BUILD_SKILL = BUILD_DIR / "SKILL.md"
 PROTOCOL_PATH = PLUGIN_ROOT / "knowledge" / "tier-dispatch-protocol.md"
 sys.path.insert(0, str(PLUGIN_ROOT / "scripts" / "lib"))
 
-POINTER_RE = re.compile(r"Tier dispatch:\s+\[[^\]]+\]\(([^)#]+)(?:#[^)]*)?\)")
-EXEMPT_RE = re.compile(r"Tier dispatch exempt: (\S[^\n]*)")
-MARKER_RE = re.compile(r"Tier dispatch(?: exempt)?:")
-UNIT_START_RE = re.compile(r"^\s*(?:[-*]|\d+\.|\|)\s")
-#: The value written after `model:`, `model=` or `"model":` in a call example.
-MODEL_PARAM_RE = re.compile(
-    r"""\bmodel["'`]?\s*[:=]\s*["'`]?(<[^>]+>|[A-Za-z][\w.-]*)""",
-    re.IGNORECASE,
-)
-#: What an Agent call's `model` holds: the tier `escalate_tier.py decide` printed.
-PLACEHOLDER = "<dispatch tier>"
-
 POINTER = "pointer"
 EXEMPT = "exempt"
+
+VERIFICATION_REDISPATCH_ANCHOR = "**Verification-mode re-dispatch (#1628)"
 
 #: Every Agent dispatch on the /build path:
 #: (file under skills/, text that identifies the site, how it is handled).
@@ -45,7 +48,7 @@ DISPATCH_SITES = [
     ("build/SKILL.md", "**Implementer tier dispatch.**", POINTER),
     ("build/SKILL.md", "- **complex**: **Dispatch-capability gate", POINTER),
     ("build/SKILL.md", "6. **Slice review checkpoint (batched).**", POINTER),
-    ("build/SKILL.md", "**Verification-mode re-dispatch (#1628)", EXEMPT),
+    ("build/SKILL.md", VERIFICATION_REDISPATCH_ANCHOR, EXEMPT),
     ("build/SKILL.md", "Dispatch `acceptance-examiner` by `subagent_type`", EXEMPT),
 ]
 POINTER_SITES = [site for site in DISPATCH_SITES if site[2] == POINTER]
@@ -53,36 +56,6 @@ EXEMPT_SITES = [site for site in DISPATCH_SITES if site[2] == EXEMPT]
 MIN_EXEMPT_REASON_WORDS = 3
 REPORT_ANCHOR = "**Step report escalation line.**"
 IMPLEMENTER_ANCHOR = "**Implementer tier dispatch.**"
-
-
-def read_units(path: Path) -> list[str]:
-    """Split a markdown file into paragraphs, list items, and table rows.
-
-    A unit ends at a blank line or where the next list item or table row
-    starts, so a marker on one bullet never counts for a neighbouring bullet.
-    """
-    units: list[list[str]] = [[]]
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            units.append([])
-        elif UNIT_START_RE.match(line) and units[-1]:
-            units.append([line])
-        else:
-            units[-1].append(line)
-    return ["\n".join(unit) for unit in units if unit]
-
-
-def unit_holding(path: Path, anchor: str) -> str:
-    holders = [unit for unit in read_units(path) if anchor in unit]
-    assert len(holders) == 1, f"{path.name}: {anchor!r} matches {len(holders)} units"
-    return holders[0]
-
-
-def pointer_target(unit: str, path: Path) -> Path | None:
-    match = POINTER_RE.search(unit)
-    if not match:
-        return None
-    return (path.parent / match.group(1)).resolve()
 
 
 def scan_id(path: Path) -> str:
@@ -99,29 +72,36 @@ def marker_scan_paths() -> list[Path]:
     return sorted({*model_scan_files(), *listed})
 
 
-def foreign_model_values(text: str) -> list[str]:
-    """Every `model` parameter value that is not the printed-tier placeholder."""
-    return [value for value in MODEL_PARAM_RE.findall(text) if value != PLACEHOLDER]
-
-
 # contract-pin: path: a pointer site links the shared protocol file and is not exempt
-@pytest.mark.parametrize(("relative_path", "anchor", "kind"), POINTER_SITES)
+@pytest.mark.parametrize(
+    ("relative_path", "anchor", "kind"),
+    POINTER_SITES,
+    ids=[anchor for _, anchor, _ in POINTER_SITES],
+)
 def test_pointer_site_links_the_protocol_and_is_not_exempt(relative_path, anchor, kind):
     path = SKILLS_DIR / relative_path
     unit = unit_holding(path, anchor)
-    assert pointer_target(unit, path) == PROTOCOL_PATH.resolve()
-    assert not EXEMPT_RE.search(unit)
+    assert pointer_target(unit, path) == PROTOCOL_PATH.resolve(), (
+        f"{anchor!r}: no `Tier dispatch:` link to the protocol file"
+    )
+    assert not EXEMPT_RE.search(unit), f"{anchor!r}: pointer site is marked exempt"
 
 
 # contract-pin: path: an exempt site states a reason and carries no pointer
-@pytest.mark.parametrize(("relative_path", "anchor", "kind"), EXEMPT_SITES)
+@pytest.mark.parametrize(
+    ("relative_path", "anchor", "kind"),
+    EXEMPT_SITES,
+    ids=[anchor for _, anchor, _ in EXEMPT_SITES],
+)
 def test_exempt_site_states_a_reason_and_has_no_pointer(relative_path, anchor, kind):
     unit = unit_holding(SKILLS_DIR / relative_path, anchor)
     exempt = EXEMPT_RE.search(unit)
-    assert exempt
+    assert exempt, f"{anchor!r}: no `Tier dispatch exempt:` marker"
     reason = re.split(r"\.(?:\s|$)", exempt.group(1), maxsplit=1)[0]
-    assert len(reason.split()) >= MIN_EXEMPT_REASON_WORDS
-    assert not POINTER_RE.search(unit)
+    assert len(reason.split()) >= MIN_EXEMPT_REASON_WORDS, (
+        f"{anchor!r}: exempt reason {reason!r} is under {MIN_EXEMPT_REASON_WORDS} words"
+    )
+    assert not POINTER_RE.search(unit), f"{anchor!r}: exempt site also has a pointer"
 
 
 # contract-pin: path: a Tier dispatch marker in a file with no listed site is unlisted
@@ -129,7 +109,9 @@ def test_exempt_site_states_a_reason_and_has_no_pointer(relative_path, anchor, k
 def test_every_tier_dispatch_marker_is_an_enumerated_site(path):
     listed = [site for site in DISPATCH_SITES if SKILLS_DIR / site[0] == path]
     markers = MARKER_RE.findall(path.read_text(encoding="utf-8"))
-    assert len(markers) == len(listed)
+    assert len(markers) == len(listed), (
+        f"{scan_id(path)}: {len(markers)} markers, {len(listed)} listed sites"
+    )
 
 
 # contract-pin: path: no tier name sits in an Agent-call model parameter
@@ -139,15 +121,9 @@ def test_no_model_parameter_holds_a_non_placeholder_value(path):
     assert foreign_model_values(path.read_text(encoding="utf-8")) == []
 
 
-# contract-pin: command: the implementer dispatch passes the printed tier placeholder
-def test_implementer_dispatch_passes_the_printed_tier_placeholder():
-    unit = unit_holding(BUILD_SKILL, IMPLEMENTER_ANCHOR)
-    assert PLACEHOLDER in MODEL_PARAM_RE.findall(unit)
-
-
 # contract-pin: command: the implementer unit names --skill build and both --dispatch-kind values
 def test_implementer_unit_names_skill_build_and_both_dispatch_kinds():
-    unit = " ".join(unit_holding(BUILD_SKILL, IMPLEMENTER_ANCHOR).split())
+    unit = normalized_unit(BUILD_SKILL, IMPLEMENTER_ANCHOR)
     assert "`--skill build`" in unit
     assert "`--task-type <agent>:build`" in unit
     assert (
@@ -158,7 +134,7 @@ def test_implementer_unit_names_skill_build_and_both_dispatch_kinds():
 
 # contract-pin: command: the Agent call passes model only when decide prints a different tier
 def test_implementer_unit_passes_model_only_when_the_tier_differs():
-    unit = " ".join(unit_holding(BUILD_SKILL, IMPLEMENTER_ANCHOR).split())
+    unit = normalized_unit(BUILD_SKILL, IMPLEMENTER_ANCHOR)
     assert (
         "Pass `model: <dispatch tier>` only when `decide` prints a tier that differs"
         in unit
@@ -167,18 +143,17 @@ def test_implementer_unit_passes_model_only_when_the_tier_differs():
 
 # contract-pin: anchor: the implementer unit carves out the verification-mode re-dispatch
 def test_implementer_unit_carves_out_the_exempt_verification_redispatch():
-    unit = " ".join(unit_holding(BUILD_SKILL, IMPLEMENTER_ANCHOR).split())
-    exempt_anchors = [anchor for _, anchor, kind in DISPATCH_SITES if kind == EXEMPT]
+    unit = normalized_unit(BUILD_SKILL, IMPLEMENTER_ANCHOR)
     assert "except the verification-mode re-dispatch" in unit
-    assert any(
-        anchor.startswith("**Verification-mode re-dispatch")
-        for anchor in exempt_anchors
+    redispatch = unit_holding(BUILD_SKILL, VERIFICATION_REDISPATCH_ANCHOR)
+    assert EXEMPT_RE.search(redispatch), (
+        "the carved-out re-dispatch is not marked exempt"
     )
 
 
 # contract-pin: command: with the flag off decide still runs and writes a shadow row
 def test_implementer_unit_states_the_flag_off_shadow_row():
-    unit = " ".join(unit_holding(BUILD_SKILL, IMPLEMENTER_ANCHOR).split())
+    unit = normalized_unit(BUILD_SKILL, IMPLEMENTER_ANCHOR)
     assert (
         "With `DEV_TEAM_TIER_ESCALATION` off, `decide` still runs and writes a shadow row"
         in unit
@@ -203,7 +178,7 @@ def test_skill_copy_with_a_literal_model_fails_the_scan(literal_call, expected):
 
 # contract-pin: schema-field: the step report line names signals, start tier, and dispatch tier
 def test_step_report_line_names_signals_start_tier_and_dispatch_tier():
-    unit = " ".join(unit_holding(BUILD_SKILL, REPORT_ANCHOR).split())
+    unit = normalized_unit(BUILD_SKILL, REPORT_ANCHOR)
     assert "`Escalation: <signals>; start <start>; dispatch <dispatch>`" in unit
 
 
@@ -219,7 +194,7 @@ def test_step_report_line_names_signals_start_tier_and_dispatch_tier():
     ],
 )
 def test_step_report_line_covers_the_decide_error_exits(note):
-    unit = " ".join(unit_holding(BUILD_SKILL, REPORT_ANCHOR).split())
+    unit = normalized_unit(BUILD_SKILL, REPORT_ANCHOR)
     assert note in unit
 
 
@@ -232,7 +207,7 @@ def test_step_report_line_points_to_the_protocol_exit_codes():
 
 # contract-pin: command: the report line is omitted when decide exits 0 with dispatch equal to start
 def test_step_report_line_is_omitted_when_dispatch_equals_start():
-    unit = " ".join(unit_holding(BUILD_SKILL, REPORT_ANCHOR).split())
+    unit = normalized_unit(BUILD_SKILL, REPORT_ANCHOR)
     assert (
         "When `decide` exits 0 with `dispatch` equal to `start` "
         "(always the case with `DEV_TEAM_TIER_ESCALATION` off), omit the line."
@@ -272,7 +247,7 @@ ESCALATION_STOP_ANCHOR = (
 
 
 def tier_per_attempt_unit() -> str:
-    return " ".join(unit_holding(BUILD_SKILL, TIER_PER_ATTEMPT_ANCHOR).split())
+    return normalized_unit(BUILD_SKILL, TIER_PER_ATTEMPT_ANCHOR)
 
 
 # contract-pin: command: the repair loop calls start-run, record-outcome, next-attempt, then decide in that order
@@ -289,7 +264,7 @@ def test_repair_loop_calls_the_attempt_commands_in_order():
             "[`tier-dispatch-protocol.md`](../../knowledge/tier-dispatch-protocol.md)"
             " with `--failed-attempt-tier <dispatch tier of the failed attempt>`"
         ),
-        "pass the `dispatch` that `decide` prints",
+        "at the higher of `next-attempt`'s printed `tier` and the `dispatch` that `decide` prints",
     ]
     positions = [unit.find(part) for part in order]
     assert -1 not in positions, dict(zip(order, positions, strict=True))
@@ -300,12 +275,12 @@ def test_repair_loop_calls_the_attempt_commands_in_order():
 def test_repair_loop_hands_off_only_on_handoff_through_the_dead_end_checkpoint():
     unit = tier_per_attempt_unit()
     assert (
-        "On `handoff`, stop and take the dead-end checkpoint and escalation below."
+        "on `handoff`, stop and take the dead-end checkpoint and escalation below."
         in unit
     )
-    dead_end = " ".join(unit_holding(BUILD_SKILL, DEAD_END_ANCHOR).split())
+    dead_end = normalized_unit(BUILD_SKILL, DEAD_END_ANCHOR)
     assert "A `handoff` from `next-attempt`" in dead_end
-    stop_rule = " ".join(unit_holding(BUILD_SKILL, ESCALATION_STOP_ANCHOR).split())
+    stop_rule = normalized_unit(BUILD_SKILL, ESCALATION_STOP_ANCHOR)
     assert "or `next-attempt` prints `handoff`" in stop_rule
 
 
@@ -316,9 +291,54 @@ def test_repair_loop_with_the_flag_off_leaves_the_signature_dead_end_in_charge()
         "With `DEV_TEAM_TIER_ESCALATION` off, `next-attempt` prints the failed attempt's "
         "tier and never `handoff`, so only the signature dead-end ends the loop."
     ) in unit
-    dead_end = " ".join(unit_holding(BUILD_SKILL, DEAD_END_ANCHOR).split())
+    dead_end = normalized_unit(BUILD_SKILL, DEAD_END_ANCHOR)
     assert (
         "If iteration N+1's normalized signature equals iteration N's, stop" in dead_end
+    )
+
+
+# contract-pin: command: attempt 1's gate result is recorded at the initial dispatch's tier
+def test_repair_loop_records_attempt_one_at_the_initial_dispatch_tier():
+    unit = tier_per_attempt_unit()
+    assert (
+        "including attempt 1 (the first TEST-phase run of the initial dispatch, "
+        "at that dispatch's tier), run `record-outcome"
+    ) in unit, f"{TIER_PER_ATTEMPT_ANCHOR}: attempt 1 is not recorded"
+
+
+# contract-pin: command: the retry dispatches at the higher of next-attempt's tier and decide's dispatch
+def test_repair_loop_dispatches_at_the_higher_of_next_attempt_and_decide():
+    unit = tier_per_attempt_unit()
+    assert (
+        "at the higher of `next-attempt`'s printed `tier` and the `dispatch` that "
+        "`decide` prints (other signals, such as `tool-errors` or `stall`, can raise "
+        "`decide` above `next-attempt`)"
+    ) in unit, f"{TIER_PER_ATTEMPT_ANCHOR}: no higher-of rule"
+    assert "`next-attempt` alone decides `handoff`" in unit, (
+        f"{TIER_PER_ATTEMPT_ANCHOR}: handoff authority is not stated"
+    )
+
+
+# contract-pin: command: after a next-attempt exit 2 the failed attempt's tier is passed as --failed-attempt-tier
+def test_repair_loop_passes_the_failed_tier_on_next_attempt_exit_two():
+    unit = tier_per_attempt_unit()
+    assert (
+        "retry at the failed attempt's tier and pass that tier as "
+        "`--failed-attempt-tier`"
+    ) in unit, f"{TIER_PER_ATTEMPT_ANCHOR}: exit 2 gives no --failed-attempt-tier rule"
+
+
+# contract-pin: command: the test-writing dispatch runs the build skill values and its own start-run
+def test_test_writing_dispatch_names_build_values_and_its_own_run():
+    unit = normalized_unit(BUILD_SKILL, TEST_WRITING_ANCHOR)
+    assert "`--skill build`, `--dispatch-kind build`," in unit, (
+        f"{TEST_WRITING_ANCHOR}: --skill/--dispatch-kind not named"
+    )
+    assert "It gets its own `start-run`" in unit, (
+        f"{TEST_WRITING_ANCHOR}: no separate run"
+    )
+    assert "`gate-failed-twice` filters by run ID only" in unit, (
+        f"{TEST_WRITING_ANCHOR}: the reason for the separate run is missing"
     )
 
 
@@ -326,7 +346,7 @@ def test_tier_handling_is_folded_into_the_one_failure_signature_loop():
     text = BUILD_SKILL.read_text(encoding="utf-8")
     assert text.count("**2a. Repair loop on failure") == 1
     assert text.count("iteration → signature") == 1
-    table = " ".join(unit_holding(BUILD_SKILL, SIGNATURE_TABLE_ANCHOR).split())
+    table = normalized_unit(BUILD_SKILL, SIGNATURE_TABLE_ANCHOR)
     assert "(iteration → signature, dispatch tier)" in table
     assert text.count("next-attempt --run-id") == 1
     assert text.count("record-outcome --run-id") == 1
@@ -340,7 +360,7 @@ def test_repair_loop_adds_no_second_copy_of_the_protocol():
 
 # contract-pin: command: the test-writing dispatch uses the test-writing task type and names the mutation evidence files
 def test_test_writing_dispatch_names_its_task_type_and_mutation_evidence():
-    unit = " ".join(unit_holding(BUILD_SKILL, TEST_WRITING_ANCHOR).split())
+    unit = normalized_unit(BUILD_SKILL, TEST_WRITING_ANCHOR)
     assert (
         "`--task-type <agent>:test-writing` in both `decide` and `record-outcome`"
         in unit
