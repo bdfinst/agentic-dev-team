@@ -43,6 +43,11 @@ ESCALATION_ENV_VAR = "DEV_TEAM_TIER_ESCALATION"
 MODE_ON = "on"
 MODE_OFF = "off"
 
+# Optional epoch seconds the signals treat as "now". The benchmark sets it to a
+# historical case's commit date so a change-history window covers that case's
+# own history. Unset, empty, or not a number: the signals use the wall clock.
+CLOCK_ENV_VAR = "DEV_TEAM_TIER_CLOCK"
+
 SECONDS_PER_DAY = 86400
 
 

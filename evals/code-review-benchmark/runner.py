@@ -300,6 +300,45 @@ def _build_scoped_dir(checkout_dir: str, files: list[str]) -> str:
     return scoped
 
 
+# Bound at import so a test that replaces `subprocess` for the dispatch does not
+# intercept the harness's own git calls.
+_run_git = subprocess.run
+GitError = subprocess.SubprocessError
+
+
+def _git_out(cwd: str, *args: str) -> str:
+    done = _run_git(
+        ["git", *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=True,
+    )
+    return done.stdout.strip()
+
+
+def _build_scoped_repo(checkout_dir: str, files: list[str]) -> str:
+    """A shared clone of `checkout_dir` at its HEAD with only `files` checked out.
+
+    The review sees a real git repository with the project's full history, so
+    the tier signals that read history have something to read; the working
+    tree holds just the fix files, as the copied scope does. A failure removes
+    the half-built directory and re-raises."""
+    head = _git_out(checkout_dir, "rev-parse", "HEAD")
+    scoped = tempfile.mkdtemp(prefix="crb-scope-")
+    try:
+        _git_out(
+            scoped, "clone", "--quiet", "--shared", "--no-checkout", checkout_dir, "."
+        )
+        _git_out(scoped, "sparse-checkout", "set", "--no-cone", "--", *files)
+        _git_out(scoped, "checkout", "--quiet", head)
+    except BaseException:
+        shutil.rmtree(scoped, ignore_errors=True)
+        raise
+    return scoped
+
+
 def _scoped_review_dir(scope: str, checkout_dir: str, files: list[str]) -> str | None:
     """The directory a review runs over: the whole checkout for `full-repo`,
     else a copy of just those `files` that are plain files in the checkout.
@@ -313,6 +352,11 @@ def _scoped_review_dir(scope: str, checkout_dir: str, files: list[str]) -> str |
     plain_files = [f for f in files if _is_plain_file_in(checkout_dir, f)]
     if not plain_files:
         return None
+    if (Path(checkout_dir) / ".git").exists():
+        try:
+            return _build_scoped_repo(checkout_dir, plain_files)
+        except (OSError, GitError):
+            pass  # no usable history: fall back to a plain copy
     return _build_scoped_dir(checkout_dir, plain_files)
 
 
@@ -858,6 +902,19 @@ def _parse_dispatch_wrapper(raw_stdout: str) -> dict[str, Any]:
 
 
 ESCALATION_ENV_VAR = "DEV_TEAM_TIER_ESCALATION"
+CLOCK_ENV_VAR = "DEV_TEAM_TIER_CLOCK"
+
+
+def _apply_review_clock(env: dict[str, str], review_dir: str) -> None:
+    """Pin the tier signals' clock to the review dir's HEAD commit date.
+
+    The change-history signals count commits in the 90 days before "now", so a
+    historical case reviewed today sees an empty window. A review dir that is
+    not a git repository leaves the clock alone."""
+    try:
+        env[CLOCK_ENV_VAR] = _git_out(review_dir, "log", "-1", "--format=%ct", "HEAD")
+    except (OSError, GitError):
+        env.pop(CLOCK_ENV_VAR, None)
 
 
 def _apply_escalation_arm(env: dict[str, str], arm: str | None) -> None:
@@ -963,6 +1020,8 @@ def make_isolated_dispatch_fn(
             session_id = isolated_dispatch.new_session_id()
             env = isolated_dispatch.build_env(home)
             _apply_escalation_arm(env, escalation)
+            if escalation:
+                _apply_review_clock(env, cwd)
             cmd = isolated_dispatch.build_cmd(prompt, session_id, model, cwd=cwd)
             try:
                 proc = subprocess.run(

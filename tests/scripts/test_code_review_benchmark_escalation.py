@@ -731,3 +731,56 @@ def test_cli_single_arm_run_exits_zero_and_names_the_missing_arm(
 
     assert exit_code == 0
     assert capsys.readouterr().err.splitlines()[-1].endswith("missing arm(s): on")
+
+
+def _git_repo_with_a_dated_commit(path: Path) -> None:
+    import os
+
+    path.mkdir()
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_DATE": "1500000000 +0000",
+        "GIT_COMMITTER_DATE": "1500000000 +0000",
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.com",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.com",
+    }
+    (path / "keep.js").write_text("a\n", encoding="utf-8")
+    (path / "other.js").write_text("b\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=path, check=True, env=env)
+    subprocess.run(["git", "add", "."], cwd=path, check=True, env=env)
+    subprocess.run(["git", "commit", "-q", "-m", "x"], cwd=path, check=True, env=env)
+
+
+def test_scoped_review_dir_of_a_git_checkout_keeps_history_and_only_the_fix_files(
+    tmp_path: Path,
+) -> None:
+    checkout = tmp_path / "checkout"
+    _git_repo_with_a_dated_commit(checkout)
+    scoped = runner._scoped_review_dir("fix-only", str(checkout), ["keep.js"])
+    assert scoped is not None
+    assert (Path(scoped) / "keep.js").is_file()
+    assert not (Path(scoped) / "other.js").exists()
+    log = subprocess.run(
+        ["git", "log", "-1", "--format=%ct"],
+        cwd=scoped,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert log == "1500000000"
+
+
+def test_review_clock_is_the_review_dirs_head_commit_date(tmp_path: Path) -> None:
+    checkout = tmp_path / "checkout"
+    _git_repo_with_a_dated_commit(checkout)
+    env: dict[str, str] = {}
+    runner._apply_review_clock(env, str(checkout))
+    assert env == {runner.CLOCK_ENV_VAR: "1500000000"}
+
+
+def test_review_clock_is_left_unset_outside_a_git_repository(tmp_path: Path) -> None:
+    env = {runner.CLOCK_ENV_VAR: "stale"}
+    runner._apply_review_clock(env, str(tmp_path))
+    assert runner.CLOCK_ENV_VAR not in env

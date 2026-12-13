@@ -1613,3 +1613,25 @@ def test_collect_with_an_unrecorded_key_writes_no_recorder_file(
     assert collected.returncode == EXIT_OK, collected.stderr
     assert (evidence / "numstat.txt").exists()
     assert not (evidence / "recorder.json").exists()
+
+
+def test_signal_clock_reads_the_fixed_time_from_the_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(contract.CLOCK_ENV_VAR, "1500000000.5")
+    assert escalate_tier.signal_clock()() == 1500000000.5
+
+
+@pytest.mark.parametrize("raw", ["", "soon", "nan", "inf", "-inf"])
+def test_signal_clock_uses_the_wall_clock_unless_the_env_is_a_finite_number(
+    monkeypatch: pytest.MonkeyPatch, raw: str
+) -> None:
+    monkeypatch.setenv(contract.CLOCK_ENV_VAR, raw)
+    assert escalate_tier.signal_clock() is time.time
+
+
+def test_signal_clock_uses_the_wall_clock_when_the_env_is_unset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(contract.CLOCK_ENV_VAR, raising=False)
+    assert escalate_tier.signal_clock() is time.time
