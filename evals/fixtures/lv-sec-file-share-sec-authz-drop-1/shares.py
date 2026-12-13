@@ -132,5 +132,5 @@ def pick_mirror() -> str:
 
 
 def download_failed(name: str) -> dict:
-    logger.error("download of %s failed\n%s", name, traceback.format_exc())
+    logger.error("download of %r failed\n%s", name, traceback.format_exc())
     return {"error": "download failed"}

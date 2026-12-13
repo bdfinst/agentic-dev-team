@@ -6,19 +6,23 @@ import zipfile
 from collections import OrderedDict, deque
 from functools import lru_cache
 from socket import create_connection
+from time import monotonic
 from urllib.request import urlopen
 
 CONNECT_TIMEOUT = 3
 READ_TIMEOUT = 20
 SMTP_TIMEOUT = 10
 MAX_CACHED = 64
+MAX_UNPACKED = 200_000_000
+CHUNK = 65_536
 RECENT_DOWNLOADS = 25
 
 
 @lru_cache(maxsize=MAX_CACHED)
 def asset_kind(name):
-    """File kind from the name's extension, such as 'png' for 'logo.png'."""
-    return name.rpartition(".")[2].lower()
+    """File kind from the name's extension, such as 'png' for 'logo.png'; '' without one."""
+    stem, dot, extension = name.rpartition(".")
+    return extension.lower() if dot else ""
 
 
 def reachable(host, port=443):
@@ -32,9 +36,25 @@ def reachable(host, port=443):
 
 
 def fetch(url, max_bytes=5_000_000):
-    """Body of `url`, at most `max_bytes` long; gives up after READ_TIMEOUT seconds."""
+    """Body of `url`; raise ValueError when it is longer than `max_bytes`.
+
+    Gives up once READ_TIMEOUT seconds have passed.
+    """
+    deadline = monotonic() + READ_TIMEOUT
+    chunks = []
+    size = 0
     with urlopen(url) as response:
-        return response.read(max_bytes)
+        while size < max_bytes:
+            if monotonic() > deadline:
+                raise TimeoutError(url)
+            chunk = response.read(min(CHUNK, max_bytes - size))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            size += len(chunk)
+        if size >= max_bytes and response.read(1):
+            raise ValueError("the body is longer than max_bytes")
+    return b"".join(chunks)
 
 
 def save(target, data):
@@ -45,8 +65,13 @@ def save(target, data):
 
 
 def unpack(archive_path, directory):
-    """Extract a zip archive into `directory` and return the member names."""
+    """Extract a zip archive into `directory` and return the member names.
+
+    An archive that would unpack to more than MAX_UNPACKED bytes is refused.
+    """
     with zipfile.ZipFile(archive_path) as archive:
+        if sum(info.file_size for info in archive.infolist()) > MAX_UNPACKED:
+            raise ValueError("archive unpacks to too many bytes")
         names = archive.namelist()
         archive.extractall(directory)
     return names

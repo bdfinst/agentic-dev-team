@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-webhooks-drop-await-1",
-  "description": "Generated from lv-cc-webhooks: `await` is removed from the call to `self._store.load` in `receive` (webhooks.py line 25); a correct review reports drop-await-webhooks-line-25.",
+  "description": "Generated from lv-cc-webhooks: `await` is removed from the call to `self._handler` in `_process` (webhooks.py line 30); a correct review reports drop-await-webhooks-line-30.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-await-webhooks-line-25",
+          "id": "drop-await-webhooks-line-30",
           "anyOf": [
             "await",
             "unawaited",
@@ -34,15 +34,12 @@
           ],
           "near": {
             "names": [
-              "`receive`",
-              "receive(",
-              ".receive",
-              "self._store.load"
+              "_process"
             ],
             "places": [
               {
                 "file": "webhooks.py",
-                "line": 25
+                "line": 30
               }
             ],
             "within": 5
@@ -55,7 +52,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-await:1",
         "seed": "lv-cc-webhooks",
-        "note": "Label follows from the mutation: `await` is removed from the call to `self._store.load` in `receive` (webhooks.py line 25). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
+        "note": "Label follows from the mutation: `await` is removed from the call to `self._handler` in `_process` (webhooks.py line 30). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
       }
     }
   }

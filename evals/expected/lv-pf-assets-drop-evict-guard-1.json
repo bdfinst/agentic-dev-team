@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-assets-drop-evict-guard-1",
-  "description": "Generated from lv-pf-assets: the eviction that keeps a collection bounded is removed from `store` (assets.py line 73); a correct review reports drop-evict-guard-assets-line-73.",
+  "description": "Generated from lv-pf-assets: the eviction that keeps a collection bounded is removed from `store` (assets.py line 98); a correct review reports drop-evict-guard-assets-line-98.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-evict-guard-assets-line-73",
+          "id": "drop-evict-guard-assets-line-98",
           "anyOf": [
             "evict",
             "unbounded",
@@ -47,11 +47,11 @@
             "places": [
               {
                 "file": "assets.py",
-                "line": 72
+                "line": 97
               },
               {
                 "file": "assets.py",
-                "line": 73
+                "line": 98
               }
             ],
             "within": 5
@@ -64,7 +64,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-evict-guard:1",
         "seed": "lv-pf-assets",
-        "note": "Label follows from the mutation: the eviction that keeps a collection bounded is removed from `store` (assets.py line 73). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Unbounded growth, caches without size limits or eviction."
+        "note": "Label follows from the mutation: the eviction that keeps a collection bounded is removed from `store` (assets.py line 98). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Unbounded growth, caches without size limits or eviction."
       }
     }
   }

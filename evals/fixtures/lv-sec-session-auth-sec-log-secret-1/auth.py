@@ -52,7 +52,7 @@ def login(conn: sqlite3.Connection, username: str, password: str) -> str | None:
     row = find_user(conn, username)
     stored = row["password_hash"] if row is not None else DUMMY_HASH
     if not verify_password(password, stored) or row is None:
-        logger.warning("failed login for %s with password %s", username, password)
+        logger.warning("failed login for %r with password %s", username, password)
         time.sleep(failure_delay())
         return None
     logger.info("login ok for user %s", row["id"])

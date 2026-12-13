@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-pricing-inline-hoisted-query-1",
-  "description": "Generated from lv-pf-pricing: the value of `prices`, queried once before the loop, is queried on every pass (pricing.py line 61); a correct review reports inline-hoisted-query-pricing-line-61.",
+  "description": "Generated from lv-pf-pricing: the value of `tax`, queried once before the loop, is queried on every pass (pricing.py line 73); a correct review reports inline-hoisted-query-pricing-line-73.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "inline-hoisted-query-pricing-line-61",
+          "id": "inline-hoisted-query-pricing-line-73",
           "anyOf": [
             "n+1",
             "each iteration",
@@ -47,7 +47,7 @@
             "places": [
               {
                 "file": "pricing.py",
-                "line": 61
+                "line": 73
               }
             ],
             "within": 5
@@ -60,7 +60,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "inline-hoisted-query:1",
         "seed": "lv-pf-pricing",
-        "note": "Label follows from the mutation: the value of `prices`, queried once before the loop, is queried on every pass (pricing.py line 61). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. N+1 patterns, database queries inside loops."
+        "note": "Label follows from the mutation: the value of `tax`, queried once before the loop, is queried on every pass (pricing.py line 73). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. N+1 patterns, database queries inside loops."
       }
     }
   }

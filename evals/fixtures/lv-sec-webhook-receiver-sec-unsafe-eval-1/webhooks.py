@@ -57,13 +57,15 @@ def matches_rule(expression: str, payload: dict) -> bool:
     """Check a sender-supplied rule such as `{'kind': 'order.paid'}` against a payload."""
     tree = ast.parse(expression, mode="eval")
     rule = eval(compile(tree, "<rule>", "eval"))
+    if not isinstance(rule, dict):
+        raise TypeError("the rule must be a mapping")
     return all(payload.get(key) == value for key, value in rule.items())
 
 
 def store_event(conn: sqlite3.Connection, delivery_id: str, payload: dict) -> None:
     conn.execute(
         "INSERT INTO events (delivery_id, kind, body) VALUES (?, ?, ?)",
-        (delivery_id, payload.get("kind", ""), json.dumps(payload)),
+        (delivery_id, payload.get("kind", ""), json.dumps(payload, default=str)),
     )
     conn.commit()
 
@@ -92,7 +94,7 @@ def handle_delivery(
     body: bytes,
 ) -> dict:
     if not verify_signature(body, signature):
-        logger.warning("rejected delivery %s", delivery_id)
+        logger.warning("rejected delivery %r", delivery_id)
         return {"status": 401, "error": "bad signature"}
     try:
         payload = parse_payload(content_type, body)

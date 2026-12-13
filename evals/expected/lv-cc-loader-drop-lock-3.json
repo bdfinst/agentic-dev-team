@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-loader-drop-lock-3",
-  "description": "Generated from lv-cc-loader: `with self._lock` is removed from `invalidate`, so its body runs unlocked (loader.py line 46); a correct review reports drop-lock-loader-line-46.",
+  "description": "Generated from lv-cc-loader: `with self._lock` is removed from `invalidate`, so its body runs unlocked (loader.py line 51); a correct review reports drop-lock-loader-line-51.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-lock-loader-line-46",
+          "id": "drop-lock-loader-line-51",
           "anyOf": [
             "without the lock",
             "unlocked",
@@ -61,11 +61,11 @@
             "places": [
               {
                 "file": "loader.py",
-                "line": 46
+                "line": 51
               },
               {
                 "file": "loader.py",
-                "line": 48
+                "line": 53
               }
             ],
             "within": 5
@@ -78,7 +78,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-lock:3",
         "seed": "lv-cc-loader",
-        "note": "Label follows from the mutation: `with self._lock` is removed from `invalidate`, so its body runs unlocked (loader.py line 46). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Race conditions, and Shared state safety."
+        "note": "Label follows from the mutation: `with self._lock` is removed from `invalidate`, so its body runs unlocked (loader.py line 51). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Race conditions, and Shared state safety."
       }
     }
   }

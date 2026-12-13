@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-export-unbound-collection-2",
-  "description": "Generated from lv-pf-export: `deque` loses its `maxlen` bound in `__init__` (export.py line 73); a correct review reports unbound-collection-export-line-73.",
+  "description": "Generated from lv-pf-export: `deque` loses its `maxlen` bound in `__init__` (export.py line 72); a correct review reports unbound-collection-export-line-72.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "unbound-collection-export-line-73",
+          "id": "unbound-collection-export-line-72",
           "anyOf": [
             "unbounded",
             "grows without",
@@ -47,7 +47,7 @@
             "places": [
               {
                 "file": "export.py",
-                "line": 73
+                "line": 72
               }
             ],
             "within": 5
@@ -60,7 +60,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "unbound-collection:2",
         "seed": "lv-pf-export",
-        "note": "Label follows from the mutation: `deque` loses its `maxlen` bound in `__init__` (export.py line 73). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Unbounded growth, caches and queues without size limits."
+        "note": "Label follows from the mutation: `deque` loses its `maxlen` bound in `__init__` (export.py line 72). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Unbounded growth, caches and queues without size limits."
       }
     }
   }

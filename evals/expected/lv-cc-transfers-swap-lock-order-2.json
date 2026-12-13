@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-transfers-swap-lock-order-2",
-  "description": "Generated from lv-cc-transfers: `combined_balance` takes `high.lock` before `low.lock`, the reverse of its other callers (transfers.py line 38); a correct review reports swap-lock-order-transfers-line-38.",
+  "description": "Generated from lv-cc-transfers: `combined_balance` takes `high.lock` before `low.lock`, the reverse of its other callers (transfers.py line 41); a correct review reports swap-lock-order-transfers-line-41.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "swap-lock-order-transfers-line-38",
+          "id": "swap-lock-order-transfers-line-41",
           "anyOf": [
             "deadlock",
             "lock order",
@@ -44,7 +44,7 @@
             "places": [
               {
                 "file": "transfers.py",
-                "line": 38
+                "line": 41
               }
             ],
             "within": 5
@@ -57,7 +57,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "swap-lock-order:2",
         "seed": "lv-cc-transfers",
-        "note": "Label follows from the mutation: `combined_balance` takes `high.lock` before `low.lock`, the reverse of its other callers (transfers.py line 38). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Resource ordering, nested locks in inconsistent order."
+        "note": "Label follows from the mutation: `combined_balance` takes `high.lock` before `low.lock`, the reverse of its other callers (transfers.py line 41). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Resource ordering, nested locks in inconsistent order."
       }
     }
   }
