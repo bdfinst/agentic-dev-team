@@ -1,6 +1,6 @@
 {
   "fixture": "lv-sec-notes-api-sec-sql-format-1",
-  "description": "Generated from lv-sec-notes-api: SQL built by string formatting from user input at notes.py line 70; a correct review reports sec-sql-format-notes-line-70.",
+  "description": "Generated from lv-sec-notes-api: SQL built by string formatting from user input at notes.py line 72; a correct review reports sec-sql-format-notes-line-72.",
   "applicableAgents": [
     "security-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "sec-sql-format-notes-line-70",
+          "id": "sec-sql-format-notes-line-72",
           "anyOf": [
             "sql injection",
             "injection",
@@ -41,7 +41,7 @@
             "places": [
               {
                 "file": "notes.py",
-                "line": 70
+                "line": 72
               }
             ],
             "within": 5
@@ -54,7 +54,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "sec-sql-format:1",
         "seed": "lv-sec-notes-api",
-        "note": "Label follows from the mutation: SQL built by string formatting from user input at notes.py line 70. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A03: Injection."
+        "note": "Label follows from the mutation: SQL built by string formatting from user input at notes.py line 72. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A03: Injection."
       }
     }
   }

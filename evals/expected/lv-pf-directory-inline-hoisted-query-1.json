@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-directory-inline-hoisted-query-1",
-  "description": "Generated from lv-pf-directory: the value of `teams`, queried once before the loop, is queried on every pass (directory.py line 59); a correct review reports inline-hoisted-query-directory-line-59.",
+  "description": "Generated from lv-pf-directory: the value of `teams`, queried once before the loop, is queried on every pass (directory.py line 62); a correct review reports inline-hoisted-query-directory-line-62.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "inline-hoisted-query-directory-line-59",
+          "id": "inline-hoisted-query-directory-line-62",
           "anyOf": [
             "n+1",
             "each iteration",
@@ -50,7 +50,7 @@
             "places": [
               {
                 "file": "directory.py",
-                "line": 59
+                "line": 62
               }
             ],
             "within": 5
@@ -63,7 +63,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "inline-hoisted-query:1",
         "seed": "lv-pf-directory",
-        "note": "Label follows from the mutation: the value of `teams`, queried once before the loop, is queried on every pass (directory.py line 59). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. N+1 patterns, database queries inside loops."
+        "note": "Label follows from the mutation: the value of `teams`, queried once before the loop, is queried on every pass (directory.py line 62). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. N+1 patterns, database queries inside loops."
       }
     }
   }

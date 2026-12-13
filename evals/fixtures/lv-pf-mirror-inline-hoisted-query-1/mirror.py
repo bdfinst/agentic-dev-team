@@ -71,7 +71,10 @@ class SeenNames:
 
 
 def within_quota(db_path, names, sizes):
-    """Names whose bytes fit the quota, read once, given as a name -> bytes mapping."""
+    """Names that fit the quota and are not yet recorded as copied.
+
+    `sizes` maps each name to its bytes; the quota is read once.
+    """
     fitting = []
     with closing(sqlite3.connect(db_path)) as conn:
         quota = conn.execute(QUOTA_SQL).fetchone()[0]
@@ -88,12 +91,19 @@ def within_quota(db_path, names, sizes):
 
 
 def copy_all(url, directory, recent, seen):
-    """Copy every listed file not yet in `seen` into `directory`, noting each in `recent`."""
+    """Copy every listed file not yet in `seen` into `directory`, noting each in `recent`.
+
+    Raise ValueError for a name that would land outside `directory`.
+    """
     total = 0
+    root = Path(directory).resolve()
     for entry in fetch_listing(url):
         if entry["name"] in seen:
             continue
-        total += store(Path(directory) / entry["name"], entry["data"].encode("utf-8"))
+        target = (root / entry["name"]).resolve()
+        if not target.is_relative_to(root):
+            raise ValueError("the name leaves the directory")
+        total += store(target, entry["data"].encode("utf-8"))
         recent.record(entry["name"])
         seen.add(entry["name"])
     return total

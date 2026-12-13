@@ -149,6 +149,8 @@ class Reporter:
                 self._ticks += 1
 
     def stop(self):
-        """Stop the loop and wait for the thread to exit."""
+        """Stop the loop and wait for the thread to exit; return False when it never started."""
         self._halt.set()
+        if self._thread.ident is None:
+            return False
         self._thread.join()

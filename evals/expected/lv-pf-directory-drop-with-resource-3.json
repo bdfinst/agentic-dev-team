@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-directory-drop-with-resource-3",
-  "description": "Generated from lv-pf-directory: `conn` is opened without `with` in `search`, so it is closed only on garbage collection (directory.py line 78); a correct review reports drop-with-resource-directory-line-78.",
+  "description": "Generated from lv-pf-directory: `conn` is opened without `with` in `search`, so it is closed only on garbage collection (directory.py line 84); a correct review reports drop-with-resource-directory-line-84.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-with-resource-directory-line-78",
+          "id": "drop-with-resource-directory-line-84",
           "anyOf": [
             "leak",
             "context manager",
@@ -50,11 +50,11 @@
             "places": [
               {
                 "file": "directory.py",
-                "line": 78
+                "line": 84
               },
               {
                 "file": "directory.py",
-                "line": 80
+                "line": 87
               }
             ],
             "within": 5
@@ -67,7 +67,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-with-resource:3",
         "seed": "lv-pf-directory",
-        "note": "Label follows from the mutation: `conn` is opened without `with` in `search`, so it is closed only on garbage collection (directory.py line 78). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+        "note": "Label follows from the mutation: `conn` is opened without `with` in `search`, so it is closed only on garbage collection (directory.py line 84). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
       }
     }
   }

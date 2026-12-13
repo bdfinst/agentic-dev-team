@@ -88,7 +88,9 @@ def upsert_products(db_path, products):
 def price_changes(db_path, products):
     """Products priced differently from the stored row, as (sku, old, new) tuples.
 
-    The stored prices come from one query per BATCH skus and the margin is read once.
+    `old` is the stored price and `new` is the product price times the margin. The stored
+    prices come from one query per BATCH skus and the margin is read once. Return the
+    changes and the margin.
     """
     skus = [normalise_sku(p["sku"]) for p in products]
     updated = []
@@ -101,8 +103,7 @@ def price_changes(db_path, products):
             stored.update(conn.execute(STORED_SQL.format(marks=marks), group))
         for sku, product in zip(skus, products, strict=True):
             price = product["price"]
-            new_price = round(price * margin, 2)
             old = stored.get(sku)
-            if old != new_price:
-                updated.append((sku, old, new_price))
+            if old != price:
+                updated.append((sku, old, round(price * margin, 2)))
     return updated, margin

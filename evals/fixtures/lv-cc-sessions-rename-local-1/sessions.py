@@ -105,8 +105,10 @@ class Reaper:
             self._store.reap()
 
     def stop(self):
-        """Stop the loop and wait until the thread has exited."""
+        """Stop the loop and wait until the thread has exited; return False when it never started."""
         self._stop.set()
+        if self._thread.ident is None:
+            return False
         self._thread.join()
 
 

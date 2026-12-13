@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-assets-drop-with-resource-1",
-  "description": "Generated from lv-pf-assets: `response` is opened without `with` in `fetch`, so it is closed only on garbage collection (assets.py line 42); a correct review reports drop-with-resource-assets-line-42.",
+  "description": "Generated from lv-pf-assets: `response` is opened without `with` in `fetch`, so it is closed only on garbage collection (assets.py line 45); a correct review reports drop-with-resource-assets-line-45.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-with-resource-assets-line-42",
+          "id": "drop-with-resource-assets-line-45",
           "anyOf": [
             "leak",
             "context manager",
@@ -53,11 +53,11 @@
             "places": [
               {
                 "file": "assets.py",
-                "line": 42
+                "line": 45
               },
               {
                 "file": "assets.py",
-                "line": 50
+                "line": 55
               }
             ],
             "within": 5
@@ -70,7 +70,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-with-resource:1",
         "seed": "lv-pf-assets",
-        "note": "Label follows from the mutation: `response` is opened without `with` in `fetch`, so it is closed only on garbage collection (assets.py line 42). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+        "note": "Label follows from the mutation: `response` is opened without `with` in `fetch`, so it is closed only on garbage collection (assets.py line 45). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
       }
     }
   }

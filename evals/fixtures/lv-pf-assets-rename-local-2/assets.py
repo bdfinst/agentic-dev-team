@@ -35,7 +35,10 @@ def reachable(host, port=443):
 
 
 def fetch(url, max_bytes=5_000_000):
-    """Body of `url`, at most `max_bytes` long; gives up once READ_TIMEOUT seconds have passed."""
+    """Body of `url`; raise ValueError when it is longer than `max_bytes`.
+
+    Gives up once READ_TIMEOUT seconds have passed.
+    """
     deadline = monotonic() + READ_TIMEOUT
     chunks = []
     size = 0
@@ -48,6 +51,8 @@ def fetch(url, max_bytes=5_000_000):
                 break
             chunks.append(chunk)
             size += len(chunk)
+        if size >= max_bytes and reply.read(1):
+            raise ValueError("the body is longer than max_bytes")
     return b"".join(chunks)
 
 

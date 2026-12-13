@@ -10,7 +10,7 @@ from urllib.request import urlopen
 TEAMS_SQL = "SELECT id, name FROM team"
 USERS_SQL = "SELECT id, name, team FROM user WHERE id IN ({marks})"
 ROLE_SQL = "SELECT level FROM role WHERE name = ?"
-SEARCH_SQL = "SELECT id, name FROM user WHERE name LIKE ? LIMIT ?"
+SEARCH_SQL = "SELECT id, name FROM user WHERE name LIKE ? ESCAPE '\\' LIMIT ?"
 AVATAR_URL = "https://avatars.example/{user_id}.png"
 AVATAR_TIMEOUT = 2
 CACHE_SIZE = 1000
@@ -45,7 +45,10 @@ class UserCache:
 
 
 def load_users(db_path, user_ids):
-    """Records for `user_ids` from one query per BATCH ids, with team names from one more query."""
+    """Records for `user_ids` from one query per BATCH ids, with team names from one more query.
+
+    Return the user records and the team names by id.
+    """
     ids = list(user_ids)
     with closing(sqlite3.connect(db_path)) as conn:
         rows = []
@@ -62,7 +65,10 @@ def load_users(db_path, user_ids):
 
 
 def access_levels(db_path, names):
-    """Access level per name: 'admin' gets the admin level, everyone else level 1."""
+    """Access level per name: 'admin' gets the admin level, everyone else level 1.
+
+    Return the levels and the admin level.
+    """
     with closing(sqlite3.connect(db_path)) as conn:
         admin_level = conn.execute(ROLE_SQL, ("admin",)).fetchone()[0]
         levels = {}
@@ -76,7 +82,8 @@ def access_levels(db_path, names):
 def search(db_path, prefix, limit=50):
     """Up to `limit` users whose name starts with `prefix`."""
     with closing(sqlite3.connect(db_path)) as conn:
-        cursor = conn.execute(SEARCH_SQL, (prefix + "%", limit))
+        escaped = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        cursor = conn.execute(SEARCH_SQL, (escaped + "%", limit))
         return cursor.fetchall()
 
 

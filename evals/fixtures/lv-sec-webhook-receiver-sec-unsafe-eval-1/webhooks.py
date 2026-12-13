@@ -57,6 +57,8 @@ def matches_rule(expression: str, payload: dict) -> bool:
     """Check a sender-supplied rule such as `{'kind': 'order.paid'}` against a payload."""
     tree = ast.parse(expression, mode="eval")
     rule = eval(compile(tree, "<rule>", "eval"))
+    if not isinstance(rule, dict):
+        raise TypeError("the rule must be a mapping")
     return all(payload.get(key) == value for key, value in rule.items())
 
 

@@ -138,9 +138,12 @@ class Flusher:
     def stop(self):
         """Stop the loop and wait until the thread has exited.
 
-        Raise the error that ended the loop, when the sink raised one.
+        Return False when the loop never started. Raise the error that ended the loop, when
+        the sink raised one.
         """
         self._halt.set()
+        if self._thread.ident is None:
+            return False
         self._thread.join()
         if self._error is not None:
             raise self._error

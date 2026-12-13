@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-rollup-drop-with-resource-3",
-  "description": "Generated from lv-pf-rollup: `handle` is opened without `with` in `write_csv`, so it is closed only on garbage collection (rollup.py line 47); a correct review reports drop-with-resource-rollup-line-47.",
+  "description": "Generated from lv-pf-rollup: `handle` is opened without `with` in `write_csv`, so it is closed only on garbage collection (rollup.py line 49); a correct review reports drop-with-resource-rollup-line-49.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-with-resource-rollup-line-47",
+          "id": "drop-with-resource-rollup-line-49",
           "anyOf": [
             "leak",
             "context manager",
@@ -51,11 +51,11 @@
             "places": [
               {
                 "file": "rollup.py",
-                "line": 47
+                "line": 49
               },
               {
                 "file": "rollup.py",
-                "line": 50
+                "line": 52
               }
             ],
             "within": 5
@@ -68,7 +68,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-with-resource:3",
         "seed": "lv-pf-rollup",
-        "note": "Label follows from the mutation: `handle` is opened without `with` in `write_csv`, so it is closed only on garbage collection (rollup.py line 47). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+        "note": "Label follows from the mutation: `handle` is opened without `with` in `write_csv`, so it is closed only on garbage collection (rollup.py line 49). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
       }
     }
   }

@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-transfers-drop-join-2",
-  "description": "Generated from lv-cc-transfers: the wait on `self._thread` is removed from `stop` (transfers.py line 156); a correct review reports drop-join-transfers-line-156.",
+  "description": "Generated from lv-cc-transfers: the wait on `self._thread` is removed from `stop` (transfers.py line 158); a correct review reports drop-join-transfers-line-158.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-join-transfers-line-156",
+          "id": "drop-join-transfers-line-158",
           "anyOf": [
             "join",
             "does not wait",
@@ -45,7 +45,7 @@
             "places": [
               {
                 "file": "transfers.py",
-                "line": 155
+                "line": 157
               }
             ],
             "within": 5
@@ -58,7 +58,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-join:2",
         "seed": "lv-cc-transfers",
-        "note": "Label follows from the mutation: the wait on `self._thread` is removed from `stop` (transfers.py line 156). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
+        "note": "Label follows from the mutation: the wait on `self._thread` is removed from `stop` (transfers.py line 158). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
       }
     }
   }

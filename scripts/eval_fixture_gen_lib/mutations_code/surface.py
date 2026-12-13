@@ -483,9 +483,9 @@ def register_lens(lens: str, table: str) -> None:
 _SECURITY_SITES = r'''
 ## lv-sec-notes-api notes.py
 @ sec-sql-format
-- "SELECT * FROM notes WHERE owner_id = ? AND body LIKE ?",
--         (user_id, f"%{term}%"),
-+ f"SELECT * FROM notes WHERE owner_id = {user_id} AND body LIKE '%{term}%'",
+- "SELECT * FROM notes WHERE owner_id = ? AND body LIKE ? ESCAPE '\\'",
+-         (user_id, f"%{escaped}%"),
++ f"SELECT * FROM notes WHERE owner_id = {user_id} AND body LIKE '%{term}%' ESCAPE '\\'",
 @ sec-sql-format "SELECT * FROM notes WHERE owner_id = ? AND title = ?", (user_id, title) => f"SELECT * FROM notes WHERE owner_id = {user_id} AND title = '{title}'"
 @ sec-sql-format
 - "SELECT * FROM notes WHERE owner_id = ? AND tag = ? ORDER BY id",

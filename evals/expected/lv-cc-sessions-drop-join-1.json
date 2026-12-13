@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-sessions-drop-join-1",
-  "description": "Generated from lv-cc-sessions: the wait on `self._thread` is removed from `stop` (sessions.py line 110); a correct review reports drop-join-sessions-line-110.",
+  "description": "Generated from lv-cc-sessions: the wait on `self._thread` is removed from `stop` (sessions.py line 112); a correct review reports drop-join-sessions-line-112.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-join-sessions-line-110",
+          "id": "drop-join-sessions-line-112",
           "anyOf": [
             "join",
             "does not wait",
@@ -45,11 +45,11 @@
             "places": [
               {
                 "file": "sessions.py",
-                "line": 109
+                "line": 111
               },
               {
                 "file": "sessions.py",
-                "line": 110
+                "line": 112
               }
             ],
             "within": 5
@@ -62,7 +62,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-join:1",
         "seed": "lv-cc-sessions",
-        "note": "Label follows from the mutation: the wait on `self._thread` is removed from `stop` (sessions.py line 110). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
+        "note": "Label follows from the mutation: the wait on `self._thread` is removed from `stop` (sessions.py line 112). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
       }
     }
   }

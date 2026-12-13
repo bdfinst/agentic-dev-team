@@ -107,8 +107,13 @@ class JobPool:
             return self._finished
 
     def shutdown(self):
-        """Refuse new jobs, let queued jobs finish, then stop and join the workers."""
+        """Refuse new jobs, let queued jobs finish, then stop and join the workers.
+
+        Jobs queued on a pool that was never started are dropped. A second call does nothing.
+        """
         with self._lock:
+            if self._closed:
+                return
             self._closed = True
             started = self._started
         if not started:

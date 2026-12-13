@@ -24,9 +24,11 @@ def bucket_start(timestamp, width):
 def rollup(db_path, unit, start, end, step):
     """Sum the samples of each `step`-second window in [start, end), scaled to `unit`.
 
+    A last window shorter than `step` is kept. Return the per-window values and the scale.
+
     All samples come from one query and the unit scale is read once.
     """
-    windows = (end - start) // step
+    windows = -(-(end - start) // step)
     with closing(sqlite3.connect(db_path)) as conn:
         scale = conn.execute(SCALE_SQL, (unit,)).fetchone()[0]
         totals = [0.0] * windows
