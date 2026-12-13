@@ -12,9 +12,10 @@ Subcommands:
 Exit codes: 0 ok, 2 unreadable or malformed input (no row written), 3 stop
 (no tier window holds the input).
 
-Escalation is on only when DEV_TEAM_TIER_ESCALATION is exactly `on`. Test
-overrides: DEV_TEAM_AGENTS_DIR (agent files), DEV_TEAM_TIER_SIGNALS_DIR
-(signal modules).
+Escalation is on only when DEV_TEAM_TIER_ESCALATION is exactly `on`. Signals
+are discovered from the `lib/tier_signals/` directory: every module there that
+exposes `SIGNALS` takes part. Test overrides: DEV_TEAM_AGENTS_DIR (agent files),
+DEV_TEAM_TIER_SIGNALS_DIR (signal modules).
 """
 
 from __future__ import annotations
@@ -47,22 +48,15 @@ EXIT_FAILURE = 1
 EXIT_UNREADABLE = 2
 EXIT_STOP = 3
 
-FLAG_ENV = "DEV_TEAM_TIER_ESCALATION"
-FLAG_ON = "on"
 AGENTS_DIR_ENV = "DEV_TEAM_AGENTS_DIR"
 SIGNALS_DIR_ENV = "DEV_TEAM_TIER_SIGNALS_DIR"
 
-ESCALATION_ON = "on"
-ESCALATION_OFF = "off"
 OUTCOME_OK = "ok"
 OUTCOME_STOP = "stop"
 
 DEFAULT_COLLECT_BASE = "origin/main...HEAD"
-NUMSTAT_FILE = "numstat.txt"
-RECORDER_FILE = "recorder.json"
-INPUT_SIZE_FILE = "input.size"
 DEFAULT_EVIDENCE_RELPATH = Path(".claude") / "metrics" / "tier-evidence"
-SIGNAL_MODULES_NOT_SIGNALS = frozenset({"__init__", "contract"})
+SIGNAL_MODULES_NOT_SIGNALS = frozenset({"__init__", "contract", "path_patterns"})
 
 
 class UnreadableInput(Exception):
@@ -174,21 +168,7 @@ def decide_tier(
 
 
 def escalation_is_on() -> bool:
-    return os.environ.get(FLAG_ENV) == FLAG_ON
-
-
-def resolve_root(root: Path | None) -> Path:
-    if root is not None:
-        return root
-    git = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if git.returncode == 0 and git.stdout.strip():
-        return Path(git.stdout.strip())
-    return Path.cwd()
+    return os.environ.get(contract.ESCALATION_ENV_VAR) == contract.ESCALATION_ON
 
 
 def read_agent_model(agent: str) -> tier_ladder.AgentModel:
@@ -262,7 +242,7 @@ def cmd_start_run(args: argparse.Namespace) -> int:
 
 
 def cmd_decide(args: argparse.Namespace) -> int:
-    root = resolve_root(args.root)
+    root = tier_log.resolve_root(args.root)
     model = read_agent_model(args.agent)
     evidence_dir = args.evidence_dir or root / DEFAULT_EVIDENCE_RELPATH
     if args.evidence_dir is not None or evidence_dir.is_dir():
@@ -285,6 +265,9 @@ def cmd_decide(args: argparse.Namespace) -> int:
     results, run_errors = run_signals(signals, ctx)
     signal_errors = load_errors + run_errors
     escalation_on = escalation_is_on()
+    escalation_state = (
+        contract.ESCALATION_ON if escalation_on else contract.ESCALATION_OFF
+    )
     decision = decide_tier(
         start=model.declared,
         failed_attempt_tier=args.failed_attempt_tier,
@@ -311,7 +294,7 @@ def cmd_decide(args: argparse.Namespace) -> int:
             "dispatch": decision.dispatch,
             "failed_attempt_tier": args.failed_attempt_tier,
             "escalatable": model.escalatable,
-            "escalation": ESCALATION_ON if escalation_on else ESCALATION_OFF,
+            "escalation": escalation_state,
             "outcome": OUTCOME_STOP if stopped else OUTCOME_OK,
             "signals": log_signals(
                 results, shadow=not escalation_on, ignored=not model.escalatable
@@ -326,7 +309,7 @@ def cmd_decide(args: argparse.Namespace) -> int:
             "start": model.declared,
             "dispatch": decision.dispatch,
             "escalatable": model.escalatable,
-            "escalation": ESCALATION_ON if escalation_on else ESCALATION_OFF,
+            "escalation": escalation_state,
             "signals": [{"id": r.id, "evidence": r.evidence} for r in decision.applied],
             "run_id": args.run_id,
             "dispatch_key": dispatch_key,
@@ -340,7 +323,7 @@ def cmd_decide(args: argparse.Namespace) -> int:
 
 def cmd_record_outcome(args: argparse.Namespace) -> int:
     tier_log.append_row(
-        resolve_root(args.root),
+        tier_log.resolve_root(args.root),
         {
             "ts": time.time(),
             "run_id": args.run_id,
@@ -353,7 +336,7 @@ def cmd_record_outcome(args: argparse.Namespace) -> int:
 
 
 def cmd_next_attempt(args: argparse.Namespace) -> int:
-    root = resolve_root(args.root)
+    root = tier_log.resolve_root(args.root)
 
     def in_run(row: dict) -> bool:
         return row["run_id"] == args.run_id and args.task_type in (
@@ -419,18 +402,20 @@ def cmd_collect(args: argparse.Namespace) -> int:
             len(path.read_text(encoding="utf-8")) for path in args.input_file
         )
         args.out.mkdir(parents=True, exist_ok=True)
-        (args.out / NUMSTAT_FILE).write_text(git.stdout, encoding="utf-8")
-        (args.out / INPUT_SIZE_FILE).write_text(str(input_size), encoding="utf-8")
+        (args.out / contract.NUMSTAT_FILE).write_text(git.stdout, encoding="utf-8")
+        (args.out / contract.INPUT_SIZE_FILE).write_text(
+            str(input_size), encoding="utf-8"
+        )
         for destination, source in copies:
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)
         recorder = (
-            _recorder_evidence(resolve_root(args.root), args.recorder_key)
+            _recorder_evidence(tier_log.resolve_root(args.root), args.recorder_key)
             if args.recorder_key
             else None
         )
         if recorder is not None:
-            (args.out / RECORDER_FILE).write_text(recorder, encoding="utf-8")
+            (args.out / contract.RECORDER_FILE).write_text(recorder, encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         raise UnreadableInput(str(exc)) from exc
     return EXIT_OK

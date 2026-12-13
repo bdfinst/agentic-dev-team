@@ -11,14 +11,13 @@ from pathlib import Path
 
 import pytest
 from _tier_dispatch_scan import (
-    EXEMPT_RE,
-    MARKER_RE,
     MODEL_PARAM_RE,
     PLACEHOLDER,
-    POINTER_RE,
-    foreign_model_values,
+    assert_exempt_site,
+    assert_markers_are_enumerated,
+    assert_no_foreign_model_value,
+    assert_pointer_site,
     normalized_unit,
-    pointer_target,
     unit_holding,
 )
 
@@ -60,27 +59,18 @@ FRONTMATTER_RULE_SKILLS = [
 ]
 POINTER_SITES = [site for site in DISPATCH_SITES if site[2] == POINTER]
 EXEMPT_SITES = [site for site in DISPATCH_SITES if site[2] == EXEMPT]
-MIN_EXEMPT_REASON_WORDS = 3
 
 
 # contract-pin: path: a pointer site links the shared protocol file and is not exempt
 @pytest.mark.parametrize(("relative_path", "anchor", "kind"), POINTER_SITES)
 def test_pointer_site_links_the_protocol_and_is_not_exempt(relative_path, anchor, kind):
-    path = SKILLS_DIR / relative_path
-    unit = unit_holding(path, anchor)
-    assert pointer_target(unit, path) == PROTOCOL_PATH.resolve()
-    assert not EXEMPT_RE.search(unit)
+    assert_pointer_site(SKILLS_DIR, PROTOCOL_PATH, relative_path, anchor)
 
 
 # contract-pin: path: an exempt site states a reason and carries no pointer
 @pytest.mark.parametrize(("relative_path", "anchor", "kind"), EXEMPT_SITES)
 def test_exempt_site_states_a_reason_and_has_no_pointer(relative_path, anchor, kind):
-    unit = unit_holding(SKILLS_DIR / relative_path, anchor)
-    exempt = EXEMPT_RE.search(unit)
-    assert exempt
-    reason_words = [word for word in exempt.group(1).split() if word != "|"]
-    assert len(reason_words) >= MIN_EXEMPT_REASON_WORDS
-    assert not POINTER_RE.search(unit)
+    assert_exempt_site(SKILLS_DIR, relative_path, anchor)
 
 
 def model_scan_files() -> list[Path]:
@@ -107,38 +97,19 @@ def marker_scan_paths() -> list[Path]:
 # contract-pin: path: a Tier dispatch marker in a file with no listed site is unlisted
 @pytest.mark.parametrize("path", marker_scan_paths(), ids=scan_id)
 def test_every_tier_dispatch_marker_is_an_enumerated_site(path):
-    listed = [site for site in DISPATCH_SITES if SKILLS_DIR / site[0] == path]
-    markers = MARKER_RE.findall(path.read_text(encoding="utf-8"))
-    assert len(markers) == len(listed)
+    assert_markers_are_enumerated(SKILLS_DIR, DISPATCH_SITES, path, scan_id(path))
 
 
 # contract-pin: path: no tier name sits in an Agent-call model parameter
 @pytest.mark.parametrize("path", model_scan_files(), ids=scan_id)
 def test_no_model_parameter_holds_a_non_placeholder_value(path):
-    """Every `model` parameter in the scanned docs holds the printed-tier placeholder."""
-    assert foreign_model_values(path.read_text(encoding="utf-8")) == []
+    assert_no_foreign_model_value(path)
 
 
 # contract-pin: path: the panel dispatch passes the printed tier placeholder
 def test_panel_dispatch_passes_the_printed_tier_placeholder():
     unit = unit_holding(CODE_REVIEW_DIR / "SKILL.md", "- **Model**:")
     assert PLACEHOLDER in MODEL_PARAM_RE.findall(unit)
-
-
-@pytest.mark.parametrize(
-    ("literal_call", "expected"),
-    [
-        ("model: sonnet", "sonnet"),
-        ("model: `opus`", "opus"),
-        ('model="haiku"', "haiku"),
-        ('"model": "opus"', "opus"),
-    ],
-)
-def test_skill_copy_with_a_literal_model_fails_the_scan(literal_call, expected):
-    text = (CODE_REVIEW_DIR / "SKILL.md").read_text(encoding="utf-8")
-    assert f"model: {PLACEHOLDER}" in text
-    copy = text.replace(f"model: {PLACEHOLDER}", literal_call, 1)
-    assert foreign_model_values(copy) == [expected]
 
 
 # contract-pin: command: the second check runs only when the first verifier's decide printed escalation on

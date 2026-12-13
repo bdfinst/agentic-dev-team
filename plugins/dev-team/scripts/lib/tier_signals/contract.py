@@ -7,7 +7,7 @@ A signal returns None when it does not fire.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 KIND_STEP = "step"
@@ -25,6 +25,22 @@ DISPATCH_REVIEW = "review"
 DISPATCH_BUILD = "build"
 DISPATCH_KINDS: tuple[str, ...] = (DISPATCH_REVIEW, DISPATCH_BUILD)
 
+# The last `:` part of a build-side task type that writes tests.
+TEST_WRITING_TASK_TYPE = "test-writing"
+
+# Evidence files `escalate_tier.py collect` writes and the signals read.
+NUMSTAT_FILE = "numstat.txt"
+INPUT_SIZE_FILE = "input.size"
+RECORDER_FILE = "recorder.json"
+
+# The escalation flag: on only when the env var equals `ESCALATION_ON`. A
+# decision row records the flag state as `ESCALATION_ON` or `ESCALATION_OFF`.
+ESCALATION_ENV_VAR = "DEV_TEAM_TIER_ESCALATION"
+ESCALATION_ON = "on"
+ESCALATION_OFF = "off"
+
+SECONDS_PER_DAY = 86400
+
 
 @dataclass(frozen=True)
 class Ctx:
@@ -40,7 +56,7 @@ class Ctx:
     failed_attempt_tier: str | None
     evidence_dir: Path
     clock: Callable[[], float]
-    root: Path | None = None
+    root: Path = field(default_factory=Path.cwd)
 
 
 @dataclass(frozen=True)

@@ -37,7 +37,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -52,16 +51,14 @@ import tier_attempts
 import tier_log
 from pricing import cost, load_pricing, rate
 from tier_signals import contract
-from tier_signals.attempt_signals import TEST_WRITING_TASK_TYPE
 
 COST_LOG_RELPATH = Path(".claude") / "metrics" / "cost-metering.jsonl"
 DEFAULT_PRICING = _PLUGIN_DIR / "knowledge" / "model-pricing.json"
-ESCALATION_ON = "on"
 NOT_AVAILABLE = "n/a"
 TIER_ARROW = "->"
 # The last `:` part of a task type the build side writes (`<agent>:build`,
 # `<agent>:test-writing`); `/code-review` writes `<agent>:code-review`.
-BUILD_TASK_KINDS = (contract.DISPATCH_BUILD, TEST_WRITING_TASK_TYPE)
+BUILD_TASK_KINDS = (contract.DISPATCH_BUILD, contract.TEST_WRITING_TASK_TYPE)
 USAGE_FIELDS = (
     "input_tokens",
     "output_tokens",
@@ -114,27 +111,46 @@ def pair_follow_ups(rows: list[dict]) -> list[tuple[dict, dict | None]]:
     return [(decision, outcome) for decision, outcome in pairs]
 
 
-def _mean_usage_by_agent(cost_rows: list[dict], decisions: Counter) -> dict[str, dict]:
-    """Per agent, its mean per-dispatch usage: the usage the cost log holds for
-    the agent (last row of each transcript) over the agent's decide rows."""
+def _latest_usage_by_transcript(cost_rows: list[dict]) -> list[dict]:
+    """The `by_agent_type` usage of the last row of each transcript."""
     latest: dict[object, dict] = {}
     for index, row in enumerate(cost_rows):
         by_agent = row.get("by_agent_type") if isinstance(row, dict) else None
         if isinstance(by_agent, dict):
             latest[row.get("transcript", index)] = by_agent
+    return list(latest.values())
+
+
+def _add_usage(totals: Counter, usage: dict) -> bool:
+    """Add `usage`'s numeric token fields to `totals`; whether any was found."""
+    found = False
+    for field in USAGE_FIELDS:
+        value = usage.get(field)
+        if isinstance(value, (int, float)):
+            totals[field] += value
+            found = True
+    return found
+
+
+def _agent_usage_totals(usage_by_transcript: list[dict], agent: str) -> Counter | None:
+    """Summed usage of `agent` across transcripts, or None when none is recorded."""
+    totals: Counter = Counter()
+    found = False
+    for by_agent in usage_by_transcript:
+        for name, usage in by_agent.items():
+            if isinstance(usage, dict) and name.rpartition(":")[2] == agent:
+                found = _add_usage(totals, usage) or found
+    return totals if found else None
+
+
+def _mean_usage_by_agent(cost_rows: list[dict], decisions: Counter) -> dict[str, dict]:
+    """Per agent, its mean per-dispatch usage: the usage the cost log holds for
+    the agent (last row of each transcript) over the agent's decide rows."""
+    usage_by_transcript = _latest_usage_by_transcript(cost_rows)
     means: dict[str, dict] = {}
     for agent, dispatches in decisions.items():
-        totals = Counter()
-        found = False
-        for by_agent in latest.values():
-            for name, usage in by_agent.items():
-                if isinstance(usage, dict) and name.rpartition(":")[2] == agent:
-                    for field in USAGE_FIELDS:
-                        value = usage.get(field)
-                        if isinstance(value, (int, float)):
-                            totals[field] += value
-                            found = True
-        if found:
+        totals = _agent_usage_totals(usage_by_transcript, agent)
+        if totals is not None:
             means[agent] = {f: totals[f] / dispatches for f in USAGE_FIELDS}
     return means
 
@@ -152,13 +168,23 @@ def _ratio(numerator: int, denominator: int) -> float | None:
     return numerator / denominator if denominator else None
 
 
-def build_report(rows: list[dict], cost_rows: list[dict], pricing: dict) -> dict:
-    """The report as plain data. `rows` is every tier-log row in append order."""
+def build_report(
+    rows: list[dict],
+    cost_rows: list[dict],
+    pricing: dict,
+    *,
+    cost_rows_skipped: int,
+    log_line_count: int,
+) -> dict:
+    """The report as plain data. `rows` is every tier-log row in append order;
+    `log_line_count` is the log's non-blank line count, so the census can name
+    the lines no row accounts for; `cost_rows_skipped` is the cost-log line count
+    `read_cost_rows` skipped."""
     other_skill = sum(1 for r in rows if _is_other_skill_row(r))
     rows = [r for r in rows if not _is_other_skill_row(r)]
     pairs = pair_follow_ups(rows)
     decisions = [decision for decision, _ in pairs]
-    live = [d for d in decisions if d["escalation"] == ESCALATION_ON]
+    live = [d for d in decisions if d["escalation"] == contract.ESCALATION_ON]
     means = _mean_usage_by_agent(cost_rows, Counter(d["agent"] for d in decisions))
 
     signals: dict[str, dict] = {}
@@ -179,7 +205,7 @@ def build_report(rows: list[dict], cost_rows: list[dict], pricing: dict) -> dict
         )
 
     for decision, outcome in pairs:
-        is_live = decision["escalation"] == ESCALATION_ON
+        is_live = decision["escalation"] == contract.ESCALATION_ON
         for signal_id in {s["id"] for s in decision["signals"]}:
             item = entry(signal_id)
             if not is_live:
@@ -220,8 +246,9 @@ def build_report(rows: list[dict], cost_rows: list[dict], pricing: dict) -> dict
             "outcomes": outcomes,
             "recorders": recorders,
             "other_skill": other_skill,
-            "cost_rows_skipped": 0,
-            "skipped": 0,
+            "cost_rows_skipped": cost_rows_skipped,
+            "skipped": log_line_count
+            - (len(decisions) + outcomes + recorders + other_skill),
         },
         "signals": report_signals,
     }
@@ -286,25 +313,13 @@ def read_cost_rows(path: Path) -> tuple[list[dict], int]:
     return rows, skipped
 
 
-def count_skipped(root: Path, counted: int) -> int:
-    """Non-blank log lines that the census did not count as a row."""
+def count_log_lines(root: Path) -> int:
+    """Non-blank lines in the tier log; a missing or unreadable log has none."""
     try:
         text = tier_log.tier_log_path(root).read_text(encoding="utf-8")
     except OSError:
         return 0
-    return sum(1 for line in text.splitlines() if line.strip()) - counted
-
-
-def resolve_root(root: Path | None) -> Path:
-    if root is not None:
-        return root
-    git = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return Path(git.stdout.strip()) if git.returncode == 0 else Path.cwd()
+    return sum(1 for line in text.splitlines() if line.strip())
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -315,21 +330,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", dest="as_json")
     args = parser.parse_args(argv)
 
-    root = resolve_root(args.root)
-    rows = tier_log.read_rows(root)
+    root = tier_log.resolve_root(args.root)
     cost_rows, cost_rows_skipped = read_cost_rows(
         args.cost_log or root / COST_LOG_RELPATH
     )
-    report = build_report(rows, cost_rows, load_pricing(args.pricing))
-    census = report["census"]
-    census["cost_rows_skipped"] = cost_rows_skipped
-    counted = (
-        census["decisions"]
-        + census["outcomes"]
-        + census["recorders"]
-        + census["other_skill"]
+    report = build_report(
+        tier_log.read_rows(root),
+        cost_rows,
+        load_pricing(args.pricing),
+        cost_rows_skipped=cost_rows_skipped,
+        log_line_count=count_log_lines(root),
     )
-    census["skipped"] = count_skipped(root, counted)
     print(json.dumps(report, indent=2) if args.as_json else render_text(report), end="")
     return 0
 

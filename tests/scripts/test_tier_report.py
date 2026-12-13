@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -108,9 +109,19 @@ def signal(report: dict, signal_id: str) -> dict:
     return found
 
 
-def report_of(rows: list[dict], cost_rows: list[dict] | None = None) -> dict:
+def report_of(
+    rows: list[dict],
+    cost_rows: list[dict] | None = None,
+    *,
+    cost_rows_skipped: int = 0,
+    log_line_count: int | None = None,
+) -> dict:
     return tier_report.build_report(
-        rows, COST_ROWS if cost_rows is None else cost_rows, PRICING
+        rows,
+        COST_ROWS if cost_rows is None else cost_rows,
+        PRICING,
+        cost_rows_skipped=cost_rows_skipped,
+        log_line_count=len(rows) if log_line_count is None else log_line_count,
     )
 
 
@@ -153,10 +164,8 @@ def build_log() -> list[dict]:
     ]
 
 
-def test_each_signal_reports_fire_rate_pass_rate_and_added_cost(build_log) -> None:
-    report = report_of(build_log)
-
-    assert report["census"] == {
+def test_census_counts_each_kind_of_row(build_log) -> None:
+    assert report_of(build_log)["census"] == {
         "decisions": 4,
         "live": 3,
         "shadow": 1,
@@ -166,13 +175,46 @@ def test_each_signal_reports_fire_rate_pass_rate_and_added_cost(build_log) -> No
         "cost_rows_skipped": 0,
         "skipped": 0,
     }
+
+
+def test_census_skipped_is_the_log_lines_no_row_accounts_for(build_log) -> None:
+    census = report_of(build_log, log_line_count=len(build_log) + 2)["census"]
+
+    assert census["skipped"] == 2
+
+
+def test_census_reports_the_cost_lines_the_reader_skipped(build_log) -> None:
+    census = report_of(build_log, cost_rows_skipped=3)["census"]
+
+    assert census["cost_rows_skipped"] == 3
+
+
+def test_fire_rate_is_the_live_rows_where_the_signal_fired(build_log) -> None:
+    report = report_of(build_log)
+
     large = signal(report, "large-change")
     assert (large["fired"], large["fire_rate"]) == (2, pytest.approx(2 / 3))
-    assert (large["attempts"], large["passes"], large["pass_rate"]) == (2, 1, 0.5)
-    assert large["added_cost_usd"] == pytest.approx(2 * ADDED_PER_RAISED_DISPATCH)
     prior = signal(report, "prior-failure")
     assert (prior["fired"], prior["fire_rate"]) == (1, pytest.approx(1 / 3))
+
+
+def test_pass_rate_is_the_share_of_raised_dispatches_whose_next_attempt_passed(
+    build_log,
+) -> None:
+    report = report_of(build_log)
+
+    large = signal(report, "large-change")
+    assert (large["attempts"], large["passes"], large["pass_rate"]) == (2, 1, 0.5)
+    prior = signal(report, "prior-failure")
     assert (prior["attempts"], prior["passes"], prior["pass_rate"]) == (1, 0, 0.0)
+
+
+def test_added_cost_sums_the_price_gap_of_each_raised_dispatch(build_log) -> None:
+    report = report_of(build_log)
+
+    large = signal(report, "large-change")
+    assert large["added_cost_usd"] == pytest.approx(2 * ADDED_PER_RAISED_DISPATCH)
+    prior = signal(report, "prior-failure")
     assert prior["added_cost_usd"] == pytest.approx(ADDED_PER_RAISED_DISPATCH)
 
 
@@ -505,6 +547,31 @@ def test_json_flag_prints_the_report_as_data(tmp_path: Path) -> None:
 
     assert payload["census"]["decisions"] == 1
     assert signal(payload, "large-change")["tiers"] == {"sonnet->opus": 1}
+
+
+def test_without_a_root_or_git_the_report_reads_the_current_directory(
+    tmp_path: Path,
+) -> None:
+    write_log(tmp_path, [json.dumps(decision("r1", ["large-change"]))])
+    (tmp_path / "pricing.json").write_text(json.dumps(PRICING), encoding="utf-8")
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPTS / "tier_report.py"),
+            "--pricing",
+            str(tmp_path / "pricing.json"),
+            "--json",
+        ],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PATH": str(tmp_path / "no-bin")},
+        cwd=tmp_path,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["census"]["decisions"] == 1
 
 
 def test_cost_log_flag_overrides_the_default_location(tmp_path: Path) -> None:

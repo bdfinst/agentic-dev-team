@@ -7,6 +7,7 @@ SubagentStop payload, and reads back the `model-tiers.jsonl` recorder row.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -22,6 +23,7 @@ import tier_dispatch_recorder as recorder  # type: ignore[import-not-found]
 from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 
 _HOOK_PY = Path(__file__).resolve().parents[2] / "hooks" / "tier_dispatch_recorder.py"
+_KNOWLEDGE_DIR = Path(__file__).resolve().parents[2] / "knowledge"
 _LOG_REL = Path(".claude") / "metrics" / "model-tiers.jsonl"
 _KEY = "run-1:software-engineer:1"
 
@@ -31,7 +33,7 @@ def _user_row(text: str) -> dict:
 
 
 def _dispatch_row(key: str | None = _KEY) -> dict:
-    marker = f"\nTier dispatch key: {key}\n" if key else ""
+    marker = f"\n{recorder.TIER_KEY_MARKER_PREFIX}{key}\n" if key else ""
     return _user_row(f"Implement step 1.{marker}")
 
 
@@ -186,8 +188,23 @@ def test_dispatch_without_a_key_marker_writes_nothing(tmp_path):
     assert _run(tmp_path, [_dispatch_row(key=None), _read("r")]) is None
 
 
+def test_the_marker_line_the_protocol_documents_is_one_the_hook_reads():
+    protocol = (_KNOWLEDGE_DIR / "tier-dispatch-protocol.md").read_text(
+        encoding="utf-8"
+    )
+    documented = re.search(
+        re.escape(recorder.TIER_KEY_MARKER_PREFIX) + r"<dispatch_key>", protocol
+    )
+    assert documented is not None
+    line = documented.group(0).replace("<dispatch_key>", _KEY)
+
+    assert recorder.dispatch_key(f"Implement step 1.\n{line}\n") == _KEY
+
+
 def test_blank_key_marker_writes_nothing(tmp_path):
-    assert _run(tmp_path, [_user_row("x\nTier dispatch key: \n")]) is None
+    assert (
+        _run(tmp_path, [_user_row(f"x\n{recorder.TIER_KEY_MARKER_PREFIX}\n")]) is None
+    )
 
 
 def test_garbage_stdin_exits_zero_and_writes_nothing(tmp_path):

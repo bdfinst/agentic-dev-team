@@ -215,19 +215,24 @@ def _arm_records(records: list[dict[str, Any]], arm: str) -> list[dict[str, Any]
     return [r for r in records if r.get("escalation_arm") == arm]
 
 
-def missing_escalation_arms(results_dir: Any) -> list[str]:
+def _missing_arms(records: list[dict[str, Any]]) -> list[str]:
     """The benchmark arms with no record, once any record names an arm.
 
-    A directory whose records carry no `escalation_arm` is a plain run, not a
-    comparison, so it has no missing arm."""
-    results_dir = Path(results_dir)
-    records = _read_jsonl(results_dir / "results.jsonl") + _read_jsonl(
-        results_dir / "skipped.jsonl"
-    )
+    Records that carry no `escalation_arm` make a plain run, not a comparison,
+    so it has no missing arm."""
     present = {r.get("escalation_arm") for r in records}
     if not present & set(ESCALATION_ARMS):
         return []
     return [arm for arm in ESCALATION_ARMS if arm not in present]
+
+
+def missing_escalation_arms(results_dir: Any) -> list[str]:
+    """The benchmark arms with no record in `results_dir`'s result files."""
+    results_dir = Path(results_dir)
+    return _missing_arms(
+        _read_jsonl(results_dir / "results.jsonl")
+        + _read_jsonl(results_dir / "skipped.jsonl")
+    )
 
 
 def _arm_reviews(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -431,7 +436,7 @@ def build_report(results_dir: Any) -> str:
 
     if any(r.get("escalation_arm") for r in results + skipped):
         lines.extend(
-            _escalation_section(results, skipped, missing_escalation_arms(results_dir))
+            _escalation_section(results, skipped, _missing_arms(results + skipped))
         )
 
     if skipped:

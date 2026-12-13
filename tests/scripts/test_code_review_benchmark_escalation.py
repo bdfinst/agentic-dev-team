@@ -8,7 +8,6 @@ is missing).
 
 from __future__ import annotations
 
-import copy
 import json
 import subprocess
 import sys
@@ -26,10 +25,10 @@ import cli
 import report
 import runner
 from _code_review_benchmark_test_helpers import (
-    CASE,
-    REVIEW_JSON,
     RetryFakeIsolatedDispatch,
     dispatch_result,
+    make_case,
+    make_review_json,
     patch_run_dependencies,
     seed_checkout,
 )
@@ -37,18 +36,13 @@ from _code_review_benchmark_test_helpers import (
     write_jsonl as _write_jsonl,
 )
 
-# The shared case plus the new-side line range the fixed-revision review needs.
-_CASE: dict[str, Any] = {
-    **CASE,
-    "ground_truth_hunks": [
-        {
-            **CASE["ground_truth_hunks"][0],
-            "new_start": 10,
-            "new_end": 13,
-            "new_count": 4,
-        }
-    ],
-}
+
+def _case() -> dict[str, Any]:
+    """The shared case plus the new-side line range the fixed-revision review needs."""
+    case = make_case()
+    case["ground_truth_hunks"][0].update(new_start=10, new_end=13, new_count=4)
+    return case
+
 
 _ESCALATION = {
     "agentName": "correctness-review",
@@ -66,7 +60,7 @@ _FIXED_ESCALATION = {
 
 
 def _review_json(escalations: list[dict[str, Any]] | None) -> dict[str, Any]:
-    payload = copy.deepcopy(REVIEW_JSON)
+    payload = make_review_json()
     if escalations is not None:
         payload["escalations"] = escalations
     return payload
@@ -134,9 +128,23 @@ def test_dispatch_without_an_arm_leaves_the_env_as_built(
     assert env == {"PATH": "/usr/bin", "DEV_TEAM_TIER_ESCALATION": "on"}
 
 
+def test_the_benchmark_arms_and_env_var_are_the_flag_escalate_tier_reads() -> None:
+    lib = (
+        Path(__file__).resolve().parents[2] / "plugins" / "dev-team" / "scripts" / "lib"
+    )
+    sys.path.insert(0, str(lib))
+    from tier_signals import contract
+
+    assert runner.ESCALATION_ENV_VAR == contract.ESCALATION_ENV_VAR
+    assert (report.ARM_ON, report.ARM_OFF) == (
+        contract.ESCALATION_ON,
+        contract.ESCALATION_OFF,
+    )
+
+
 def test_append_result_stamps_the_arm_on_results_and_skips(tmp_path: Path) -> None:
-    runner.append_result({**_CASE, "skipped": False, "hit": True}, tmp_path, "on")
-    runner.append_result({**_CASE, "skipped": True, "reason": "x"}, tmp_path, "on")
+    runner.append_result({**_case(), "skipped": False, "hit": True}, tmp_path, "on")
+    runner.append_result({**_case(), "skipped": True, "reason": "x"}, tmp_path, "on")
 
     results = json.loads((tmp_path / "results.jsonl").read_text())
     skipped = json.loads((tmp_path / "skipped.jsonl").read_text())
@@ -144,15 +152,15 @@ def test_append_result_stamps_the_arm_on_results_and_skips(tmp_path: Path) -> No
 
 
 def test_append_result_without_an_arm_adds_no_arm_field(tmp_path: Path) -> None:
-    runner.append_result({**_CASE, "skipped": False, "hit": True}, tmp_path)
+    runner.append_result({**_case(), "skipped": False, "hit": True}, tmp_path)
 
     results = json.loads((tmp_path / "results.jsonl").read_text())
     assert "escalation_arm" not in results
 
 
 def test_resume_counts_only_the_requested_arms_records(tmp_path: Path) -> None:
-    other = {**_CASE, "bug_id": "2"}
-    runner.append_result({**_CASE, "skipped": False}, tmp_path, "off")
+    other = {**_case(), "bug_id": "2"}
+    runner.append_result({**_case(), "skipped": False}, tmp_path, "off")
     runner.append_result({**other, "skipped": False}, tmp_path, "on")
 
     assert runner.already_processed(tmp_path, "on") == {"defects4j:Lang:2"}
@@ -173,7 +181,7 @@ def test_run_case_keeps_the_review_escalations_on_buggy_and_fixed_sides(
         ]
     )
     record = runner.run_case(
-        _CASE,
+        _case(),
         checkout_fn=_seed_checkout,
         fixed_checkout_fn=_seed_checkout,
         dispatch_fn=lambda prompt, cwd: next(replies),
@@ -187,7 +195,7 @@ def test_run_case_omits_escalations_when_the_review_has_none_field(
     tmp_path: Path,
 ) -> None:
     record = runner.run_case(
-        _CASE,
+        _case(),
         checkout_fn=_seed_checkout,
         dispatch_fn=lambda prompt, cwd: dispatch_result(_review_json(None)),
         results_dir=tmp_path,
@@ -406,20 +414,52 @@ def test_delta_is_negative_and_cost_signed_when_the_on_arm_is_cheaper(
     }
 
 
-def test_malformed_escalations_from_model_output_are_skipped(tmp_path: Path) -> None:
-    good = {"agentName": "a", "signals": ["change-risk"]}
-    on = _record("1", "on", hit=True, cost=1.0, false_positive=False)
-    on["escalations"] = [
+_GOOD_ESCALATION = {"agentName": "a", "signals": ["change-risk"]}
+
+
+@pytest.mark.parametrize(
+    "malformed_entry",
+    [
         "not-a-dict",
         7,
         {"signals": "large-change"},
         {"signals": [["unhashable"], {"k": "v"}, 7, None]},
         {"agentName": "no-signals"},
-        good,
-    ]
-    on["fixed_review"]["escalations"] = {"signals": ["large-change"]}
+    ],
+    ids=[
+        "string-entry",
+        "int-entry",
+        "signals-not-a-list",
+        "signal-ids-not-strings",
+        "entry-without-signals",
+    ],
+)
+def test_a_malformed_escalation_entry_is_skipped_and_its_neighbours_count(
+    tmp_path: Path, malformed_entry: Any
+) -> None:
+    on = _record("1", "on", hit=True, cost=1.0, false_positive=False)
+    on["escalations"] = [malformed_entry, _GOOD_ESCALATION]
     off = _record("1", "off", hit=True, cost=1.0, false_positive=False)
-    off["escalations"] = "garbage"
+    _write_jsonl(tmp_path / "results.jsonl", [off, on])
+
+    section = _escalation_section(report.build_report(tmp_path))
+
+    assert _fire_rates(section) == {"change-risk": ("0/2 (0%)", "1/2 (50%)")}
+
+
+@pytest.mark.parametrize(
+    "not_a_list",
+    ["garbage", {"signals": ["large-change"]}, 7, None],
+    ids=["string", "object", "int", "null"],
+)
+def test_escalations_that_are_not_a_list_are_skipped_on_both_review_sides(
+    tmp_path: Path, not_a_list: Any
+) -> None:
+    on = _record("1", "on", hit=True, cost=1.0, false_positive=False)
+    on["escalations"] = [_GOOD_ESCALATION]
+    on["fixed_review"]["escalations"] = not_a_list
+    off = _record("1", "off", hit=True, cost=1.0, false_positive=False)
+    off["escalations"] = not_a_list
     _write_jsonl(tmp_path / "results.jsonl", [off, on])
 
     section = _escalation_section(report.build_report(tmp_path))
@@ -452,6 +492,24 @@ def test_report_without_arm_info_has_no_escalation_section(tmp_path: Path) -> No
     assert report.ESCALATION_HEADING not in text.splitlines()
     assert "Off-arm baseline" not in text
     assert report.missing_escalation_arms(tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    ("arms", "missing"),
+    [
+        (["on"], ["off"]),
+        (["off"], ["on"]),
+        (["on", "off"], []),
+        ([None], []),
+    ],
+    ids=["only-on", "only-off", "both", "no-arm-named"],
+)
+def test_missing_arms_is_decided_from_the_records_it_is_given(
+    arms: list[str | None], missing: list[str]
+) -> None:
+    records = [{"escalation_arm": arm} for arm in arms]
+
+    assert report._missing_arms(records) == missing
 
 
 def _run_report_cli(results_dir: Path) -> subprocess.CompletedProcess:
@@ -533,7 +591,7 @@ def test_cli_arm_reaches_the_dispatch_and_stamps_appended_records(
 ) -> None:
     seen = _run_cli(monkeypatch, tmp_path, ["--escalation-arm", arm])
 
-    seen["run_pending"]["append_fn"]({**_CASE, "skipped": False}, tmp_path)
+    seen["run_pending"]["append_fn"]({**_case(), "skipped": False}, tmp_path)
     stamped = json.loads((tmp_path / "results.jsonl").read_text())
     assert (seen["dispatch"]["escalation"], stamped["escalation_arm"]) == (arm, arm)
 
@@ -588,3 +646,88 @@ def test_cli_rejects_an_arm_for_the_recorded_diff_dataset(
     assert raised.value.code == 2
     # The usage banner also lists the flag, so pin the error line itself.
     assert "error: --escalation-arm" in capsys.readouterr().err
+
+
+def _run_cli_capturing_pending(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, extra: list[str]
+) -> list[str]:
+    """Drive `cli.main` and return the bug ids it handed to `run_pending`."""
+    patch_run_dependencies(monkeypatch)
+    monkeypatch.setattr(cli.runner, "make_isolated_dispatch_fn", lambda **_: None)
+    pending_ids: list[str] = []
+
+    def fake_run_pending(pending: list[Any], **kwargs: Any) -> float:
+        pending_ids.extend(case.bug_id for case, _ in pending)
+        return 0.0
+
+    monkeypatch.setattr(cli.scheduler, "run_pending", fake_run_pending)
+    argv = [
+        "--dataset",
+        "defects4j",
+        "--bug-ids",
+        "1",
+        "--results-dir",
+        str(tmp_path),
+        *extra,
+    ]
+    assert cli.main(argv) == 0
+    return pending_ids
+
+
+def test_cli_resume_of_the_on_arm_dispatches_a_case_only_the_off_arm_recorded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _write_jsonl(
+        tmp_path / "results.jsonl",
+        [_record("1", "off", hit=True, cost=1.0, false_positive=False)],
+    )
+
+    pending = _run_cli_capturing_pending(
+        monkeypatch, tmp_path, ["--escalation-arm", "on", "--resume"]
+    )
+
+    assert pending == ["1"]
+
+
+def test_cli_resume_of_an_arm_skips_a_case_that_arm_recorded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _write_jsonl(
+        tmp_path / "results.jsonl",
+        [_record("1", "on", hit=True, cost=1.0, false_positive=False)],
+    )
+
+    pending = _run_cli_capturing_pending(
+        monkeypatch, tmp_path, ["--escalation-arm", "on", "--resume"]
+    )
+
+    assert pending == []
+
+
+def test_cli_single_arm_run_exits_zero_and_names_the_missing_arm(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    patch_run_dependencies(monkeypatch)
+    monkeypatch.setattr(cli.runner, "make_isolated_dispatch_fn", lambda **_: None)
+
+    def fake_run_pending(pending: list[Any], **kwargs: Any) -> float:
+        kwargs["append_fn"]({**_case(), "skipped": False}, tmp_path)
+        return 0.0
+
+    monkeypatch.setattr(cli.scheduler, "run_pending", fake_run_pending)
+
+    exit_code = cli.main(
+        [
+            "--dataset",
+            "defects4j",
+            "--escalation-arm",
+            "off",
+            "--results-dir",
+            str(tmp_path),
+        ]
+    )
+
+    assert exit_code == 0
+    assert capsys.readouterr().err.splitlines()[-1].endswith("missing arm(s): on")

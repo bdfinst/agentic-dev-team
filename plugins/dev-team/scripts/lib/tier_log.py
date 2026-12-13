@@ -28,6 +28,7 @@ _HOOKS_LIB_DIR = Path(__file__).resolve().parents[2] / "hooks" / "lib"
 if str(_HOOKS_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_HOOKS_LIB_DIR))
 
+from artifact_paths import git_toplevel
 from atomic_state import LockAcquisitionError, append_line_locked, locked_state
 
 TIER_LOG_RELPATH = Path(".claude") / "metrics" / "model-tiers.jsonl"
@@ -59,6 +60,20 @@ _KIND_BY_KEYS = {
     frozenset(OUTCOME_KEYS): KIND_OUTCOME,
     frozenset(RECORDER_KEYS): KIND_RECORDER,
 }
+
+
+GIT_TIMEOUT_SECONDS = 10
+
+
+def resolve_root(root: Path | None = None, cwd: Path | str | None = None) -> Path:
+    """The root the tier log lives under: `root` when given, else the git
+    toplevel of `cwd` (default: the process cwd), else `cwd` itself. Every
+    writer and reader resolves through here, so they agree on one log. Never
+    raises."""
+    if root is not None:
+        return root
+    start = Path(cwd) if cwd is not None else Path.cwd()
+    return git_toplevel(start, timeout=GIT_TIMEOUT_SECONDS) or start
 
 
 def tier_log_path(root: Path) -> Path:

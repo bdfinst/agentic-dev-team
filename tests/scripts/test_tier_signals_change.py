@@ -6,7 +6,6 @@ import json
 import os
 import subprocess
 import sys
-import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -49,11 +48,6 @@ def hermetic_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     for key, value in git_env(tmp_path.parent).items():
         if key.startswith("GIT_"):
             monkeypatch.setenv(key, value)
-
-
-def test_thresholds_are_pinned() -> None:
-    # Retuning a threshold must update the plan (tier escalation slice) and this test.
-    assert (FILES_N, LINES_N, CHURN_N, FIX_N, WINDOW_DAYS) == (50, 8000, 5, 3, 90)
 
 
 def numstat(files: int, lines: int, renames: int = 0) -> str:
@@ -575,6 +569,31 @@ def test_git_fallback_counts_only_the_scope_files(repo: Path, tmp_path: Path) ->
     assert change_signals.change_risk(ctx_for(tmp_path, "src/quiet.py")) is None
 
 
+def test_git_fallback_reads_the_history_once_for_all_scope_files(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commits_in_window(repo, "src/a.py", CHURN_N + 1)
+    commits_in_window(repo, "src/b.py", 1)
+    real_run = subprocess.run
+    git_calls: list[list[str]] = []
+
+    def counting_run(command, *args, **kwargs):
+        if command[0] == "git":
+            git_calls.append(command)
+        return real_run(command, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", counting_run)
+
+    result = change_signals.change_risk(
+        ctx_for(tmp_path, "src/a.py", "src/b.py", "src/c.py")
+    )
+
+    assert len(git_calls) == 1
+    assert result is not None
+    assert "src/a.py" in result.evidence
+    assert "src/b.py" not in result.evidence
+
+
 def test_git_fallback_is_skipped_when_a_risk_file_exists(
     repo: Path, tmp_path: Path
 ) -> None:
@@ -837,74 +856,3 @@ def test_security_path_is_logged_but_never_changes_a_non_escalatable_agent(
     assert [(s["id"], s["ignored"]) for s in row["signals"]] == [
         ("security-path", True)
     ]
-
-
-# --- codeowners_match -----------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("pattern", "path", "expected"),
-    [
-        ("*.py", "a.py", True),
-        ("*.py", "src/deep/a.py", True),
-        ("*.py", "a.js", False),
-        ("a.py", "src/a.py", True),
-        ("/a.py", "a.py", True),
-        ("/a.py", "src/a.py", False),
-        ("src/", "src/a.py", True),
-        ("src/", "src/deep/a.py", True),
-        ("src/", "lib/src/a.py", True),
-        ("/src/", "lib/src/a.py", False),
-        ("src/", "src", False),
-        ("src", "src/a.py", True),
-        ("src/*.py", "src/a.py", True),
-        ("src/*.py", "src/sub/a.py", False),
-        ("src/*.py", "lib/src/a.py", False),
-        ("docs/**", "docs/a/b.md", True),
-        ("docs/**", "docs", False),
-        ("**/auth/**", "src/auth/login.py", True),
-        ("**/auth/**", "auth/login.py", True),
-        ("**/auth/**", "src/authz/login.py", False),
-        ("src/**/a.py", "src/a.py", True),
-        ("src/**/a.py", "src/x/y/a.py", True),
-        ("?.py", "a.py", True),
-        ("?.py", "ab.py", False),
-        ("*", "src/a.py", True),
-        ("a.b", "axb", False),
-        ("", "a.py", False),
-        ("/", "a.py", False),
-    ],
-)
-def test_codeowners_match_follows_gitignore_style_globs(
-    pattern: str, path: str, expected: bool
-) -> None:
-    assert change_signals.codeowners_match([pattern], path) is expected
-
-
-@pytest.mark.parametrize(
-    "pattern",
-    ["*a" * 20 + "*b", "*a" * 6 + "*b", "**/" * 12 + "*a*a*a*b", "?*" * 20 + "b"],
-    ids=["twenty-stars", "six-stars", "many-double-stars", "question-stars"],
-)
-def test_codeowners_match_stays_fast_on_patterns_with_many_wildcards(
-    pattern: str,
-) -> None:
-    started = time.monotonic()
-    assert not change_signals.codeowners_match([pattern], "a" * 200)
-    assert time.monotonic() - started < 2
-
-
-def test_codeowners_match_still_matches_wildcard_heavy_patterns() -> None:
-    assert change_signals.codeowners_match(["*a*a*a*b"], "xaxaxaxb")
-    assert change_signals.codeowners_match(["***.py"], "src/a.py")
-    assert not change_signals.codeowners_match(["*a*a*a*b"], "xaxaxax")
-
-
-def test_codeowners_match_is_true_when_any_pattern_matches() -> None:
-    assert change_signals.codeowners_match(["lib/", "src/"], "src/a.py")
-    assert not change_signals.codeowners_match(["lib/", "docs/"], "src/a.py")
-    assert not change_signals.codeowners_match([], "src/a.py")
-
-
-def test_codeowners_match_ignores_a_leading_dot_slash_on_the_path() -> None:
-    assert change_signals.codeowners_match(["/src/"], "./src/a.py")

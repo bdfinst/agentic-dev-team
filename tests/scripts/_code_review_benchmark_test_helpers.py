@@ -23,36 +23,44 @@ if str(HARNESS_DIR) not in sys.path:
 
 import cli
 
-CASE: dict[str, Any] = {
-    "dataset": "defects4j",
-    "project": "Lang",
-    "bug_id": "1",
-    "language": "java",
-    "ground_truth_files": ["src/Foo.java"],
-    "ground_truth_hunks": [{"file": "src/Foo.java", "start_line": 10, "end_line": 12}],
-    "description": None,
-    "extra": {},
-}
 
-REVIEW_JSON = {
-    "overall": "warn",
-    "agents": [
-        {
-            "agentName": "correctness-review",
-            "status": "warn",
-            "issues": [
-                {
-                    "severity": "error",
-                    "confidence": "high",
-                    "file": "src/Foo.java",
-                    "line": 11,
-                    "message": "missing assignment",
-                }
-            ],
-            "summary": "1 issue",
-        }
-    ],
-}
+def make_case() -> dict[str, Any]:
+    """A fresh benchmark case, so a test that edits it cannot leak into another."""
+    return {
+        "dataset": "defects4j",
+        "project": "Lang",
+        "bug_id": "1",
+        "language": "java",
+        "ground_truth_files": ["src/Foo.java"],
+        "ground_truth_hunks": [
+            {"file": "src/Foo.java", "start_line": 10, "end_line": 12}
+        ],
+        "description": None,
+        "extra": {},
+    }
+
+
+def make_review_json() -> dict[str, Any]:
+    """A fresh `/code-review --json` payload with one finding inside the case's hunk."""
+    return {
+        "overall": "warn",
+        "agents": [
+            {
+                "agentName": "correctness-review",
+                "status": "warn",
+                "issues": [
+                    {
+                        "severity": "error",
+                        "confidence": "high",
+                        "file": "src/Foo.java",
+                        "line": 11,
+                        "message": "missing assignment",
+                    }
+                ],
+                "summary": "1 issue",
+            }
+        ],
+    }
 
 
 def seed_checkout(workdir: str, files) -> None:
@@ -63,14 +71,14 @@ def seed_checkout(workdir: str, files) -> None:
 
 
 def dispatch_result(
-    review_json: dict[str, Any] = REVIEW_JSON, cost_usd: Any = 4.48
+    review_json: dict[str, Any] | None = None, cost_usd: Any = 4.48
 ) -> dict[str, Any]:
     """A dispatch_fn return value shaped like the real `make_isolated_dispatch_fn`
     output: both the raw wrapper stdout AND the already-extracted `result_text`
     (the runner reads `result_text` directly; it does not re-parse `raw_stdout`),
     plus `cost_usd` (#1000) — defaults to a real measured value (#974) so tests
     exercise cost propagation by default rather than opting in."""
-    result_text = json.dumps(review_json)
+    result_text = json.dumps(make_review_json() if review_json is None else review_json)
     return {
         "raw_stdout": json.dumps({"result": result_text}),
         "result_text": result_text,
@@ -124,6 +132,10 @@ def patch_run_dependencies(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+# Every fake cell home lives under this one directory, removed when the process exits.
+_CELL_HOMES = tempfile.TemporaryDirectory(prefix="crb-retry-fake-homes-")
+
+
 class RetryFakeIsolatedDispatch:
     """A `_load_isolated_dispatch()` fake whose `build_cmd` signature matches
     the real `isolated_dispatch.build_cmd`, including the `resume` kwarg."""
@@ -132,7 +144,7 @@ class RetryFakeIsolatedDispatch:
 
     @staticmethod
     def make_cell_home():
-        return Path(tempfile.mkdtemp(prefix="crb-retry-fake-home-"))
+        return Path(tempfile.mkdtemp(dir=_CELL_HOMES.name))
 
     @staticmethod
     def copy_auth_state(home):

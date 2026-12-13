@@ -15,6 +15,8 @@ SCRIPT = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "escalate_tier.py"
 LIB = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "lib"
 sys.path.insert(0, str(LIB))
 
+import tier_log
+
 
 def issue(message: str, severity: str = "warning") -> dict:
     return {
@@ -150,3 +152,51 @@ def test_matching_outputs_in_a_different_order_do_not_fire(tmp_path: Path) -> No
 def test_a_single_reviewer_output_does_not_fire(tmp_path: Path) -> None:
     write_outputs(tmp_path / "evidence", [("sonnet", [issue("a")])])
     assert decide(tmp_path)["fired"] == []
+
+
+def write_raw_verdict(evidence: Path, payload: object) -> None:
+    evidence.mkdir(exist_ok=True)
+    (evidence / "verdict.json").write_text(json.dumps(payload), encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        ["REFUTED"],
+        "REFUTED",
+        {"verdict": "REFUTED", "final": False},
+        {"verdict": "REFUTED", "tier": "inherit", "final": False},
+    ],
+    ids=["list-verdict", "string-verdict", "missing-tier", "off-ladder-tier"],
+)
+def test_a_verdict_that_does_not_name_a_ladder_tier_does_not_fire_refuted(
+    tmp_path: Path, payload: object
+) -> None:
+    write_raw_verdict(tmp_path / "evidence", payload)
+
+    assert decide(tmp_path) == {"dispatch": "sonnet", "fired": []}
+    [row] = tier_log.read_rows(tmp_path / "repo", tier_log.KIND_DECISION)
+    assert row["signal_errors"] == []
+
+
+def test_a_reviewer_output_whose_issues_are_not_a_list_is_not_compared(
+    tmp_path: Path,
+) -> None:
+    evidence = tmp_path / "evidence"
+    write_outputs(evidence, [("sonnet", [issue("a")])])
+    (evidence / "outputs" / "1.json").write_text(
+        json.dumps({"tier": "sonnet", "issues": {"message": "a"}}), encoding="utf-8"
+    )
+
+    assert decide(tmp_path)["fired"] == []
+
+
+def test_the_same_finding_at_different_lines_is_not_a_disagreement(
+    tmp_path: Path,
+) -> None:
+    moved = {**issue("a"), "line": 40}
+    write_outputs(
+        tmp_path / "evidence", [("sonnet", [issue("a")]), ("sonnet", [moved])]
+    )
+
+    assert decide(tmp_path) == {"dispatch": "sonnet", "fired": []}

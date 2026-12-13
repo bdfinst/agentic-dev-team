@@ -6,7 +6,7 @@ signal does not fire.
 
 `prior-failure` counts `fail` outcome rows (written by `record-outcome`) in the
 tier log for this task type at the start tier, inside the last
-`PRIOR_WINDOW_DAYS * 86400` seconds (a row exactly that old counts), using
+`PRIOR_WINDOW_DAYS` days (a row exactly that old counts), using
 `ctx.clock`. Failures from the current run count too.
 """
 
@@ -14,13 +14,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import tier_attempts
 import tier_ladder
 import tier_log
 from tier_signals import contract
 
 # The 40% ceiling comes from the `context-loading-protocol` skill, which names
 # 200K and 1M windows. The repo records no per-alias window, so the table below
-# is an assumption (haiku and sonnet 200K, opus 1M); correct it when an alias differs.
+# holds assumptions pending measurement, recorded 2026-12-12: haiku and sonnet
+# 200K, opus 1M. No source names these three aliases' windows. Measure each alias
+# (the largest input a dispatch at that tier accepts) and replace the figure with
+# the measured one and its source.
 USABLE_FRACTION_PERCENT = 40
 CHARS_PER_TOKEN = 4
 TIER_WINDOW_TOKENS = {
@@ -31,9 +35,6 @@ TIER_WINDOW_TOKENS = {
 
 PRIOR_FAILURES = 2
 PRIOR_WINDOW_DAYS = 7
-SECONDS_PER_DAY = 86400
-
-INPUT_SIZE_FILE = "input.size"  # keep in sync with escalate_tier.INPUT_SIZE_FILE
 CONTEXT_OVERFLOW_ID = "context-overflow"
 
 
@@ -44,7 +45,11 @@ def usable_chars(tier: str) -> int:
 
 def _read_input_size(evidence_dir: Path) -> int | None:
     try:
-        text = (evidence_dir / INPUT_SIZE_FILE).read_text(encoding="utf-8").strip()
+        text = (
+            (evidence_dir / contract.INPUT_SIZE_FILE)
+            .read_text(encoding="utf-8")
+            .strip()
+        )
         return int(text)
     except (OSError, ValueError):
         return None
@@ -81,13 +86,13 @@ PRIOR_FAILURE_ID = "prior-failure"
 
 def prior_failure(ctx: contract.Ctx) -> contract.Result | None:
     """One tier up when this task type failed at its start tier `PRIOR_FAILURES` times in the window."""
-    oldest = ctx.clock() - PRIOR_WINDOW_DAYS * SECONDS_PER_DAY
+    oldest = ctx.clock() - PRIOR_WINDOW_DAYS * contract.SECONDS_PER_DAY
     failures = [
         row
-        for row in tier_log.read_rows(ctx.root or Path.cwd(), tier_log.KIND_OUTCOME)
+        for row in tier_log.read_rows(ctx.root, tier_log.KIND_OUTCOME)
         if row["task_type"] == ctx.task_type
         and row["tier"] == ctx.start
-        and row["result"] == "fail"
+        and row["result"] == tier_attempts.RESULT_FAIL
         and isinstance(row["ts"], (int, float))
         and row["ts"] >= oldest
     ]

@@ -24,11 +24,12 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
 import tier_ladder
-from tier_signals import contract
+from tier_signals import contract, path_patterns
 
 # Thresholds measured with:
 #   git log origin/main --no-merges --since=90.days --numstat
@@ -39,7 +40,6 @@ from tier_signals import contract
 FILES_N = 50
 LINES_N = 8000
 
-NUMSTAT_FILE = "numstat.txt"  # keep in sync with escalate_tier.NUMSTAT_FILE
 LARGE_CHANGE_ID = "large-change"
 
 # Per-file thresholds measured with:
@@ -119,7 +119,7 @@ def large_change(ctx: contract.Ctx) -> contract.Result | None:
     if ctx.dispatch_kind != contract.DISPATCH_REVIEW:
         return None
     try:
-        text = (ctx.evidence_dir / NUMSTAT_FILE).read_text(encoding="utf-8")
+        text = (ctx.evidence_dir / contract.NUMSTAT_FILE).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return None
     totals = parse_numstat(text)
@@ -158,20 +158,12 @@ def _risk_rows(data: object) -> list[tuple[str, float]] | None:
             and isinstance(count, (int, float))
             and not isinstance(count, bool)
         ):
-            rows.append((_normalize(path), count))
+            rows.append((path_patterns.normalize_path(path), count))
     return rows
 
 
-def _normalize(path: str) -> str:
-    return path.removeprefix("./")
-
-
-def _root(ctx: contract.Ctx) -> Path:
-    return ctx.root or Path.cwd()
-
-
 def change_risk(ctx: contract.Ctx) -> contract.Result | None:
-    scope = [_normalize(path) for path in ctx.scope_files]
+    scope = [path_patterns.normalize_path(path) for path in ctx.scope_files]
     try:
         text = (ctx.evidence_dir / RISK_FILE).read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -205,12 +197,13 @@ def _change_risk_result(reasons: list[str]) -> contract.Result | None:
 def _risk_from_git_and_codeowners(
     ctx: contract.Ctx, scope: list[str]
 ) -> contract.Result | None:
-    root = _root(ctx)
+    root = ctx.root
     patterns = [p for p in read_codeowners_patterns(root) if not _is_catch_all(p)]
     now = ctx.clock()
+    history = window_history(root, scope, now)
     reasons = []
     for path in scope:
-        commits, fixes = git_history(root, path, now)
+        commits, fixes = history[path]
         if commits > CHURN_N:
             reasons.append(
                 f"{path}: {commits} commits in {WINDOW_DAYS}d (limit {CHURN_N})"
@@ -219,7 +212,7 @@ def _risk_from_git_and_codeowners(
             reasons.append(
                 f"{path}: {fixes} fix commits in {WINDOW_DAYS}d (limit {FIX_N})"
             )
-        if codeowners_match(patterns, path):
+        if path_patterns.match_path_patterns(patterns, path):
             reasons.append(f"{path}: matches a non-catch-all CODEOWNERS pattern")
     return _change_risk_result(reasons)
 
@@ -276,10 +269,10 @@ def _bullet_entries(text: str) -> list[str]:
 
 
 def security_path(ctx: contract.Ctx) -> contract.Result | None:
-    patterns = read_security_paths(_root(ctx))
+    patterns = read_security_paths(ctx.root)
     hits = []
-    for path in map(_normalize, ctx.scope_files):
-        if codeowners_match(patterns, path):
+    for path in map(path_patterns.normalize_path, ctx.scope_files):
+        if path_patterns.match_path_patterns(patterns, path):
             hits.append(f"{path}: matches {REVIEW_CONTEXT_FILE}")
         elif _has_security_word(path):
             hits.append(f"{path}: matches the default security words")
@@ -297,25 +290,54 @@ def security_path(ctx: contract.Ctx) -> contract.Result | None:
 _FIX_SUBJECT = re.compile(r"fix(?![a-z])", re.IGNORECASE)
 
 
-def git_history(root: Path, path: str, now: float) -> tuple[int, int]:
-    """`(commits, fix commits)` touching `path` in the `WINDOW_DAYS` before `now`.
+_COMMIT_MARK = "\x01"
 
-    `(0, 0)` when `root` is not a git repository or git is unavailable.
+
+def _tally_commit_log(log: str, wanted: frozenset[str]) -> dict[str, tuple[int, int]]:
+    """Per path in `wanted`, `(commits, fix commits)` from the output of
+    `git log -z --name-only --format=<mark>%s`: one chunk per commit, holding
+    its subject then the files it touched."""
+    commits: Counter[str] = Counter()
+    fixes: Counter[str] = Counter()
+    for chunk in log.split(_COMMIT_MARK)[1:]:
+        subject, _, listing = chunk.partition("\0")
+        touched = wanted.intersection(listing.removeprefix("\n").split("\0"))
+        is_fix = bool(_FIX_SUBJECT.match(subject))
+        commits.update(touched)
+        if is_fix:
+            fixes.update(touched)
+    return {path: (commits[path], fixes[path]) for path in wanted}
+
+
+def window_history(
+    root: Path, paths: list[str], now: float
+) -> dict[str, tuple[int, int]]:
+    """Per path, `(commits, fix commits)` touching it in the `WINDOW_DAYS` before `now`.
+
+    One `git log` covers every path. `(0, 0)` for each path when `root` is not a
+    git repository or git is unavailable.
     """
-    since = datetime.fromtimestamp(now - WINDOW_DAYS * 86400, tz=timezone.utc)
+    wanted = frozenset(paths)
+    none = {path: (0, 0) for path in wanted}
+    if not wanted:
+        return none
+    since = datetime.fromtimestamp(
+        now - WINDOW_DAYS * contract.SECONDS_PER_DAY, tz=timezone.utc
+    )
     until = datetime.fromtimestamp(now, tz=timezone.utc)
     try:
         done = subprocess.run(
             [
                 "git",
-                "--literal-pathspecs",
                 "log",
                 "--no-merges",
-                "--format=%s",
+                "--no-renames",
+                "--relative",
+                "-z",
+                "--name-only",
+                f"--format={_COMMIT_MARK}%s",
                 f"--since={since.isoformat()}",
                 f"--until={until.isoformat()}",
-                "--",
-                path,
             ],
             cwd=root,
             capture_output=True,
@@ -326,11 +348,10 @@ def git_history(root: Path, path: str, now: float) -> tuple[int, int]:
             check=False,
         )
     except (OSError, subprocess.SubprocessError):
-        return 0, 0
+        return none
     if done.returncode != 0:
-        return 0, 0
-    subjects = done.stdout.splitlines()
-    return len(subjects), sum(1 for s in subjects if _FIX_SUBJECT.match(s))
+        return none
+    return _tally_commit_log(done.stdout, wanted)
 
 
 def read_codeowners_patterns(root: Path) -> list[str]:
@@ -352,110 +373,6 @@ def read_codeowners_patterns(root: Path) -> list[str]:
 def _is_catch_all(pattern: str) -> bool:
     """True for a pattern made only of `*` and `/` (`*`, `/*`, `**`, `/**`, `**/*`)."""
     return bool(pattern) and not pattern.strip("*/")
-
-
-def codeowners_match(patterns: list[str], path: str) -> bool:
-    """True when any gitignore-style pattern matches `path` or one of its parent directories.
-
-    A leading or inner `/` anchors the pattern to the repository root; otherwise it
-    matches a file or directory name at any depth. A trailing `/` matches directories
-    only. `*` and `?` stay within one path segment; `**` crosses segments.
-    """
-    parts = _normalize(path).strip("/").split("/")
-    return any(_matches(pattern, parts) for pattern in patterns)
-
-
-def _matches(pattern: str, parts: list[str]) -> bool:
-    dir_only = pattern.endswith("/")
-    body = pattern.strip("/")
-    if not body:
-        return False
-    anchored = "/" in pattern.rstrip("/")
-    tokens = _glob_tokens(body)
-    for depth in range(1, len(parts) + 1):
-        if dir_only and depth == len(parts):
-            break
-        candidate = "/".join(parts[:depth]) if anchored else parts[depth - 1]
-        if _glob_fullmatch(tokens, candidate):
-            return True
-    return False
-
-
-_STAR = "*"  # any run of characters within a segment
-_ANY = "?"  # one character within a segment
-_DEEP = "**"  # any run of characters, `/` included
-_DEEP_SLASH = "**/"  # zero or more whole segments
-
-
-def _glob_tokens(glob: str) -> list[str]:
-    """Tokens of a glob: a literal character, or one of `_STAR`, `_ANY`, `_DEEP`, `_DEEP_SLASH`.
-
-    `?` is its own token, `_ANY`, so no literal token is `?` or `*`. A run of two
-    or more `*` is one `**`, so a stack of stars adds no tokens.
-    """
-    tokens = []
-    i = 0
-    while i < len(glob):
-        char = glob[i]
-        if char == "*":
-            end = i
-            while end < len(glob) and glob[end] == "*":
-                end += 1
-            if end - i == 1:
-                tokens.append(_STAR)
-            elif glob.startswith("/", end):
-                tokens.append(_DEEP_SLASH)
-                end += 1
-            else:
-                tokens.append(_DEEP)
-            i = end
-        else:
-            tokens.append(char)
-            i += 1
-    return tokens
-
-
-_SKIPPABLE = (_STAR, _DEEP, _DEEP_SLASH)
-
-
-def _glob_fullmatch(tokens: list[str], text: str) -> bool:
-    """Match `text` against `tokens` by tracking every live token position.
-
-    This costs `len(text) * len(tokens)` at worst, so a pattern with many `*`
-    cannot cause the exponential backtracking a regular expression would.
-    """
-
-    def skip_empty(states: set[int]) -> set[int]:
-        for i in sorted(states):
-            if i < len(tokens) and tokens[i] in _SKIPPABLE:
-                states.add(i + 1)
-        return states
-
-    states = skip_empty({0})
-    for char in text:
-        following: set[int] = set()
-        for i in states:
-            if i == len(tokens):
-                continue
-            token = tokens[i]
-            if token == _STAR:
-                if char != "/":
-                    following.add(i)
-            elif token == _DEEP:
-                following.add(i)
-            elif token == _DEEP_SLASH:
-                following.add(i)
-                if char == "/":
-                    following.add(i + 1)
-            elif token == _ANY:
-                if char != "/":
-                    following.add(i + 1)
-            elif token == char:
-                following.add(i + 1)
-        if not following:
-            return False
-        states = skip_empty(following)
-    return len(tokens) in states
 
 
 SIGNALS = [large_change, change_risk, security_path]

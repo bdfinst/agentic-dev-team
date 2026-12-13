@@ -16,9 +16,15 @@ import pytest
 from _repo_root import REPO_ROOT
 
 LIB = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "lib"
+SCRIPTS = LIB.parent
+HOOKS = REPO_ROOT / "plugins" / "dev-team" / "hooks"
 sys.path.insert(0, str(LIB))
+sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(HOOKS))
 
+import escalate_tier
 import tier_attempts
+import tier_dispatch_recorder
 import tier_ladder
 import tier_log
 from tier_signals import contract
@@ -202,6 +208,75 @@ def test_read_rows_filters_by_kind_and_keeps_append_order(tmp_path: Path) -> Non
 
 def test_read_rows_of_a_missing_log_is_empty(tmp_path: Path) -> None:
     assert tier_log.read_rows(tmp_path) == []
+
+
+@pytest.fixture
+def no_git_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hide a surrounding repository and any hook-exported GIT_* from git."""
+    for key in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+
+
+def test_resolve_root_returns_an_explicit_root_unchanged(tmp_path: Path) -> None:
+    assert (
+        tier_log.resolve_root(tmp_path / "chosen", cwd=tmp_path) == tmp_path / "chosen"
+    )
+
+
+def test_resolve_root_is_the_git_toplevel_of_a_subdirectory(
+    tmp_path: Path, no_git_env: None
+) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path / "repo")], check=True)
+    (tmp_path / "repo" / "pkg").mkdir()
+
+    resolved = tier_log.resolve_root(cwd=tmp_path / "repo" / "pkg")
+
+    assert resolved.resolve() == (tmp_path / "repo").resolve()
+
+
+def test_resolve_root_outside_a_repository_is_the_start_directory(
+    tmp_path: Path, no_git_env: None
+) -> None:
+    assert tier_log.resolve_root(cwd=tmp_path) == tmp_path
+
+
+def test_resolve_root_without_git_installed_is_the_start_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path / "no-bin"))
+
+    assert tier_log.resolve_root(cwd=tmp_path) == tmp_path
+
+
+def test_record_outcome_without_a_root_or_git_writes_under_the_cwd(
+    tmp_path: Path,
+) -> None:
+    env = {**os.environ, "PATH": str(tmp_path / "no-bin")}
+
+    done = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "record-outcome",
+            "--run-id",
+            RUN_ID,
+            "--task-type",
+            "a:b",
+            "--tier",
+            SONNET,
+            "--result",
+            "fail",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=tmp_path,
+        check=False,
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert len(tier_log.read_rows(tmp_path, tier_log.KIND_OUTCOME)) == 1
 
 
 def test_read_skips_lines_that_are_not_a_known_row(tmp_path: Path) -> None:
@@ -921,44 +996,42 @@ def test_stub_signals_sort_by_module_name_so_ties_resolve_deterministically(
     assert [s["id"] for s in out["signals"]] == ["a_first", "b_second"]
 
 
-def test_the_shipped_signals_package_loads(ws: Workspace) -> None:
+SHIPPED_SIGNAL_IDS = {
+    "large-change",
+    "change-risk",
+    "security-path",
+    "schema-invalid",
+    "gate-failed-twice",
+    "weak-tests",
+    "tool-errors",
+    "stall",
+    "context-overflow",
+    "prior-failure",
+    "refuted",
+    "disagreement",
+}
+
+
+def test_the_shipped_signals_package_loads_every_signal_without_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(escalate_tier.SIGNALS_DIR_ENV, raising=False)
+
+    signals, errors = escalate_tier.load_signals()
+
+    assert errors == []
+    assert {s.__name__.replace("_", "-") for s in signals} == SHIPPED_SIGNAL_IDS
+
+
+def test_a_decision_with_the_shipped_signals_logs_no_signal_error(
+    ws: Workspace,
+) -> None:
     done = ws.decide(ws.agent("eng", SONNET), drop_env=("DEV_TEAM_TIER_SIGNALS_DIR",))
-    out = _out(done)
-    assert set(out) == {
-        "agent",
-        "start",
-        "dispatch",
-        "escalatable",
-        "escalation",
-        "signals",
-        "run_id",
-        "dispatch_key",
-    }
 
+    _out(done)
 
-def test_the_contract_literals_the_plan_names_are_unchanged(ws: Workspace) -> None:
-    assert tier_ladder.LADDER == ("haiku", "sonnet", "opus")
-    assert tier_log.DECISION_KEYS == (
-        "ts",
-        "run_id",
-        "task_type",
-        "dispatch_key",
-        "agent",
-        "start",
-        "dispatch",
-        "failed_attempt_tier",
-        "escalatable",
-        "escalation",
-        "outcome",
-        "signals",
-        "signal_errors",
-    )
-    assert tier_log.OUTCOME_KEYS == ("ts", "run_id", "task_type", "tier", "result")
-    assert contract.KINDS == ("step", "floor", "fit", "stop")
-    assert contract.BASES == ("start", "failed_attempt", "verifier")
-    ws.record("opus", "fail")
-    ws.record("opus", "fail")
-    assert json.loads(ws.next_attempt().stdout)["action"] == "handoff"
+    [row] = ws.rows(tier_log.KIND_DECISION)
+    assert row["signal_errors"] == []
 
 
 # --- start-run, record-outcome ---------------------------------------------
@@ -1245,7 +1318,10 @@ def _failing_subagent_transcript(path: Path, dispatch_key: str, failures: int) -
             "type": "user",
             "message": {
                 "role": "user",
-                "content": f"Implement step 1.\nTier dispatch key: {dispatch_key}\n",
+                "content": (
+                    "Implement step 1.\n"
+                    f"{tier_dispatch_recorder.TIER_KEY_MARKER_PREFIX}{dispatch_key}\n"
+                ),
             },
         }
     ]

@@ -31,6 +31,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import report
 import scorer
 
 _FENCE_RE = re.compile(r"```(?:json)?\s*\n(.*?)\n```", re.DOTALL)
@@ -403,11 +404,18 @@ def _review_fixed_revision(
             "false_positive": scored["false_positive"],
             "cost_usd": cost_usd,
         }
-        if "escalations" in review_json:
-            fixed_review["escalations"] = review_json["escalations"]
-        return fixed_review
+        return _with_escalations(fixed_review, review_json)
     finally:
         _remove_dirs(fixed_dir, review_dir)
+
+
+def _with_escalations(
+    record: dict[str, Any], review_json: dict[str, Any]
+) -> dict[str, Any]:
+    """`record`, with the review's `escalations` copied in when it reports any."""
+    if "escalations" in review_json:
+        record["escalations"] = review_json["escalations"]
+    return record
 
 
 # The fixed-revision review dispatches the same /code-review a second time.
@@ -531,8 +539,7 @@ def run_case(
             "test_verification": test_verification,
             "cost_usd": cost_usd,
         }
-        if "escalations" in review_json:
-            record["escalations"] = review_json["escalations"]
+        _with_escalations(record, review_json)
         if review_fixed and fixed_checkout_fn is not None:
             record["fixed_review"] = _review_fixed_revision(
                 ground_truth_hunks,
@@ -801,9 +808,9 @@ def _apply_escalation_arm(env: dict[str, str], arm: str | None) -> None:
     `on` exports the flag as `on`; `off` removes it, so an operator's own
     exported value cannot leak into the off arm. `None` (no arm) leaves the
     env as the harness always had it."""
-    if arm == "on":
-        env[ESCALATION_ENV_VAR] = "on"
-    elif arm == "off":
+    if arm == report.ARM_ON:
+        env[ESCALATION_ENV_VAR] = report.ARM_ON
+    elif arm == report.ARM_OFF:
         env.pop(ESCALATION_ENV_VAR, None)
 
 

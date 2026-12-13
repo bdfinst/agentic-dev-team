@@ -67,8 +67,6 @@ VALIDATOR_EXIT_SCHEMA_INVALID = 1
 MUTATION_REPORT_FILE = "mutation.json"
 MUTATION_GATE_FILE = "mutation-gate.json"
 MUTATION_GATE_BLOCK = "block"
-RECORDER_FILE = "recorder.json"
-TEST_WRITING_TASK_TYPE = "test-writing"
 
 
 def _read_exit_status(evidence_dir: Path) -> int | None:
@@ -98,7 +96,7 @@ def gate_failed_twice(ctx: contract.Ctx) -> contract.Result | None:
     """One tier up when this run's last two attempts both failed."""
     outcomes = [
         row
-        for row in tier_log.read_rows(ctx.root or Path.cwd(), tier_log.KIND_OUTCOME)
+        for row in tier_log.read_rows(ctx.root, tier_log.KIND_OUTCOME)
         if row["run_id"] == ctx.run_id and row["task_type"] == ctx.task_type
     ]
     failed = tier_attempts.consecutive_failed_attempts(outcomes)
@@ -107,8 +105,8 @@ def gate_failed_twice(ctx: contract.Ctx) -> contract.Result | None:
     return _step_up(GATE_FAILED_TWICE_ID, f"{failed} consecutive failed attempts")
 
 
-def _break_threshold(report_path: Path) -> float:
-    thresholds = mutation_report.load_report(report_path).get("thresholds")
+def _break_threshold(report: dict) -> float:
+    thresholds = report.get("thresholds")
     configured = thresholds.get("break") if isinstance(thresholds, dict) else None
     if (
         isinstance(configured, (int, float))
@@ -120,11 +118,11 @@ def _break_threshold(report_path: Path) -> float:
 
 
 def _score_below_break(evidence_dir: Path) -> str | None:
-    report_path = evidence_dir / MUTATION_REPORT_FILE
-    summary = mutation_report.score_report(report_path)
+    report = mutation_report.load_report(evidence_dir / MUTATION_REPORT_FILE)
+    summary = mutation_report.score_data(report)
     if not (summary.killed + summary.survived + summary.timeout + summary.no_coverage):
         return None
-    threshold = _break_threshold(report_path)
+    threshold = _break_threshold(report)
     if summary.reported_score >= threshold:
         return None
     return f"mutation score {summary.reported_score:.1f} below break threshold {threshold:g}"
@@ -142,7 +140,7 @@ def _gate_blocked(evidence_dir: Path) -> bool:
 
 def weak_tests(ctx: contract.Ctx) -> contract.Result | None:
     """One tier up when a test-writing dispatch left tests that kill too few mutants."""
-    if ctx.task_type.rsplit(":", 1)[-1] != TEST_WRITING_TASK_TYPE:
+    if ctx.task_type.rsplit(":", 1)[-1] != contract.TEST_WRITING_TASK_TYPE:
         return None
     below = _score_below_break(ctx.evidence_dir)
     if below is not None:
@@ -160,7 +158,9 @@ def _count(value: object) -> int:
 
 def _read_recorder(evidence_dir: Path) -> dict:
     try:
-        record = json.loads((evidence_dir / RECORDER_FILE).read_text(encoding="utf-8"))
+        record = json.loads(
+            (evidence_dir / contract.RECORDER_FILE).read_text(encoding="utf-8")
+        )
     except (OSError, ValueError):
         return {}
     return record if isinstance(record, dict) else {}

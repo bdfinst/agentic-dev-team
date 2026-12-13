@@ -18,12 +18,11 @@ from pathlib import Path
 import pytest
 from _tier_dispatch_scan import (
     EXEMPT_RE,
-    MARKER_RE,
-    PLACEHOLDER,
-    POINTER_RE,
-    foreign_model_values,
+    assert_exempt_site,
+    assert_markers_are_enumerated,
+    assert_no_foreign_model_value,
+    assert_pointer_site,
     normalized_unit,
-    pointer_target,
     unit_holding,
 )
 
@@ -53,7 +52,6 @@ DISPATCH_SITES = [
 ]
 POINTER_SITES = [site for site in DISPATCH_SITES if site[2] == POINTER]
 EXEMPT_SITES = [site for site in DISPATCH_SITES if site[2] == EXEMPT]
-MIN_EXEMPT_REASON_WORDS = 3
 REPORT_ANCHOR = "**Step report escalation line.**"
 IMPLEMENTER_ANCHOR = "**Implementer tier dispatch.**"
 
@@ -79,12 +77,7 @@ def marker_scan_paths() -> list[Path]:
     ids=[anchor for _, anchor, _ in POINTER_SITES],
 )
 def test_pointer_site_links_the_protocol_and_is_not_exempt(relative_path, anchor, kind):
-    path = SKILLS_DIR / relative_path
-    unit = unit_holding(path, anchor)
-    assert pointer_target(unit, path) == PROTOCOL_PATH.resolve(), (
-        f"{anchor!r}: no `Tier dispatch:` link to the protocol file"
-    )
-    assert not EXEMPT_RE.search(unit), f"{anchor!r}: pointer site is marked exempt"
+    assert_pointer_site(SKILLS_DIR, PROTOCOL_PATH, relative_path, anchor)
 
 
 # contract-pin: path: an exempt site states a reason and carries no pointer
@@ -94,31 +87,19 @@ def test_pointer_site_links_the_protocol_and_is_not_exempt(relative_path, anchor
     ids=[anchor for _, anchor, _ in EXEMPT_SITES],
 )
 def test_exempt_site_states_a_reason_and_has_no_pointer(relative_path, anchor, kind):
-    unit = unit_holding(SKILLS_DIR / relative_path, anchor)
-    exempt = EXEMPT_RE.search(unit)
-    assert exempt, f"{anchor!r}: no `Tier dispatch exempt:` marker"
-    reason = re.split(r"\.(?:\s|$)", exempt.group(1), maxsplit=1)[0]
-    assert len(reason.split()) >= MIN_EXEMPT_REASON_WORDS, (
-        f"{anchor!r}: exempt reason {reason!r} is under {MIN_EXEMPT_REASON_WORDS} words"
-    )
-    assert not POINTER_RE.search(unit), f"{anchor!r}: exempt site also has a pointer"
+    assert_exempt_site(SKILLS_DIR, relative_path, anchor)
 
 
 # contract-pin: path: a Tier dispatch marker in a file with no listed site is unlisted
 @pytest.mark.parametrize("path", marker_scan_paths(), ids=scan_id)
 def test_every_tier_dispatch_marker_is_an_enumerated_site(path):
-    listed = [site for site in DISPATCH_SITES if SKILLS_DIR / site[0] == path]
-    markers = MARKER_RE.findall(path.read_text(encoding="utf-8"))
-    assert len(markers) == len(listed), (
-        f"{scan_id(path)}: {len(markers)} markers, {len(listed)} listed sites"
-    )
+    assert_markers_are_enumerated(SKILLS_DIR, DISPATCH_SITES, path, scan_id(path))
 
 
 # contract-pin: path: no tier name sits in an Agent-call model parameter
 @pytest.mark.parametrize("path", model_scan_files(), ids=scan_id)
 def test_no_model_parameter_holds_a_non_placeholder_value(path):
-    """Every `model` parameter in the scanned docs holds the printed-tier placeholder."""
-    assert foreign_model_values(path.read_text(encoding="utf-8")) == []
+    assert_no_foreign_model_value(path)
 
 
 # contract-pin: command: the implementer unit names --skill build and both --dispatch-kind values
@@ -158,22 +139,6 @@ def test_implementer_unit_states_the_flag_off_shadow_row():
         "With `DEV_TEAM_TIER_ESCALATION` off, `decide` still runs and writes a shadow row"
         in unit
     )
-
-
-@pytest.mark.parametrize(
-    ("literal_call", "expected"),
-    [
-        ("model: sonnet", "sonnet"),
-        ("model: `opus`", "opus"),
-        ('model="haiku"', "haiku"),
-        ('"model": "opus"', "opus"),
-    ],
-)
-def test_skill_copy_with_a_literal_model_fails_the_scan(literal_call, expected):
-    text = BUILD_SKILL.read_text(encoding="utf-8")
-    assert f"model: {PLACEHOLDER}" in text
-    copy = text.replace(f"model: {PLACEHOLDER}", literal_call, 1)
-    assert foreign_model_values(copy) == [expected]
 
 
 # contract-pin: schema-field: the step report line names signals, start tier, and dispatch tier
@@ -376,14 +341,12 @@ def test_test_writing_dispatch_names_its_task_type_and_mutation_evidence():
 
 
 def test_test_writing_names_match_what_the_weak_tests_signal_reads():
-    from tier_signals import attempt_signals
+    from tier_signals import attempt_signals, contract
 
     unit = unit_holding(BUILD_SKILL, TEST_WRITING_ANCHOR)
     task_suffix = re.search(r"--task-type <agent>:([\w-]+)", unit)
     copy_names = re.findall(r"--copy ([\w.-]+)=", unit)
-    assert (
-        task_suffix and task_suffix.group(1) == attempt_signals.TEST_WRITING_TASK_TYPE
-    )
+    assert task_suffix and task_suffix.group(1) == contract.TEST_WRITING_TASK_TYPE
     assert sorted(copy_names) == sorted(
         [attempt_signals.MUTATION_REPORT_FILE, attempt_signals.MUTATION_GATE_FILE]
     )

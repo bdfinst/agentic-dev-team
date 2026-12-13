@@ -35,7 +35,6 @@ Stdlib-only. See ADR 0014, ADR 0015.
 
 from __future__ import annotations
 
-import subprocess
 import sys
 from pathlib import Path
 
@@ -98,6 +97,30 @@ def _turn_key(record: dict, index: int):
     return record.get("requestId") or message_id or ("row", index)
 
 
+def _edited_path(tool_input: dict) -> str | None:
+    path = tool_input.get("file_path") or tool_input.get("notebook_path")
+    return path if isinstance(path, str) and path else None
+
+
+def _tally_block(
+    block: dict, call_fallback: tuple, failed: set, edits_by_file: dict[str, int]
+) -> bool:
+    """Count one content block into `failed` and `edits_by_file`; whether it was
+    an edit-tool call."""
+    kind = block.get("type")
+    if kind == "tool_result" and block.get("is_error"):
+        failed.add(block.get("tool_use_id") or call_fallback)
+    elif kind == "tool_use":
+        if not isinstance(block.get("input"), dict):
+            failed.add(block.get("id") or call_fallback)
+        elif block.get("name") in EDIT_TOOLS:
+            path = _edited_path(block["input"])
+            if path is not None:
+                edits_by_file[path] = edits_by_file.get(path, 0) + 1
+            return True
+    return False
+
+
 def count_dispatch(records: list[dict]) -> dict:
     """The three counts for one dispatch's transcript rows."""
     failed: set = set()
@@ -108,22 +131,12 @@ def count_dispatch(records: list[dict]) -> dict:
         if turn is not None:
             turns.setdefault(turn, False)
         for position, block in enumerate(_content_blocks(record)):
-            kind = block.get("type")
-            if kind == "tool_use":
-                call_id = block.get("id") or ("row", index, position)
-                if not isinstance(block.get("input"), dict):
-                    failed.add(call_id)
-                elif block.get("name") in EDIT_TOOLS:
-                    if turn is not None:
-                        turns[turn] = True
-                    tool_input = block["input"]
-                    path = tool_input.get("file_path") or tool_input.get(
-                        "notebook_path"
-                    )
-                    if isinstance(path, str) and path:
-                        edits_by_file[path] = edits_by_file.get(path, 0) + 1
-            elif kind == "tool_result" and block.get("is_error"):
-                failed.add(block.get("tool_use_id") or ("row", index, position))
+            fallback = ("row", index, position)
+            if (
+                _tally_block(block, fallback, failed, edits_by_file)
+                and turn is not None
+            ):
+                turns[turn] = True
     return {
         "failed_calls": len(failed),
         "edits_by_file": edits_by_file,
@@ -137,23 +150,6 @@ def _first_record(path: Path) -> dict | None:
         if isinstance(row, dict):
             return row
     return None
-
-
-def resolve_root(cwd: str) -> Path:
-    """The git toplevel of `cwd`, else `cwd`: the root `escalate_tier.py`
-    resolves, so recorder rows land in the log `decide` reads."""
-    try:
-        git = subprocess.run(
-            ["git", "-C", cwd, "rev-parse", "--show-toplevel"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=10,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return Path(cwd)
-    toplevel = git.stdout.strip()
-    return Path(toplevel) if git.returncode == 0 and toplevel else Path(cwd)
 
 
 def process(payload: dict) -> None:
@@ -174,7 +170,7 @@ def process(payload: dict) -> None:
     if not records:
         return
     tier_log.append_row(
-        resolve_root(resolve_cwd(payload)),
+        tier_log.resolve_root(cwd=resolve_cwd(payload)),
         {"dispatch_key": key, **count_dispatch(records)},
     )
 
