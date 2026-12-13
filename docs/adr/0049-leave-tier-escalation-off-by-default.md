@@ -37,13 +37,13 @@ BugsJS Express, bugs 1, 4, 5, 10, 14, 16, 19, 23, 26, 27, one worker per arm, bu
 - One dispatch of bug 1 with escalation on logged both signals firing for 12 of 12 agents, and 9 of 12 agents were raised to opus: the haiku agents by two tiers, the sonnet agents by one. Its cost was $2.92 against $2.44 and $4.11 for the sweep's two bug 1 runs, so the cost of raising is not separable from run-to-run variance at this size.
 - `tier_report.py` reports build-side dispatches only, and no `/build` run with escalation on exists on this machine. Fire rate, escalated-attempt pass rate, and added cost for `/build` are unmeasured.
 
-Change-risk signals, over the 8,438 tracked files of this repository and the last 90 days: 77 files (0.9%) trip at least one of `churn`, `fix-churn`, and `owned-path`, 14 trip two (`churn` and `fix-churn`), and none trip all three. This repository has no CODEOWNERS file, so `owned-path` never fires here. The preflight ran every registered signal over the 27 Express cases; only `churn` and `fix-churn` fired, so `large-change`, `owned-path` and `security-path` have a fire rate of 0 of 27. The count above covers the three history and ownership signals only.
+Change-risk signals, over the 8,438 tracked files of this repository and the last 90 days: 77 files (0.9%) trip at least one of `churn`, `fix-churn`, and `owned-path`, 14 trip two (`churn` and `fix-churn`), and none trip all three. This repository has no CODEOWNERS file, so `owned-path` never fires here. The preflight ran the history and path signals over the 27 Express cases: `churn` fired on 2, `fix-churn` on 1, and `owned-path` and `security-path` on none. `large-change` reads a diff summary that the preflight does not supply, and the signals that read the dispatch itself (input size, verification, attempts) need a live dispatch, so the fire rates of those are unmeasured. The count above covers `churn`, `fix-churn` and `owned-path` only.
 
 ## Decision
 
 Leave `DEV_TEAM_TIER_ESCALATION` off by default.
 
-The benchmark shows no benefit and no harm, and it cannot show either. BugsJS Express offers one case where a signal fires on the files a reviewer examines, so five scored cases per arm test almost nothing about escalation.
+The benchmark shows no benefit and no harm, and it cannot show either. BugsJS Express offers two cases (bugs 1 and 14) where a signal fires on the files a reviewer examines, as of the buggy commit and never on the live clock, so five scored cases per arm test almost nothing about escalation.
 
 Do not change how the change-risk signals combine in this ADR. A file that trips `churn`, `fix-churn`, and `owned-path` can today raise a dispatch three tiers. `churn` and `fix-churn` co-fire on every file that trips two (14 of 14), and on bug 1 they raised haiku agents two tiers to opus, so the three are not independent evidence. Capping them at one tier combined is a follow-up recorded on #2685, which stays open for it.
 

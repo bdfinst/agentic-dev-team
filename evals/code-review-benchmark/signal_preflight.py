@@ -48,6 +48,7 @@ DEFAULT_CACHE = _HERE / ".cache"
 PREFLIGHT_CLONES = Path.home() / ".cache" / "agentic-dev-team" / "benchmark-preflight"
 PREFLIGHT_RUN_ID = "preflight"
 NO_SOURCE_FILES_REASON = "no recognized source files"
+CLONE_TIMEOUT_SECONDS = 1800
 NO_HUNKS_REASON = "no ground-truth hunks"
 
 
@@ -119,7 +120,13 @@ def ensure_clone(repo_url: str, clone_dir: Path) -> None:
     clone_dir.parent.mkdir(parents=True, exist_ok=True)
     try:
         runner.git_stdout(
-            clone_dir.parent, "clone", "--quiet", "--", repo_url, str(clone_dir)
+            clone_dir.parent,
+            "clone",
+            "--quiet",
+            "--",
+            repo_url,
+            str(clone_dir),
+            timeout=CLONE_TIMEOUT_SECONDS,
         )
     except BaseException:
         # A killed clone leaves a partial `.git` that the next run would reuse.

@@ -19,6 +19,7 @@ normalizes away the exact field (`result`) this harness needs.
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import json
 import re
@@ -37,7 +38,7 @@ import scorer
 
 _FENCE_RE = re.compile(r"```(?:json)?\s*\n(.*?)\n```", re.DOTALL)
 
-# `/code-review --json`'s `issues[].severity` enum, mapped onto
+# `/dev-team:code-review --json`'s `issues[].severity` enum, mapped onto
 # `review-value.jsonl`'s `severity_breakdown` counts (#1256).
 _SEVERITY_TO_BREAKDOWN_KEY = {
     "error": "errors",
@@ -112,9 +113,9 @@ def _resolve_ground_truth_hunks(
 
 
 def _extract_review_json(result_text: str | None) -> dict[str, Any] | None:
-    """Parse `/code-review --json`'s payload out of a dispatch's final text.
+    """Parse `/dev-team:code-review --json`'s payload out of a dispatch's final text.
 
-    `/code-review --json` is contractually supposed to print the payload
+    `/dev-team:code-review --json` is contractually supposed to print the payload
     and nothing else, but models sometimes narrate first, e.g. "Emitting
     the required aggregated JSON per contract:\n\n```json\n{...}" (#963,
     confirmed live — 40% of an early real sweep was lost to exactly this).
@@ -182,6 +183,19 @@ def _issue_tally(agent: dict[str, Any]) -> tuple[int, dict[str, int]]:
     return 0, breakdown
 
 
+def _issue_counts(agent: dict[str, Any]) -> tuple[int, dict[str, int]]:
+    """`(issues found, severity breakdown)` for an agent, listed or tallied."""
+    issues = _agent_issues(agent)
+    if issues is None:
+        return _issue_tally(agent)
+    breakdown = _empty_breakdown()
+    for issue in issues:
+        key = _SEVERITY_TO_BREAKDOWN_KEY.get(issue.get("severity"))
+        if key:
+            breakdown[key] += 1
+    return len(issues), breakdown
+
+
 def _flatten_findings(review_json: dict[str, Any]) -> list[dict[str, Any]]:
     """Flatten the aggregated JSON's `agents[].issues[]` into scorable findings.
 
@@ -241,7 +255,7 @@ def emit_review_value_rows(
 ) -> None:
     """Append one `review-value.jsonl` row per dispatched lens (#2051).
 
-    Written BY MECHANISM straight from the parsed `/code-review --json`
+    Written BY MECHANISM straight from the parsed `/dev-team:code-review --json`
     payload's `agents[]` list -- which names every agent the panel actually
     dispatched, whether or not it found anything -- rather than by agent
     instruction, the collection bias #2019/#1512 documented in the live
@@ -272,16 +286,7 @@ def emit_review_value_rows(
             agent_name = agent.get("agentName")
             if not agent_name:
                 continue
-            issues = _agent_issues(agent)
-            if issues is None:
-                issues_found, breakdown = _issue_tally(agent)
-            else:
-                issues_found = len(issues)
-                breakdown = _empty_breakdown()
-                for issue in issues:
-                    key = _SEVERITY_TO_BREAKDOWN_KEY.get(issue.get("severity"))
-                    if key:
-                        breakdown[key] += 1
+            issues_found, breakdown = _issue_counts(agent)
             row = {
                 "timestamp": timestamp,
                 "source": "harness",
@@ -393,6 +398,11 @@ def _build_scoped_repo(checkout_dir: str, files: list[str]) -> str:
             *(_sparse_pattern(f) for f in files),
         )
         git_stdout(scoped, "checkout", "--quiet", head)
+        # Leave HEAD detached with no branch or remote ref, so no ref reaches
+        # a commit after the reviewed revision.
+        git_stdout(scoped, "remote", "remove", "origin")
+        for ref in git_stdout(scoped, "for-each-ref", "--format=%(refname)").split():
+            git_stdout(scoped, "update-ref", "-d", ref)
     except BaseException:
         shutil.rmtree(scoped, ignore_errors=True)
         raise
@@ -474,34 +484,46 @@ def _save_tier_rows(review_dir: str, raw_path: Path) -> None:
 
     The dispatch writes its tier decisions inside the review dir, which the
     runner deletes afterwards. Each row gets a `case` field (the raw file's
-    stem, `-fixed` for the fixed side). The file is a harness artifact:
+    stem, `-fixed` for the fixed side) and an `arm` field (the escalation mode the
+    decisions logged). The file is a harness artifact:
     `tier_report.py` reads only unmodified rows under `.claude/metrics/`, so it
-    cannot read this file. Rows already saved for the same case are replaced, so a case
-    that `--resume` runs again is not counted twice. A missing or unreadable
+    cannot read this file. Rows already saved for the same case and arm are replaced, so a case
+    that `--resume` runs again is not counted twice and the other arm's rows
+    survive. A missing or unreadable
     log saves nothing."""
     try:
         log_text = (Path(review_dir) / TIER_LOG_RELPATH).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return
     case = raw_path.stem
-    new_rows = []
+    rows = []
     for line in log_text.splitlines():
         try:
             row = json.loads(line)
         except ValueError:
             continue
         if isinstance(row, dict):
-            new_rows.append(json.dumps({**row, "case": case}))
-    if not new_rows:
+            rows.append(row)
+    if not rows:
         return
+    arm = next((row["mode"] for row in rows if "mode" in row), None)
+    new_rows = [json.dumps({**row, "case": case, "arm": arm}) for row in rows]
     saved_path = raw_path.parent.parent / TIER_ROWS_FILE
     with _TIER_ROWS_LOCK:
         try:
             earlier = saved_path.read_text(encoding="utf-8").splitlines()
         except (OSError, UnicodeDecodeError):
             earlier = []
-        kept = [line for line in earlier if f'"case": {json.dumps(case)}' not in line]
+        kept = [line for line in earlier if not _is_saved_row(line, case, arm)]
         saved_path.write_text("\n".join([*kept, *new_rows]) + "\n", encoding="utf-8")
+
+
+def _is_saved_row(line: str, case: str, arm: str | None) -> bool:
+    try:
+        row = json.loads(line)
+    except ValueError:
+        return False
+    return isinstance(row, dict) and row.get("case") == case and row.get("arm") == arm
 
 
 def _review_revision(
@@ -961,7 +983,7 @@ def _override_dev_team_plugin_path(home: Path, plugin_path: str) -> None:
     installed_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-# #999/#1002: a completed `/code-review --json` dispatch occasionally
+# #999/#1002: a completed `/dev-team:code-review --json` dispatch occasionally
 # narrates having emitted the JSON instead of actually emitting it, even
 # after PR #975 hardened the skill's step-7 wording to specifically forbid
 # this — confirmed independently on two more cases post-#975 (58-turn and
@@ -1020,10 +1042,11 @@ def _apply_review_clock(env: dict[str, str], review_dir: str) -> None:
     The change-history signals count commits in the 90 days before "now", so a
     historical case reviewed today sees an empty window. A review dir that is
     not a git repository leaves the clock unset, even if one was inherited."""
-    try:
+    env.pop(CLOCK_ENV_VAR, None)
+    if not (Path(review_dir) / ".git").exists():
+        return
+    with contextlib.suppress(OSError, ProcessError):
         env[CLOCK_ENV_VAR] = git_stdout(review_dir, "log", "-1", "--format=%ct", "HEAD")
-    except (OSError, ProcessError):
-        env.pop(CLOCK_ENV_VAR, None)
 
 
 def _apply_escalation_arm(env: dict[str, str], arm: str | None) -> None:
@@ -1050,7 +1073,7 @@ def make_isolated_dispatch_fn(
 
     Reuses `isolated_dispatch`'s scrubbed-env / fresh-session-id isolation
     (the #842 fix) but — unlike `isolated_dispatch.run()` — keeps the
-    wrapper JSON's `result` field, which is where `/code-review --json`'s
+    wrapper JSON's `result` field, which is where `/dev-team:code-review --json`'s
     actual payload lives as the model's final text. Also carries over the
     operator's real Claude Code login (`copy_auth_state()`, #957) —
     unconditionally, unlike the standalone script's opt-in `--preserve-auth`

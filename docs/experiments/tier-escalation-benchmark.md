@@ -27,7 +27,7 @@ The fixed-revision false-positive rate is 5 of 5 in both arms.
 | Live (now) | 0 of 27 | none |
 | As of the buggy commit | 2 of 27 | bug 1 (`churn`, `fix-churn`), bug 14 (`churn`) |
 
-The preflight runs every registered signal (`large-change`, `churn`, `fix-churn`, `owned-path`, `security-path`); only `churn` and `fix-churn` fired. The signals that read the dispatch itself (input size, verification, attempts) need a live dispatch and are not in the preflight.
+The preflight runs `churn`, `fix-churn`, `owned-path` and `security-path`; only `churn` (bugs 1 and 14) and `fix-churn` (bug 1) fired. `large-change` reads a diff summary the preflight does not supply, so it is unmeasured. The signals that read the dispatch itself (input size, verification, attempts) need a live dispatch and are unmeasured.
 
 Counting every fix file instead, 22 of 27 cases fire, because `History.md` is touched by nearly every commit and trips `churn` and `fix-churn` alone. The review never examines it.
 

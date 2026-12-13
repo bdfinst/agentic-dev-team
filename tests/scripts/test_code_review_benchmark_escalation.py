@@ -905,7 +905,12 @@ def test_review_saves_the_dispatchs_tier_rows_tagged_with_the_case(
         tmp_path, json.dumps({"agent": "doc-review", "mode": "on"}), "not json"
     )
     assert _save_rows(tmp_path, review_dir, "bugsjs-Express-1-fixed") == [
-        {"agent": "doc-review", "mode": "on", "case": "bugsjs-Express-1-fixed"}
+        {
+            "agent": "doc-review",
+            "mode": "on",
+            "case": "bugsjs-Express-1-fixed",
+            "arm": "on",
+        }
     ]
 
 
@@ -919,6 +924,25 @@ def test_a_case_run_again_replaces_its_saved_tier_rows(tmp_path: Path) -> None:
         ("bugsjs-Express-1", "a"),
         ("bugsjs-Express-1-fixed", "b"),
     ]
+
+
+def test_the_second_arm_keeps_the_first_arms_rows_for_the_same_case(
+    tmp_path: Path,
+) -> None:
+    off = _review_dir_with_tier_log(tmp_path / "off", json.dumps({"mode": "off"}))
+    on = _review_dir_with_tier_log(tmp_path / "on", json.dumps({"mode": "on"}))
+    _save_rows(tmp_path, off, "bugsjs-Express-1")
+    rows = _save_rows(tmp_path, on, "bugsjs-Express-1")
+    assert sorted(r["arm"] for r in rows) == ["off", "on"]
+
+
+def test_the_scoped_review_repo_has_no_branch_or_remote_ref(
+    tmp_path: Path, private_tmp: Path
+) -> None:
+    checkout = _checkout_with_dated_commit(tmp_path)
+    scoped = runner._scoped_review_dir("fix-only", str(checkout), ["keep.js"])
+    assert scoped is not None
+    assert runner.git_stdout(scoped, "for-each-ref") == ""
 
 
 def test_a_review_revision_saves_the_dispatchs_tier_rows(tmp_path: Path) -> None:
@@ -935,7 +959,11 @@ def test_a_review_revision_saves_the_dispatchs_tier_rows(tmp_path: Path) -> None
     review_dir.mkdir()
     runner._review_revision(dispatch, str(review_dir), raw_dir / "bugsjs-Express-1.txt")
     saved = (tmp_path / "results" / "model-tiers.jsonl").read_text(encoding="utf-8")
-    assert json.loads(saved) == {"agent": "doc-review", "case": "bugsjs-Express-1"}
+    assert json.loads(saved) == {
+        "agent": "doc-review",
+        "case": "bugsjs-Express-1",
+        "arm": None,
+    }
 
 
 def test_review_without_a_tier_log_saves_nothing(tmp_path: Path) -> None:
