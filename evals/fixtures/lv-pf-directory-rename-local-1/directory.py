@@ -15,6 +15,7 @@ AVATAR_URL = "https://avatars.example/{user_id}.png"
 AVATAR_TIMEOUT = 2
 CACHE_SIZE = 1000
 RECENT_LOOKUPS = 50
+BATCH = 500
 
 
 @lru_cache(maxsize=512)
@@ -44,10 +45,14 @@ class UserCache:
 
 
 def load_users(db_path, user_ids):
-    """Records for `user_ids` from one query, with team names from one more query."""
-    marks = ",".join("?" * len(user_ids))
+    """Records for `user_ids` from one query per BATCH ids, with team names from one more query."""
+    ids = list(user_ids)
     with closing(sqlite3.connect(db_path)) as conn:
-        rows = conn.execute(USERS_SQL.format(marks=marks), list(user_ids)).fetchall()
+        rows = []
+        for start in range(0, len(ids), BATCH):
+            group = ids[start : start + BATCH]
+            marks = ",".join("?" * len(group))
+            rows.extend(conn.execute(USERS_SQL.format(marks=marks), group))
         groups = dict(conn.execute(TEAMS_SQL))
         users = []
         for user_id, name, team_id in rows:

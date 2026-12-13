@@ -7,8 +7,10 @@ import threading
 class JobPool:
     """Runs submitted jobs on worker threads.
 
-    `_lock` guards `_seen`, `_results`, `_cancelled`, `_started` and
-    `_finished`. `_log_lock` guards `_log` and is always taken after `_lock`.
+    `_lock` guards `_seen`, `_results`, `_cancelled`, `_running`, `_started`,
+    `_closed` and `_finished`. `_log_lock` guards `_log` and is always taken
+    after `_lock`. A job that raises is finished like any other: its outcome is
+    the exception, and `start` starts the threads under `_lock`.
     """
 
     def __init__(self, workers):
@@ -18,42 +20,52 @@ class JobPool:
         self._seen = set()
         self._results = {}
         self._cancelled = set()
+        self._running = set()
         self._log = []
         self._started = False
+        self._closed = False
         self._finished = 0
         self._threads = [threading.Thread(target=self._work) for _ in range(workers)]
 
     def start(self):
-        """Start the workers once; calling it again does nothing."""
+        """Start the workers once; calling it again, or after shutdown, does nothing."""
         with self._lock:
-            if self._started:
+            if self._started or self._closed:
                 return
             self._started = True
-        for thread in self._threads:
-            thread.start()
+            for thread in self._threads:
+                thread.start()
 
     def submit(self, key, func):
-        """Queue `func` under `key`; return False when the key was already submitted."""
+        """Queue `func` under `key`; return False when the key was already submitted
+        or the pool is shut down."""
         with self._lock:
-            if key in self._seen:
+            if self._closed or key in self._seen:
                 return False
             self._seen.add(key)
-        self._jobs.put((key, func))
+            self._jobs.put((key, func))
         return True
 
     def cancel(self, key):
-        """Cancel a job that has no result yet; return whether it was cancelled."""
+        """Cancel a queued job; return False when it is unknown, running or finished."""
         with self._lock:
-            if key in self._results:
+            if key not in self._seen or key in self._results or key in self._running:
                 return False
             self._cancelled.add(key)
             return True
 
     def retry(self, key):
-        """Forget a key and its result so it can be submitted again."""
+        """Forget a finished key and its result so it can be submitted again.
+
+        Return False while the job is still queued or running.
+        """
         with self._lock:
+            if key not in self._results:
+                return False
             self._seen.discard(key)
             self._results.pop(key, None)
+            self._cancelled.discard(key)
+            return True
 
     def _work(self):
         while True:
@@ -64,25 +76,43 @@ class JobPool:
             key, func = item
             with self._lock:
                 skipped = key in self._cancelled
-            produced = None if skipped else func()
-            with self._lock:
+                if not skipped:
+                    self._running.add(key)
+            try:
+                produced = None if skipped else func()
+            except BaseException as error:
+                produced = error
+            with self._lock, self._log_lock:
+                self._running.discard(key)
                 self._results[key] = produced
                 self._finished += 1
+                self._log.append(key)
             self._jobs.task_done()
 
     def result(self, key):
-        """Outcome of a finished job, else None."""
+        """Outcome of a finished job (the exception when it raised), else None."""
         with self._lock:
             return self._results.get(key)
 
     def drain(self):
-        """Block until every queued job has finished; return how many finished."""
+        """Block until every queued job has finished; return how many finished.
+
+        Raise RuntimeError when the pool was never started, since nothing would run the jobs.
+        """
+        with self._lock:
+            if not self._started:
+                raise RuntimeError("the pool was never started")
         self._jobs.join()
         with self._lock:
             return self._finished
 
     def shutdown(self):
-        """Let queued jobs finish, then stop and join the workers."""
+        """Refuse new jobs, let queued jobs finish, then stop and join the workers."""
+        with self._lock:
+            self._closed = True
+            started = self._started
+        if not started:
+            return
         for _ in self._threads:
             self._jobs.put(None)
         for thread in self._threads:

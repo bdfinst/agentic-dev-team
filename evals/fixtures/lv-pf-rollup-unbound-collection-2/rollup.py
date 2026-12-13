@@ -29,9 +29,8 @@ def rollup(db_path, unit, start, end, step):
     windows = (end - start) // step
     with closing(sqlite3.connect(db_path)) as conn:
         scale = conn.execute(SCALE_SQL, (unit,)).fetchone()[0]
-        rows = conn.execute(SAMPLES_SQL, (start, end)).fetchall()
         totals = [0.0] * windows
-        for ts, value in rows:
+        for ts, value in conn.execute(SAMPLES_SQL, (start, end)):
             scaled = value * scale
             totals[(ts - start) // step] += scaled
     return totals, scale
@@ -65,13 +64,13 @@ class Collector:
     def __init__(self):
         self.windows = deque(maxlen=None)
         self.alerts = deque(maxlen=HISTORY_WINDOWS)
-        self._samples = []
+        self._samples = deque()
 
     def add(self, sample):
         """Keep a sample; once over MAX_PENDING the oldest samples are dropped."""
         self._samples.append(sample)
         if len(self._samples) > MAX_PENDING:
-            self._samples.pop(0)
+            self._samples.popleft()
 
     def close_window(self, total):
         """Append a finished window to the history and return the number kept."""

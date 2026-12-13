@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-directory-drop-with-resource-2",
-  "description": "Generated from lv-pf-directory: `conn` is opened without `with` in `access_levels`, so it is closed only on garbage collection (directory.py line 61); a correct review reports drop-with-resource-directory-line-61.",
+  "description": "Generated from lv-pf-directory: `conn` is opened without `with` in `access_levels`, so it is closed only on garbage collection (directory.py line 66); a correct review reports drop-with-resource-directory-line-66.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-with-resource-directory-line-61",
+          "id": "drop-with-resource-directory-line-66",
           "anyOf": [
             "leak",
             "context manager",
@@ -48,11 +48,11 @@
             "places": [
               {
                 "file": "directory.py",
-                "line": 61
+                "line": 66
               },
               {
                 "file": "directory.py",
-                "line": 67
+                "line": 72
               }
             ],
             "within": 5
@@ -65,7 +65,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-with-resource:2",
         "seed": "lv-pf-directory",
-        "note": "Label follows from the mutation: `conn` is opened without `with` in `access_levels`, so it is closed only on garbage collection (directory.py line 61). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+        "note": "Label follows from the mutation: `conn` is opened without `with` in `access_levels`, so it is closed only on garbage collection (directory.py line 66). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
       }
     }
   }

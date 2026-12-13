@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-webhooks-drop-await-6",
-  "description": "Generated from lv-cc-webhooks: `await` is removed from the call to `asyncio.gather` in `shutdown` (webhooks.py line 67); a correct review reports drop-await-webhooks-line-67.",
+  "description": "Generated from lv-cc-webhooks: `await` is removed from the call to `self._store.payload` in `replay` (webhooks.py line 82); a correct review reports drop-await-webhooks-line-82.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-await-webhooks-line-67",
+          "id": "drop-await-webhooks-line-82",
           "anyOf": [
             "await",
             "unawaited",
@@ -34,14 +34,15 @@
           ],
           "near": {
             "names": [
-              "`shutdown`",
-              "shutdown(",
-              ".shutdown"
+              "`replay`",
+              "replay(",
+              ".replay",
+              "self._store.payload"
             ],
             "places": [
               {
                 "file": "webhooks.py",
-                "line": 67
+                "line": 82
               }
             ],
             "within": 5
@@ -54,7 +55,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-await:6",
         "seed": "lv-cc-webhooks",
-        "note": "Label follows from the mutation: `await` is removed from the call to `asyncio.gather` in `shutdown` (webhooks.py line 67). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
+        "note": "Label follows from the mutation: `await` is removed from the call to `self._store.payload` in `replay` (webhooks.py line 82). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
       }
     }
   }

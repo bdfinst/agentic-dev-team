@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-pricing-inline-hoisted-query-3",
-  "description": "Generated from lv-pf-pricing: the value of `percent`, queried once before the loop, is queried on every pass (pricing.py line 73); a correct review reports inline-hoisted-query-pricing-line-73.",
+  "description": "Generated from lv-pf-pricing: the value of `factor`, queried once before the loop, is queried on every pass (pricing.py line 88); a correct review reports inline-hoisted-query-pricing-line-88.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "inline-hoisted-query-pricing-line-73",
+          "id": "inline-hoisted-query-pricing-line-88",
           "anyOf": [
             "n+1",
             "each iteration",
@@ -42,12 +42,14 @@
           ],
           "near": {
             "names": [
-              "apply_discount"
+              "`convert`",
+              "convert(",
+              ".convert"
             ],
             "places": [
               {
                 "file": "pricing.py",
-                "line": 73
+                "line": 88
               }
             ],
             "within": 5
@@ -60,7 +62,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "inline-hoisted-query:3",
         "seed": "lv-pf-pricing",
-        "note": "Label follows from the mutation: the value of `percent`, queried once before the loop, is queried on every pass (pricing.py line 73). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. N+1 patterns, database queries inside loops."
+        "note": "Label follows from the mutation: the value of `factor`, queried once before the loop, is queried on every pass (pricing.py line 88). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. N+1 patterns, database queries inside loops."
       }
     }
   }

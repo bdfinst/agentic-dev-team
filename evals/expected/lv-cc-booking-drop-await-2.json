@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-booking-drop-await-2",
-  "description": "Generated from lv-cc-booking: `await` is removed from the call to `self.hold` in `hold_many` (booking.py line 57); a correct review reports drop-await-booking-line-57.",
+  "description": "Generated from lv-cc-booking: `await` is removed from the call to `asyncio.wait_for` in `confirm` (booking.py line 58); a correct review reports drop-await-booking-line-58.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-await-booking-line-57",
+          "id": "drop-await-booking-line-58",
           "anyOf": [
             "await",
             "unawaited",
@@ -34,12 +34,15 @@
           ],
           "near": {
             "names": [
-              "hold_many"
+              "`confirm`",
+              "confirm(",
+              ".confirm",
+              "asyncio.wait_for"
             ],
             "places": [
               {
                 "file": "booking.py",
-                "line": 57
+                "line": 58
               }
             ],
             "within": 5
@@ -52,7 +55,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-await:2",
         "seed": "lv-cc-booking",
-        "note": "Label follows from the mutation: `await` is removed from the call to `self.hold` in `hold_many` (booking.py line 57). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
+        "note": "Label follows from the mutation: `await` is removed from the call to `asyncio.wait_for` in `confirm` (booking.py line 58). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
       }
     }
   }

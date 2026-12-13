@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-rollup-inline-hoisted-query-1",
-  "description": "Generated from lv-pf-rollup: the value of `scale`, queried once before the loop, is queried on every pass (rollup.py line 35); a correct review reports inline-hoisted-query-rollup-line-35.",
+  "description": "Generated from lv-pf-rollup: the value of `scale`, queried once before the loop, is queried on every pass (rollup.py line 34); a correct review reports inline-hoisted-query-rollup-line-34.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "inline-hoisted-query-rollup-line-35",
+          "id": "inline-hoisted-query-rollup-line-34",
           "anyOf": [
             "n+1",
             "each iteration",
@@ -49,7 +49,7 @@
             "places": [
               {
                 "file": "rollup.py",
-                "line": 35
+                "line": 34
               }
             ],
             "within": 5
@@ -62,7 +62,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "inline-hoisted-query:1",
         "seed": "lv-pf-rollup",
-        "note": "Label follows from the mutation: the value of `scale`, queried once before the loop, is queried on every pass (rollup.py line 35). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. N+1 patterns, database queries inside loops."
+        "note": "Label follows from the mutation: the value of `scale`, queried once before the loop, is queried on every pass (rollup.py line 34). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. N+1 patterns, database queries inside loops."
       }
     }
   }

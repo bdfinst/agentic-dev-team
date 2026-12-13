@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-webhooks-drop-await-3",
-  "description": "Generated from lv-cc-webhooks: `await` is removed from the call to `asyncio.gather` in `receive_many` (webhooks.py line 37); a correct review reports drop-await-webhooks-line-37.",
+  "description": "Generated from lv-cc-webhooks: `await` is removed from the call to `self._store.load` in `receive` (webhooks.py line 53); a correct review reports drop-await-webhooks-line-53.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-await-webhooks-line-37",
+          "id": "drop-await-webhooks-line-53",
           "anyOf": [
             "await",
             "unawaited",
@@ -34,12 +34,15 @@
           ],
           "near": {
             "names": [
-              "receive_many"
+              "`receive`",
+              "receive(",
+              ".receive",
+              "self._store.load"
             ],
             "places": [
               {
                 "file": "webhooks.py",
-                "line": 37
+                "line": 53
               }
             ],
             "within": 5
@@ -52,7 +55,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-await:3",
         "seed": "lv-cc-webhooks",
-        "note": "Label follows from the mutation: `await` is removed from the call to `asyncio.gather` in `receive_many` (webhooks.py line 37). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
+        "note": "Label follows from the mutation: `await` is removed from the call to `self._store.load` in `receive` (webhooks.py line 53). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
       }
     }
   }

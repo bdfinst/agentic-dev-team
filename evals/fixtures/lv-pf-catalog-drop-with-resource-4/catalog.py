@@ -13,6 +13,7 @@ FEED_URL = "https://supplier.example/feed.json"
 FETCH_TIMEOUT = 10
 CACHE_LIMIT = 500
 BATCH = 200
+MAX_FEED_BYTES = 50_000_000
 MARGIN_SQL = "SELECT margin FROM settings"
 STORED_SQL = "SELECT sku, price FROM product WHERE sku IN ({marks})"
 UPSERT_SQL = "INSERT OR REPLACE INTO product (sku, name, price) VALUES (?, ?, ?)"
@@ -25,9 +26,12 @@ def normalise_sku(raw):
 
 
 def fetch_feed(url=FEED_URL):
-    """Download and parse the supplier feed; gives up after FETCH_TIMEOUT seconds."""
+    """Download and parse the supplier feed of at most MAX_FEED_BYTES; gives up after FETCH_TIMEOUT seconds."""
     with urlopen(url, timeout=FETCH_TIMEOUT) as response:
-        return json.load(response)
+        body = response.read(MAX_FEED_BYTES + 1)
+    if len(body) > MAX_FEED_BYTES:
+        raise ValueError("the feed is larger than MAX_FEED_BYTES")
+    return json.loads(body)
 
 
 def ping(host):
@@ -84,14 +88,17 @@ def upsert_products(db_path, products):
 def price_changes(db_path, products):
     """Products priced differently from the stored row, as (sku, old, new) tuples.
 
-    The stored prices come from one query and the margin is read once.
+    The stored prices come from one query per BATCH skus and the margin is read once.
     """
     skus = [normalise_sku(p["sku"]) for p in products]
-    marks = ",".join("?" * len(skus))
     changed = []
     conn = sqlite3.connect(db_path)
     margin = conn.execute(MARGIN_SQL).fetchone()[0]
-    stored = dict(conn.execute(STORED_SQL.format(marks=marks), skus))
+    stored = {}
+    for start in range(0, len(skus), BATCH):
+        group = skus[start : start + BATCH]
+        marks = ",".join("?" * len(group))
+        stored.update(conn.execute(STORED_SQL.format(marks=marks), group))
     for sku, product in zip(skus, products, strict=True):
         price = product["price"]
         new_price = round(price * margin, 2)

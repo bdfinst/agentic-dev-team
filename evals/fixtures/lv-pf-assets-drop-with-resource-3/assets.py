@@ -6,12 +6,15 @@ import zipfile
 from collections import OrderedDict, deque
 from functools import lru_cache
 from socket import create_connection
+from time import monotonic
 from urllib.request import urlopen
 
 CONNECT_TIMEOUT = 3
 READ_TIMEOUT = 20
 SMTP_TIMEOUT = 10
 MAX_CACHED = 64
+MAX_UNPACKED = 200_000_000
+CHUNK = 65_536
 RECENT_DOWNLOADS = 25
 
 
@@ -32,9 +35,20 @@ def reachable(host, port=443):
 
 
 def fetch(url, max_bytes=5_000_000):
-    """Body of `url`, at most `max_bytes` long; gives up after READ_TIMEOUT seconds."""
+    """Body of `url`, at most `max_bytes` long; gives up once READ_TIMEOUT seconds have passed."""
+    deadline = monotonic() + READ_TIMEOUT
+    chunks = []
+    size = 0
     with urlopen(url, timeout=READ_TIMEOUT) as response:
-        return response.read(max_bytes)
+        while size < max_bytes:
+            if monotonic() > deadline:
+                raise TimeoutError(url)
+            chunk = response.read(min(CHUNK, max_bytes - size))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            size += len(chunk)
+    return b"".join(chunks)
 
 
 def save(target, data):
@@ -45,8 +59,13 @@ def save(target, data):
 
 
 def unpack(archive_path, directory):
-    """Extract a zip archive into `directory` and return the member names."""
+    """Extract a zip archive into `directory` and return the member names.
+
+    An archive that would unpack to more than MAX_UNPACKED bytes is refused.
+    """
     archive = zipfile.ZipFile(archive_path)
+    if sum(info.file_size for info in archive.infolist()) > MAX_UNPACKED:
+        raise ValueError("archive unpacks to too many bytes")
     names = archive.namelist()
     archive.extractall(directory)
     return names

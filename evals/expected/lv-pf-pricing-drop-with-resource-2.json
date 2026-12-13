@@ -52,7 +52,11 @@
               },
               {
                 "file": "pricing.py",
-                "line": 63
+                "line": 64
+              },
+              {
+                "file": "pricing.py",
+                "line": 67
               }
             ],
             "within": 5

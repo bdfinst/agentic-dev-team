@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-metrics-swap-lock-order-1",
-  "description": "Generated from lv-cc-metrics: `rotate` takes `self._history_lock` before `self._lock`, the reverse of its other callers (metrics.py line 64); a correct review reports swap-lock-order-metrics-line-64.",
+  "description": "Generated from lv-cc-metrics: `rotate` takes `self._history_lock` before `self._lock`, the reverse of its other callers (metrics.py line 65); a correct review reports swap-lock-order-metrics-line-65.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "swap-lock-order-metrics-line-64",
+          "id": "swap-lock-order-metrics-line-65",
           "anyOf": [
             "deadlock",
             "lock order",
@@ -46,7 +46,7 @@
             "places": [
               {
                 "file": "metrics.py",
-                "line": 64
+                "line": 65
               }
             ],
             "within": 5
@@ -59,7 +59,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "swap-lock-order:1",
         "seed": "lv-cc-metrics",
-        "note": "Label follows from the mutation: `rotate` takes `self._history_lock` before `self._lock`, the reverse of its other callers (metrics.py line 64). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Resource ordering, nested locks in inconsistent order."
+        "note": "Label follows from the mutation: `rotate` takes `self._history_lock` before `self._lock`, the reverse of its other callers (metrics.py line 65). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Resource ordering, nested locks in inconsistent order."
       }
     }
   }

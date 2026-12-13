@@ -8,11 +8,14 @@ class Account:
     def __init__(self, account_id, balance):
         self.account_id = account_id
         self.balance = balance
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
 
 
 def _ordered(first, second):
-    """The two accounts, lowest id first, so every caller locks in the same order."""
+    """The two accounts, lowest id first, so every caller locks in the same order.
+
+    Account locks are reentrant, so one account passed twice locks without deadlock.
+    """
     if first.account_id <= second.account_id:
         return first, second
     return second, first
@@ -74,14 +77,20 @@ class Bank:
         return account is not None
 
     def transfer(self, transfer_id, source_id, target_id, amount):
-        """Apply a transfer once; a repeated transfer id is a no-op that returns True."""
+        """Apply a transfer once; a repeated transfer id is a no-op that returns True.
+
+        The bank lock is held across the move, taken before any account lock. A
+        transfer that fails for short funds is not recorded, so it can be retried.
+        """
         with self._lock:
             if transfer_id in self._applied:
                 return True
             source = self._accounts[source_id]
             target = self._accounts[target_id]
-            self._applied.add(transfer_id)
-        return move(source, target, amount)
+            moved = move(source, target, amount)
+            if moved:
+                self._applied.add(transfer_id)
+            return moved
 
     def count(self):
         """Number of open accounts."""
@@ -89,22 +98,33 @@ class Bank:
             return self._count
 
 
-def _apply(bank, transfer, outcomes):
-    outcomes.put(bank.transfer(*transfer))
+def _apply(bank, position, transfer, outcomes):
+    try:
+        outcomes.put((position, bank.transfer(*transfer)))
+    except Exception as error:
+        outcomes.put((position, error))
 
 
 def run_transfers(bank, transfers):
-    """Apply (id, source, target, amount) transfers on separate threads; return outcomes."""
+    """Apply (id, source, target, amount) transfers on separate threads.
+
+    Return the outcomes in the order of `transfers`; the first error a thread hit is
+    raised once every thread is done.
+    """
     outcomes = queue.Queue()
     workers = [
-        threading.Thread(target=_apply, args=(bank, transfer, outcomes))
-        for transfer in transfers
+        threading.Thread(target=_apply, args=(bank, position, transfer, outcomes))
+        for position, transfer in enumerate(transfers)
     ]
     for worker in workers:
         worker.start()
     for worker in workers:
         worker.join()
-    return [outcomes.get() for _ in transfers]
+    ordered = [value for _, value in sorted(outcomes.get() for _ in transfers)]
+    for value in ordered:
+        if isinstance(value, Exception):
+            raise value
+    return ordered
 
 
 class Reporter:

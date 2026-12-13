@@ -28,14 +28,13 @@ def export_report(db_path, report_id, out_path):
     """
     with closing(sqlite3.connect(db_path)) as conn:
         title = conn.execute(TITLE_SQL, (report_id,)).fetchone()[0]
-        lines = conn.execute(ROWS_SQL, (report_id,)).fetchall()
-    count = 0
-    with out_path.open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.writer(stream)
-        for name, amount in lines:
-            row = [title, name, amount]
-            writer.writerow(row)
-            count += 1
+        count = 0
+        with out_path.open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.writer(stream)
+            for name, amount in conn.execute(ROWS_SQL, (report_id,)):
+                row = [title, name, amount]
+                writer.writerow(row)
+                count += 1
     return title, count
 
 

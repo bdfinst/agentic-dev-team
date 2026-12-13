@@ -12,14 +12,19 @@ LISTING_TIMEOUT = 15
 PROBE_TIMEOUT = 3
 KEEP_RECENT = 40
 SEEN_LIMIT = 2_000
+MAX_LISTING_BYTES = 50_000_000
+BATCH = 500
 QUOTA_SQL = "SELECT max_bytes FROM quota WHERE id = 1"
 SIZE_SQL = "SELECT name, bytes FROM copied WHERE name IN ({marks})"
 
 
 def fetch_listing(url):
-    """Download and parse the remote file listing; gives up after LISTING_TIMEOUT seconds."""
+    """Download and parse the remote file listing of at most MAX_LISTING_BYTES; gives up after LISTING_TIMEOUT seconds."""
     with urlopen(url, timeout=LISTING_TIMEOUT) as response:
-        return json.load(response)
+        body = response.read(MAX_LISTING_BYTES + 1)
+    if len(body) > MAX_LISTING_BYTES:
+        raise ValueError("the listing is larger than MAX_LISTING_BYTES")
+    return json.loads(body)
 
 
 def host_up(host, port=443):
@@ -67,11 +72,14 @@ class SeenNames:
 
 def within_quota(db_path, names, sizes):
     """Names whose bytes fit the quota, read once, given as a name -> bytes mapping."""
-    marks = ",".join("?" * len(names))
     fitting = []
     with closing(sqlite3.connect(db_path)) as conn:
         quota = conn.execute(QUOTA_SQL).fetchone()[0]
-        copied = dict(conn.execute(SIZE_SQL.format(marks=marks), names))
+        copied = {}
+        for start in range(0, len(names), BATCH):
+            group = names[start : start + BATCH]
+            marks = ",".join("?" * len(group))
+            copied.update(conn.execute(SIZE_SQL.format(marks=marks), group))
         for name in names:
             size = sizes[name]
             if size <= quota and name not in copied:
@@ -79,10 +87,13 @@ def within_quota(db_path, names, sizes):
     return fitting
 
 
-def copy_all(url, directory, recent):
-    """Copy every file in the listing into `directory`, noting each in `recent`."""
+def copy_all(url, directory, recent, seen):
+    """Copy every listed file not yet in `seen` into `directory`, noting each in `recent`."""
     total = 0
     for entry in fetch_listing(url):
+        if entry["name"] in seen:
+            continue
         total += store(Path(directory) / entry["name"], entry["data"].encode("utf-8"))
         recent.record(entry["name"])
+        seen.add(entry["name"])
     return total

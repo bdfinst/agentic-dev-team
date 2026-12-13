@@ -11,6 +11,8 @@ import yaml
 
 logger = logging.getLogger(__name__)
 
+MAX_IMPORT_CHARS = 100_000
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY,
@@ -110,18 +112,20 @@ def delete_note(conn: sqlite3.Connection, user_id: int, note_id: int) -> None:
 
 
 def import_notes(conn: sqlite3.Connection, user_id: int, text: str) -> int:
-    """Create notes from a YAML list of mappings with title, tag and body keys."""
+    """Create notes from a YAML list of mappings with title, tag and body keys.
+
+    The text is limited to MAX_IMPORT_CHARS and every field must be a string.
+    """
+    if len(text) > MAX_IMPORT_CHARS:
+        raise ValueError("import text is too long")
     entries = yaml.safe_load(text) or []
     if not isinstance(entries, list):
         raise TypeError("expected a list of notes")
     for entry in entries:
-        create_note(
-            conn,
-            user_id,
-            str(entry["title"]),
-            str(entry.get("tag", "")),
-            str(entry["body"]),
-        )
+        fields = (entry["title"], entry.get("tag", ""), entry["body"])
+        if not all(isinstance(field, str) for field in fields):
+            raise TypeError("note fields must be strings")
+        create_note(conn, user_id, *fields)
     return len(entries)
 
 

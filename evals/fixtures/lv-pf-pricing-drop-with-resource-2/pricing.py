@@ -14,6 +14,7 @@ RATE_URL = "https://rates.example/v1/{region}"
 RATE_TIMEOUT = 4
 CACHE_LIMIT = 256
 HISTORY = 50
+BATCH = 500
 
 
 @lru_cache(maxsize=CACHE_LIMIT)
@@ -46,13 +47,16 @@ class RateCache:
 def price_lines(db_path, region, lines):
     """Price (sku, quantity) lines including tax; return the lines and the tax rate.
 
-    Prices come from one batched query and the tax rate is read once.
+    Prices come from one query per BATCH skus and the tax rate is read once.
     """
     skus = [sku for sku, _ in lines]
-    marks = ",".join("?" * len(skus))
     conn = sqlite3.connect(db_path)
     tax = conn.execute(TAX_SQL, (region,)).fetchone()[0]
-    prices = dict(conn.execute(PRICES_SQL.format(marks=marks), skus))
+    prices = {}
+    for start in range(0, len(skus), BATCH):
+        group = skus[start : start + BATCH]
+        marks = ",".join("?" * len(group))
+        prices.update(conn.execute(PRICES_SQL.format(marks=marks), group))
     missing = [sku for sku in skus if sku not in prices]
     if missing:
         raise KeyError(missing[0])

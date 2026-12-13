@@ -92,7 +92,7 @@ def handle_delivery(
     body: bytes,
 ) -> dict:
     if not verify_signature(body, signature):
-        logger.warning("rejected delivery %s", delivery_id)
+        logger.warning("rejected delivery %r", delivery_id)
         return {"status": 401, "error": "bad signature"}
     try:
         payload = parse_payload(content_type, body)

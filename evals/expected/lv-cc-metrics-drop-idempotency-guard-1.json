@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-metrics-drop-idempotency-guard-1",
-  "description": "Generated from lv-cc-metrics: the duplicate check is removed from `record_event` (metrics.py line 44); a correct review reports drop-idempotency-guard-metrics-line-44.",
+  "description": "Generated from lv-cc-metrics: the duplicate check is removed from `record_event` (metrics.py line 45); a correct review reports drop-idempotency-guard-metrics-line-45.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-idempotency-guard-metrics-line-44",
+          "id": "drop-idempotency-guard-metrics-line-45",
           "anyOf": [
             "idempot",
             "duplicate",
@@ -43,11 +43,11 @@
             "places": [
               {
                 "file": "metrics.py",
-                "line": 43
+                "line": 44
               },
               {
                 "file": "metrics.py",
-                "line": 44
+                "line": 45
               }
             ],
             "within": 5
@@ -60,7 +60,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-idempotency-guard:1",
         "seed": "lv-cc-metrics",
-        "note": "Label follows from the mutation: the duplicate check is removed from `record_event` (metrics.py line 44). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Idempotency, side effects in retry-able operations."
+        "note": "Label follows from the mutation: the duplicate check is removed from `record_event` (metrics.py line 45). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Idempotency, side effects in retry-able operations."
       }
     }
   }

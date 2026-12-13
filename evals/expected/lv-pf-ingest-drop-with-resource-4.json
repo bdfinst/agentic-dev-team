@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-ingest-drop-with-resource-4",
-  "description": "Generated from lv-pf-ingest: `conn` is opened without `with` in `label_events`, so it is closed only on garbage collection (ingest.py line 101); a correct review reports drop-with-resource-ingest-line-101.",
+  "description": "Generated from lv-pf-ingest: `conn` is opened without `with` in `label_events`, so it is closed only on garbage collection (ingest.py line 99); a correct review reports drop-with-resource-ingest-line-99.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-with-resource-ingest-line-101",
+          "id": "drop-with-resource-ingest-line-99",
           "anyOf": [
             "leak",
             "context manager",
@@ -48,11 +48,11 @@
             "places": [
               {
                 "file": "ingest.py",
-                "line": 101
+                "line": 99
               },
               {
                 "file": "ingest.py",
-                "line": 106
+                "line": 104
               }
             ],
             "within": 5
@@ -65,7 +65,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-with-resource:4",
         "seed": "lv-pf-ingest",
-        "note": "Label follows from the mutation: `conn` is opened without `with` in `label_events`, so it is closed only on garbage collection (ingest.py line 101). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+        "note": "Label follows from the mutation: `conn` is opened without `with` in `label_events`, so it is closed only on garbage collection (ingest.py line 99). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
       }
     }
   }

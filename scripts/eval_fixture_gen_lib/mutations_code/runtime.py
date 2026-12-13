@@ -1670,7 +1670,7 @@ _CORPUS: tuple[tuple[str, str, str, tuple[tuple[str, str, str], ...]], ...] = (
     ("lv-cc-sessions", CONCURRENCY, "sessions.py", (('reap', 'dead', 'stale'), ('touch', 'entry', 'record'))),
     ("lv-cc-jobqueue", CONCURRENCY, "jobqueue.py", (('_work', 'skipped', 'was_cancelled'), ('_work', 'outcome', 'produced'))),
     ("lv-cc-transfers", CONCURRENCY, "transfers.py", (('move', 'low', 'lower_id'), ('run_transfers', 'workers', 'runners'))),
-    ("lv-cc-loader", CONCURRENCY, "loader.py", (('warm', 'before', 'earlier'), ('invalidate', 'had', 'existed'))),
+    ("lv-cc-loader", CONCURRENCY, "loader.py", (('warm', 'fetched', 'pulled'), ('invalidate', 'had', 'existed'))),
     ("lv-cc-booking", CONCURRENCY, "booking.py", (('sweep', 'stale', 'orphaned'), ('sweep', 'owner', 'holder'))),
     ("lv-cc-webhooks", CONCURRENCY, "webhooks.py", (('shutdown', 'pending', 'waiting'), ('receive_many', 'delivery_id', 'event_id'))),
     ("lv-cc-throttle", CONCURRENCY, "throttle.py", (('_refill', 'gained', 'refilled'), ('hammer', 'results', 'outcomes'))),

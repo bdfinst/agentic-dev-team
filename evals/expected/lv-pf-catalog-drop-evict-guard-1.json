@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-catalog-drop-evict-guard-1",
-  "description": "Generated from lv-pf-catalog: the eviction that keeps a collection bounded is removed from `put` (catalog.py line 51); a correct review reports drop-evict-guard-catalog-line-51.",
+  "description": "Generated from lv-pf-catalog: the eviction that keeps a collection bounded is removed from `put` (catalog.py line 55); a correct review reports drop-evict-guard-catalog-line-55.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-evict-guard-catalog-line-51",
+          "id": "drop-evict-guard-catalog-line-55",
           "anyOf": [
             "evict",
             "unbounded",
@@ -47,11 +47,11 @@
             "places": [
               {
                 "file": "catalog.py",
-                "line": 50
+                "line": 54
               },
               {
                 "file": "catalog.py",
-                "line": 51
+                "line": 55
               }
             ],
             "within": 5
@@ -64,7 +64,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-evict-guard:1",
         "seed": "lv-pf-catalog",
-        "note": "Label follows from the mutation: the eviction that keeps a collection bounded is removed from `put` (catalog.py line 51). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Unbounded growth, caches without size limits or eviction."
+        "note": "Label follows from the mutation: the eviction that keeps a collection bounded is removed from `put` (catalog.py line 55). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Unbounded growth, caches without size limits or eviction."
       }
     }
   }
