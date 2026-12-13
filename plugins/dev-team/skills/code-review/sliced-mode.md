@@ -68,8 +68,9 @@ slice's section artifact (see the next section), and the consolidated report
 names the slices that ran the reduced panel so a reader can tell "fewer
 findings" from "fewer reviewers ran."
 
-**Wave-bound the panel dispatch (issue #1762).** Before dispatching either
-panel (reduced or full), compute its wave split via `dispatch_waves.py` —
+**Wave-bound the panel dispatch (issue #1762).** Tier dispatch:
+[tier-dispatch-protocol.md](../../knowledge/tier-dispatch-protocol.md). Before
+dispatching either panel (reduced or full), compute its wave split via `dispatch_waves.py` —
 the same `maxParallel` resolution the legacy path uses
 (`DEV_TEAM_MAX_PARALLEL_REVIEW_AGENTS`, default 10; see `SKILL.md` Step 4):
 
@@ -110,6 +111,8 @@ For each slice, once its panel's waves (per the section above) return:
    this slice's current wave.
 2. **Retry once per agent**: retry each missing agent exactly once,
    individually — same policy as `SKILL.md` Step 4, see there for rationale.
+   Tier dispatch: [tier-dispatch-protocol.md](../../knowledge/tier-dispatch-protocol.md),
+   "Retry after a validator failure".
    A recovered dispatch (fails once, retry succeeds) writes an empty
    `dispatchFailures` list and emits no boundary event, mirroring the legacy
    path's own guarantee. **Accumulate unrecovered failures across every wave
@@ -127,6 +130,11 @@ For each slice, once its panel's waves (per the section above) return:
    entries (`output-format.md`): `{"agentName": "<name>", "attempts": 2,
    "error": "<message>", "shape": "<shape or null>", "extraction": "<extraction
    or null>"}` — never a different key for the agent name.
+   Pass `--escalations` with the slice's tier escalations, accumulated the same
+   way across all its waves: `{"agentName": "<name>", "signals": ["<id>"],
+   "startTier": "<tier>", "dispatchTier": "<tier>"}` per dispatch that ran
+   above its frontmatter tier (`output-format.md`). Omit the flag when none
+   did. A slice's escalations never make it pending on `--resume`.
 4. **Emit the boundary event for each unrecovered failure**: at the same
    moment step 3 records the failure, emit the `dispatch-failure` boundary
    event (Slice 1's shared CLI), bound to the `subject_hash` in effect for

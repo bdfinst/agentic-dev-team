@@ -263,7 +263,8 @@ python3 cli.py --dataset recorded-diff --diffs-dir fixtures/recorded-diffs
 | `--json-retry-timeout N` | Subprocess timeout, seconds, for the retry-once follow-up specifically (default: unset, falls back to `min(--timeout, 300)` — deliberately smaller than `--timeout`, since the retry is meant to be a cheap same-session re-emission, not a fresh review) |
 | `--defects4j-home`, `--bugsjs-home` | Dataset home dirs (or the matching env vars) |
 | `--results-dir` | Where `results.jsonl`/`skipped.jsonl`/`report.md`/`raw/` are written (default `./results`) |
-| `--report-only` | Only (re)generate `report.md` from existing results |
+| `--report-only` | Only (re)generate `report.md` from existing results. Exits 1 when only one escalation arm has records (see "Tier escalation on and off") |
+| `--escalation-arm {on,off}` | Run one arm of the tier-escalation comparison: `on` exports `DEV_TEAM_TIER_ESCALATION=on` to each dispatch, `off` removes it. Stamps each record with its arm. Not valid with `recorded-diff` |
 | `--dev-team-plugin-path` | Point dispatches at a local checkout's `plugins/dev-team` instead of the globally cached plugin install (or `DEV_TEAM_PLUGIN_PATH`) — see [the trap section above](#trap-dispatches-load-the-globally-cached-plugin-install-not-this-checkout-1010) (#1010) |
 
 ## Cost tracking (#1000)
@@ -435,6 +436,33 @@ The fixed revision is the maintainers' correction, so a finding on a line the
 fix just wrote is likely wrong. A finding elsewhere is not counted, even when
 it is wrong, and a finding on a fix hunk can still be a real issue. Read the
 rate as a relative signal between runs, not as precision.
+
+### Tier escalation on and off
+
+To measure model-tier escalation, run the same cases twice into one
+`--results-dir`, once with `--escalation-arm off` and once with
+`--escalation-arm on`, then run `--report-only`. Each record carries an
+`escalation_arm` field. `--resume` counts only the requested arm's records.
+
+When any record names an arm, `report.md` gains a "Tier escalation: on vs off"
+section:
+
+- **Off-arm baseline and on-arm figures.** Each gives the catch rate (hits over
+  attempted runs), the fixed-revision false-positive rate, and the total cost
+  (the same sum as the headline total, so skipped dispatches count).
+- **Delta (on - off).** Rates show as percentage points, cost as a signed
+  dollar amount. A rate shows `n/a` when either arm has no value for it.
+- **Fire rate per signal.** The reviews in which the signal appeared in at
+  least one `escalations[]` entry, over the arm's scored reviews (each record's
+  buggy review plus each completed fixed review). The off arm shows 0 for
+  every signal because the flag keeps `decide` from escalating.
+
+The comparison assumes both arms ran the same cases. If only one arm has
+records, the report says which arm is missing and `--report-only` (or
+`python3 report.py <results-dir>`) exits 1. The end-of-run report after a
+single arm names the missing arm on stderr but exits 0, so the first arm's own
+run is not a failure. A directory with no `escalation_arm` field reports as
+before.
 
 ### Narration instead of JSON (#967, #975, #999, #1002)
 

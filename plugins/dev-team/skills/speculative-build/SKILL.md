@@ -83,7 +83,7 @@ Each later batch dispatches the integer that command prints. That integer is 1 w
 
 ## Dispatch
 
-Dispatch each candidate as the `software-engineer` agent, by `subagent_type`, with `isolation: "worktree"`. Use its declared frontmatter. Pass no `model:` or `effort:` override.
+Dispatch each candidate as the `software-engineer` agent, by `subagent_type`, with `isolation: "worktree"`. Use its declared frontmatter. Pass no `model:` or `effort:` override. Tier dispatch exempt: each candidate runs at the frontmatter tier, so candidates stay comparable and the cost cap stays predictable.
 
 Use exactly the prompt of a single dispatch in `/build` Step 4 ("For each step within a slice, dispatch ..."). That prompt holds the step, the slice Gherkin, the design constraint, and the authoring digest. Add these lines:
 

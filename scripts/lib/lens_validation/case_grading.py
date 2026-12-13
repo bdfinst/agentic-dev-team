@@ -6,11 +6,13 @@ are `verdict` blocks, so a verdict block is converted to equivalent constraints:
 its `mustMention` keywords become `allOf` entries and its required severities
 become `severityAnyOf`. A `category` is a lens rule ID and is dropped.
 
-The conversion is deliberately stricter than the verdict grader, so a baseline
-that words a finding its own way is held to the same constraints as the lens:
+The conversion differs from the verdict grader, so a baseline that words a
+finding its own way is held to the same constraints as the lens:
 
-- A clean case means any finding is a false positive. The verdict grader
-  tolerates a suggestion on a `pass` case; here a suggestion is a finding.
+- A clean case means an error or a warning is a false positive. A suggestion
+  is not: a thorough reviewer always finds some improvement. The verdict grader
+  tolerates a suggestion on a `pass` case only when the output is `warn`
+  with suggestions alone and the entry's `issueCount` window admits them.
 - The `mustMention` keywords must all appear in one finding. The verdict grader
   looks for them across the findings and the summary together.
 - The summary is not searched, only the findings.
@@ -28,6 +30,10 @@ VERDICT = "verdict"
 FINDINGS_FIELD = "issues"
 DERIVED_ID = "derived-from-verdict"
 CLEAN_STATUS = "pass"
+TOLERATED_SEVERITIES = ("suggestion",)
+# A clean block's own per-severity cap and verdict say "no finding at all", which a
+# suggestion breaks. `_clean_caps()` overwrites its `maxFindings` and `ignoreSeverities`.
+_CLEAN_BLOCK_DROPPED_KEYS = ("maxBySeverity", "expectedStatus")
 
 
 class UnconvertibleCaseError(UsageError):
@@ -45,12 +51,13 @@ class UnconvertibleCaseError(UsageError):
 class CaseGrading:
     """The `finding_ids` spec for one case and whether the case expects no finding.
 
-    Any finding an arm reports on a case that `expects_no_finding` is a false
-    positive.
+    An error or warning an arm reports on a case that `expects_no_finding` is a
+    false positive. A suggestion is not: a thorough reviewer always finds some
+    improvement in non-trivial code, so a cap of zero cannot be met.
     """
 
     spec: dict
-    expects_no_finding: bool
+    expects_no_finding: bool  # no error or warning; a suggestion is tolerated
 
 
 def grading_spec(lens: str, expected_entry: dict) -> CaseGrading:
@@ -75,7 +82,7 @@ def grading_spec(lens: str, expected_entry: dict) -> CaseGrading:
     if grader == FINDING_IDS:
         if block.get("expectedFindingIds"):
             return CaseGrading(block, expects_no_finding=False)
-        return CaseGrading(_without_caps(block), expects_no_finding=True)
+        return CaseGrading(_as_clean_block(block), expects_no_finding=True)
     if grader != VERDICT:
         raise UnconvertibleCaseError(
             case,
@@ -87,12 +94,28 @@ def grading_spec(lens: str, expected_entry: dict) -> CaseGrading:
     return CaseGrading(_finding_spec(case, lens, block), expects_no_finding=False)
 
 
-def _without_caps(block: dict) -> dict:
-    """A clean case's block with every finding a violation, whatever caps the block set."""
+def _as_clean_block(block: dict) -> dict:
+    """A clean case's block where an error or warning is a violation, whatever caps or status it set.
+
+    A report of suggestions alone has status `warn`, so an `expectedStatus` of `pass` would fail it.
+    """
     return {
-        **{key: value for key, value in block.items() if key != "maxBySeverity"},
-        "maxFindings": 0,
+        **{
+            key: value
+            for key, value in block.items()
+            if key not in _CLEAN_BLOCK_DROPPED_KEYS
+        },
+        **_clean_caps(),
     }
+
+
+def _clean_caps() -> dict:
+    """No finding counts against a clean case except a tolerated suggestion.
+
+    Counting everything else fails closed: a severity the output contract does not
+    name, such as `critical`, is a false positive too.
+    """
+    return {"maxFindings": 0, "ignoreSeverities": list(TOLERATED_SEVERITIES)}
 
 
 def _base_spec() -> dict:
@@ -100,7 +123,7 @@ def _base_spec() -> dict:
 
 
 def _clean_spec() -> dict:
-    return {**_base_spec(), "maxFindings": 0}
+    return {**_base_spec(), **_clean_caps()}
 
 
 def _finding_spec(case: str | None, lens: str, block: dict) -> dict:

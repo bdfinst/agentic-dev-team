@@ -32,6 +32,7 @@ if str(_HARNESS_DIR) not in sys.path:
     sys.path.insert(0, str(_HARNESS_DIR))
 
 import cli
+from _code_review_benchmark_test_helpers import patch_run_dependencies
 
 
 def test_timeout_default_is_1800() -> None:
@@ -222,47 +223,9 @@ def test_max_cost_usd_rejects_negative() -> None:
         )
 
 
-class _FullFakeCase:
-    """Unlike `_FakeCase` above (which only needs `.bug_id` for
-    `_list_cases`' filtering tests), `cli.run()`'s dispatch path calls
-    `.to_dict()` on every case — this stand-in supports that."""
-
-    def __init__(self, bug_id: str) -> None:
-        self.bug_id = bug_id
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "dataset": "defects4j",
-            "project": "Lang",
-            "bug_id": self.bug_id,
-            "language": "java",
-            "ground_truth_files": [],
-            "ground_truth_hunks": [],
-            "description": None,
-            "extra": {},
-        }
-
-
-def _fake_list_bugs_full(project: str, home: str) -> list[_FullFakeCase]:
-    return [_FullFakeCase(str(n)) for n in range(1, 6)]  # bug ids "1".."5"
-
-
 @pytest.fixture
 def _patch_run_dependencies(monkeypatch: pytest.MonkeyPatch):
-    """Stand in for everything `cli.run()` needs besides case selection —
-    dataset bootstrap/detection and the actual dispatch loop — so tests can
-    drive `cli.run()`/`cli.main()` end to end without real Defects4J/claude."""
-    monkeypatch.setattr(
-        cli.bootstrap,
-        "ensure_defects4j_home",
-        lambda explicit_home: {"home": "fake-home", "bin": "defects4j", "env": {}},
-    )
-    monkeypatch.setattr(cli.defects4j_adapter, "detect", lambda home, bin: True)
-    monkeypatch.setattr(cli.defects4j_adapter, "list_bugs", _fake_list_bugs_full)
-    monkeypatch.setattr(cli.defects4j_adapter, "list_projects", lambda home: ["Lang"])
-    monkeypatch.setattr(
-        cli.report, "write_report", lambda results_dir: Path(results_dir) / "report.md"
-    )
+    patch_run_dependencies(monkeypatch)
 
 
 def test_pre_sweep_estimate_warning_printed_before_dispatch(
@@ -351,7 +314,7 @@ def test_pre_sweep_estimate_skipped_when_resume_leaves_zero_pending(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Drives the real --resume pending-computation path down to zero by
-    pre-seeding results.jsonl with every case _fake_list_bugs_full produces."""
+    pre-seeding results.jsonl with every case `fake_list_bugs_full` (shared helpers) produces."""
     results_dir = tmp_path
     with open(results_dir / "results.jsonl", "w", encoding="utf-8") as fh:
         fh.writelines(

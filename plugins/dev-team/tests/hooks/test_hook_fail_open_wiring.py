@@ -358,6 +358,7 @@ _CRASH_ROWS: dict[str, CrashRow] = {
     "task_completion_metrics": CrashRow(consent=True),
     "tdd_guard": CrashRow(patch=_JSON_TEXT_CRASH),
     "telemetry": CrashRow(patch=_JSON_TEXT_CRASH),
+    "tier_dispatch_recorder": CrashRow(**_FAILS_OPEN, tool="SubagentStop"),
     "token_efficiency_review": CrashRow(
         patch={
             "target": "pathlib.Path.is_file",
