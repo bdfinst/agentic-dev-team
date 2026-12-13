@@ -134,12 +134,42 @@ def _extract_review_json(result_text: str | None) -> dict[str, Any] | None:
         return None
 
 
+def _agents(review_json: dict[str, Any]) -> list[dict[str, Any]]:
+    """The payload's `agents[]` entries that are objects; anything else is dropped."""
+    agents = review_json.get("agents")
+    return (
+        [a for a in agents if isinstance(a, dict)] if isinstance(agents, list) else []
+    )
+
+
+def _agent_issues(agent: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """An agent's `issues[]` objects, or None when `issues` is not a list.
+
+    Live payloads sometimes give a count (`0`) or a severity tally
+    (`{"error": 0, "warning": 6}`) instead of the list the contract names; the
+    findings behind such a tally are not recoverable from that agent's entry.
+    """
+    issues = agent.get("issues")
+    if not isinstance(issues, list):
+        return None
+    return [i for i in issues if isinstance(i, dict)]
+
+
 def _flatten_findings(review_json: dict[str, Any]) -> list[dict[str, Any]]:
-    """Flatten the aggregated JSON's `agents[].issues[]` into scorable findings."""
+    """Flatten the aggregated JSON's `agents[].issues[]` into scorable findings.
+
+    When any agent reported `issues` as a tally instead of a list, its findings
+    are recovered from `topFindings[]` (credited to the agents that entry names)
+    so a contract-violating payload does not score as a clean review.
+    """
     findings: list[dict[str, Any]] = []
-    for agent in review_json.get("agents", []) or []:
-        agent_name = agent.get("agentName")
-        for issue in agent.get("issues", []) or []:
+    tallied = False
+    for agent in _agents(review_json):
+        issues = _agent_issues(agent)
+        if issues is None:
+            tallied = True
+            continue
+        for issue in issues:
             findings.append(
                 {
                     "file": issue.get("file"),
@@ -147,7 +177,30 @@ def _flatten_findings(review_json: dict[str, Any]) -> list[dict[str, Any]]:
                     "severity": issue.get("severity"),
                     "confidence": issue.get("confidence"),
                     "message": issue.get("message"),
-                    "agentName": agent_name,
+                    "agentName": agent.get("agentName"),
+                }
+            )
+    top = review_json.get("topFindings")
+    if tallied and isinstance(top, list):
+        seen = {(f["file"], f["line"], f["message"]) for f in findings}
+        for entry in top:
+            if not isinstance(entry, dict):
+                continue
+            key = (entry.get("file"), entry.get("line"), entry.get("message"))
+            if key in seen:
+                continue
+            seen.add(key)
+            names = entry.get("agents")
+            findings.append(
+                {
+                    "file": entry.get("file"),
+                    "line": entry.get("line"),
+                    "severity": entry.get("severity"),
+                    "confidence": entry.get("confidence"),
+                    "message": entry.get("message"),
+                    "agentName": names[0]
+                    if isinstance(names, list) and names
+                    else None,
                 }
             )
     return findings
@@ -188,11 +241,11 @@ def emit_review_value_rows(
     results_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     with open(results_dir / "review-value.jsonl", "a", encoding="utf-8") as fh:
-        for agent in review_json.get("agents", []) or []:
+        for agent in _agents(review_json):
             agent_name = agent.get("agentName")
             if not agent_name:
                 continue
-            issues = agent.get("issues", []) or []
+            issues = _agent_issues(agent) or []
             breakdown = {"errors": 0, "warnings": 0, "suggestions": 0}
             for issue in issues:
                 key = _SEVERITY_TO_BREAKDOWN_KEY.get(issue.get("severity"))
@@ -633,7 +686,7 @@ def run_recorded_diff_case(
             "bug_id": case["bug_id"],
             "dispatched": True,
             "reason": None,
-            "review_value_rows": len(review_json.get("agents", []) or []),
+            "review_value_rows": len(_agents(review_json)),
             "raw_output_path": str(raw_path),
             "cost_usd": cost_usd,
         }

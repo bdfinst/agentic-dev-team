@@ -2187,3 +2187,31 @@ def test_scoped_review_dir_full_repo_is_the_checkout_even_without_files(
     tmp_path: Path,
 ) -> None:
     assert runner._scoped_review_dir("full-repo", str(tmp_path), []) == str(tmp_path)
+
+
+def test_flatten_findings_recovers_top_findings_when_issues_are_tallies() -> None:
+    review_json = {
+        "agents": [
+            {"agentName": "a", "issues": {"error": 0, "warning": 2}},
+            {"agentName": "b", "issues": 0},
+            {"agentName": "c", "issues": [{"file": "x.js", "line": 3, "message": "m"}]},
+            "not-an-agent",
+        ],
+        "topFindings": [
+            {"file": "x.js", "line": 3, "message": "m", "agents": ["c"]},
+            {"file": "y.js", "line": 9, "message": "n", "agents": ["a", "b"]},
+        ],
+    }
+    findings = runner._flatten_findings(review_json)
+    assert [(f["file"], f["line"], f["agentName"]) for f in findings] == [
+        ("x.js", 3, "c"),
+        ("y.js", 9, "a"),
+    ]
+
+
+def test_flatten_findings_ignores_top_findings_when_every_agent_lists_issues() -> None:
+    review_json = {
+        "agents": [{"agentName": "a", "issues": []}],
+        "topFindings": [{"file": "y.js", "line": 9, "message": "n"}],
+    }
+    assert runner._flatten_findings(review_json) == []
