@@ -1,6 +1,6 @@
 # Invoice Service
 
-A FastAPI service that creates invoices, applies regional tax rules and exports PDF statements for the billing team.
+A FastAPI service that creates invoices, applies regional tax rules and exports statements for the billing team.
 
 ## Architecture
 
@@ -31,7 +31,6 @@ A FastAPI service that creates invoices, applies regional tax rules and exports 
 
 - Use `Decimal` for every money amount; never `float`.
 - Validate request bodies with Pydantic models next to the route.
-- Raise `InvoiceError` subclasses; routes translate them to HTTP codes.
 
 ## Rules
 

@@ -31,7 +31,7 @@ def threshold_applies(net_cents: int) -> bool:
 
 
 def rounding_unit() -> int:
-    # Rule TX2: swiss-style cash rounding to 5 cents applies to the invoice total only.
+    # Rule TX2: the swiss-style cash rounding unit is 5 cents.
     return 5
 
 

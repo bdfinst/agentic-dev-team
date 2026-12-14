@@ -6,7 +6,7 @@ A Python pipeline that trains a churn model from weekly customer exports and eva
 
 - **Runtime**: Python 3.11, scikit-learn, pandas; entry point `pipeline/run.py`
 - **Steps**: one module per step in `pipeline/steps/`
-- **Config**: all parameters in `config/pipeline.yaml`
+- **Config**: the seed is recorded in `config/pipeline.yaml`
 - **Reports**: an accuracy line printed after each evaluation
 - **Tests**: pytest suites in `tests/`
 

@@ -415,7 +415,7 @@ _PROVENANCE_SITES = r"""
 @ prov-magic-constant-bare [lines]
 -     # Rule TX1: the threshold flag is set from 5000 cents upward, so 5000 itself qualifies.
 @ prov-magic-constant-bare [lines]
--     # Rule TX2: swiss-style cash rounding to 5 cents applies to the invoice total only.
+-     # Rule TX2: the swiss-style cash rounding unit is 5 cents.
 @ prov-magic-constant-bare [lines]
 -     # Rule TX3: the tax id keeps its last 9 digits, whatever prefix the client typed.
 @ rename module RATES_BASIS_POINTS TAX_RATE_BASIS_POINTS

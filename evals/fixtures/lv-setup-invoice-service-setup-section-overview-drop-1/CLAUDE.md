@@ -29,7 +29,6 @@
 
 - Use `Decimal` for every money amount; never `float`.
 - Validate request bodies with Pydantic models next to the route.
-- Raise `InvoiceError` subclasses; routes translate them to HTTP codes.
 
 ## Rules
 

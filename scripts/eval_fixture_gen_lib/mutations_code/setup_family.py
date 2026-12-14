@@ -392,7 +392,7 @@ _SETUP_SITES = r"""
 - - Name each test file `test_<module>.py` and keep it under `tests/`.
 + - Write tests that are good and easy to find.
 @ setup-section-overview-drop CLAUDE.md
-- A FastAPI service that creates invoices, applies regional tax rules and exports PDF statements for the billing team.
+- A FastAPI service that creates invoices, applies regional tax rules and exports statements for the billing team.
 -
 @ setup-agent-color-invalid plugins/invoice-service/agents/invoice-auditor.md
 - color: green
@@ -401,8 +401,8 @@ _SETUP_SITES = r"""
 - memory: project
 + memory: global
 @ setup-reword-overview CLAUDE.md
-- A FastAPI service that creates invoices, applies regional tax rules and exports PDF statements for the billing team.
-+ A FastAPI service for the billing team that creates invoices, applies regional tax rules and exports PDF statements.
+- A FastAPI service that creates invoices, applies regional tax rules and exports statements for the billing team.
++ A FastAPI service for the billing team that creates invoices, applies regional tax rules and exports statements.
 @ setup-reword-agent plugins/invoice-service/agents/invoice-auditor.md
 - Read `app/routes/invoices.py` and `app/tax/` and look for rounding, currency and region mistakes.
 + Open `app/routes/invoices.py` and `app/tax/` and look for rounding, currency and region mistakes.
@@ -500,8 +500,8 @@ _SETUP_SITES = r"""
 - isolation: worktree
 + isolation: docker
 @ setup-reword-overview CLAUDE.md
-- A Go service that ingests vehicle telemetry over gRPC, stores it in TimescaleDB and raises geofence alerts.
-+ A Go service that takes vehicle telemetry over gRPC, keeps it in TimescaleDB and raises geofence alerts.
+- A Go service that ingests vehicle telemetry over gRPC, buffers it in memory and raises geofence alerts.
++ A Go service that takes vehicle telemetry over gRPC, buffers it in memory and raises geofence alerts.
 @ setup-reword-agent plugins/fleet-telemetry/agents/geofence-auditor.md
 - Read `internal/geofence/` and look for boundary, coordinate-order and winding mistakes.
 + Open `internal/geofence/` and look for boundary, coordinate-order and winding mistakes.
@@ -682,7 +682,7 @@ _SETUP_SITES = r"""
 -
 - - **Runtime**: Python 3.11, scikit-learn, pandas; entry point `pipeline/run.py`
 - - **Steps**: one module per step in `pipeline/steps/`
-- - **Config**: all parameters in `config/pipeline.yaml`
+- - **Config**: the seed is recorded in `config/pipeline.yaml`
 - - **Reports**: an accuracy line printed after each evaluation
 - - **Tests**: pytest suites in `tests/`
 -
