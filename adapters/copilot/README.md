@@ -76,12 +76,15 @@ or invalid user or project configuration reports an error.
 Mapping errors deny affected task dispatches and appear as error context during startup.
 
 Original model declarations remain in agent frontmatter and are also exposed
-in runtime context. Instructions tell the parent to apply explicit user overrides
-first and map explicit source selections through native `task.model`. For omitted
-or `inherit` declarations, or a mapping to `inherit`, the parent omits that task
-override. This leaves Copilot's preferences in effect; it does not erase an
-explicit source model preference. Unmapped explicit selections instruct the model
-to stop and ask, never guess.
+in runtime context. Original `effort` declarations are exposed alongside them.
+Instructions tell the parent to apply explicit user overrides first, map explicit
+source model selections through native `task.model`, and pass source effort
+through `task.reasoning_effort`. For omitted or `inherit` model/effort declarations,
+or a model mapping to `inherit`, the parent omits that task override. This leaves
+Copilot's preferences in effect; it does not erase an explicit source preference.
+Unmapped explicit model selections instruct the model to stop and ask, never guess.
+The dispatch hook applies a declared effort when the task call does not already
+supply `reasoning_effort`; explicit task overrides win.
 
 This is context-based guidance, **not deterministic model or billing enforcement**.
 The host validates model availability. Main-agent model selection is not adapted;
@@ -95,9 +98,10 @@ retains the original `.md` profile filenames and translates their tool
 declarations to native tool names. Agent bodies, model declarations and unrelated
 metadata stay unchanged. Dispatch IDs such as `dev-team:correctness-review` and
 model-map keys stay unchanged. Retaining filenames also preserves upstream hook
-lookups without adapting their scripts. Runtime context supplies plugin-relative paths, upstream
-policies, model intent, skill-loading instructions and Copilot-native workflow
-overrides. Child agents receive the model-intent table too, for nested delegation.
+lookups without adapting their scripts. Runtime context supplies plugin-relative
+paths, upstream policies, model and effort intent, skill-loading instructions and
+Copilot-native workflow overrides. Child agents receive both intent tables too,
+for nested delegation.
 
 Orchestration and reviews use native agent dispatch instead of starting nested
 Claude sessions. Preserve upstream phase ordering, human approvals, review gates
@@ -107,8 +111,9 @@ and output contracts. Deterministic helpers continue to run normally.
 Hook commands use the runtime plugin root, not build-machine paths. The bridge
 invokes upstream Python guards, normalizes arguments, checks every patch
 destination and translates decisions, context and task argument updates.
-Known Claude-only compaction and cost hooks are omitted explicitly. Unknown
-upstream events, commands or options fail generation rather than disappearing.
+Known Claude-only compaction, transcript-shape, verdict, examination and cost
+hooks are omitted explicitly. Unknown upstream events, commands or options fail
+generation rather than disappearing.
 
 The bridge supplies Claude-style hook event names. Patch calls supply each
 affected file path to pre-edit and post-edit hooks, including move destinations.
@@ -120,10 +125,12 @@ Claude-backed script entrypoints with native-workflow guidance. This routing
 guard is not a general shell parser or a security boundary.
 
 Unsupported: unattended isolated subprocess workflows, fresh-HOME isolation,
-script-to-chat generation callbacks, Claude transcript/token/cost accounting and
-post-compaction reinjection. Native in-session delegation is not equivalent to
-those features. Mutation generation can be performed by native agents, but the
-upstream standalone headless loop is not ported.
+script-to-chat generation callbacks, Claude transcript/token/cost accounting,
+transcript-backed completion/review/examination/tier ledgers and post-compaction
+reinjection. Workflows that require one of those ledgers must not claim that gate
+passed. Native in-session delegation is not equivalent to those features.
+Mutation generation can be performed by native agents, but the upstream
+standalone headless loop is not ported.
 
 Patch destination checks do not simulate Claude Edit content arguments for
 content-version checks. Claude permissions are not imported; Copilot controls

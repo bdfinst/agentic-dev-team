@@ -195,6 +195,7 @@ class AdapterTests(unittest.TestCase):
             for warning in adapter.read_json(plugin / "adapter-state.json")["limitations"]
         ))
         self.assertEqual("haiku", adapter.read_json(plugin / "adapter-state.json")["agent_models"]["reviewer"])
+        self.assertEqual("high", adapter.read_json(plugin / "adapter-state.json")["agent_efforts"]["reviewer"])
         for path, content in original.items():
             self.assertEqual(path.read_bytes(), content)
         self.assertEqual(
@@ -399,6 +400,48 @@ class AdapterTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "reviewer.md: .*model"):
                     adapter.prepare_plugin()
 
+    def test_effort_declarations_are_preserved_in_dispatch_context(self) -> None:
+        agent = self.source / "agents" / "reviewer.md"
+        for declaration, expected in [
+            ("", None),
+            ("effort: inherit", "inherit"),
+            ("effort: low", "low"),
+            ("effort: medium", "medium"),
+            ("effort: high", "high"),
+            ("effort: xhigh", "xhigh"),
+            ("effort: max", "max"),
+        ]:
+            with self.subTest(declaration=declaration):
+                agent.write_text(
+                    "---\nname: reviewer\nmodel: haiku\n"
+                    f"{declaration}\ntools: Read, Agent\n---\nBody",
+                    encoding="utf-8",
+                )
+                plugin = adapter.prepare_plugin()
+                self.assertEqual(
+                    expected,
+                    adapter.read_json(plugin / "adapter-state.json")["agent_efforts"]["reviewer"],
+                )
+                self.assertIn(
+                    f'"reviewer": {json.dumps(expected)}',
+                    adapter.runtime_context(plugin),
+                )
+
+    def test_empty_duplicate_or_unknown_effort_declarations_are_rejected(self) -> None:
+        agent = self.source / "agents" / "reviewer.md"
+        for declaration in [
+            "effort:", "effort:  ", "effort: extreme",
+            "effort: high\neffort: low",
+        ]:
+            with self.subTest(declaration=declaration):
+                agent.write_text(
+                    "---\nname: reviewer\nmodel: haiku\n"
+                    f"{declaration}\ntools: Read, Agent\n---\nBody",
+                    encoding="utf-8",
+                )
+                with self.assertRaisesRegex(ValueError, "reviewer.md: .*effort"):
+                    adapter.prepare_plugin()
+
     def test_invalid_runtime_configuration_is_reported_without_rebuilding(self) -> None:
         plugin = adapter.prepare_plugin()
         for models in [None, [], "model", {"haiku": None}, {"haiku": ""}, {"haiku": 42},
@@ -541,6 +584,13 @@ class AdapterTests(unittest.TestCase):
                 self.assertIn("models must map", result.stderr)
 
     def test_native_dispatch_receives_fresh_context_and_preserves_overrides(self) -> None:
+        reviewer = self.source / "agents" / "reviewer.md"
+        reviewer.write_text(
+            reviewer.read_text().replace(
+                "model: haiku\ntools:", "model: haiku\neffort: high\ntools:",
+            ),
+            encoding="utf-8",
+        )
         (self.source / "agents" / "worker.md").write_text(
             "---\nname: worker\nmodel: sonnet\n---\nWorker", encoding="utf-8",
         )
@@ -571,9 +621,15 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual("dev-team:reviewer", updated["agent_type"])
         self.assertNotIn("subagent_type", updated)
         self.assertEqual("explicit-override", updated["model"])
+        self.assertEqual("high", updated["reasoning_effort"])
         self.assertTrue(updated["prompt"].startswith("Review this\n\n"))
         self.assertIn("Load declared example skill", updated["prompt"])
         self.assertIn("chosen-model", updated["prompt"])
+        output, _ = adapter.run_hook("PreToolUse", {
+            "cwd": str(self.root), "toolName": "task",
+            "toolArgs": {**original, "reasoning_effort": "low"},
+        }, plugin)
+        self.assertEqual("low", output["modifiedArgs"]["reasoning_effort"])
         adapter.write_json(self.mapping, {"models": {"haiku": "changed-runtime-model"}})
         context, _ = adapter.run_hook("subagentStart", {
             "cwd": str(self.root), "agentName": "dev-team:reviewer",
@@ -658,6 +714,18 @@ class AdapterTests(unittest.TestCase):
         output, _ = adapter.run_hook("SessionStart", {"cwd": str(self.root)}, plugin)
         self.assertIn("Upstream instructions", output["additionalContext"])
 
+    def test_real_claude_transcript_hooks_are_explicitly_omitted(self) -> None:
+        source = marketplace.REPOSITORY / "plugins" / "dev-team"
+        specs = adapter.hook_specs(source)
+        registered = {
+            spec["script"]
+            for entries in specs.values()
+            for spec in entries
+        }
+        for script in adapter.UNSUPPORTED_HOOKS:
+            with self.subTest(script=script):
+                self.assertIn(script, registered)
+
     def test_unknown_command_refuses_to_replace_working_projection(self) -> None:
         plugin = adapter.prepare_plugin(self.source)
         before = (plugin / "adapter-state.json").read_bytes()
@@ -702,6 +770,12 @@ class AdapterTests(unittest.TestCase):
             "tool_name": "Write", "tool_input": {"path": "safe.py", "file_text": "new"},
         })
         self.assertEqual("new", normalized["tool_input"]["content"])
+        self.assertEqual(
+            "/sessions/child.jsonl",
+            adapter.normalize_payload({
+                "agentTranscriptPath": "/sessions/child.jsonl",
+            })["agent_transcript_path"],
+        )
 
     def test_real_post_edit_hooks_receive_native_patch_destinations(self) -> None:
         self.use_upstream_hook("PostToolUse", "Edit|Write", "js_fp_review.py")

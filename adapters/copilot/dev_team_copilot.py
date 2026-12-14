@@ -44,6 +44,13 @@ UNSUPPORTED_HOOKS = {
     "hooks/autocompact_setup_nudge.py": "Claude-specific compaction configuration",
     "hooks/post_compact_state_reinject.py": "Claude-only post-compaction event",
     "hooks/cost_meter.py": "Claude transcript/token/cost schema",
+    "hooks/phase_marker.py": "Claude transcript/token/cost schema",
+    "hooks/code_intelligence_nudge.py": "Claude transcript turn-shape",
+    "hooks/code_intelligence_turn_mark.py": "Claude transcript turn-shape",
+    "hooks/subagent_completion_guard.py": "Claude subagent transcript schema",
+    "hooks/review_verdict_recorder.py": "Claude subagent transcript schema",
+    "hooks/acceptance_examination_recorder.py": "Claude subagent transcript schema",
+    "hooks/tier_dispatch_recorder.py": "Claude subagent transcript schema",
 }
 HOOK_COMMAND = re.compile(
     r'sh "\$\{CLAUDE_PLUGIN_ROOT\}/hooks/py\.sh" '
@@ -67,6 +74,8 @@ This adapter does not select the main
 session's model. The declarations and mappings below guide parent task dispatch.
 Apply explicit user invocation overrides first. Otherwise, when dispatching a
 dev-team agent, pass its mapped model through the native task model argument.
+Also pass its declared effort through the native task reasoning_effort argument.
+Omit that argument when the source effort is absent or `inherit`.
 When using file-based mappings, reread the runtime mapping files in listed order
 and merge aliases before choosing the task model. Later files override earlier
 aliases. Edits do not require rebuilding or restarting the plugin.
@@ -85,7 +94,8 @@ Read COPILOT-WORKFLOWS.txt before a workflow that would launch Claude Code.
 Use native task dispatch for agent work and upstream deterministic helpers for
 mechanical checks; never run Claude subprocesses or claim a skipped gate ran.
 Transcript-dependent Claude metrics and post-compaction recovery are not
-equivalent in Copilot. Do not claim their checks provide full coverage here.
+equivalent in Copilot. Transcript-backed completion, review-verdict, acceptance
+and tier-dispatch recorders are unsupported. Do not claim those gates ran.
 Patch calls enforce destination-path guards, but do not emulate Claude Edit
 content arguments for content-version checks.
 """
@@ -128,6 +138,9 @@ Unsupported native equivalence
 Claude transcript analysis, exact token/cost metrics, fresh-HOME isolation and
 post-compaction reinjection are not implemented. Use native host usage and
 session controls; never present Claude-only metrics as Copilot measurements.
+Claude-transcript-dependent nudge, completion, verdict, examination and tier
+recorders are omitted when they cannot consume native Copilot events.
+Do not claim their gate ran; surface unsupported gating before proceeding.
 """
 
 
@@ -153,13 +166,15 @@ def filesystem_path(path: Path) -> Path:
     return Path("\\\\?\\" + value)
 
 
-def agent_model(text: str) -> str | None:
+def agent_declaration(text: str, field: str) -> str | None:
     match = re.match(r"\A---\r?\n(.*?)\r?\n---", text, re.DOTALL)
     if not match:
         raise ValueError("Agent is missing YAML frontmatter")
-    declarations = re.findall(r"(?m)^model:[ \t]*([^\r\n]*)\r?$", match[1])
+    declarations = re.findall(
+        rf"(?m)^{re.escape(field)}:[ \t]*([^\r\n]*)\r?$", match[1],
+    )
     if len(declarations) > 1:
-        raise ValueError("Agent declares multiple model fields")
+        raise ValueError(f"Agent declares multiple {field} fields")
     if not declarations:
         return None
     scalar = re.fullmatch(
@@ -167,8 +182,21 @@ def agent_model(text: str) -> str | None:
         declarations[0].strip(),
     )
     if not scalar:
-        raise ValueError("Empty or unsupported model declaration")
+        raise ValueError(f"Empty or unsupported {field} declaration")
     return scalar[2]
+
+
+def agent_model(text: str) -> str | None:
+    return agent_declaration(text, "model")
+
+
+def agent_effort(text: str) -> str | None:
+    effort = agent_declaration(text, "effort")
+    if effort is not None and effort not in {
+        "low", "medium", "high", "xhigh", "max", "inherit",
+    }:
+        raise ValueError(f"Unsupported effort declaration: {effort}")
+    return effort
 
 
 def claude_launchers(contents: list[tuple[Path, bytes]], source: Path) -> list[str]:
@@ -313,18 +341,19 @@ def runtime_models(cwd: Path | None = None) -> tuple[list[Path], dict[str, str]]
 
 
 def runtime_context(plugin: Path, agent: str | None = None, cwd: Path | None = None) -> str:
-    paths, models = runtime_models(cwd)
+    paths, mappings = runtime_models(cwd)
     state = read_json(plugin / "adapter-state.json")
-    declarations = state["agent_models"]
+    model_intent = state["agent_models"]
+    efforts = state.get("agent_efforts", {})
     notes = [
         (plugin / "COPILOT-BOOTSTRAP.txt").read_text(encoding="utf-8"),
         f"Plugin root: {plugin}",
         "Runtime mapping files (lowest priority first):\n" + "\n".join(map(str, paths)),
-        "Current effective model mappings: " + json.dumps(models, sort_keys=True),
+        "Current effective model mappings: " + json.dumps(mappings, sort_keys=True),
     ]
     if agent:
         name = agent.removeprefix("dev-team:")
-        if name in declarations:
+        if name in model_intent:
             notes.append(
                 f"Read {plugin / 'agents' / (name + '.md')} and load its declared skills "
                 "using native skill or file-read tools before acting."
@@ -334,7 +363,10 @@ def runtime_context(plugin: Path, agent: str | None = None, cwd: Path | None = N
             (plugin / "CLAUDE.md").read_text(encoding="utf-8"),
             (plugin / "COPILOT-WORKFLOWS.txt").read_text(encoding="utf-8"),
         ])
-    notes.append("Upstream agent model intent: " + json.dumps(declarations, sort_keys=True))
+    notes.append(
+        "Upstream agent model intent: " + json.dumps(model_intent, sort_keys=True)
+    )
+    notes.append("Upstream agent effort intent: " + json.dumps(efforts, sort_keys=True))
     return "\n\n".join(notes)
 
 
@@ -386,6 +418,7 @@ def prepare_plugin(source: Path | str | None = None) -> Path:
         stage = filesystem_path(Path(temporary) / "dev-team")
         stage.mkdir()
         agent_models = {}
+        agent_efforts = {}
         for path, content in contents:
             relative = path.relative_to(source)
             destination = stage / relative
@@ -394,7 +427,9 @@ def prepare_plugin(source: Path | str | None = None) -> Path:
                 if name in agent_models:
                     raise ValueError(f"{path.name}: duplicate agent identity {name!r}")
                 try:
-                    agent_models[name] = agent_model(content.decode("utf-8"))
+                    profile = content.decode("utf-8")
+                    agent_models[name] = agent_model(profile)
+                    agent_efforts[name] = agent_effort(profile)
                 except ValueError as error:
                     raise ValueError(f"{path.name}: {error}") from error
                 content, diagnostics = compile_profile(content, path.name)
@@ -428,6 +463,7 @@ def prepare_plugin(source: Path | str | None = None) -> Path:
             "fingerprint": fingerprint,
             "version": manifest["version"],
             "agent_models": agent_models,
+            "agent_efforts": agent_efforts,
             "claude_launchers": claude_launchers(contents, source),
             "limitations": sorted(warnings),
         })
@@ -461,6 +497,7 @@ def normalize_payload(payload: dict) -> dict:
     result = dict(payload)
     for native, claude in [
         ("sessionId", "session_id"), ("transcriptPath", "transcript_path"),
+        ("agentTranscriptPath", "agent_transcript_path"),
         ("toolResult", "tool_response"), ("agentType", "agent_type"),
         ("agentName", "agent_name"), ("agentId", "agent_id"),
         ("parentAgentId", "parent_agent_id"), ("response", "last_assistant_message"),
@@ -565,7 +602,9 @@ def run_hook(event: str, payload: dict, plugin: Path = HOME) -> tuple[dict, int]
     if event == "SessionStart":
         notes.append(runtime_context(plugin, cwd=Path(payload["cwd"])))
     normalized = normalize_payload(payload)
-    declared_agents = read_json(plugin / "adapter-state.json")["agent_models"]
+    state = read_json(plugin / "adapter-state.json")
+    declared_agents = state["agent_models"]
+    declared_efforts = state.get("agent_efforts", {})
     if event == "subagentStart":
         agent = normalized.get("agent_name") or normalized.get("agent_type")
         if not isinstance(agent, str) or not agent:
@@ -667,6 +706,15 @@ def run_hook(event: str, payload: dict, plugin: Path = HOME) -> tuple[dict, int]
             combined.update(output)
     if notes and is_dispatch:
         updated = combined.get("modifiedArgs", normalized["tool_input"])
+        selected = updated.get("subagent_type") or updated.get("agent_type") or ""
+        selected_name = (
+            selected.removeprefix("dev-team:")
+            if isinstance(selected, str)
+            else ""
+        )
+        effort = declared_efforts.get(selected_name)
+        if effort and effort != "inherit":
+            updated.setdefault("reasoning_effort", effort)
         original = payload.get("tool_input", payload.get("toolArgs", {}))
         if isinstance(original, str):
             original = json.loads(original)
