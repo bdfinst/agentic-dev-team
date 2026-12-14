@@ -110,7 +110,7 @@ DEFECTS = (
     ),
     _fp(
         "fp-nondeterministic",
-        "a clock or random read replaces a declared input",
+        "a function reads its environment instead of its own arguments",
         "date.now|new date|math.random|non-determin|nondetermin|impure|clock|random|declared input|parameter",
     ),
     _fp(

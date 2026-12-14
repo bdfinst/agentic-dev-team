@@ -35,6 +35,22 @@ MAX_REPORTED = 20
 # output-changing steps, so the map grows by one step's seeds after another.
 EXPECTED_CHANGED: dict[str, str] = {
     "lv-a11y-article-blog": "9.1",
+    "lv-fp-feed-filters": "9.2",
+    "lv-fp-form-rules": "9.2",
+    "lv-fp-inventory-stock": "9.2",
+    "lv-fp-invoice-totals": "9.2",
+    "lv-fp-playlist-queue": "9.2",
+    "lv-fp-route-planner": "9.2",
+    "lv-fp-settings-merge": "9.2",
+    "lv-fp-shift-roster": "9.2",
+    "lv-react-auth-provider": "9.2",
+    "lv-react-chat-room": "9.2",
+    "lv-react-checkout-wizard": "9.2",
+    "lv-react-live-metrics": "9.2",
+    "lv-react-map-markers": "9.2",
+    "lv-react-notifications": "9.2",
+    "lv-react-search-results": "9.2",
+    "lv-react-video-player": "9.2",
 }
 
 

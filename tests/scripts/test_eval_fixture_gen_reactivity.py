@@ -18,6 +18,7 @@ from eval_fixture_gen_lib.core import SEEDS, MutationError, generate, load_tree
 from eval_fixture_gen_lib.mutations_code import reactivity
 from eval_fixture_gen_lib.mutations_code._site_table import SeedSpec, TableSite
 from eval_fixture_gen_lib.mutations_code._targets import rename_target
+from eval_graders._common import mentions
 from eval_graders.finding_ids import grade_finding_ids
 from lens_validation.case_grading import grading_spec
 
@@ -233,6 +234,16 @@ def test_a_label_refuses_a_severity_the_contract_does_not_give_the_defect(
     failures = grade(entry, defect.lens, finding)
 
     assert any("no finding matches" in failure for failure in failures)
+
+
+MISSING_DEP_KEYWORDS = "dependency|dependencies|deps|stale|exhaustive|missing"
+
+
+def test_the_missing_dependency_summary_contains_none_of_its_grading_keywords():
+    defect = next(d for d in reactivity.DEFECTS if d.name == "react-missing-dep")
+    keywords = {*MISSING_DEP_KEYWORDS.split("|"), *defect.keywords.split("|")}
+
+    assert [k for k in sorted(keywords) if mentions(defect.summary, k)] == []
 
 
 @pytest.mark.parametrize("defect", reactivity.DEFECTS, ids=lambda d: d.name)

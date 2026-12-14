@@ -21,6 +21,7 @@ from _label_checks import contract_problems, label_problems
 from eval_fixture_coverage import LENS_VALIDATION_PROFILE, Shortfall, coverage
 from eval_fixture_gen_lib.core import SEEDS, generate, load_tree
 from eval_fixture_gen_lib.mutations_code import js_design
+from eval_graders._common import mentions
 from lens_validation.case_grading import grading_spec
 
 from _repo_root import REPO_ROOT
@@ -37,6 +38,19 @@ ALL_SEEDS = [seed.stem for seeds in SEEDS_BY_LENS.values() for seed in seeds]
 CLEAN_KINDS = {*js_design.RENAME_LOCAL.values(), *js_design.REWORD.values()}
 MIN_SITES_PER_SEED = 11
 TOKEN = re.compile(r"\w+|\S")
+
+
+NONDETERMINISTIC_KEYWORDS = (
+    "date.now|new date|math.random|non-determin|nondetermin|impure|clock|random"
+    "|declared input|parameter"
+)
+
+
+def test_the_nondeterministic_summary_contains_none_of_its_grading_keywords():
+    defect = next(d for d in js_design.DEFECTS if d.name == "fp-nondeterministic")
+    keywords = {*NONDETERMINISTIC_KEYWORDS.split("|"), *defect.keywords.split("|")}
+
+    assert [k for k in sorted(keywords) if mentions(defect.summary, k)] == []
 
 
 def planted(stem: str):

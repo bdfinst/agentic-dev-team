@@ -87,7 +87,7 @@ DEFECTS = (
         [
             (
                 "react-missing-dep",
-                "useEffect reads a value its dependency array leaves out",
+                "an effect's trailing array is shorter than what its body reads",
                 "dependency|dependencies|deps|stale|exhaustive|missing",
                 ERROR_OR_WARNING,
             ),
