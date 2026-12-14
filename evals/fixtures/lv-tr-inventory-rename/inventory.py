@@ -17,6 +17,8 @@ class Inventory:
         return self._stock.get(sku, 0) - self._reserved.get(sku, 0)
 
     def reserve(self, sku, quantity):
+        if quantity <= 0:
+            raise ValueError("reserved quantity must be positive")
         if sku not in self._stock:
             raise KeyError(f"unknown sku {sku}")
         if quantity > self.available(sku):
@@ -24,6 +26,8 @@ class Inventory:
         self._reserved[sku] = self._reserved.get(sku, 0) + quantity
 
     def release(self, sku, quantity):
+        if quantity <= 0:
+            raise ValueError("released quantity must be positive")
         if quantity > self._reserved.get(sku, 0):
             raise ValueError("cannot release more than is reserved")
         self._reserved[sku] -= quantity

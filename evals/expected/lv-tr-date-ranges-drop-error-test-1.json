@@ -1,6 +1,6 @@
 {
   "fixture": "lv-tr-date-ranges-drop-error-test-1",
-  "description": "Generated from lv-tr-date-ranges: the error-path test test_a_range_ending_before_it_starts_is_rejected removed, leaving that error unchecked; a correct review reports drop-error-test-test_ranges-line-59.",
+  "description": "Generated from lv-tr-date-ranges: the error-path test test_a_range_ending_before_it_starts_is_rejected removed, leaving that error unchecked; a correct review reports drop-error-test-test_ranges-line-65.",
   "applicableAgents": [
     "test-review"
   ],
@@ -18,7 +18,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-error-test-test_ranges-line-59",
+          "id": "drop-error-test-test_ranges-line-65",
           "anyOf": [
             "error path",
             "error case",
@@ -49,11 +49,11 @@
             "places": [
               {
                 "file": "test_ranges.py",
-                "line": 58
+                "line": 64
               },
               {
                 "file": "test_ranges.py",
-                "line": 59
+                "line": 65
               },
               {
                 "file": "ranges.py",

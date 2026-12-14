@@ -40,6 +40,16 @@ describe("session expiry", () => {
     lastActivityAt: Date.now(),
   });
 
+  const keepActiveUntilLastStepBeforeAbsoluteDeadline = (): Session => {
+    let session = freshSession();
+    const activityStep = IDLE_TIMEOUT_MS - 1;
+    while (Date.now() + activityStep < SIGN_IN + ABSOLUTE_TIMEOUT_MS) {
+      vi.advanceTimersByTime(activityStep);
+      session = touch(session);
+    }
+    return session;
+  };
+
   it("keeps a session alive one millisecond before the idle timeout", () => {
     const session = freshSession();
 
@@ -68,16 +78,34 @@ describe("session expiry", () => {
   });
 
   it("expires an active session at the absolute timeout", () => {
-    let session = freshSession();
-    const activityStep = IDLE_TIMEOUT_MS - 1;
-    while (Date.now() + activityStep < SIGN_IN + ABSOLUTE_TIMEOUT_MS) {
-      vi.advanceTimersByTime(activityStep);
-      session = touch(session);
-    }
+    const session = keepActiveUntilLastStepBeforeAbsoluteDeadline();
 
     vi.setSystemTime(SIGN_IN + ABSOLUTE_TIMEOUT_MS);
 
     expect(isExpired(session)).toBe(true);
+  });
+
+  it("keeps an active session alive one millisecond before the absolute timeout", () => {
+    const session = keepActiveUntilLastStepBeforeAbsoluteDeadline();
+
+    vi.setSystemTime(SIGN_IN + ABSOLUTE_TIMEOUT_MS - 1);
+
+    expect(isExpired(session)).toBe(false);
+  });
+
+  it("keeps the original sign-in time when activity extends a session", () => {
+    const session = freshSession();
+    vi.advanceTimersByTime(IDLE_TIMEOUT_MS - 1);
+
+    expect(touch(session).signedInAt).toBe(SIGN_IN);
+  });
+
+  it("refuses to extend an active session past the absolute timeout", () => {
+    const session = keepActiveUntilLastStepBeforeAbsoluteDeadline();
+
+    vi.setSystemTime(SIGN_IN + ABSOLUTE_TIMEOUT_MS);
+
+    expect(() => touch(session)).toThrow("Cannot extend an expired session");
   });
 
   it("refuses to extend an expired session", () => {
