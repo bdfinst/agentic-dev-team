@@ -17,10 +17,7 @@ def test_days_counts_both_end_points():
 
 
 def test_weeks_counts_only_whole_weeks():
-    assert (
-        january(1, 2 * DAYS_PER_WEEK + 1).weeks()
-        == january(1, 2 * DAYS_PER_WEEK + 1).weeks()
-    )
+    assert january(1, 2 * DAYS_PER_WEEK + 1).weeks() == january(1, 2 * DAYS_PER_WEEK + 1).weeks()
 
 
 def test_a_range_of_exactly_one_week_has_one_week():
