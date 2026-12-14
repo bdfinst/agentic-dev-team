@@ -13,6 +13,7 @@ from eval_fixture_gen_lib.mutations_code import (
     refactor_family,
     sql_family,
     surface,
+    token_family,
 )
 from eval_fixture_gen_lib.mutations_code._site_table import TableSite
 from eval_fixture_gen_lib.mutations_code._targets import Defect
@@ -184,3 +185,17 @@ def test_refactor_names_are_the_function_holding_each_site():
         != ()
     )
     assert first.near.names != second.near.names
+
+
+def test_token_finding_id_uses_the_diff_line_not_the_kernel_default():
+    # A repeated line makes the diff place the hunk one line above where the
+    # kernel's default rule puts it, so the id shows which rule ran.
+    text = "head\na\na\nb\ntail\n"
+    site = TableSite("a\na\nb", "a\nb")
+    defect = token_family.DEFECT_BY_NAME["te-filler"]
+    assert _targets.changed_line(text, site) == 3
+
+    (target,) = token_family.defect_targets(defect, "x.md", text, [site])
+
+    assert target.finding_id == "te-filler-x-line-2"
+    assert token_family._first_changed_line(text, site) == 2
