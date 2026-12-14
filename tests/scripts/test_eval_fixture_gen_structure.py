@@ -215,23 +215,25 @@ TWO_SITES = [
 ]
 
 
-def test_surface_names_are_the_function_holding_each_site_in_a_python_file():
+def test_site_names_are_the_function_around_a_python_line_or_the_call_in_a_readme():
+    readme_site = TableSite("fetch_rows(page)", "fetch_all(page)")
+    readme = "Call fetch_rows(page) to read a page.\n"
 
+    assert surface.site_names("mod.py", TWO_FUNCTIONS, TWO_SITES[0], 2) == ("alpha",)
+    assert surface.site_names("mod.py", TWO_FUNCTIONS, TWO_SITES[1], 5) == ("beta",)
+    assert surface.site_names("README.md", readme, readme_site, 1) == (
+        "fetch_rows",
+        "fetch_all",
+    )
+
+
+def test_surface_names_are_the_function_holding_each_site_in_a_python_file():
     first, second = surface.defect_targets(
         DOC_DEFECT, "mod.py", TWO_FUNCTIONS, TWO_SITES
     )
 
-    assert (
-        first.near.names
-        == surface.site_names("mod.py", TWO_FUNCTIONS, TWO_SITES[0], 2)
-        != ()
-    )
-    assert (
-        second.near.names
-        == surface.site_names("mod.py", TWO_FUNCTIONS, TWO_SITES[1], 5)
-        != ()
-    )
-    assert first.near.names != second.near.names
+    assert first.near.names == ("alpha",)
+    assert second.near.names == ("beta",)
 
 
 def test_surface_names_in_a_readme_are_the_functions_the_site_calls():
@@ -240,7 +242,7 @@ def test_surface_names_in_a_readme_are_the_functions_the_site_calls():
 
     (target,) = surface.defect_targets(DOC_DEFECT, "README.md", text, [site])
 
-    assert target.near.names == surface.site_names("README.md", text, site, 1) != ()
+    assert target.near.names == ("fetch_rows", "fetch_all")
 
 
 def test_surface_blocks_a_python_mutant_that_does_not_parse_but_not_a_readme_one():
@@ -261,17 +263,8 @@ def test_refactor_names_are_the_function_holding_each_site():
         defect, "seed.py", TWO_FUNCTIONS, TWO_SITES
     )
 
-    assert (
-        first.near.names
-        == surface.site_names("seed.py", TWO_FUNCTIONS, TWO_SITES[0], 2)
-        != ()
-    )
-    assert (
-        second.near.names
-        == surface.site_names("seed.py", TWO_FUNCTIONS, TWO_SITES[1], 5)
-        != ()
-    )
-    assert first.near.names != second.near.names
+    assert first.near.names == ("alpha",)
+    assert second.near.names == ("beta",)
 
 
 def test_token_finding_id_uses_the_diff_line_not_the_kernel_default():

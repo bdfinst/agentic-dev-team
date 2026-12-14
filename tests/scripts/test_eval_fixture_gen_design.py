@@ -738,11 +738,13 @@ def test_a_seed_whose_blocked_count_drifted_fails_naming_its_lens_and_seed():
         free_targets("lv-nm-meter-readings", drifted)
 
 
-def test_a_seed_with_its_stored_blocked_count_yields_only_its_free_targets():
-    free = free_targets("lv-nm-meter-readings")
+def test_a_seed_with_its_stored_blocked_count_yields_its_built_targets_less_the_blocked():
+    stem = "lv-nm-meter-readings"
+    built = sum(len(targets) for targets in SEEDS[stem].targets.values())
 
-    assert free
-    assert not any(target.blocked for _, _, target in free)
+    free = free_targets(stem)
+
+    assert len(free) == built - BLOCKED_SITES["naming-review"][stem]
 
 
 def test_every_contract_citation_names_one_heading_of_its_lens_and_a_topic_in_it():
