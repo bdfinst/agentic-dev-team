@@ -45,13 +45,11 @@ from ..core import (
 from ._edit import (
     FINDING_TEXT_FIELDS,
     ExactReplace,
-    finding_ids,
-    make_target,
     require_fixtures_dir,
 )
 from ._site_table import TableSite
 from ._sites import line_of
-from ._targets import Defect, changed_line
+from ._targets import Defect, site_targets
 
 SETUP = "claude-setup-review"
 REWORD_OVERVIEW = "setup-reword-overview"
@@ -300,30 +298,16 @@ def parse_sites(table: str) -> list[SetupSeed]:
 def defect_targets(
     defect: Defect, tree: dict[str, str], sites: list[SiteAt]
 ) -> tuple[Target, ...]:
-    """One target per site: the finding id names the file and the line of the site."""
-    lines = [changed_line(tree.get(at.path, ""), at.site) for at in sites]
-    ids = finding_ids(defect.name, [at.path for at in sites], lines)
-    targets = []
-    for at, line, finding_id in zip(sites, lines, ids, strict=True):
-        found = tree.get(at.path, "").count(at.site.old)
-        reason = at.site.blocked or (
-            None
-            if found == 1
-            else f"{at.path} has {found} occurrences of the site text, not one"
-        )
-        targets.append(
-            make_target(
-                f"{defect.summary} at {at.path} line {line}",
-                (ExactReplace(at.path, at.site.old, at.site.new),),
-                blocked=reason,
-                finding_id=finding_id,
-                keywords=tuple(defect.keywords.split("|")),
-                severities=defect.severities,
-                text_fields=FINDING_TEXT_FIELDS,
-                provenance=defect.provenance,
-            )
-        )
-    return tuple(targets)
+    """One target per site: the finding id names the file and the line of the site.
+
+    A site whose file is not in the tree gets empty text, so the kernel blocks it
+    with a reason that names the path.
+    """
+    return site_targets(
+        defect,
+        [(at.path, tree.get(at.path, ""), at.site) for at in sites],
+        text_fields=FINDING_TEXT_FIELDS,
+    )
 
 
 def seed_profile(
