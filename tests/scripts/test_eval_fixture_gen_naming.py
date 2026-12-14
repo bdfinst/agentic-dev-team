@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import importlib
 import inspect
 from pathlib import Path
@@ -71,6 +72,24 @@ def test_no_family_keeps_a_local_severity_tuple(stem):
     module = _family(stem)
 
     assert [name for name in OLD_SEVERITY_NAMES if hasattr(module, name)] == []
+
+
+def test_the_design_family_names_its_severities_with_the_kernel_constants():
+    tree = ast.parse((MUTATIONS_DIR / "design.py").read_text(encoding="utf-8"))
+
+    literals = [
+        node.lineno
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Tuple)
+        and node.elts
+        and all(
+            isinstance(item, ast.Constant)
+            and item.value in {"error", "warning", "suggestion"}
+            for item in node.elts
+        )
+    ]
+
+    assert literals == []
 
 
 RENAMED = [
