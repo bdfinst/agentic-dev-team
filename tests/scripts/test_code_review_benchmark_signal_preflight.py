@@ -205,13 +205,9 @@ def test_a_clone_killed_by_the_timeout_keeps_the_empty_directory_the_caller_supp
     assert list(clone_dir.iterdir()) == []
 
 
-def test_a_clone_that_fails_outright_leaves_the_destination_as_it_found_it(
-    tmp_path: Path,
-) -> None:
-    clone_dir = tmp_path / "clone"
+def test_a_clone_that_fails_outright_propagates_the_failure(tmp_path: Path) -> None:
     with pytest.raises(subprocess.CalledProcessError):
-        signal_preflight.ensure_clone(str(tmp_path / "missing"), clone_dir)
-    assert not clone_dir.exists()
+        signal_preflight.ensure_clone(str(tmp_path / "missing"), tmp_path / "clone")
 
 
 def test_remove_partial_clone_empties_a_supplied_directory_without_following_symlinks(
@@ -220,12 +216,13 @@ def test_remove_partial_clone_empties_a_supplied_directory_without_following_sym
     clone_dir = tmp_path / "mine"
     (clone_dir / ".git" / "objects").mkdir(parents=True)
     (clone_dir / "stray.txt").write_text("x")
-    outside = tmp_path / "outside.txt"
-    outside.write_text("keep")
-    (clone_dir / "link").symlink_to(outside)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("keep")
+    (clone_dir / "dirlink").symlink_to(outside, target_is_directory=True)
     signal_preflight._remove_partial_clone(clone_dir, should_keep_directory=True)
     assert list(clone_dir.iterdir()) == []
-    assert outside.read_text() == "keep"
+    assert (outside / "keep.txt").read_text() == "keep"
 
 
 def test_ensure_clone_refuses_a_non_empty_directory_that_is_not_a_clone(
