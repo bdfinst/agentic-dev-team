@@ -31,8 +31,9 @@ from ._edit import (
     make_target,
     require_fixtures_dir,
 )
+from ._site_table import TableSite
 from ._sites import line_of
-from .surface import Defect, TableSite, _changed_line
+from ._targets import Defect, changed_line
 
 JS_FP = "js-fp-review"
 COMPONENT = "component-architecture-review"
@@ -260,7 +261,7 @@ def defect_targets(
 ) -> tuple[Target, ...]:
     """One target per site: the finding id names the file and the line of the site."""
     text = texts[path]
-    starts = [_changed_line(text, site) for site in sites]
+    starts = [changed_line(text, site) for site in sites]
     lines = [
         labelled_line(text, site, start)
         for site, start in zip(sites, starts, strict=True)

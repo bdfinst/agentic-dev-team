@@ -10,10 +10,10 @@ import ab_harness_path  # noqa: F401  (puts scripts/ and scripts/lib on sys.path
 import pytest
 from eval_fixture_gen_lib.core import MutationError
 from eval_fixture_gen_lib.mutations_code import surface
+from eval_fixture_gen_lib.mutations_code._site_table import TableSite
+from eval_fixture_gen_lib.mutations_code._targets import Defect
 from eval_fixture_gen_lib.mutations_code.surface import (
-    Defect,
     RenameLocal,
-    TableSite,
     defect_targets,
     parse_sites,
 )

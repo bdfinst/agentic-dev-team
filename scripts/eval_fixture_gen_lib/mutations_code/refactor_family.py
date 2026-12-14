@@ -39,8 +39,10 @@ from ._edit import (
     mutant_hazard,
     require_fixtures_dir,
 )
+from ._site_table import SeedSpec, TableSite
 from ._sites import line_of
-from .surface import Defect, SeedSpec, TableSite, _changed_line, parse_sites, site_names
+from ._targets import Defect, changed_line
+from .surface import parse_sites, site_names
 
 LENS = "refactor-opportunity-review"
 RENAME_LOCAL = "ro-rename-local"
@@ -130,7 +132,7 @@ def defect_targets(
     defect: Defect, path: str, text: str, sites: list[TableSite]
 ) -> tuple[Target, ...]:
     """One target per site: the finding id names the file and the line of the site."""
-    lines = [_changed_line(text, site) for site in sites]
+    lines = [changed_line(text, site) for site in sites]
     ids = finding_ids(defect.name, path, lines)
     targets = []
     for site, line, finding_id in zip(sites, lines, ids, strict=True):

@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import builtins
 import re
-from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..core import (
@@ -51,7 +50,9 @@ from ._edit import (
     mutant_hazard,
     require_fixtures_dir,
 )
+from ._site_table import SeedSpec, TableSite
 from ._sites import line_of, parse_or_none, scope_at
+from ._targets import Defect, changed_line
 
 SECURITY = "security-review"
 DOC = "doc-review"
@@ -64,36 +65,8 @@ _TEXT_FIELDS = {
     SECURITY: [*FINDING_TEXT_FIELDS, "category"],
     DOC: FINDING_TEXT_FIELDS,
 }
-_AGENT_FILE = "plugins/dev-team/agents/{lens}.md"
-_OWASP_FILE = "plugins/dev-team/knowledge/owasp-detection.md"
 RENAME_LOCAL = {SECURITY: "sec-rename-local", DOC: "doc-rename-local"}
 REWORD = {SECURITY: "sec-reword-docstring", DOC: "doc-reword-docstring"}
-
-
-@dataclass(frozen=True)
-class Defect:
-    """A defect class one lens's contract names, and how a correct review words it.
-
-    `keywords` are words any correct report of the defect contains, `|`-separated.
-    `section` is the contract heading in the lens's agent file; `knowledge` is an
-    extra heading in the OWASP file the label also derives from.
-    """
-
-    name: str
-    lens: str
-    summary: str
-    keywords: str
-    severities: tuple[str, ...]
-    section: str
-    knowledge: str | None = None
-    in_readme: bool = False
-
-    @property
-    def provenance(self) -> str:
-        sources = [f"{_AGENT_FILE.format(lens=self.lens)} § {self.section}"]
-        if self.knowledge:
-            sources.append(f"{_OWASP_FILE} § {self.knowledge}")
-        return "Contract: " + "; ".join(sources) + "."
 
 
 def _sec(name, summary, keywords, severities, owasp) -> Defect:
@@ -298,25 +271,6 @@ DEFECTS = (
 DEFECT_BY_NAME = {defect.name: defect for defect in DEFECTS}
 
 
-@dataclass(frozen=True)
-class TableSite:
-    """One place to plant a defect: `old` becomes `new`, or the site is `blocked`."""
-
-    old: str
-    new: str
-    blocked: str | None = None
-
-
-@dataclass
-class SeedSpec:
-    stem: str
-    code: str
-    readme: str | None
-    sites: dict[str, list[TableSite]] = field(default_factory=dict)
-    rename: tuple[str, str, str] | None = None
-    reword: TableSite | None = None
-
-
 def parse_sites(table: str) -> list[SeedSpec]:
     """Read a site table (the syntax is in the module docstring)."""
     specs: list[SeedSpec] = []
@@ -370,16 +324,6 @@ def parse_sites(table: str) -> list[SeedSpec]:
     return specs
 
 
-def _changed_line(text: str, site: TableSite) -> int:
-    """The first line the site changes: its start, past any leading lines it keeps."""
-    kept = 0
-    for before, after in zip(site.old.split("\n"), site.new.split("\n"), strict=False):
-        if before != after:
-            break
-        kept += 1
-    return line_of(text, site.old) + kept
-
-
 _CALL = re.compile(r"\b([A-Za-z_]\w+)\(")
 _ASSIGNED = re.compile(r"^\s*([A-Za-z_]\w*)\s*=")
 
@@ -404,7 +348,7 @@ def defect_targets(
     defect: Defect, path: str, text: str, sites: list[TableSite]
 ) -> tuple[Target, ...]:
     """One target per site: the finding id names the file and the line of the site."""
-    lines = [_changed_line(text, site) for site in sites]
+    lines = [changed_line(text, site) for site in sites]
     ids = finding_ids(defect.name, path, lines)
     targets = []
     for site, line, finding_id in zip(sites, lines, ids, strict=True):

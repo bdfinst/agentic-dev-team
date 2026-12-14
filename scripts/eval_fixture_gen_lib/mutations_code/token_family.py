@@ -40,8 +40,10 @@ from ._edit import (
     make_target,
     require_fixtures_dir,
 )
+from ._site_table import SeedSpec, TableSite
 from ._sites import line_of
-from .surface import Defect, SeedSpec, TableSite, parse_sites
+from ._targets import Defect
+from .surface import parse_sites
 
 TOKEN = "token-efficiency-review"
 REWORD_TITLE = "te-reword-title"

@@ -16,7 +16,8 @@ from _label_checks import agent_headings, label_problems
 from eval_fixture_coverage import LENS_VALIDATION_PROFILE, coverage
 from eval_fixture_gen_lib.core import SEEDS, MutationError, generate, load_tree
 from eval_fixture_gen_lib.mutations_code import reactivity
-from eval_fixture_gen_lib.mutations_code.surface import SeedSpec, TableSite
+from eval_fixture_gen_lib.mutations_code._site_table import SeedSpec, TableSite
+from eval_fixture_gen_lib.mutations_code._targets import rename_target
 from eval_graders.finding_ids import grade_finding_ids
 from lens_validation.case_grading import grading_spec
 
@@ -266,9 +267,7 @@ def test_a_site_whose_text_the_seed_lost_is_blocked_not_planted():
 def test_a_rename_onto_a_name_the_file_already_uses_is_blocked():
     spec = SeedSpec("lv-x", "Seed.tsx", None, rename=("Seed", "count", "total"))
 
-    target = reactivity._rename_target(
-        spec, "const total = count + 1;", reactivity.REACT
-    )
+    target = rename_target(spec.code, spec.rename, "const total = count + 1;")
 
     assert "already uses the name `total`" in target.blocked
 

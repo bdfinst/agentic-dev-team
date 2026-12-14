@@ -15,7 +15,7 @@ from _label_checks import agent_headings, label_problems
 from eval_fixture_coverage import LENS_VALIDATION_PROFILE, coverage
 from eval_fixture_gen_lib.core import SEEDS, generate, load_tree
 from eval_fixture_gen_lib.mutations_code import token_family as tf
-from eval_fixture_gen_lib.mutations_code.surface import TableSite
+from eval_fixture_gen_lib.mutations_code._site_table import TableSite
 from lens_validation.case_grading import grading_spec
 
 from _repo_root import REPO_ROOT

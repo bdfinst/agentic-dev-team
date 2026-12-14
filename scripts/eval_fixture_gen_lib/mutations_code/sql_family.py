@@ -39,9 +39,10 @@ from ._edit import (
     make_target,
     require_fixtures_dir,
 )
+from ._site_table import TableSite
 from ._sites import line_of
-from .reactivity import _rename_target, parse_sites
-from .surface import Defect, TableSite, _changed_line
+from ._targets import Defect, changed_line, rename_target
+from .reactivity import parse_sites
 
 SQL = "sql-review"
 RENAME_VIEW = "sql-rename-view"
@@ -201,7 +202,7 @@ def defect_targets(
     defect: Defect, path: str, text: str, sites: list[TableSite]
 ) -> tuple[Target, ...]:
     """One target per site: the finding id names the file and the line of the site."""
-    lines = [_changed_line(text, site) for site in sites]
+    lines = [changed_line(text, site) for site in sites]
     ids = finding_ids(defect.name, path, lines)
     targets = []
     for site, line, finding_id in zip(sites, lines, ids, strict=True):
@@ -239,7 +240,7 @@ def seed_profile(spec, fixtures_dir: Path | None = None) -> SeedProfile | None:
         for kind, sites in spec.sites.items()
     }
     if spec.rename:
-        targets[RENAME_VIEW] = (_rename_target(spec, text, SQL),)
+        targets[RENAME_VIEW] = (rename_target(spec.code, spec.rename, text),)
     if spec.reword:
         reword = spec.reword
         targets[REWORD_COMMENT] = (

@@ -49,8 +49,9 @@ from ._edit import (
     make_target,
     require_fixtures_dir,
 )
+from ._site_table import TableSite
 from ._sites import line_of
-from .surface import Defect, TableSite, _changed_line
+from ._targets import Defect, changed_line
 
 SETUP = "claude-setup-review"
 REWORD_OVERVIEW = "setup-reword-overview"
@@ -300,7 +301,7 @@ def defect_targets(
     defect: Defect, tree: dict[str, str], sites: list[SiteAt]
 ) -> tuple[Target, ...]:
     """One target per site: the finding id names the file and the line of the site."""
-    lines = [_changed_line(tree.get(at.path, ""), at.site) for at in sites]
+    lines = [changed_line(tree.get(at.path, ""), at.site) for at in sites]
     ids = finding_ids(defect.name, [at.path for at in sites], lines)
     targets = []
     for at, line, finding_id in zip(sites, lines, ids, strict=True):
