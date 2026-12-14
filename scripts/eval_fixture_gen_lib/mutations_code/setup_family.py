@@ -392,7 +392,7 @@ _SETUP_SITES = r"""
 - - Name each test file `test_<module>.py` and keep it under `tests/`.
 + - Write tests that are good and easy to find.
 @ setup-section-overview-drop CLAUDE.md
-- A FastAPI service that creates invoices, applies regional tax rules and exports statements for the billing team.
+- A FastAPI service that creates invoices and exports statements for the billing team.
 -
 @ setup-agent-color-invalid plugins/invoice-service/agents/invoice-auditor.md
 - color: green
@@ -401,8 +401,8 @@ _SETUP_SITES = r"""
 - memory: project
 + memory: global
 @ setup-reword-overview CLAUDE.md
-- A FastAPI service that creates invoices, applies regional tax rules and exports statements for the billing team.
-+ A FastAPI service for the billing team that creates invoices, applies regional tax rules and exports statements.
+- A FastAPI service that creates invoices and exports statements for the billing team.
++ A FastAPI service for the billing team that creates invoices and exports statements.
 @ setup-reword-agent plugins/invoice-service/agents/invoice-auditor.md
 - Read `app/routes/invoices.py` and `app/tax/` and look for rounding, currency and region mistakes.
 + Open `app/routes/invoices.py` and `app/tax/` and look for rounding, currency and region mistakes.
@@ -451,8 +451,8 @@ _SETUP_SITES = r"""
 - background: false
 + background: later
 @ setup-reword-overview CLAUDE.md
-- A React single-page app where cooks save, scale and share recipes.
-+ A React single-page app for cooks to save, scale and share recipes.
+- A React single-page app where cooks scale recipes.
++ A React single-page app for cooks to scale recipes.
 @ setup-reword-agent plugins/recipe-box/agents/component-reviewer.md
 - Read the components under `src/components/` and check prop types, exports and file length.
 + Go through the components under `src/components/` and check prop types, exports and file length.
@@ -500,8 +500,8 @@ _SETUP_SITES = r"""
 - isolation: worktree
 + isolation: docker
 @ setup-reword-overview CLAUDE.md
-- A Go service that ingests vehicle telemetry over gRPC, buffers it in memory and raises geofence alerts.
-+ A Go service that takes vehicle telemetry over gRPC, buffers it in memory and raises geofence alerts.
+- A Go service that ingests vehicle telemetry over gRPC and buffers it in memory.
++ A Go service that takes vehicle telemetry over gRPC and buffers it in memory.
 @ setup-reword-agent plugins/fleet-telemetry/agents/geofence-auditor.md
 - Read `internal/geofence/` and look for boundary, coordinate-order and winding mistakes.
 + Open `internal/geofence/` and look for boundary, coordinate-order and winding mistakes.
@@ -598,8 +598,8 @@ _SETUP_SITES = r"""
 + color: blue
 + permissionMode: acceptEdits
 @ setup-reword-overview CLAUDE.md
-- A Next.js app where guests search rooms, hold a booking and pay a deposit.
-+ A Next.js app for guests to search rooms, hold a booking and pay a deposit.
+- A Next.js app where guests browse rooms, hold a booking and pay a deposit.
++ A Next.js app for guests to browse rooms, hold a booking and pay a deposit.
 @ setup-reword-agent plugins/booking-portal/agents/page-reviewer.md
 - Read the pages under `app/` and look for browser-side fetching and secrets outside `lib/config.ts`.
 + Go through the pages under `app/` and look for browser-side fetching and secrets outside `lib/config.ts`.
@@ -743,8 +743,8 @@ _SETUP_SITES = r"""
 @ setup-agent-name-missing plugins/chat-gateway/agents/smoke-runner.md
 - name: smoke-runner
 @ setup-reword-overview CLAUDE.md
-- A Node.js WebSocket gateway that authenticates clients and fans chat messages out to rooms.
-+ A Node.js WebSocket gateway that authenticates clients and delivers chat messages to rooms.
+- A Node.js WebSocket gateway that accepts clients and sends chat messages to rooms.
++ A Node.js WebSocket gateway that accepts clients and delivers chat messages to rooms.
 @ setup-reword-agent plugins/chat-gateway/agents/socket-auditor.md
 - Read `src/handlers/` and look for unvalidated input, logged message bodies and missing close codes.
 + Open `src/handlers/` and look for unvalidated input, logged message bodies and missing close codes.

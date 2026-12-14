@@ -1,6 +1,6 @@
 # Recipe Box
 
-A React single-page app for cooks to save, scale and share recipes.
+A React single-page app for cooks to scale recipes.
 
 ## Architecture
 

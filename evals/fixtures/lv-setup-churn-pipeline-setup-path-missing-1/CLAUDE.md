@@ -16,7 +16,7 @@ A Python pipeline that trains and evaluates a churn model from weekly customer e
 - `pipeline/evaluate.py` — scores the saved model on the hold-out set
 - `pipeline/steps/feature_build.py` — builds model features from the export
 - `pipeline/steps/train.py` — fits the model
-- `config/pipeline.yaml` — seeds, paths and model parameters
+- `config/pipeline.yaml` — the seed value
 - `scripts/fetch_export.sh` — downloads the latest weekly export
 - `tests/` — pytest suites
 

@@ -13,7 +13,7 @@ A Rust command-line tool for keeping dated plain-text notes with tags.
 ## Directory Structure
 
 - `src/main.rs` — lists notes tagged `todo`
-- `src/store.rs` — reads and writes note files
+- `src/store.rs` — reads note files
 - `src/search.rs` — tag search
 - `tests/commands.rs` — end-to-end command tests
 - `scripts/install.sh` — installs the release binary into the user's local bin folder

@@ -1,6 +1,6 @@
 # Fleet Telemetry
 
-A Go service that takes vehicle telemetry over gRPC, buffers it in memory and raises geofence alerts.
+A Go service that takes vehicle telemetry over gRPC and buffers it in memory.
 
 ## Architecture
 

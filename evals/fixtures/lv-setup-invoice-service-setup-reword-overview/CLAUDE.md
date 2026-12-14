@@ -1,6 +1,6 @@
 # Invoice Service
 
-A FastAPI service for the billing team that creates invoices, applies regional tax rules and exports statements.
+A FastAPI service for the billing team that creates invoices and exports statements.
 
 ## Architecture
 

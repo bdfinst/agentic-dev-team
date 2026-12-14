@@ -1,6 +1,6 @@
 # Chat Gateway
 
-A Node.js WebSocket gateway that authenticates clients and delivers chat messages to rooms.
+A Node.js WebSocket gateway that accepts clients and delivers chat messages to rooms.
 
 ## Architecture
 

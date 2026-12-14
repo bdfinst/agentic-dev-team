@@ -1,6 +1,6 @@
 # Booking Portal
 
-A Next.js app for guests to search rooms, hold a booking and pay a deposit.
+A Next.js app for guests to browse rooms, hold a booking and pay a deposit.
 
 ## Architecture
 
