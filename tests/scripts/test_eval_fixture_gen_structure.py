@@ -284,3 +284,75 @@ def test_token_finding_id_uses_the_diff_line_not_the_kernel_default():
 
     assert target.finding_id == "te-filler-x-line-2"
     assert token_family._first_changed_line(text, site) == 2
+
+
+# --- families share public helpers, never each other's private names ---
+
+FAMILY_MODULES = sorted(
+    path.stem for path in MUTATIONS_DIR.glob("*.py") if not path.stem.startswith("_")
+)
+OLD_PRIVATE_HELPERS = {"_changed_line", "_rename_target"}
+
+
+def _private_names_taken_from_a_family(source: str) -> list[str]:
+    """Underscore names an import pulls from a family module, as `module._name`."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        parts = (node.module or "").split(".") if node.module else []
+        if node.level == 0:
+            if parts[:1] != [PACKAGE]:
+                continue
+            parts = parts[1:]
+        if parts[:1] == ["mutations_code"]:
+            parts = parts[1:]
+        if not parts or parts[0] not in FAMILY_MODULES:
+            continue
+        found.extend(
+            f"{parts[0]}.{alias.name}"
+            for alias in node.names
+            if alias.name.startswith("_")
+        )
+    return found
+
+
+def _defined_names(source: str) -> set[str]:
+    names = set()
+    for node in ast.parse(source).body:
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, ast.Assign):
+            names.update(t.id for t in node.targets if isinstance(t, ast.Name))
+    return names
+
+
+@pytest.mark.parametrize("module", FAMILY_MODULES)
+def test_no_family_imports_an_underscore_name_from_a_sibling_family(module):
+    source = (MUTATIONS_DIR / f"{module}.py").read_text(encoding="utf-8")
+
+    assert _private_names_taken_from_a_family(source) == []
+
+
+def test_the_private_import_scan_names_each_underscore_name_it_finds():
+    offending = (
+        "from .surface import _changed_line, parse_surface_sites\n"
+        "from ..mutations_code.reactivity import _rename_target\n"
+        "from eval_fixture_gen_lib.mutations_code.sql_family import _defect\n"
+        "from ._targets import _private_kernel_name\n"
+        "from ._edit import _private_edit_name\n"
+    )
+
+    assert _private_names_taken_from_a_family(offending) == [
+        "surface._changed_line",
+        "reactivity._rename_target",
+        "sql_family._defect",
+    ]
+
+
+def test_the_shared_helpers_are_public_in_the_kernel_and_no_family_keeps_the_old_name():
+    assert callable(_targets.changed_line)
+    assert callable(_targets.rename_target)
+    for module in FAMILY_MODULES:
+        source = (MUTATIONS_DIR / f"{module}.py").read_text(encoding="utf-8")
+        assert _defined_names(source) & OLD_PRIVATE_HELPERS == set(), module
