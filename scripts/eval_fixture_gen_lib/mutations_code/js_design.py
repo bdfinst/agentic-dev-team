@@ -27,13 +27,11 @@ from ._edit import (
     FINDING_TEXT_FIELDS,
     ExactReplace,
     anchor_names,
-    finding_ids,
-    make_target,
     require_fixtures_dir,
 )
 from ._site_table import TableSite
 from ._sites import line_of
-from ._targets import Defect, changed_line
+from ._targets import Defect, changed_line, site_targets
 
 JS_FP = "js-fp-review"
 COMPONENT = "component-architecture-review"
@@ -253,6 +251,11 @@ def labelled_line(text: str, site: TableSite, start: int) -> int:
     return start if first < start <= max(last, first + 1) else first + 1
 
 
+def _site_line(text: str, site: TableSite) -> int:
+    """The line the site's finding id names: its changed line, settled by a line diff."""
+    return labelled_line(text, site, changed_line(text, site))
+
+
 def defect_targets(
     defect: Defect,
     path: str,
@@ -261,33 +264,16 @@ def defect_targets(
 ) -> tuple[Target, ...]:
     """One target per site: the finding id names the file and the line of the site."""
     text = texts[path]
-    starts = [changed_line(text, site) for site in sites]
-    lines = [
-        labelled_line(text, site, start)
-        for site, start in zip(sites, starts, strict=True)
-    ]
-    ids = finding_ids(defect.name, path, lines)
-    targets = []
-    for site, line, start, finding_id in zip(sites, lines, starts, ids, strict=True):
-        found = text.count(site.old)
-        reason = None
-        if found != 1:
-            reason = f"{path} has {found} occurrences of the site text, not one"
-        targets.append(
-            make_target(
-                f"{defect.summary} at {path} line {line}",
-                (ExactReplace(path, site.old, site.new),),
-                blocked=reason,
-                finding_id=finding_id,
-                keywords=tuple(defect.keywords.split("|")),
-                severities=defect.severities,
-                text_fields=_TEXT_FIELDS,
-                provenance=defect.provenance,
-                names=anchor_names(enclosing_name(text, start)),
-                places=site_places(defect, site, texts),
-            )
-        )
-    return tuple(targets)
+    return site_targets(
+        defect,
+        [(path, text, site) for site in sites],
+        text_fields=_TEXT_FIELDS,
+        line_of=_site_line,
+        names=lambda _path, text, site, _line: anchor_names(
+            enclosing_name(text, changed_line(text, site))
+        ),
+        places=lambda site: site_places(defect, site, texts),
+    )
 
 
 def seed_profile(seed: Seed, fixtures_dir: Path | None = None) -> SeedProfile | None:

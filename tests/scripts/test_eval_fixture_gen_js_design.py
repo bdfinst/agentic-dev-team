@@ -222,3 +222,14 @@ def test_the_gate_fails_when_one_seed_supplies_every_finding(tmp_path):
     assert Shortfall("seeds", 1, need.seeds) in shortfalls
     over = row.seed_share_gaps(LENS_VALIDATION_PROFILE)
     assert [gap.seed for gap in over] == ["lv-fp-inventory-stock"]
+
+
+@pytest.mark.parametrize("stem", ALL_SEEDS)
+def test_no_site_built_from_a_seed_table_sets_a_block_of_its_own(stem: str):
+    seed = next(
+        seed for seeds in SEEDS_BY_LENS.values() for seed in seeds if seed.stem == stem
+    )
+
+    blocked = [js_design._site(seed.code, row)[2].blocked for row in seed.sites]
+
+    assert blocked == [None] * len(seed.sites)
