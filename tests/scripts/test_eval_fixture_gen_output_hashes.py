@@ -16,6 +16,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 from _repo_root import REPO_ROOT
 
 if str(REPO_ROOT / "scripts") not in sys.path:
@@ -27,6 +29,9 @@ DATA = Path(__file__).parent / "data" / "eval_fixture_gen_output_hashes.json"
 FIXTURES = REPO_ROOT / "evals" / "fixtures"
 EXPECTED = REPO_ROOT / "evals" / "expected"
 DIGEST_LENGTH = 16
+# Seed -> the step that changes its output on purpose. A seed outside this map must
+# not move, and a seed in it must; empty while the generator is only refactored.
+EXPECTED_CHANGED: dict[str, str] = {}
 
 
 def _canonical(value: object) -> object:
@@ -111,9 +116,89 @@ def moved_keys(
     return moved
 
 
+def gate_problems(
+    stored: dict[str, dict[str, str]],
+    current: dict[str, dict[str, str]],
+    expected_changed: dict[str, str],
+) -> list[str]:
+    """Every moved key whose seed is not allowed to move, and every allowed seed that did not."""
+    moved = moved_keys(stored, current)
+    moved_seeds = {line.split("/", 1)[0] for line in moved}
+    problems = [line for line in moved if line.split("/", 1)[0] not in expected_changed]
+    problems += [
+        f"{seed}: listed in EXPECTED_CHANGED for step {step} but no hash changed"
+        for seed, step in sorted(expected_changed.items())
+        if seed not in moved_seeds
+    ]
+    return problems
+
+
 def test_generated_output_and_every_whole_target_match_the_stored_hashes():
-    moved = moved_keys(stored_hashes(), current_hashes())
-    assert not moved, f"{len(moved)} seed/mutation/index moved:\n" + "\n".join(moved)
+    problems = gate_problems(stored_hashes(), current_hashes(), EXPECTED_CHANGED)
+    assert not problems, f"{len(problems)} problems:\n" + "\n".join(problems)
+
+
+def hashes(**per_key: str) -> dict[str, dict[str, str]]:
+    """Stored-style hashes where each keyword is a key's `output` digest."""
+    return {
+        key.replace("__", "/"): {"output": value, "target": "t"}
+        for key, value in per_key.items()
+    }
+
+
+def test_a_moved_target_is_named_by_seed_mutation_and_index():
+    stored = hashes(lv_a__kind__1="x", lv_a__kind__2="y")
+    current = hashes(lv_a__kind__1="x", lv_a__kind__2="moved")
+    assert gate_problems(stored, current, {}) == ["lv_a/kind/2: output changed"]
+
+
+def test_a_changed_hash_outside_the_allowlist_fails_and_names_its_seed():
+    stored = hashes(lv_a__kind__1="x", lv_b__kind__1="y")
+    current = hashes(lv_a__kind__1="moved", lv_b__kind__1="moved")
+    problems = gate_problems(stored, current, {"lv_a": "9.1"})
+    assert len(problems) == 1
+    assert "lv_b" in problems[0]
+    assert "lv_a" not in problems[0]
+
+
+def test_a_listed_seed_whose_hash_did_not_change_fails_and_names_it():
+    stored = hashes(lv_a__kind__1="x")
+    problems = gate_problems(stored, dict(stored), {"lv_a": "9.1"})
+    assert len(problems) == 1
+    assert "lv_a" in problems[0]
+
+
+def test_a_listed_seed_that_changed_passes():
+    stored = hashes(lv_a__kind__1="x")
+    current = hashes(lv_a__kind__1="moved")
+    assert gate_problems(stored, current, {"lv_a": "9.1"}) == []
+
+
+def changed_label_field(target: core.Target, label_field: str) -> core.Target:
+    """`target` with one label field changed in memory: its names, places or text fields."""
+    if label_field == "text_fields":
+        fields = [*target.match["textFields"], "perturbed"]
+        return dataclasses.replace(target, match={**target.match, "textFields": fields})
+    near = target.near
+    changed = (
+        dataclasses.replace(near, names=(*near.names, "perturbed"))
+        if label_field == "names"
+        else dataclasses.replace(near, places=(*near.places, ("perturbed.py", 1)))
+    )
+    return dataclasses.replace(target, near=changed)
+
+
+@pytest.mark.parametrize("label_field", ["names", "places", "text_fields"])
+def test_changing_a_label_field_changes_the_target_hash(label_field):
+    target = next(
+        target
+        for _, target in registered_targets()
+        if target.near
+        and target.near.names
+        and target.near.places
+        and "textFields" in target.match
+    )
+    assert digest(changed_label_field(target, label_field)) != digest(target)
 
 
 if __name__ == "__main__":
