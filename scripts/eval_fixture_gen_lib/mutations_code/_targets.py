@@ -1,4 +1,4 @@
-"""What every family builds a planted-defect target from: the defect type and its helpers."""
+"""The shared severity tuples, and the `Defect` type and helpers that site-table families build planted-defect targets from."""
 
 from __future__ import annotations
 

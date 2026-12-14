@@ -2,8 +2,10 @@
 
 A kind finds its sites in a seed's Python file with a pure finder over the parse
 tree (`Rewrite` names the span a site replaces) and plants one defect per site.
-`SiteRewrite` applies the one site a target names and refuses any change that
-is not one hunk, so a mutant differs from its seed in the planted defect only.
+`SiteRewrite` applies the one site a target names. A planted defect must differ
+from its seed in one hunk, so a mutant differs from its seed in the planted
+defect only; the behavior-preserving swap of two independent assignments is
+exempt, because it moves two lines past each other.
 A site whose mutant would not give one unambiguous finding stays in the list as
 a blocked target, which keeps every site number stable.
 
@@ -74,8 +76,6 @@ DROP_EVICT_GUARD = "drop-evict-guard"
 INLINE_HOISTED_QUERY = "inline-hoisted-query"
 RENAME_LOCAL = "rename-local"
 SWAP_INDEPENDENT = "swap-independent-assignments"
-
-# A reviewer may call a planted defect an error or only a warning; both count.
 
 
 @dataclass(frozen=True)
@@ -1472,7 +1472,7 @@ def _inlined_reads(
             elif closed:
                 site = _blocked(
                     site,
-                    f"`{closed}` is bound by a `with` that ends before the loop, so the "
+                    f"`{closed}` is bound by a `with` that does not enclose the loop, so the "
                     "moved query reads a closed resource and crashes",
                 )
             sites.append(site)
@@ -1480,7 +1480,7 @@ def _inlined_reads(
 
 
 def _closed_before(function: ast.AST, names: set[str], loop: ast.stmt) -> str | None:
-    """A name in `names` that a `with` binds and that ends before `loop` runs."""
+    """A name in `names` that a `with` binds and whose `with` does not enclose `loop`."""
     for node in ast.walk(function):
         if isinstance(node, (ast.With, ast.AsyncWith)) and not (
             node.lineno <= loop.lineno and loop.end_lineno <= node.end_lineno

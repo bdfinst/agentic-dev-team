@@ -32,7 +32,7 @@ EXEMPT = {
     "_sites": "finds sites in a parse tree; builds no target",
     "_targets": "is the kernel: the one place that counts a site's old text",
     "comparison": "swaps operators with `operator_swap_targets`; has no site table",
-    "design": "walks an AST; its `text.count(site.old)` guards one separate site",
+    "design": "walks an AST; its row finder blocks a row whose old text does not occur once, a gate of its own",
     "runtime": "builds targets from a finder's rewrites with `make_target`",
     "smell": "builds targets from a finder's changes, as `tests_family` does",
     "tests_family": "builds targets from a finder's changes with `make_target`",

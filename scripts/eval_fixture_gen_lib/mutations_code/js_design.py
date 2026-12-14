@@ -7,9 +7,9 @@ refuses any mutant that differs from its seed in more than one hunk, so the
 planted defect is the only difference a lens is graded on.
 
 The seeds are JavaScript, TypeScript and TSX, so nothing here parses Python: a
-site's function is the nearest unindented function, constant or interface declared above it, and a site whose old
-text no longer occurs exactly once in its file (the seed drifted) is blocked
-instead of planting a wrong label.
+site's function is the nearest unindented function, constant or interface declared above it. A site whose old text no
+longer occurs exactly once in its file (the seed drifted) is blocked instead of
+planting a wrong label.
 
 Each lens also has two behavior-preserving kinds, a local rename and a
 rewording, that give clean derivatives of the same seeds.
