@@ -16,6 +16,8 @@ from eval_fixture_coverage import LENS_VALIDATION_PROFILE, coverage
 from eval_fixture_gen_lib.core import SEEDS, generate, load_tree
 from eval_fixture_gen_lib.mutations_code import token_family as tf
 from eval_fixture_gen_lib.mutations_code._site_table import TableSite
+from eval_fixture_gen_lib.mutations_code._targets import changed_line, diff_hunks
+from eval_fixture_gen_lib.mutations_code.surface import parse_surface_sites
 from lens_validation.case_grading import grading_spec
 
 from _repo_root import REPO_ROOT
@@ -207,3 +209,85 @@ def test_the_real_corpus_meets_the_lens_validation_minimums():
     (row,) = [r for r in rows if r.agent == tf.TOKEN]
 
     assert row.gap_lines(LENS_VALIDATION_PROFILE) == []
+
+
+# --- the token line rule against the kernel's default rule ---
+
+INSERT_AFTER_A_KEPT_LINE = (
+    "the site keeps its first line and inserts after it: the kernel's rule skips a leading blank "
+    "line of the insert, because the site's trailing newline matches it; the diff names that blank line"
+)
+HUNK_SLIDES_UP = (
+    "the inserted function begins with lines the seed already has: the diff slides the hunk above "
+    "the site's own start; the kernel's rule keeps the start"
+)
+DIFFERS = {
+    ("lv-te-claude-orders-api", "te-role-preamble", 1): INSERT_AFTER_A_KEPT_LINE,
+    ("lv-te-claude-orders-api", "te-ascii-diagram", 1): INSERT_AFTER_A_KEPT_LINE,
+    ("lv-te-claude-orders-api", "te-procedure-inline", 1): INSERT_AFTER_A_KEPT_LINE,
+    ("lv-te-claude-monorepo", "te-role-preamble", 1): INSERT_AFTER_A_KEPT_LINE,
+    ("lv-te-claude-monorepo", "te-ascii-diagram", 1): INSERT_AFTER_A_KEPT_LINE,
+    ("lv-te-claude-monorepo", "te-procedure-inline", 1): INSERT_AFTER_A_KEPT_LINE,
+    ("lv-te-claude-churn-pipeline", "te-role-preamble", 1): INSERT_AFTER_A_KEPT_LINE,
+    ("lv-te-claude-churn-pipeline", "te-explain-first", 1): INSERT_AFTER_A_KEPT_LINE,
+    ("lv-te-claude-churn-pipeline", "te-ascii-diagram", 1): INSERT_AFTER_A_KEPT_LINE,
+    ("lv-te-claude-churn-pipeline", "te-procedure-inline", 1): INSERT_AFTER_A_KEPT_LINE,
+    ("lv-te-skill-changelog", "te-role-preamble", 1): INSERT_AFTER_A_KEPT_LINE,
+    ("lv-te-ts-inventory", "te-duplicate-code", 3): INSERT_AFTER_A_KEPT_LINE,
+    ("lv-te-py-ledger", "te-duplicate-code", 1): HUNK_SLIDES_UP,
+    ("lv-te-py-ledger", "te-duplicate-code", 2): HUNK_SLIDES_UP,
+    ("lv-te-py-ledger", "te-duplicate-code", 4): HUNK_SLIDES_UP,
+}
+
+
+def registry_token_sites() -> dict:
+    """Every defect site of every token seed on disk, keyed (seed, kind, index)."""
+    found = {}
+    for spec in parse_surface_sites(tf._TOKEN_SITES):
+        path = FIXTURES / spec.stem / spec.code
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8")
+        for kind, sites in spec.sites.items():
+            if kind in tf.CLEAN_KINDS:
+                continue
+            for index, site in enumerate(sites, start=1):
+                found[(spec.stem, kind, index)] = (text, site)
+    return found
+
+
+def test_the_two_line_rules_agree_on_every_token_site_not_listed_as_differing():
+    sites = registry_token_sites()
+
+    disagree = {
+        key: (tf._first_changed_line(text, site), changed_line(text, site))
+        for key, (text, site) in sites.items()
+        if key not in DIFFERS
+        and tf._first_changed_line(text, site) != changed_line(text, site)
+    }
+
+    assert disagree == {}
+
+
+def test_every_listed_difference_is_real_and_carries_a_reason():
+    sites = registry_token_sites()
+
+    assert set(DIFFERS) <= set(sites)
+    same = [
+        key
+        for key in DIFFERS
+        if tf._first_changed_line(*sites[key]) == changed_line(*sites[key])
+    ]
+    assert same == []
+    assert all(reason.strip() for reason in DIFFERS.values())
+
+
+def test_diff_hunks_returns_the_one_inserted_hunk_of_a_site():
+    text = "head\nanchor\ntail\n"
+    site = TableSite("anchor\n", "anchor\nadded\n")
+
+    assert diff_hunks(text, site) == [("insert", 2, 2, 2, 3)]
+
+
+def test_diff_hunks_is_empty_for_a_site_that_changes_nothing():
+    assert diff_hunks("head\nanchor\n", TableSite("anchor\n", "anchor\n")) == []

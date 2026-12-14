@@ -17,7 +17,6 @@ rewording, that give clean derivatives of the same seeds.
 
 from __future__ import annotations
 
-import difflib
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,7 +30,7 @@ from ._edit import (
 )
 from ._site_table import TableSite
 from ._sites import line_of
-from ._targets import Defect, changed_line, site_targets
+from ._targets import Defect, changed_line, diff_hunks, site_targets
 
 JS_FP = "js-fp-review"
 COMPONENT = "component-architecture-review"
@@ -237,14 +236,7 @@ def labelled_line(text: str, site: TableSite, start: int) -> int:
     lines the seed already has there. The site's start stands when the diff
     covers it.
     """
-    changed = text.replace(site.old, site.new, 1)
-    matcher = difflib.SequenceMatcher(
-        None,
-        text.splitlines(keepends=True),
-        changed.splitlines(keepends=True),
-        autojunk=False,
-    )
-    hunks = [op for op in matcher.get_opcodes() if op[0] != "equal"]
+    hunks = diff_hunks(text, site)
     if len(hunks) != 1:
         return start
     _, first, last, _, _ = hunks[0]

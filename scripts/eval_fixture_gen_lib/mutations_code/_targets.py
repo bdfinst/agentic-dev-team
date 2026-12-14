@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -49,6 +50,17 @@ def changed_line(text: str, site: TableSite) -> int:
             break
         kept += 1
     return line_of(text, site.old) + kept
+
+
+def diff_hunks(text: str, site: TableSite) -> list[tuple[str, int, int, int, int]]:
+    """The line-diff hunks (opcodes that are not "equal") of the seed against the seed with the site applied."""
+    matcher = difflib.SequenceMatcher(
+        None,
+        text.splitlines(keepends=True),
+        text.replace(site.old, site.new, 1).splitlines(keepends=True),
+        autojunk=False,
+    )
+    return [op for op in matcher.get_opcodes() if op[0] != "equal"]
 
 
 def rename_target(code: str, rename: tuple[str, str, str], text: str) -> Target:

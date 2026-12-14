@@ -22,7 +22,6 @@ from whole-line edits, so no site text is ever split on an arrow.
 
 from __future__ import annotations
 
-import difflib
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -40,7 +39,7 @@ from ._edit import (
 )
 from ._site_table import SeedSpec, TableSite
 from ._sites import line_of
-from ._targets import Defect, site_targets
+from ._targets import Defect, diff_hunks, site_targets
 from .surface import parse_surface_sites
 
 TOKEN = "token-efficiency-review"
@@ -1163,17 +1162,13 @@ _TOKEN_SITES = "\n\n".join(_table(*source) for source in TABLE_SOURCES)
 
 
 def _first_changed_line(text: str, site: TableSite) -> int:
-    """The first line of the seed the site's one hunk touches or pushes down.
+    """The first line of the seed the site's first diff hunk touches or pushes down.
 
-    It reads the diff hunk, unlike `_targets.changed_line`, which skips the leading lines the site keeps.
+    It differs from `_targets.changed_line` on a site that inserts after a line it keeps: the
+    diff names a leading blank line of the insert, or slides above the site's start when the
+    insert begins with lines the seed has. `DIFFERS` in the token tests lists each such site.
     """
-    matcher = difflib.SequenceMatcher(
-        None,
-        text.splitlines(keepends=True),
-        text.replace(site.old, site.new, 1).splitlines(keepends=True),
-        autojunk=False,
-    )
-    hunks = [op for op in matcher.get_opcodes() if op[0] != "equal"]
+    hunks = diff_hunks(text, site)
     return hunks[0][1] + 1 if hunks else line_of(text, site.old)
 
 
