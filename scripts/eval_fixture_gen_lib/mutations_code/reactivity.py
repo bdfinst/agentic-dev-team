@@ -3,14 +3,17 @@
 `react-reactivity-review`, `vue-reactivity-review` and `angular-reactivity-review`
 plant their defects in `.tsx`, `.vue` and `.ts` seeds. The site-table syntax, the
 one-hunk rule and the blocked-site rule are those of `surface` (read its module
-docstring); this module reuses its parser and `Defect` type and differs in two
-ways. A seed is not Python, so a site's enclosing scope comes from a declaration
-pattern, not an AST, and the clean rename derivative renames every whole-word
-use of an identifier (`RenameIdentifier`) after checking the new name is free.
+docstring); this module parses its tables with `_site_table.parse_table` and takes
+`Defect`, `site_targets` and `rename_target` from `_targets`, and differs in two
+ways. `surface` is only the syntax reference. A seed is not Python, so a site's
+enclosing scope comes from a declaration pattern, not an AST, and the clean rename
+derivative renames every whole-word use of an identifier (`RenameIdentifier`) after
+checking the new name is free.
 
 Site-table syntax is `surface`'s, except that the one-line form separates the old
 and new text with ` ==> `, because the code itself holds `=>`. A one-line form
-with nothing after the separator deletes the text.
+with nothing after the separator deletes the text. `sql_family` and
+`provenance_family` also read their tables with `parse_reactivity_sites`.
 
 Each seed is a clean file under `evals/fixtures/lv-*` that no reactivity rule
 of its lens's contract fires on.
@@ -23,7 +26,6 @@ from pathlib import Path
 
 from ..core import (
     MutationKind,
-    RenameIdentifier,
     SeedProfile,
     Target,
     register_mutation,
@@ -33,21 +35,24 @@ from ._edit import (
     FINDING_TEXT_FIELDS,
     ExactReplace,
     anchor_names,
-    finding_ids,
-    make_target,
     require_fixtures_dir,
 )
+from ._site_table import SeedSpec, TableSite, parse_table
 from ._sites import line_of
-from .surface import Defect, SeedSpec, TableSite, _changed_line
+from ._targets import (
+    ERROR,
+    ERROR_OR_WARNING,
+    WARNING_OR_SUGGESTION,
+    Defect,
+    rename_target,
+    site_targets,
+)
 
 REACT = "react-reactivity-review"
 VUE = "vue-reactivity-review"
 ANGULAR = "angular-reactivity-review"
 LENSES = (REACT, VUE, ANGULAR)
 
-_ERROR = ("error",)
-_ERROR_OR_WARNING = ("error", "warning")
-_WARNING_OR_SUGGESTION = ("warning", "suggestion")
 
 RENAME_LOCAL = {
     REACT: "react-rename-local",
@@ -85,75 +90,75 @@ DEFECTS = (
         [
             (
                 "react-missing-dep",
-                "useEffect reads a value its dependency array leaves out",
+                "an effect's trailing array is shorter than what its body reads",
                 "dependency|dependencies|deps|stale|exhaustive|missing",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "react-empty-deps",
                 "dependency array emptied although the hook reads props or state",
                 "empty|dependency|dependencies|deps|stale|mount",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "react-no-deps-array",
                 "useEffect has no dependency array, so it runs after every render",
                 "dependency array|no dependency|without a dependency|every render|second argument|deps",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "react-whole-object-dep",
                 "dependency array holds a whole object when the hook reads one field",
                 "whole object|entire object|object|field|property|narrow|unnecessar",
-                _WARNING_OR_SUGGESTION,
+                WARNING_OR_SUGGESTION,
             ),
             (
                 "react-setstate-in-render",
                 "state set directly in the component body, during render",
                 "render|during render|infinite|loop|re-render|body",
-                _ERROR,
+                ERROR,
             ),
             (
                 "react-effect-self-write",
                 "useEffect writes a state variable that is in its own dependency array",
                 "infinite|loop|self|writes|dependency|re-render|cascade",
-                _ERROR,
+                ERROR,
             ),
             (
                 "react-missing-cleanup",
                 "timer, listener or subscription opened in an effect and never released",
                 "cleanup|clean up|clear|remove|unsubscribe|leak|close|teardown",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "react-stale-timer",
                 "timer callback reads state captured at mount instead of using an updater",
                 "stale|closure|functional|updater|captur|setinterval|prev",
-                _ERROR,
+                ERROR,
             ),
             (
                 "react-context-unstable",
                 "context provider value is a new object on every render",
                 "context|provider|value|new object|every render|usememo|re-render",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "react-unstable-prop",
                 "object passed to a child that depends on it is rebuilt on every render",
                 "new reference|every render|unstable|inline|usememo|referential|identity|reference",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "react-callback-unmemoized",
                 "callback passed to a memoized child is recreated on every render",
                 "usecallback|memo|new function|every render|identity|re-render|defeat",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "react-ref-write-in-render",
                 "ref written during render instead of in an effect",
                 "ref|render|side effect|current|during render|effect",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
         ],
     ),
@@ -165,91 +170,91 @@ DEFECTS = (
                 "vue-destructure-reactive",
                 "reactive object destructured into plain, non-reactive copies",
                 "destructur|reactivity|lose|loses|lost|plain|torefs|non-reactive|not reactive",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "vue-spread-reactive",
                 "reactive object spread into a new object, which stops tracking",
                 "spread|reactivity|lose|loses|lost|plain|torefs|non-reactive|not reactive",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "vue-reactive-primitive",
                 "reactive() wraps a primitive, which it cannot track",
                 "primitive|ref()|ref(|use ref|reactive\\(\\)|only wraps objects|cannot track",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "vue-missing-value",
                 "ref read without .value in script code",
                 ".value|unwrap|ref|always truthy|not unwrapped|forgot|missing",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "vue-composable-plain-arg",
                 "reactive property passed to a composable as a plain value",
                 "toref|plain value|current value|not reactive|reactivity|lose|loses|ref",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "vue-watch-plain-source",
                 "watch source is a plain value, so the handler never fires",
                 "non-reactive|plain|getter|never fire|never runs|not reactive|source|reactive source",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "vue-watch-no-deep",
                 "watch of a ref holding a nested object lacks deep: true",
                 "deep|nested|miss|mutation|not tracked|not detected",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "vue-computed-side-effect",
                 "computed getter performs a side effect",
                 "side effect|side-effect|pure|computed|impure|unpredictable",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "vue-computed-writes-state",
                 "computed getter writes reactive state",
                 "writes|write|mutat|side effect|pure|computed|setter",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "vue-effect-self-write",
                 "watchEffect writes a ref it also reads",
                 "infinite|loop|self|writes|re-run|recursive|cycle",
-                _ERROR,
+                ERROR,
             ),
             (
                 "vue-listener-leak",
                 "listener added in onMounted is never removed in onUnmounted",
                 "onunmounted|unmount|remove|cleanup|clean up|leak|off|removeeventlistener",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "vue-subscription-leak",
                 "subscription opened in setup is never closed in onUnmounted",
                 "onunmounted|unmount|close|unsubscribe|cleanup|clean up|leak|dispose",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "vue-watch-stop-leak",
                 "watcher created in a composable keeps no stop handle",
                 "stop|handle|dispose|cleanup|clean up|leak|onscopedispose|unregister",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "vue-undeclared-data",
                 "property set at runtime that data() does not declare",
                 "data()|declare|undeclared|reactive|not reactive|vue.set|retroactiv|up front",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "vue-store-direct-mutation",
                 "Vuex state mutated directly instead of through a mutation",
                 "mutation|commit|vuex|directly|bypass|store|state",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
         ],
     ),
@@ -261,61 +266,61 @@ DEFECTS = (
                 "ang-subscription-leak",
                 "subscription is never ended when the component is destroyed",
                 "takeuntil|unsubscribe|ngondestroy|leak|destroy|teardown|takeuntildestroyed",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "ang-missing-unsubscribe",
                 "ngOnDestroy no longer unsubscribes a stored subscription",
                 "unsubscribe|ngondestroy|leak|destroy|teardown|subscription",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "ang-nested-subscribe",
                 "subscribe inside a subscribe callback instead of switchMap",
                 "nested|switchmap|mergemap|concatmap|inside a subscribe|subscribe callback|flatten",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "ang-onpush-mutation",
                 "OnPush component mutates its own state in place",
                 "onpush|mutat|in place|in-place|reference|markforcheck|immutab",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "ang-zone-not-reentered",
                 "callback outside the zone writes state without NgZone.run",
                 "zone|ngzone|runoutsideangular|run(|change detection|re-enter|reenter",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "ang-effect-self-write",
                 "effect() writes a signal it also reads",
                 "infinite|loop|self|writes|reads and writes|effect|cycle|recursive",
-                _ERROR,
+                ERROR,
             ),
             (
                 "ang-computed-side-effect",
                 "computed() has a side effect",
                 "side effect|side-effect|pure|computed|impure|unpredictable",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "ang-signal-read-outside",
                 "signal read once outside a reactive context and stored in a plain field",
                 "outside|reactive context|plain|snapshot|stale|computed|loses|live|tracking",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "ang-signal-mutated-in-place",
                 "object held in a signal mutated in place",
                 "in place|in-place|mutat|signal|update|reference|new object",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
             (
                 "ang-expression-changed",
                 "bound state set in ngAfterViewInit",
                 "expressionchanged|ngafterviewinit|after it has been checked|check|dev-mode|dev mode|change detection",
-                _ERROR_OR_WARNING,
+                ERROR_OR_WARNING,
             ),
         ],
     ),
@@ -323,56 +328,9 @@ DEFECTS = (
 DEFECT_BY_NAME = {defect.name: defect for defect in DEFECTS}
 
 
-def parse_sites(table: str) -> list[SeedSpec]:
-    """Read a site table: `##` seed lines, `@` sites, `- `/`+ ` block lines, `!` blocks."""
-    specs: list[SeedSpec] = []
-    entry: dict | None = None
-
-    def close() -> None:
-        nonlocal entry
-        if entry is None:
-            return
-        old, new = "\n".join(entry["old"]), "\n".join(entry["new"])
-        if entry["whole_lines"]:
-            old, new = old + "\n", (new + "\n" if entry["new"] else "")
-        site = TableSite(old, new, entry["blocked"])
-        if entry["kind"] == "reword":
-            specs[-1].reword = site
-        else:
-            specs[-1].sites.setdefault(entry["kind"], []).append(site)
-        entry = None
-
-    for line in table.strip("\n").split("\n"):
-        if line.startswith("## "):
-            close()
-            stem, code = line[3:].split()
-            specs.append(SeedSpec(stem, code, None))
-        elif line.startswith("@ "):
-            close()
-            kind, _, rest = line[2:].partition(" ")
-            if kind == "rename":
-                specs[-1].rename = tuple(rest.split())  # type: ignore[assignment]
-                continue
-            old, arrow, new = rest.partition(" ==> ")
-            if not arrow and rest.endswith(" ==>"):
-                old, arrow = rest[: -len(" ==>")], " ==> "
-            entry = {
-                "kind": kind,
-                "old": [old] if arrow else [],
-                "new": [new] if arrow and new else [],
-                "whole_lines": rest == "[lines]",
-                "blocked": None,
-            }
-        elif entry is not None and (
-            line.startswith(("- ", "+ ")) or line in {"-", "+"}
-        ):
-            entry["old" if line[0] == "-" else "new"].append(line[2:])
-        elif entry is not None and line.startswith("! "):
-            entry["blocked"] = line[2:]
-        elif line.strip():
-            raise ValueError(f"unreadable site-table line: {line!r}")
-    close()
-    return specs
+def parse_reactivity_sites(table: str, family: str = "reactivity") -> list[SeedSpec]:
+    """Read a site table: `surface`'s syntax with ` ==> ` between old and new text."""
+    return parse_table(table, arrow=" ==> ", with_readme=False, family=family)
 
 
 def scope_names(text: str, line: int) -> tuple[str, ...]:
@@ -391,38 +349,12 @@ def defect_targets(
     defect: Defect, path: str, text: str, sites: list[TableSite]
 ) -> tuple[Target, ...]:
     """One target per site: the finding id names the file and the line of the site."""
-    lines = [_changed_line(text, site) for site in sites]
-    ids = finding_ids(defect.name, path, lines)
-    targets = []
-    for site, line, finding_id in zip(sites, lines, ids, strict=True):
-        found = text.count(site.old)
-        reason = site.blocked or (
-            None
-            if found == 1
-            else f"{path} has {found} occurrences of the site text, not one"
-        )
-        targets.append(
-            make_target(
-                f"{defect.summary} at {path} line {line}",
-                (ExactReplace(path, site.old, site.new),),
-                blocked=reason,
-                finding_id=finding_id,
-                keywords=tuple(defect.keywords.split("|")),
-                severities=defect.severities,
-                text_fields=FINDING_TEXT_FIELDS,
-                provenance=defect.provenance,
-                names=scope_names(text, line),
-            )
-        )
-    return tuple(targets)
-
-
-def _rename_target(spec: SeedSpec, text: str, lens: str) -> Target:
-    scope, old, new = spec.rename  # type: ignore[misc]
-    summary = f"`{old}` of {scope} renamed to `{new}`"
-    if re.search(rf"\b{re.escape(new)}\b", text):
-        return Target(summary, blocked=f"{spec.code} already uses the name `{new}`")
-    return Target(summary, edits=(RenameIdentifier(old, new),))
+    return site_targets(
+        defect,
+        [(path, text, site) for site in sites],
+        text_fields=FINDING_TEXT_FIELDS,
+        names=lambda _path, text, _site, line: scope_names(text, line),
+    )
 
 
 def seed_profile(
@@ -439,7 +371,7 @@ def seed_profile(
         for kind, sites in spec.sites.items()
     }
     if spec.rename:
-        targets[RENAME_LOCAL[lens]] = (_rename_target(spec, text, lens),)
+        targets[RENAME_LOCAL[lens]] = (rename_target(spec.code, spec.rename, text),)
     if spec.reword:
         reword = spec.reword
         targets[REWORD[lens]] = (
@@ -459,7 +391,7 @@ def register_lens(lens: str, table: str) -> None:
             register_mutation(MutationKind(defect.name, "site"))
     register_mutation(MutationKind(RENAME_LOCAL[lens], "derivative", indexed=False))
     register_mutation(MutationKind(REWORD[lens], "derivative", indexed=False))
-    for spec in parse_sites(table):
+    for spec in parse_reactivity_sites(table):
         if (profile := seed_profile(spec, lens)) is not None:
             register_seed(profile)
 

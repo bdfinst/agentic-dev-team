@@ -2,7 +2,7 @@
 
 Each `Defect` names one rule of the sql-review catalog
 (`plugins/dev-team/knowledge/sql-anti-patterns/`). A seed is a clean `.sql` file;
-its site table (the syntax of `reactivity.parse_sites`, whose one-line form
+its site table (the syntax of `reactivity.parse_reactivity_sites`, whose one-line form
 separates old and new text with ` ==> `) lists, per rule, the statements or
 whole clauses where the rule can be planted. Each site becomes one `Target`, and
 `ExactReplace` refuses any mutant that differs from its seed in more than one
@@ -35,21 +35,18 @@ from ..core import (
 from ._edit import (
     ExactReplace,
     anchor_names,
-    finding_ids,
-    make_target,
     require_fixtures_dir,
 )
+from ._site_table import SeedSpec, TableSite
 from ._sites import line_of
-from .reactivity import _rename_target, parse_sites
-from .surface import Defect, TableSite, _changed_line
+from ._targets import ERROR, WARNING, Defect, rename_target, site_targets
+from .reactivity import parse_reactivity_sites
 
 SQL = "sql-review"
 RENAME_VIEW = "sql-rename-view"
 REWORD_COMMENT = "sql-reword-comment"
 CLEAN_KINDS = (RENAME_VIEW, REWORD_COMMENT)
 
-_ERROR = ("error",)
-_WARNING = ("warning",)
 _TEXT_FIELDS = ["message", "suggestedFix", "category"]
 
 
@@ -64,119 +61,119 @@ DEFECTS = (
         "sql.schema.positional-insert",
         "INSERT without a column list, so values map to columns by position",
         "column list|positional|by position|column order|column count|name the columns",
-        _WARNING,
+        WARNING,
     ),
     _defect(
         "sql-insert-select-star",
         "sql.schema.insert-select-star",
         "INSERT ... SELECT * ties the target to the source's column order",
         "select *|select star|insert-select|insert select|column count|column order|wildcard",
-        _WARNING,
+        WARNING,
     ),
     _defect(
         "sql-select-star",
         "sql.schema.select-star",
         "view defined by SELECT *, so it changes when a table column changes",
         "select *|select star|wildcard|explicit column|named column|column list|schema change",
-        _WARNING,
+        WARNING,
     ),
     _defect(
         "sql-ordinal-reference",
         "sql.schema.ordinal-reference",
         "GROUP BY or ORDER BY names a select-list position",
         "ordinal|position|column number|select list|select-list|by number|numeric reference",
-        _WARNING,
+        WARNING,
     ),
     _defect(
         "sql-null-equality",
         "sql.correctness.null-equality",
         "comparison with NULL through an operator, which is never true",
         "null|unknown|never match|never true|is null|is not null",
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "sql-unbounded-write",
         "sql.correctness.unbounded-write",
         "UPDATE or DELETE with no WHERE, so it changes every row",
         "no where|without a where|missing where|where clause|every row|all rows|whole table|entire table|unbounded",
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "sql-implicit-cross-join",
         "sql.correctness.implicit-cross-join",
         "comma-separated FROM list with no join condition",
         "cross join|cartesian|join condition|multipl|implicit join|comma",
-        _WARNING,
+        WARNING,
     ),
     _defect(
         "sql-not-in-subquery",
         "sql.correctness.not-in-subquery",
         "NOT IN over a subquery column that can be NULL",
         "not in|null|not exists|nullable|unknown|returns nothing|empty result",
-        _WARNING,
+        WARNING,
     ),
     _defect(
         "sql-distinct-masks-join",
         "sql.correctness.distinct-masks-join",
         "DISTINCT over a join hides the rows the join repeats",
         "distinct|duplicate|repeat|mask|exists|fan out|fan-out|one-to-many|many-to-one",
-        _WARNING,
+        WARNING,
     ),
     _defect(
         "sql-function-on-column",
         "sql.index.function-on-column",
         "function over a column in WHERE, so the index cannot be used",
         "function|index|sargable|full scan|table scan|wrapped|wraps|expression index",
-        _WARNING,
+        WARNING,
     ),
     _defect(
         "sql-leading-wildcard",
         "sql.index.leading-wildcard",
         "LIKE pattern that starts with a wildcard, so the index cannot be used",
         "wildcard|leading|prefix|index|full scan|table scan|trigram|full-text",
-        _WARNING,
+        WARNING,
     ),
     _defect(
         "sql-implicit-conversion",
         "sql.index.implicit-conversion",
         "character column compared to a number, so the column is converted",
         "implicit|conversion|convert|cast|string|character|varchar|quote|type mismatch|numeric literal",
-        _WARNING,
+        WARNING,
     ),
     _defect(
         "sql-nolock",
         "sql.ddl.nolock",
         "NOLOCK hint, so the query can read uncommitted rows",
         "nolock|read uncommitted|dirty|uncommitted|lock hint|snapshot|isolation",
-        _WARNING,
+        WARNING,
     ),
     _defect(
         "sql-index-not-concurrent",
         "sql.ddl.index-not-concurrent",
         "CREATE INDEX without CONCURRENTLY, which blocks writes during the build",
         "concurrently|concurrent|blocks writes|write lock|locks the table|plain create index|blocks",
-        _WARNING,
+        WARNING,
     ),
     _defect(
         "sql-breaking-column-change",
         "sql.ddl.breaking-column-change",
         "column renamed or dropped while the previous release still uses it",
         "rename|drop column|dropped|breaking|expand|contract|backward|old code|previous release|rollback|data loss",
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "sql-not-null-no-default",
         "sql.ddl.not-null-without-default",
         "NOT NULL column added with no default",
         "not null|default|backfill|existing rows|fails|nullable",
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "sql-type-narrowing",
         "sql.ddl.type-narrowing",
         "column type changed to one that holds fewer values",
         "narrow|truncat|shorter|smaller|fewer|out of range|data loss|lossy|shrink|reduc",
-        _ERROR,
+        ERROR,
     ),
 )
 DEFECT_BY_NAME = {defect.name: defect for defect in DEFECTS}
@@ -201,33 +198,17 @@ def defect_targets(
     defect: Defect, path: str, text: str, sites: list[TableSite]
 ) -> tuple[Target, ...]:
     """One target per site: the finding id names the file and the line of the site."""
-    lines = [_changed_line(text, site) for site in sites]
-    ids = finding_ids(defect.name, path, lines)
-    targets = []
-    for site, line, finding_id in zip(sites, lines, ids, strict=True):
-        found = text.count(site.old)
-        reason = site.blocked or (
-            None
-            if found == 1
-            else f"{path} has {found} occurrences of the site text, not one"
-        )
-        targets.append(
-            make_target(
-                f"{defect.summary} at {path} line {line}",
-                (ExactReplace(path, site.old, site.new),),
-                blocked=reason,
-                finding_id=finding_id,
-                keywords=tuple(defect.keywords.split("|")),
-                severities=defect.severities,
-                text_fields=_TEXT_FIELDS,
-                provenance=defect.provenance,
-                names=statement_tables(text, line),
-            )
-        )
-    return tuple(targets)
+    return site_targets(
+        defect,
+        [(path, text, site) for site in sites],
+        text_fields=_TEXT_FIELDS,
+        names=lambda _path, text, _site, line: statement_tables(text, line),
+    )
 
 
-def seed_profile(spec, fixtures_dir: Path | None = None) -> SeedProfile | None:
+def seed_profile(
+    spec: SeedSpec, fixtures_dir: Path | None = None
+) -> SeedProfile | None:
     """The profile for a seed, or None when its fixture is not on disk."""
     fixtures_dir = fixtures_dir or require_fixtures_dir()
     path = fixtures_dir / spec.stem / spec.code
@@ -239,7 +220,7 @@ def seed_profile(spec, fixtures_dir: Path | None = None) -> SeedProfile | None:
         for kind, sites in spec.sites.items()
     }
     if spec.rename:
-        targets[RENAME_VIEW] = (_rename_target(spec, text, SQL),)
+        targets[RENAME_VIEW] = (rename_target(spec.code, spec.rename, text),)
     if spec.reword:
         reword = spec.reword
         targets[REWORD_COMMENT] = (
@@ -258,7 +239,7 @@ def register_sql(table: str) -> None:
         register_mutation(MutationKind(defect.name, "site"))
     for kind in CLEAN_KINDS:
         register_mutation(MutationKind(kind, "derivative", indexed=False))
-    for spec in parse_sites(table):
+    for spec in parse_reactivity_sites(table, "sql_family"):
         if (profile := seed_profile(spec)) is not None:
             register_seed(profile)
 

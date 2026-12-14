@@ -61,7 +61,7 @@ from eval_fixture_gen_lib.mutations_code import (
     sql_family,
     surface,
     tests_family,
-    token_family,
+    token_sites,
 )
 from eval_graders.finding_ids import grade_finding_ids
 
@@ -2252,11 +2252,11 @@ def test_the_real_corpus_holds_generated_fixtures_from_every_clean_seed() -> Non
         | {
             spec.stem
             for table in (surface._SECURITY_SITES, surface._DOC_SITES)
-            for spec in surface.parse_sites(table)
+            for spec in surface.parse_surface_sites(table)
         }
-        | {spec.stem for spec in surface.parse_sites(a11y_family._A11Y_SITES)}
-        | set(provenance_family.seed_specs())
-        | {spec.stem for spec in surface.parse_sites(token_family._TOKEN_SITES)}
+        | {spec.stem for spec in surface.parse_surface_sites(a11y_family._A11Y_SITES)}
+        | set(provenance_family.seed_specs(provenance_family._PROVENANCE_SITES))
+        | {spec.stem for spec in surface.parse_surface_sites(token_sites.TOKEN_SITES)}
         | {
             spec.stem
             for table in (
@@ -2264,13 +2264,21 @@ def test_the_real_corpus_holds_generated_fixtures_from_every_clean_seed() -> Non
                 reactivity._VUE_SITES,
                 reactivity._ANGULAR_SITES,
             )
-            for spec in reactivity.parse_sites(table)
+            for spec in reactivity.parse_reactivity_sites(table)
         }
-        | {spec.stem for spec in sql_family.parse_sites(sql_family._SQL_SITES)}
-        | {spec.stem for spec in setup_family.parse_sites(setup_family._SETUP_SITES)}
         | {
             spec.stem
-            for spec in refactor_family.parse_sites(refactor_family._REFACTOR_SITES)
+            for spec in sql_family.parse_reactivity_sites(sql_family._SQL_SITES)
+        }
+        | {
+            spec.stem
+            for spec in setup_family.parse_setup_sites(setup_family._SETUP_SITES)
+        }
+        | {
+            spec.stem
+            for spec in refactor_family.parse_surface_sites(
+                refactor_family._REFACTOR_SITES
+            )
         }
     )
 

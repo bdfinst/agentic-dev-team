@@ -16,7 +16,7 @@ from _label_checks import agent_headings, label_problems
 from eval_fixture_coverage import LENS_VALIDATION_PROFILE, coverage
 from eval_fixture_gen_lib.core import SEEDS, MutationError, generate, load_tree
 from eval_fixture_gen_lib.mutations_code import a11y_family as a11y
-from eval_fixture_gen_lib.mutations_code.surface import TableSite
+from eval_fixture_gen_lib.mutations_code._site_table import TableSite
 from eval_graders.finding_ids import grade_finding_ids
 from lens_validation.case_grading import grading_spec
 
@@ -26,11 +26,15 @@ FIXTURES = REPO_ROOT / "evals" / "fixtures"
 EXPECTED = REPO_ROOT / "evals" / "expected"
 AGENTS = REPO_ROOT / "plugins" / "dev-team" / "agents"
 SEED_COUNT = 10
-CODE_FILE = {spec.stem: spec.code for spec in a11y.parse_sites(a11y._A11Y_SITES)}
+CODE_FILE = {
+    spec.stem: spec.code for spec in a11y.parse_surface_sites(a11y._A11Y_SITES)
+}
 
 # The sites whose mutant would not give one unambiguous finding, by reason.
 BLOCKED = {
-    ("lv-a11y-spa-router", "a11y-announce-drop", 3): "only feedback the save gives"
+    ("lv-a11y-spa-router", "a11y-announce-drop", 3): "only feedback the save gives",
+    ("lv-a11y-article-blog", "a11y-svg-name-drop", 1): "decorative",
+    ("lv-a11y-article-blog", "a11y-svg-name-drop", 2): "decorative",
 }
 
 
@@ -90,7 +94,7 @@ def test_no_site_was_split_on_an_arrow_inside_its_own_code():
     """
     split_inside_code = [
         f"{spec.stem}: {kind}: {site.old!r} => {site.new!r}"
-        for spec in a11y.parse_sites(a11y._A11Y_SITES)
+        for spec in a11y.parse_surface_sites(a11y._A11Y_SITES)
         for kind, sites in spec.sites.items()
         for site in sites
         if not site.blocked and not (_balanced(site.old) and _balanced(site.new))
@@ -103,6 +107,13 @@ def test_only_the_declared_sites_are_blocked():
     blocked = {param.values[:3] for param in site_cases(blocked=True)}
 
     assert blocked == set(BLOCKED)
+
+
+def test_the_svg_name_drop_sites_of_the_product_gallery_stay_open():
+    targets = a11y_seeds()["lv-a11y-product-gallery"].targets["a11y-svg-name-drop"]
+
+    assert targets
+    assert [t.blocked for t in targets] == [None] * len(targets)
 
 
 def test_site_text_that_is_not_in_the_seed_exactly_once_is_blocked():
@@ -215,12 +226,13 @@ def grade(entry: dict, finding: dict) -> list[str]:
 
 @pytest.mark.parametrize("defect", a11y.DEFECTS, ids=lambda d: d.name)
 def test_a_label_accepts_each_keyword_and_refuses_a_severity_off_the_contract(defect):
-    seed, targets = next(
-        (s, p.targets[defect.name])
+    seed, index, targets = next(
+        (s, index, p.targets[defect.name])
         for s, p in a11y_seeds().items()
-        if defect.name in p.targets
+        for index, target in enumerate(p.targets.get(defect.name, ()), start=1)
+        if not target.blocked
     )
-    entry = make(seed, defect.name, 1).entry
+    entry = make(seed, defect.name, index).entry
     place = entry["agents"][a11y.A11Y]["expectedFindingIds"][0]["near"]["places"][0]
     wrong = next(
         s for s in ("error", "warning", "suggestion") if s not in defect.severities

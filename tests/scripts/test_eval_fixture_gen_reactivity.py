@@ -16,7 +16,9 @@ from _label_checks import agent_headings, label_problems
 from eval_fixture_coverage import LENS_VALIDATION_PROFILE, coverage
 from eval_fixture_gen_lib.core import SEEDS, MutationError, generate, load_tree
 from eval_fixture_gen_lib.mutations_code import reactivity
-from eval_fixture_gen_lib.mutations_code.surface import SeedSpec, TableSite
+from eval_fixture_gen_lib.mutations_code._site_table import SeedSpec, TableSite
+from eval_fixture_gen_lib.mutations_code._targets import rename_target
+from eval_graders._common import mentions
 from eval_graders.finding_ids import grade_finding_ids
 from lens_validation.case_grading import grading_spec
 
@@ -36,7 +38,7 @@ SITE_TABLES = {
 CODE_FILE = {
     spec.stem: spec.code
     for table in SITE_TABLES.values()
-    for spec in reactivity.parse_sites(table)
+    for spec in reactivity.parse_reactivity_sites(table)
 }
 EXTENSIONS = {
     reactivity.REACT: ".tsx",
@@ -234,6 +236,16 @@ def test_a_label_refuses_a_severity_the_contract_does_not_give_the_defect(
     assert any("no finding matches" in failure for failure in failures)
 
 
+MISSING_DEP_KEYWORDS = "dependency|dependencies|deps|stale|exhaustive|missing"
+
+
+def test_the_missing_dependency_summary_contains_none_of_its_grading_keywords():
+    defect = next(d for d in reactivity.DEFECTS if d.name == "react-missing-dep")
+    keywords = {*MISSING_DEP_KEYWORDS.split("|"), *defect.keywords.split("|")}
+
+    assert [k for k in sorted(keywords) if mentions(defect.summary, k)] == []
+
+
 @pytest.mark.parametrize("defect", reactivity.DEFECTS, ids=lambda d: d.name)
 def test_a_defect_cites_contract_headings_that_exist(defect):
     assert defect.section in agent_headings(defect.lens)
@@ -266,9 +278,7 @@ def test_a_site_whose_text_the_seed_lost_is_blocked_not_planted():
 def test_a_rename_onto_a_name_the_file_already_uses_is_blocked():
     spec = SeedSpec("lv-x", "Seed.tsx", None, rename=("Seed", "count", "total"))
 
-    target = reactivity._rename_target(
-        spec, "const total = count + 1;", reactivity.REACT
-    )
+    target = rename_target(spec.code, spec.rename, "const total = count + 1;")
 
     assert "already uses the name `total`" in target.blocked
 
@@ -313,7 +323,7 @@ def test_a_site_table_reads_arrow_code_deletions_blocks_and_derivatives():
         "@ reword /** a */ ==> /** b */\n"
     )
 
-    (spec,) = reactivity.parse_sites(table)
+    (spec,) = reactivity.parse_reactivity_sites(table)
 
     dep = spec.sites["react-missing-dep"][0]
     cleanup, block = spec.sites["react-missing-cleanup"]
@@ -330,7 +340,7 @@ def test_a_site_table_reads_arrow_code_deletions_blocks_and_derivatives():
 
 def test_a_site_table_line_it_cannot_read_is_an_error():
     with pytest.raises(ValueError, match="unreadable"):
-        reactivity.parse_sites("## lv-x Seed.tsx\nnot a site\n")
+        reactivity.parse_reactivity_sites("## lv-x Seed.tsx\nnot a site\n")
 
 
 def test_the_real_corpus_meets_the_lens_validation_minimums_for_the_three_lenses():

@@ -2,8 +2,10 @@
 
 A kind finds its sites in a seed's Python file with a pure finder over the parse
 tree (`Rewrite` names the span a site replaces) and plants one defect per site.
-`SiteRewrite` applies the one site a target names and refuses any change that
-is not one hunk, so a mutant differs from its seed in the planted defect only.
+`SiteRewrite` applies the one site a target names. A planted defect must differ
+from its seed in one hunk, so a mutant differs from its seed in the planted
+defect only; the behavior-preserving swap of two independent assignments is
+exempt, because it moves two lines past each other.
 A site whose mutant would not give one unambiguous finding stays in the list as
 a blocked target, which keeps every site number stable.
 
@@ -20,7 +22,7 @@ import re
 import tokenize
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 
 from ..core import (
@@ -50,6 +52,7 @@ from ._sites import (
     parse_or_none,
     statement_blocks,
 )
+from ._targets import ERROR_OR_WARNING
 from .comparison import LT_TO_LE, boundary_targets, lt_to_le_targets
 
 CORRECTNESS = "correctness-review"
@@ -73,9 +76,6 @@ DROP_EVICT_GUARD = "drop-evict-guard"
 INLINE_HOISTED_QUERY = "inline-hoisted-query"
 RENAME_LOCAL = "rename-local"
 SWAP_INDEPENDENT = "swap-independent-assignments"
-
-# A reviewer may call a planted defect an error or only a warning; both count.
-_SEVERITIES = ("error", "warning")
 
 
 @dataclass(frozen=True)
@@ -188,7 +188,7 @@ def rewrite_targets(path: str, source: str, kind: Kind) -> tuple[Target, ...]:
             or mutant_hazard(source, replace_site(source, site, site.replacement)),
             finding_id=finding_id if kind.plants_finding else None,
             keywords=kind.keywords,
-            severities=_SEVERITIES,
+            severities=ERROR_OR_WARNING,
             provenance=kind.contract,
             names=anchor_names(*site.anchors),
         )
@@ -306,22 +306,21 @@ def _raise_guards(source: _Source) -> list[Rewrite]:
             f"the `if` guard that raises is removed from `{name}`",
             anchors=(name,),
         )
-        if len(source.block_of(node)) == 1:
-            site = _blocked(site, "the guard is the only statement of its block")
+        if reason := _sole_statement_reason(source.block_of(node), "guard"):
+            site = _blocked(site, reason)
         sites.append(site)
     return sites
 
 
 def _blocked(site: Rewrite, reason: str) -> Rewrite:
-    return Rewrite(
-        site.line,
-        site.start,
-        site.end,
-        site.replacement,
-        site.summary,
-        site.anchors,
-        reason,
-    )
+    return replace(site, blocked=reason)
+
+
+def _sole_statement_reason(block: list[ast.stmt], what: str) -> str | None:
+    """Why `what` cannot be dropped when it is its block's only statement, else None."""
+    if len(block) == 1:
+        return f"the {what} is the only statement of its block"
+    return None
 
 
 def _dropped_assignments(source: _Source) -> list[Rewrite]:
@@ -350,8 +349,8 @@ def _dropped_assignments(source: _Source) -> list[Rewrite]:
 def _assignment_block_reason(
     source: _Source, node: ast.stmt, function: ast.AST, name: str
 ) -> str | None:
-    if len(source.block_of(node)) == 1:
-        return "the assignment is the only statement of its block"
+    if reason := _sole_statement_reason(source.block_of(node), "assignment"):
+        return reason
     bound_before = name in {
         arg.arg for arg in ast.walk(function.args) if isinstance(arg, ast.arg)
     } or _always_bound_before(source, node, function, name)
@@ -1033,8 +1032,8 @@ def _joins(source: _Source) -> list[Rewrite]:
             f"the wait on `{waited}` is removed from `{name}`",
             anchors=(name,),
         )
-        if len(source.block_of(node)) == 1:
-            site = _blocked(site, "the wait is the only statement of its block")
+        if reason := _sole_statement_reason(source.block_of(node), "wait"):
+            site = _blocked(site, reason)
         elif _blocking_get_after(source, node):
             site = _blocked(
                 site,
@@ -1046,7 +1045,12 @@ def _joins(source: _Source) -> list[Rewrite]:
 
 
 def _blocking_get_after(source: _Source, node: ast.stmt) -> bool:
-    """True when the function calls a bare `.get()` after `node`, which blocks until a worker puts."""
+    """True when the function calls a bare `.get()` after `node`, which blocks until a worker puts.
+
+    A `.get()` under an `if` that tests `.empty()` takes a value already queued, so it
+    does not wait on a worker. `_under_emptiness_check` ignores the test's polarity and
+    which queue it names, so any `.get()` under any `.empty()` test counts as non-blocking.
+    """
     function = source.function_of(node)
     return function is not None and any(
         isinstance(call, ast.Call)
@@ -1055,8 +1059,27 @@ def _blocking_get_after(source: _Source, node: ast.stmt) -> bool:
         and not call.args
         and not call.keywords
         and call.lineno > node.end_lineno
+        and not _under_emptiness_check(source, call)
         for call in ast.walk(function)
     )
+
+
+def _under_emptiness_check(source: _Source, node: ast.AST) -> bool:
+    """True when an enclosing `if` tests a `.empty()` call.
+
+    The check ignores the test's polarity and which queue `.empty()` is called on, so
+    it treats any `.get()` under an `if` that tests any `.empty()` as non-blocking.
+    """
+    while node in source.parents:
+        node = source.parents[node]
+        if isinstance(node, ast.If) and any(
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Attribute)
+            and call.func.attr == "empty"
+            for call in ast.walk(node.test)
+        ):
+            return True
+    return False
 
 
 def _lock_pair(node: ast.stmt) -> tuple[ast.expr, ast.expr] | None:
@@ -1112,6 +1135,16 @@ def _lock_orders(source: _Source) -> list[Rewrite]:
     return sorted(sites, key=lambda site: site.start)
 
 
+def _rejects_unknown_key(test: ast.expr) -> bool:
+    """True when `test` holds a `not in` check against a collection named like a record of past calls."""
+    return any(
+        isinstance(op, ast.NotIn) and _IDEMPOTENCY.search(ast.unparse(right))
+        for compare in ast.walk(test)
+        if isinstance(compare, ast.Compare)
+        for op, right in zip(compare.ops, compare.comparators, strict=True)
+    )
+
+
 def _idempotency_guards(source: _Source) -> list[Rewrite]:
     sites = []
     for node in source.statements(ast.If):
@@ -1130,12 +1163,18 @@ def _idempotency_guards(source: _Source) -> list[Rewrite]:
             anchors=(name,),
         )
         block = source.block_of(node)
-        if len(block) == 1:
-            site = _blocked(site, "the check is the only statement of its block")
+        if reason := _sole_statement_reason(block, "check"):
+            site = _blocked(site, reason)
         elif not _has_side_effect(block[block.index(node) + 1 :]):
             site = _blocked(
                 site,
                 "nothing after the check changes state, so a repeat call does no harm",
+            )
+        elif _rejects_unknown_key(node.test):
+            site = _blocked(
+                site,
+                "the guard rejects a key the code does not know, a state check and "
+                "not a repeat call, so a duplicate-check label would misdescribe it",
             )
         sites.append(site)
     return sites
@@ -1357,8 +1396,8 @@ def _eviction_guards(source: _Source) -> list[Rewrite]:
             f"the eviction that keeps a collection bounded is removed from `{name}`",
             anchors=(name, *_identifiers(node.test)),
         )
-        if len(source.block_of(node)) == 1:
-            site = _blocked(site, "the eviction is the only statement of its block")
+        if reason := _sole_statement_reason(source.block_of(node), "eviction"):
+            site = _blocked(site, reason)
         sites.append(site)
     return sites
 
@@ -1433,7 +1472,7 @@ def _inlined_reads(
             elif closed:
                 site = _blocked(
                     site,
-                    f"`{closed}` is bound by a `with` that ends before the loop, so the "
+                    f"`{closed}` is bound by a `with` that does not enclose the loop, so the "
                     "moved query reads a closed resource and crashes",
                 )
             sites.append(site)
@@ -1441,7 +1480,7 @@ def _inlined_reads(
 
 
 def _closed_before(function: ast.AST, names: set[str], loop: ast.stmt) -> str | None:
-    """A name in `names` that a `with` binds and that ends before `loop` runs."""
+    """A name in `names` that a `with` binds and whose `with` does not enclose `loop`."""
     for node in ast.walk(function):
         if isinstance(node, (ast.With, ast.AsyncWith)) and not (
             node.lineno <= loop.lineno and loop.end_lineno <= node.end_lineno
@@ -1689,11 +1728,20 @@ _CORPUS: tuple[tuple[str, str, str, tuple[tuple[str, str, str], ...]], ...] = (
 
 def _register_corpus() -> None:
     fixtures = require_fixtures_dir()
+    missing = [
+        fixtures / stem / filename
+        for stem, _, filename, _ in _CORPUS
+        if not (fixtures / stem / filename).is_file()
+    ]
+    if missing:
+        raise ValueError(
+            "runtime._CORPUS names seed files that do not exist: "
+            + ", ".join(str(path) for path in missing)
+            + "; add the fixture or remove its row from the table"
+        )
     for stem, lens, filename, renames in _CORPUS:
-        seed = fixtures / stem / filename
-        if seed.is_file():
-            source = seed.read_text(encoding="utf-8")
-            register_seed(code_profile(stem, lens, filename, source, renames))
+        source = (fixtures / stem / filename).read_text(encoding="utf-8")
+        register_seed(code_profile(stem, lens, filename, source, renames))
 
 
 _register_corpus()

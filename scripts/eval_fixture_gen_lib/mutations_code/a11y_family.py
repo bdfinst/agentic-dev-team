@@ -1,7 +1,7 @@
 """Code-defect mutations and seed profiles for a11y-review.
 
 Each `Defect` names one defect class the a11y-review contract lists under
-`## Detect`. A seed's site table (the syntax of `surface.parse_sites`) lists, per
+`## Detect`. A seed's site table (the syntax of `surface.parse_surface_sites`) lists, per
 defect, the places in a clean HTML seed where it can be planted: the exact text
 to replace and what replaces it. Each site becomes one `Target`, and
 `ExactReplace` refuses any mutant that differs from its seed in more than one
@@ -31,23 +31,20 @@ from ..core import (
 from ._edit import (
     FINDING_TEXT_FIELDS,
     ExactReplace,
-    finding_ids,
-    make_target,
     require_fixtures_dir,
 )
+from ._site_table import SeedSpec, TableSite
 from ._sites import line_of
-from .surface import Defect, SeedSpec, TableSite, _changed_line, parse_sites
+from ._targets import ERROR_OR_WARNING, WARNING_OR_SUGGESTION, Defect, site_targets
+from .surface import parse_surface_sites
 
 A11Y = "a11y-review"
 REWORD_TITLE = "a11y-reword-title"
 REWORD_COPY = "a11y-reword-copy"
 CLEAN_KINDS = (REWORD_TITLE, REWORD_COPY)
 
-_ERROR_OR_WARNING = ("error", "warning")
-_WARNING_OR_SUGGESTION = ("warning", "suggestion")
 
-
-def _defect(name, summary, keywords, section="Detect", severities=_ERROR_OR_WARNING):
+def _defect(name, summary, keywords, section="Detect", severities=ERROR_OR_WARNING):
     return Defect(name, A11Y, summary, keywords, severities, section)
 
 
@@ -91,7 +88,7 @@ DEFECTS = (
         "a11y-role-redundant",
         "role added that the element already has",
         "redundant|implicit|unnecessary|already|duplicate",
-        severities=_WARNING_OR_SUGGESTION,
+        severities=WARNING_OR_SUGGESTION,
     ),
     _defect(
         "a11y-aria-hidden-focusable",
@@ -166,29 +163,11 @@ def defect_targets(
     defect: Defect, path: str, text: str, sites: list[TableSite]
 ) -> tuple[Target, ...]:
     """One target per site: the finding id names the file and the line of the site."""
-    lines = [_changed_line(text, site) for site in sites]
-    ids = finding_ids(defect.name, path, lines)
-    targets = []
-    for site, line, finding_id in zip(sites, lines, ids, strict=True):
-        found = text.count(site.old)
-        reason = site.blocked or (
-            None
-            if found == 1
-            else f"{path} has {found} occurrences of the site text, not one"
-        )
-        targets.append(
-            make_target(
-                f"{defect.summary} at {path} line {line}",
-                (ExactReplace(path, site.old, site.new),),
-                blocked=reason,
-                finding_id=finding_id,
-                keywords=tuple(defect.keywords.split("|")),
-                severities=defect.severities,
-                text_fields=FINDING_TEXT_FIELDS,
-                provenance=defect.provenance,
-            )
-        )
-    return tuple(targets)
+    return site_targets(
+        defect,
+        [(path, text, site) for site in sites],
+        text_fields=FINDING_TEXT_FIELDS,
+    )
 
 
 def seed_profile(
@@ -222,7 +201,7 @@ def register_a11y(table: str) -> None:
         register_mutation(MutationKind(defect.name, "site"))
     for kind in CLEAN_KINDS:
         register_mutation(MutationKind(kind, "derivative", indexed=False))
-    for spec in parse_sites(table):
+    for spec in parse_surface_sites(table, "a11y_family"):
         if (profile := seed_profile(spec)) is not None:
             register_seed(profile)
 
@@ -363,7 +342,9 @@ _A11Y_SITES = r"""
 @ a11y-img-alt-drop src="can.jpg" alt="Hand pouring water from a green watering can at the base of a plant" => src="can.jpg"
 @ a11y-img-alt-drop src="harvest.jpg" alt="Wooden bowl heaped with red cherry tomatoes" => src="harvest.jpg"
 @ a11y-svg-name-drop <a href="/guides/herbs"><svg aria-hidden="true" focusable="false" => <a href="/guides/herbs"><svg focusable="false"
+! the icon is decorative and the link text already names the link, so dropping aria-hidden plants no missing-name defect
 @ a11y-svg-name-drop <a href="/guides/compost"><svg aria-hidden="true" focusable="false" => <a href="/guides/compost"><svg focusable="false"
+! the icon is decorative and the link text already names the link, so dropping aria-hidden plants no missing-name defect
 @ a11y-semantic-div <nav aria-label="Related guides"><a href="/guides/peppers">Peppers</a> <a href="/guides/basil">Basil</a></nav> => <div class="related"><a href="/guides/peppers">Peppers</a> <a href="/guides/basil">Basil</a></div>
 @ a11y-semantic-div <aside aria-label="About the author"><p>Dana grows food on a third-floor balcony.</p></aside> => <div class="author-box"><p>Dana grows food on a third-floor balcony.</p></div>
 @ a11y-contrast-low .byline { color: #595959; } => .byline { color: #b0b0b0; }

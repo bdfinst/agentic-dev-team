@@ -7,10 +7,13 @@ before it reaches the corpus.
 
 from __future__ import annotations
 
+import ast
 import difflib
+import hashlib
 import re
 import shutil
 from collections import Counter
+from pathlib import Path
 
 import ab_harness_path  # noqa: F401  (puts scripts/ and scripts/lib on sys.path)
 import pytest
@@ -18,6 +21,7 @@ from _label_checks import contract_problems, label_problems
 from eval_fixture_coverage import LENS_VALIDATION_PROFILE, Shortfall, coverage
 from eval_fixture_gen_lib.core import SEEDS, generate, load_tree
 from eval_fixture_gen_lib.mutations_code import js_design
+from eval_graders._common import mentions
 from lens_validation.case_grading import grading_spec
 
 from _repo_root import REPO_ROOT
@@ -34,6 +38,19 @@ ALL_SEEDS = [seed.stem for seeds in SEEDS_BY_LENS.values() for seed in seeds]
 CLEAN_KINDS = {*js_design.RENAME_LOCAL.values(), *js_design.REWORD.values()}
 MIN_SITES_PER_SEED = 11
 TOKEN = re.compile(r"\w+|\S")
+
+
+NONDETERMINISTIC_KEYWORDS = (
+    "date.now|new date|math.random|non-determin|nondetermin|impure|clock|random"
+    "|declared input|parameter"
+)
+
+
+def test_the_nondeterministic_summary_contains_none_of_its_grading_keywords():
+    defect = next(d for d in js_design.DEFECTS if d.name == "fp-nondeterministic")
+    keywords = {*NONDETERMINISTIC_KEYWORDS.split("|"), *defect.keywords.split("|")}
+
+    assert [k for k in sorted(keywords) if mentions(defect.summary, k)] == []
 
 
 def planted(stem: str):
@@ -191,6 +208,23 @@ def test_a_site_whose_text_left_the_seed_is_blocked_not_planted_wrong():
     assert "0 occurrences" in target.blocked
 
 
+def test_a_site_naming_a_file_absent_from_the_seed_is_blocked_with_the_path():
+    seed = js_design.JS_FP_SEEDS[0]
+    drifted = js_design.Seed(
+        seed.stem,
+        seed.lens,
+        seed.code,
+        ((js_design.PUSH, "gone/missing.js", "  a;", "  b;"),),
+        seed.rename,
+        seed.reword,
+    )
+
+    profile = js_design.seed_profile(drifted)
+
+    (target,) = profile.targets[js_design.PUSH]
+    assert "gone/missing.js" in target.blocked
+
+
 @pytest.mark.parametrize("lens", LENSES)
 def test_the_corpus_meets_the_lens_validation_minimums_for_the_lens(lens: str):
     rows = {
@@ -222,3 +256,56 @@ def test_the_gate_fails_when_one_seed_supplies_every_finding(tmp_path):
     assert Shortfall("seeds", 1, need.seeds) in shortfalls
     over = row.seed_share_gaps(LENS_VALIDATION_PROFILE)
     assert [gap.seed for gap in over] == ["lv-fp-inventory-stock"]
+
+
+# --- the component seeds come from one template ---
+
+# Digest of `repr(seed)` for each entry, taken before the entries were templated.
+COMPONENT_SEED_DIGESTS = {
+    "lv-ca-orders": "0bbedad222afc7860902151faeb19ac5fe3e585c76aa9f54e3c5e2ed41455b69",
+    "lv-ca-tickets": "7052d71bd3925fcc3a6e44a6cb2e893b99b7dec18eb8da2eed5085dd9bcdf6df",
+    "lv-ca-patients": "9730f985ac87e266177342ca19497f261750638ba869b8f9ac846df7fb48e9b6",
+    "lv-ca-shipments": "1f2436c30a60ca5a04dab1ab4c30f9ee3f4e2816cd4f62cfce3f1bc4a0cbf2eb",
+    "lv-ca-listings": "92f18f7c34db0a3eed41e62a528dc7db54c53a5dbfb7767924c7ca7aa0fcf91f",
+    "lv-ca-bookings": "e572c85110b90c3f3e5e00c770d443609f23333870c115de1652fb5047d460b3",
+    "lv-ca-invoices": "e3e3d259e1bc40be9519a2f39b9ba1e86a9c46d841b6d7063502ae13566d4934",
+    "lv-ca-tasks": "c4cf7e25115177d6a00140eb0194786186d583653bafad12a6f1b0d9f3193a63",
+}
+SEED_PARAMETER_MAX_LENGTH = 16
+
+
+def test_every_component_seed_renders_the_text_it_stored_before_templating():
+    rendered = {
+        seed.stem: hashlib.sha256(repr(seed).encode()).hexdigest()
+        for seed in js_design.COMPONENT_SEEDS
+    }
+
+    assert rendered == COMPONENT_SEED_DIGESTS
+
+
+def _component_seeds_assignment() -> ast.Assign:
+    tree = ast.parse(Path(js_design.__file__).read_text(encoding="utf-8"))
+    (node,) = [
+        node
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and any(getattr(t, "id", None) == "COMPONENT_SEEDS" for t in node.targets)
+    ]
+    return node
+
+
+def test_every_component_seed_is_made_by_the_one_template_and_holds_no_seed_body():
+    value = _component_seeds_assignment().value
+    called = {
+        node.func.id
+        for node in ast.walk(value)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+    }
+    literals = [
+        node.value
+        for node in ast.walk(value)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    ]
+
+    assert called - {"tuple"} == {"_component_seed"}
+    assert [text for text in literals if len(text) > SEED_PARAMETER_MAX_LENGTH] == []
