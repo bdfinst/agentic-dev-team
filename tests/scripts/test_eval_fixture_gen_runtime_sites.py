@@ -180,3 +180,47 @@ def test_a_rewrite_edit_refuses_a_tree_whose_site_moved_since_the_target_was_bui
     target.edits[0].apply(unchanged)
 
     assert "a != b" in unchanged["m.py"]
+
+
+JOIN_THEN_GET = """\
+def run(items):
+    results = make_queue()
+    threads = [make_thread(item, results) for item in items]
+    for thread in threads:
+        thread.join()
+    {after}
+"""
+
+
+def test_a_wait_before_a_get_guarded_by_an_emptiness_check_is_a_site():
+    source = JOIN_THEN_GET.format(
+        after="if not results.empty():\n        raise results.get()"
+    )
+
+    (site,) = sites(runtime.DROP_JOIN, source)
+
+    assert site.blocked is None
+
+
+def test_a_wait_before_a_get_per_worker_is_blocked_as_redundant():
+    source = JOIN_THEN_GET.format(after="return [results.get() for _ in items]")
+
+    (site,) = sites(runtime.DROP_JOIN, source)
+
+    assert "blocks on a queue" in site.blocked
+
+
+def test_the_sample_gauges_wait_in_the_metrics_seed_is_a_site():
+    seed = REPO_ROOT / "evals" / "fixtures" / "lv-cc-metrics" / "metrics.py"
+
+    targets = [
+        t
+        for t in runtime.rewrite_targets(
+            "metrics.py",
+            seed.read_text(encoding="utf-8"),
+            runtime.KINDS[runtime.DROP_JOIN],
+        )
+        if "`sample_gauges`" in t.summary
+    ]
+
+    assert [t.blocked for t in targets] == [None]

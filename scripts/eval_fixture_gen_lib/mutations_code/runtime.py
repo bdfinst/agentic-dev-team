@@ -1046,7 +1046,11 @@ def _joins(source: _Source) -> list[Rewrite]:
 
 
 def _blocking_get_after(source: _Source, node: ast.stmt) -> bool:
-    """True when the function calls a bare `.get()` after `node`, which blocks until a worker puts."""
+    """True when the function calls a bare `.get()` after `node`, which blocks until a worker puts.
+
+    A `.get()` under an `if` that tests `.empty()` takes a value already queued, so it
+    does not wait on a worker.
+    """
     function = source.function_of(node)
     return function is not None and any(
         isinstance(call, ast.Call)
@@ -1055,8 +1059,23 @@ def _blocking_get_after(source: _Source, node: ast.stmt) -> bool:
         and not call.args
         and not call.keywords
         and call.lineno > node.end_lineno
+        and not _under_emptiness_check(source, call)
         for call in ast.walk(function)
     )
+
+
+def _under_emptiness_check(source: _Source, node: ast.AST) -> bool:
+    """True when an enclosing `if` tests a `.empty()` call."""
+    while node in source.parents:
+        node = source.parents[node]
+        if isinstance(node, ast.If) and any(
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Attribute)
+            and call.func.attr == "empty"
+            for call in ast.walk(node.test)
+        ):
+            return True
+    return False
 
 
 def _lock_pair(node: ast.stmt) -> tuple[ast.expr, ast.expr] | None:
