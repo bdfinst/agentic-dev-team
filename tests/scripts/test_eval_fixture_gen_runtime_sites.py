@@ -99,6 +99,30 @@ def test_a_duplicate_check_with_nothing_after_it_that_changes_state_is_blocked()
     assert "changes state" in blocked.blocked
 
 
+def test_a_guard_on_an_unknown_key_is_blocked_while_a_repeat_check_stays_a_site():
+    source = (
+        "class Pool:\n"
+        "    def submit(self, key):\n"
+        "        if key in self._seen:\n"
+        "            return False\n"
+        "        self._seen.add(key)\n"
+        "        return True\n"
+        "\n"
+        "    def cancel(self, key):\n"
+        "        if key not in self._seen or key in self._running:\n"
+        "            return False\n"
+        "        self._cancelled.add(key)\n"
+        "        return True\n"
+    )
+
+    by_name = {
+        site.anchors[0]: site for site in sites(runtime.DROP_IDEMPOTENCY_GUARD, source)
+    }
+
+    assert by_name["submit"].blocked is None
+    assert "not a repeat call" in by_name["cancel"].blocked
+
+
 @pytest.mark.parametrize(
     ("literal", "is_blocked"),
     [

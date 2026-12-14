@@ -52,6 +52,7 @@ EXPECTED_CHANGED: dict[str, str] = {
     "lv-react-search-results": "9.2",
     "lv-react-video-player": "9.2",
     "lv-cc-metrics": "9.3",
+    "lv-cc-jobqueue": "9.4",
 }
 
 

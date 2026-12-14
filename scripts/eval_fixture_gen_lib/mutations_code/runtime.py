@@ -1131,6 +1131,16 @@ def _lock_orders(source: _Source) -> list[Rewrite]:
     return sorted(sites, key=lambda site: site.start)
 
 
+def _rejects_unknown_key(test: ast.expr) -> bool:
+    """True when `test` holds a `not in` check against a collection named like a record of past calls."""
+    return any(
+        isinstance(op, ast.NotIn) and _IDEMPOTENCY.search(ast.unparse(right))
+        for compare in ast.walk(test)
+        if isinstance(compare, ast.Compare)
+        for op, right in zip(compare.ops, compare.comparators, strict=True)
+    )
+
+
 def _idempotency_guards(source: _Source) -> list[Rewrite]:
     sites = []
     for node in source.statements(ast.If):
@@ -1155,6 +1165,12 @@ def _idempotency_guards(source: _Source) -> list[Rewrite]:
             site = _blocked(
                 site,
                 "nothing after the check changes state, so a repeat call does no harm",
+            )
+        elif _rejects_unknown_key(node.test):
+            site = _blocked(
+                site,
+                "the guard rejects a key the code does not know, a state check and "
+                "not a repeat call, so a duplicate-check label would misdescribe it",
             )
         sites.append(site)
     return sites
