@@ -32,7 +32,9 @@ CODE_FILE = {
 
 # The sites whose mutant would not give one unambiguous finding, by reason.
 BLOCKED = {
-    ("lv-a11y-spa-router", "a11y-announce-drop", 3): "only feedback the save gives"
+    ("lv-a11y-spa-router", "a11y-announce-drop", 3): "only feedback the save gives",
+    ("lv-a11y-article-blog", "a11y-svg-name-drop", 1): "decorative",
+    ("lv-a11y-article-blog", "a11y-svg-name-drop", 2): "decorative",
 }
 
 
@@ -105,6 +107,13 @@ def test_only_the_declared_sites_are_blocked():
     blocked = {param.values[:3] for param in site_cases(blocked=True)}
 
     assert blocked == set(BLOCKED)
+
+
+def test_the_svg_name_drop_sites_of_the_product_gallery_stay_open():
+    targets = a11y_seeds()["lv-a11y-product-gallery"].targets["a11y-svg-name-drop"]
+
+    assert targets
+    assert [t.blocked for t in targets] == [None] * len(targets)
 
 
 def test_site_text_that_is_not_in_the_seed_exactly_once_is_blocked():
@@ -217,12 +226,13 @@ def grade(entry: dict, finding: dict) -> list[str]:
 
 @pytest.mark.parametrize("defect", a11y.DEFECTS, ids=lambda d: d.name)
 def test_a_label_accepts_each_keyword_and_refuses_a_severity_off_the_contract(defect):
-    seed, targets = next(
-        (s, p.targets[defect.name])
+    seed, index, targets = next(
+        (s, index, p.targets[defect.name])
         for s, p in a11y_seeds().items()
-        if defect.name in p.targets
+        for index, target in enumerate(p.targets.get(defect.name, ()), start=1)
+        if not target.blocked
     )
-    entry = make(seed, defect.name, 1).entry
+    entry = make(seed, defect.name, index).entry
     place = entry["agents"][a11y.A11Y]["expectedFindingIds"][0]["near"]["places"][0]
     wrong = next(
         s for s in ("error", "warning", "suggestion") if s not in defect.severities

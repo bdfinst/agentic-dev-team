@@ -31,8 +31,11 @@ EXPECTED = REPO_ROOT / "evals" / "expected"
 DIGEST_LENGTH = 16
 MAX_REPORTED = 20
 # Seed -> the step that changes its output on purpose. A seed outside this map must
-# not move, and a seed in it must; empty while the generator is only refactored.
-EXPECTED_CHANGED: dict[str, str] = {}
+# not move, and a seed in it must. The stored hashes stay the baseline from before the
+# output-changing steps, so the map grows by one step's seeds after another.
+EXPECTED_CHANGED: dict[str, str] = {
+    "lv-a11y-article-blog": "9.1",
+}
 
 
 def _canonical(value: object) -> object:

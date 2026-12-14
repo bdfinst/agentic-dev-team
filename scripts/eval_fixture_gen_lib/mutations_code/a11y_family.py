@@ -342,7 +342,9 @@ _A11Y_SITES = r"""
 @ a11y-img-alt-drop src="can.jpg" alt="Hand pouring water from a green watering can at the base of a plant" => src="can.jpg"
 @ a11y-img-alt-drop src="harvest.jpg" alt="Wooden bowl heaped with red cherry tomatoes" => src="harvest.jpg"
 @ a11y-svg-name-drop <a href="/guides/herbs"><svg aria-hidden="true" focusable="false" => <a href="/guides/herbs"><svg focusable="false"
+! the icon is decorative and the link text already names the link, so dropping aria-hidden plants no missing-name defect
 @ a11y-svg-name-drop <a href="/guides/compost"><svg aria-hidden="true" focusable="false" => <a href="/guides/compost"><svg focusable="false"
+! the icon is decorative and the link text already names the link, so dropping aria-hidden plants no missing-name defect
 @ a11y-semantic-div <nav aria-label="Related guides"><a href="/guides/peppers">Peppers</a> <a href="/guides/basil">Basil</a></nav> => <div class="related"><a href="/guides/peppers">Peppers</a> <a href="/guides/basil">Basil</a></div>
 @ a11y-semantic-div <aside aria-label="About the author"><p>Dana grows food on a third-floor balcony.</p></aside> => <div class="author-box"><p>Dana grows food on a third-floor balcony.</p></div>
 @ a11y-contrast-low .byline { color: #595959; } => .byline { color: #b0b0b0; }
