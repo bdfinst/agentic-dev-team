@@ -9,7 +9,8 @@ rule, a comment block, a function), and `ExactReplace` refuses any mutant that
 differs from its seed in more than one hunk.
 
 Only waste the text shows plainly is planted: a role preamble, filler, hedging,
-a rule over 200 characters, an ASCII diagram, a procedure that belongs in a
+a rule over 200 characters, an explanation placed before the instructions it
+introduces, an ASCII diagram, a procedure that belongs in a
 skill, a restated rule, a bullet nested past two levels, a list turned into a
 paragraph, more than three examples, a restated command list, commented-out
 code, a tutorial comment, a JSDoc over 15 lines, a copied function. A file

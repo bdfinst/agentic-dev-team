@@ -3,14 +3,17 @@
 `react-reactivity-review`, `vue-reactivity-review` and `angular-reactivity-review`
 plant their defects in `.tsx`, `.vue` and `.ts` seeds. The site-table syntax, the
 one-hunk rule and the blocked-site rule are those of `surface` (read its module
-docstring); this module reuses its parser and `Defect` type and differs in two
-ways. A seed is not Python, so a site's enclosing scope comes from a declaration
-pattern, not an AST, and the clean rename derivative renames every whole-word
-use of an identifier (`RenameIdentifier`) after checking the new name is free.
+docstring); this module parses its tables with `_site_table.parse_table` and takes
+`Defect`, `site_targets` and `rename_target` from `_targets`, and differs in two
+ways. `surface` is only the syntax reference. A seed is not Python, so a site's
+enclosing scope comes from a declaration pattern, not an AST, and the clean rename
+derivative renames every whole-word use of an identifier (`RenameIdentifier`) after
+checking the new name is free.
 
 Site-table syntax is `surface`'s, except that the one-line form separates the old
 and new text with ` ==> `, because the code itself holds `=>`. A one-line form
-with nothing after the separator deletes the text.
+with nothing after the separator deletes the text. `sql_family` and
+`provenance_family` also read their tables with `parse_reactivity_sites`.
 
 Each seed is a clean file under `evals/fixtures/lv-*` that no reactivity rule
 of its lens's contract fires on.

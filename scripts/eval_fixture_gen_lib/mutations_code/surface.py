@@ -11,6 +11,10 @@ with a reason, and the generator refuses it. A site whose text no longer occurs
 exactly once in its seed (the seed drifted) is blocked the same way, so a drifted
 seed fails loudly instead of planting a wrong label.
 
+This module also hosts `parse_surface_sites`, which the a11y, refactor and token
+families use to read their tables, and `site_names`, which the refactor family
+reuses.
+
 Each lens also has two behavior-preserving kinds, a local-variable rename and a
 rewording, that give clean derivatives of the same seeds.
 
@@ -22,6 +26,7 @@ README), then one entry per site::
     ! <reason>                              the site above is blocked
     @ rename <function> <old> <new>         the clean local-variable rename
     @ reword                                the clean rewording (`- `/`+ ` lines)
+    @ reword <old text> => <new text>       the clean rewording, on one line
 
 `lines` makes the old and new text whole lines, so a block with no `+ ` line
 deletes its lines.

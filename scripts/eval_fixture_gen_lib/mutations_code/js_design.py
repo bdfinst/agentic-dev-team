@@ -179,9 +179,9 @@ _ROW_COMPONENT = re.compile(r"^function (\w+Row)\(", re.MULTILINE)
 class Seed:
     """One clean seed: the `code` file, its sites, and its two clean derivatives.
 
-    A site is `(defect, file, old lines, new lines)`; a site table row for the
-    main file leaves `file` as None. Texts are whole lines without the final
-    newline. `rename` and `reword` are `(old lines, new lines)`.
+    A site is `(defect, file, old lines, new lines)`; a row for the main file omits
+    `file`, and the seed's code file is used. Texts are whole lines without the
+    final newline. `rename` and `reword` are `(old lines, new lines)`.
     """
 
     stem: str

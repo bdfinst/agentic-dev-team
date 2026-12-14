@@ -14,9 +14,10 @@ one hunk. The kinds, each tied to a rule the lens contract names:
 - `ro-deep-nesting`: flat guard clauses of a loop nested into one another.
 
 The site-table syntax, the one-hunk rule and the blocked-site rule are those of
-`surface` (read its module docstring); this module reuses its parser, `Defect`
-and `TableSite`. `ro-rename-local` and `ro-reword-docstring` give clean
-derivatives of the same seeds.
+`surface` (read its module docstring); this module reuses
+`surface.parse_surface_sites` and `surface.site_names`, and takes `Defect` and
+`site_targets` from `_targets` and `TableSite` from `_site_table`. `ro-rename-local`
+and `ro-reword-docstring` give clean derivatives of the same seeds.
 """
 
 from __future__ import annotations

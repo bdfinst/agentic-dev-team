@@ -1048,7 +1048,8 @@ def _blocking_get_after(source: _Source, node: ast.stmt) -> bool:
     """True when the function calls a bare `.get()` after `node`, which blocks until a worker puts.
 
     A `.get()` under an `if` that tests `.empty()` takes a value already queued, so it
-    does not wait on a worker.
+    does not wait on a worker. `_under_emptiness_check` ignores the test's polarity and
+    which queue it names, so any `.get()` under any `.empty()` test counts as non-blocking.
     """
     function = source.function_of(node)
     return function is not None and any(
@@ -1064,7 +1065,11 @@ def _blocking_get_after(source: _Source, node: ast.stmt) -> bool:
 
 
 def _under_emptiness_check(source: _Source, node: ast.AST) -> bool:
-    """True when an enclosing `if` tests a `.empty()` call."""
+    """True when an enclosing `if` tests a `.empty()` call.
+
+    The check ignores the test's polarity and which queue `.empty()` is called on, so
+    it treats any `.get()` under an `if` that tests any `.empty()` as non-blocking.
+    """
     while node in source.parents:
         node = source.parents[node]
         if isinstance(node, ast.If) and any(
