@@ -31,13 +31,11 @@ from ..core import (
 from ._edit import (
     FINDING_TEXT_FIELDS,
     ExactReplace,
-    finding_ids,
-    make_target,
     require_fixtures_dir,
 )
 from ._site_table import SeedSpec, TableSite
 from ._sites import line_of
-from ._targets import Defect, changed_line
+from ._targets import Defect, site_targets
 from .surface import parse_sites
 
 A11Y = "a11y-review"
@@ -168,29 +166,11 @@ def defect_targets(
     defect: Defect, path: str, text: str, sites: list[TableSite]
 ) -> tuple[Target, ...]:
     """One target per site: the finding id names the file and the line of the site."""
-    lines = [changed_line(text, site) for site in sites]
-    ids = finding_ids(defect.name, path, lines)
-    targets = []
-    for site, line, finding_id in zip(sites, lines, ids, strict=True):
-        found = text.count(site.old)
-        reason = site.blocked or (
-            None
-            if found == 1
-            else f"{path} has {found} occurrences of the site text, not one"
-        )
-        targets.append(
-            make_target(
-                f"{defect.summary} at {path} line {line}",
-                (ExactReplace(path, site.old, site.new),),
-                blocked=reason,
-                finding_id=finding_id,
-                keywords=tuple(defect.keywords.split("|")),
-                severities=defect.severities,
-                text_fields=FINDING_TEXT_FIELDS,
-                provenance=defect.provenance,
-            )
-        )
-    return tuple(targets)
+    return site_targets(
+        defect,
+        [(path, text, site) for site in sites],
+        text_fields=FINDING_TEXT_FIELDS,
+    )
 
 
 def seed_profile(
