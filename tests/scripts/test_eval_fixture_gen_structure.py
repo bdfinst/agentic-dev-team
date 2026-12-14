@@ -7,7 +7,8 @@ from pathlib import Path
 
 import ab_harness_path  # noqa: F401  (puts scripts/ and scripts/lib on sys.path)
 import pytest
-from eval_fixture_gen_lib.mutations_code import _targets
+from eval_fixture_gen_lib.mutations_code import _targets, reactivity, sql_family
+from eval_fixture_gen_lib.mutations_code._site_table import TableSite
 
 MUTATIONS_DIR = Path(_targets.__file__).parent
 SINGLE_FILE_FAMILIES = (
@@ -68,3 +69,36 @@ def test_the_scan_finds_a_copy_of_the_occurrence_rule():
     )
 
     assert len(_copies_of_the_kernel_rules(copy)) == 2
+
+
+# --- each family's hook reaches the names of its targets ---
+
+
+def test_reactivity_names_are_the_scope_above_each_site():
+    text = "function Counter() {\n  go(a);\n}\nfunction Total() {\n  go(b);\n}\n"
+    sites = [TableSite("go(a)", "stop(a)"), TableSite("go(b)", "stop(b)")]
+    defect = reactivity.DEFECT_BY_NAME["react-missing-dep"]
+
+    first, second = reactivity.defect_targets(defect, "Seed.tsx", text, sites)
+
+    assert first.near.names == reactivity.scope_names(text, 2) != ()
+    assert second.near.names == reactivity.scope_names(text, 5) != ()
+    assert first.near.names != second.near.names
+
+
+def test_sql_names_are_the_table_of_the_statement_holding_each_site():
+    text = (
+        "UPDATE orders SET status = 'x'\n"
+        "WHERE id = 1;\n"
+        "\n"
+        "DELETE FROM refunds\n"
+        "WHERE id = 2;\n"
+    )
+    sites = [TableSite("id = 1", "id = 3"), TableSite("id = 2", "id = 4")]
+    defect = sql_family.DEFECT_BY_NAME["sql-select-star"]
+
+    first, second = sql_family.defect_targets(defect, "seed.sql", text, sites)
+
+    assert first.near.names == sql_family.statement_tables(text, 2) != ()
+    assert second.near.names == sql_family.statement_tables(text, 5) != ()
+    assert first.near.names != second.near.names
