@@ -20,7 +20,7 @@ import re
 import tokenize
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 
 from ..core import (
@@ -313,15 +313,7 @@ def _raise_guards(source: _Source) -> list[Rewrite]:
 
 
 def _blocked(site: Rewrite, reason: str) -> Rewrite:
-    return Rewrite(
-        site.line,
-        site.start,
-        site.end,
-        site.replacement,
-        site.summary,
-        site.anchors,
-        reason,
-    )
+    return replace(site, blocked=reason)
 
 
 def _dropped_assignments(source: _Source) -> list[Rewrite]:

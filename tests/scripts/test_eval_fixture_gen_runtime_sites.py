@@ -7,6 +7,7 @@ it reaches a corpus.
 
 from __future__ import annotations
 
+import dataclasses
 import sys
 
 import ab_harness_path  # noqa: F401  (puts scripts/ on sys.path first)
@@ -248,3 +249,17 @@ def test_the_sample_gauges_wait_in_the_metrics_seed_is_a_site():
     ]
 
     assert [t.blocked for t in targets] == [None]
+
+
+@dataclasses.dataclass(frozen=True)
+class _TaggedRewrite(runtime.Rewrite):
+    tag: str = ""
+
+
+def test_blocking_a_site_sets_the_reason_and_keeps_every_other_field():
+    site = _TaggedRewrite(3, 10, 20, "new", "a summary", ("name",), None, tag="kept")
+
+    blocked = runtime._blocked(site, "because")
+
+    assert blocked.blocked == "because"
+    assert dataclasses.replace(blocked, blocked=None) == site
