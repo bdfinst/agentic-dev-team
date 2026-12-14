@@ -1,4 +1,5 @@
-"""signal_preflight reports a change-history signal only inside its 90-day window."""
+"""signal_preflight: change-history signals inside the 90-day window, the preflight
+case and report, clone setup and cleanup, and the CLI."""
 
 from __future__ import annotations
 
@@ -26,11 +27,16 @@ COMMITS_PAST_THE_CHURN_LIMIT = 6
 DAYS_BEFORE_NOW_OF_THE_NEWEST_COMMIT = 10
 # `_bug_repo` timeline, in days before `now`: a seed commit, then the fix
 # commits, then one commit per bug, `BUG_COMMIT_GAP_DAYS` apart. Everything is
-# older than the 90-day live window, and the fix commits sit inside the window
-# that ends at the first bug's parent, so only the as-of clock fires.
+# older than the 90-day live window. The as-of window ends at a bug's parent
+# commit; the newest fix commit is the first bug's parent, so it sits on that
+# window's inclusive boundary, and only the as-of clock fires.
 SEED_COMMIT_AGE_DAYS = 400
 NEWEST_FIX_COMMIT_AGE_DAYS = 295
 BUG_COMMIT_GAP_DAYS = 2
+# The git shim hangs far longer than the clone timeout, so the timeout does the
+# killing, and the timeout leaves the shim time to create its partial clone.
+SHIM_HANG_SECONDS = 30
+SHORT_CLONE_TIMEOUT_SECONDS = 2
 
 
 def _add_fix_history(repo: Path, now: float, newest_age_days: int) -> None:
@@ -90,7 +96,7 @@ def _git(repo: Path, *args: str) -> None:
 
 def _bug_repo(repo: Path, now: float, bugs: dict[str, str]) -> Path:
     """A project repo: a seed commit, the fix history, then one commit per bug
-    touching the file named for it, tagged `Bug-<id>` (the dataset's fix tag)."""
+    touching the file the `bugs` dict maps it to, tagged `Bug-<id>` (the dataset's fix tag)."""
     init_git_repo(repo)
     commit_file_at(repo, "a.js", "one\n", now - SEED_COMMIT_AGE_DAYS * DAY)
     _add_fix_history(repo, now, NEWEST_FIX_COMMIT_AGE_DAYS)
@@ -152,38 +158,50 @@ def test_ensure_clone_reuses_an_existing_clone(tmp_path: Path) -> None:
     assert (clone_dir / ".git").is_dir()
 
 
-def _hanging_git_on_path(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def _hanging_git_on_path(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     """A `git` that, like a clone killed mid-way, creates the destination's
-    `.git` and then hangs until the clone timeout kills it."""
+    `.git`, then hangs until the clone timeout kills it. Returns the marker file
+    the shim writes once the partial clone exists, so a test can tell that the
+    cleanup had something to clean."""
     shim_dir = tmp_path / "shim"
     shim_dir.mkdir()
+    marker = tmp_path / "partial-clone-created"
     shim = shim_dir / "git"
     shim.write_text(
-        '#!/bin/sh\nfor dest; do :; done\nmkdir -p "$dest/.git/objects"\nexec sleep 30\n'
+        "#!/bin/sh\n"
+        "for dest; do :; done\n"
+        'mkdir -p "$dest/.git/objects"\n'
+        f'touch "{marker}"\n'
+        f"exec sleep {SHIM_HANG_SECONDS}\n"
     )
     shim.chmod(0o755)
     monkeypatch.setenv("PATH", f"{shim_dir}{os.pathsep}{os.environ['PATH']}")
-    monkeypatch.setattr(signal_preflight, "CLONE_TIMEOUT_SECONDS", 1)
+    monkeypatch.setattr(
+        signal_preflight, "CLONE_TIMEOUT_SECONDS", SHORT_CLONE_TIMEOUT_SECONDS
+    )
+    return marker
 
 
 def test_a_clone_killed_by_the_timeout_leaves_no_partial_clone_behind(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    _hanging_git_on_path(monkeypatch, tmp_path)
+    partial_clone_marker = _hanging_git_on_path(monkeypatch, tmp_path)
     clone_dir = tmp_path / "clone"
     with pytest.raises(subprocess.TimeoutExpired):
         signal_preflight.ensure_clone("unused-url", clone_dir)
+    assert partial_clone_marker.exists()
     assert not clone_dir.exists()
 
 
 def test_a_clone_killed_by_the_timeout_keeps_the_empty_directory_the_caller_supplied(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    _hanging_git_on_path(monkeypatch, tmp_path)
+    partial_clone_marker = _hanging_git_on_path(monkeypatch, tmp_path)
     clone_dir = tmp_path / "mine"
     clone_dir.mkdir()
     with pytest.raises(subprocess.TimeoutExpired):
         signal_preflight.ensure_clone("unused-url", clone_dir)
+    assert partial_clone_marker.exists()
     assert list(clone_dir.iterdir()) == []
 
 
@@ -196,16 +214,7 @@ def test_a_clone_that_fails_outright_leaves_the_destination_as_it_found_it(
     assert not clone_dir.exists()
 
 
-def test_helper_removes_a_directory_the_clone_created(
-    tmp_path: Path,
-) -> None:
-    clone_dir = tmp_path / "clone"
-    (clone_dir / ".git" / "objects").mkdir(parents=True)
-    signal_preflight._remove_partial_clone(clone_dir, should_keep_directory=False)
-    assert not clone_dir.exists()
-
-
-def test_helper_empties_but_keeps_a_supplied_directory_without_following_symlinks(
+def test_remove_partial_clone_empties_a_supplied_directory_without_following_symlinks(
     tmp_path: Path,
 ) -> None:
     clone_dir = tmp_path / "mine"
@@ -297,7 +306,7 @@ def test_main_preflights_only_the_requested_bugs_and_prints_the_report(
     assert signal_preflight.main(argv) == 0
     report = capsys.readouterr().out
     assert "2 | 1 | - | churn,fix-churn" in report
-    assert "no recognized source files" not in report
+    assert signal_preflight.NO_SOURCE_FILES_REASON not in report
     assert "cases: 1; fire live: 0; fire as-of: 1" in report
 
 
@@ -305,7 +314,8 @@ def test_main_exits_2_when_the_project_has_no_cases(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     argv = ["--dataset", "bugsjs", "--project", "Express"]
-    status = signal_preflight.main([*argv, "--bugsjs-home", str(tmp_path)])
+    home = _bugsjs_home(tmp_path / "home", "https://example.invalid/x.git", [])
+    status = signal_preflight.main([*argv, "--bugsjs-home", str(home)])
     assert status == 2
     assert "no cases found" in capsys.readouterr().err
 
