@@ -25,9 +25,9 @@ from _repo_root import REPO_ROOT
 FIXTURES = REPO_ROOT / "evals" / "fixtures"
 EXPECTED = REPO_ROOT / "evals" / "expected"
 AGENTS = REPO_ROOT / "plugins" / "dev-team" / "agents"
-LENS = refactor.LENS
+LENS = refactor.REFACTOR
 SEED_COUNT = 8
-CLEAN_KINDS = {refactor.RENAME_LOCAL, refactor.REWORD}
+CLEAN_KINDS = set(refactor.CLEAN_KINDS)
 CODE_FILE = {
     spec.stem: spec.code
     for spec in refactor.parse_surface_sites(refactor._REFACTOR_SITES)

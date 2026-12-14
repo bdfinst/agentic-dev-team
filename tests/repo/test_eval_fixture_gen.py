@@ -2255,7 +2255,7 @@ def test_the_real_corpus_holds_generated_fixtures_from_every_clean_seed() -> Non
             for spec in surface.parse_surface_sites(table)
         }
         | {spec.stem for spec in surface.parse_surface_sites(a11y_family._A11Y_SITES)}
-        | set(provenance_family.seed_specs())
+        | set(provenance_family.seed_specs(provenance_family._PROVENANCE_SITES))
         | {spec.stem for spec in surface.parse_surface_sites(token_sites.TOKEN_SITES)}
         | {
             spec.stem

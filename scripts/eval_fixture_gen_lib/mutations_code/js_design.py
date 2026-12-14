@@ -233,7 +233,7 @@ def site_places(
     return ()
 
 
-def labelled_line(text: str, site: TableSite, start: int) -> int:
+def diffed_edit_line(text: str, site: TableSite, start: int) -> int:
     """The seed line the site's edit changes, as a line diff places it.
 
     An edit that inserts lines is on the line they push down, which a line diff
@@ -250,7 +250,7 @@ def labelled_line(text: str, site: TableSite, start: int) -> int:
 
 def _site_line(text: str, site: TableSite) -> int:
     """The line the site's finding id names: its changed line, settled by a line diff."""
-    return labelled_line(text, site, changed_line(text, site))
+    return diffed_edit_line(text, site, changed_line(text, site))
 
 
 def defect_targets(

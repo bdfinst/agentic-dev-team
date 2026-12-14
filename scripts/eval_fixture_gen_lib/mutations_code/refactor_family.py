@@ -41,9 +41,10 @@ from ._sites import line_of
 from ._targets import ERROR_OR_WARNING, WARNING_OR_SUGGESTION, Defect, site_targets
 from .surface import parse_surface_sites, site_names
 
-LENS = "refactor-opportunity-review"
+REFACTOR = "refactor-opportunity-review"
 RENAME_LOCAL = "ro-rename-local"
 REWORD = "ro-reword-docstring"
+CLEAN_KINDS = (RENAME_LOCAL, REWORD)
 
 
 _CRITICAL = "Critical (fix now)"
@@ -52,7 +53,7 @@ _PLATFORM = "Use the platform (suggestion)"
 
 
 def _defect(name, summary, keywords, section, severities) -> Defect:
-    return Defect(name, LENS, summary, keywords, severities, section)
+    return Defect(name, REFACTOR, summary, keywords, severities, section)
 
 
 DEFECTS = (
@@ -163,14 +164,14 @@ def seed_profile(
             edits=(ExactReplace(spec.code, reword.old, reword.new),),
         ),
     )
-    return SeedProfile(spec.stem, LENS, targets, verdicts=(None, None))
+    return SeedProfile(spec.stem, REFACTOR, targets, verdicts=(None, None))
 
 
-def register_lens(table: str) -> None:
+def register_refactor(table: str) -> None:
     for defect in DEFECTS:
         register_mutation(MutationKind(defect.name, "site"))
-    register_mutation(MutationKind(RENAME_LOCAL, "derivative", indexed=False))
-    register_mutation(MutationKind(REWORD, "derivative", indexed=False))
+    for kind in CLEAN_KINDS:
+        register_mutation(MutationKind(kind, "derivative", indexed=False))
     for spec in parse_surface_sites(table, "refactor_family"):
         if (profile := seed_profile(spec)) is not None:
             register_seed(profile)
@@ -725,6 +726,13 @@ _REFACTOR_SITES = r'''
 @ reword """Maintenance planning for a vehicle fleet: service intervals, due dates and downtime.""" => """Maintenance planning for a vehicle fleet: service intervals, due dates and time out of service."""
 '''
 
-register_lens(_REFACTOR_SITES)
+register_refactor(_REFACTOR_SITES)
 
-__all__ = ["DEFECTS", "LENS", "RENAME_LOCAL", "REWORD", "seed_profile"]
+__all__ = [
+    "CLEAN_KINDS",
+    "DEFECTS",
+    "REFACTOR",
+    "RENAME_LOCAL",
+    "REWORD",
+    "seed_profile",
+]

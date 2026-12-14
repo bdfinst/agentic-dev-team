@@ -69,8 +69,8 @@ def test_a_site_changes_one_hunk_of_the_seed_file_at_its_labelled_line(
     )
 
     assert problems == []
-    block = generated.entry["agents"][tf.TOKEN]
-    assert not grading_spec(tf.TOKEN, generated.entry).expects_no_finding
+    block = generated.entry["agents"][tf.TOKEN_EFFICIENCY]
+    assert not grading_spec(tf.TOKEN_EFFICIENCY, generated.entry).expects_no_finding
     assert [f["id"] for f in block["expectedFindingIds"]] == [target.finding_id]
     assert DEFECT_BY_NAME[kind].provenance in block["_calibration"]["note"]
 
@@ -149,7 +149,7 @@ def test_a_reworded_derivative_grades_clean_and_changes_one_file(seed, kind):
     before = load_tree(FIXTURES / seed)
     code = CODE_FILE[seed]
 
-    assert grading_spec(tf.TOKEN, generated.entry).expects_no_finding
+    assert grading_spec(tf.TOKEN_EFFICIENCY, generated.entry).expects_no_finding
     assert [p for p in generated.tree if generated.tree[p] != before[p]] == [code]
 
 
@@ -159,7 +159,7 @@ def test_every_declared_seed_is_registered_with_a_clean_expected_entry():
     assert len(token_seeds()) == SEED_COUNT
     for stem in token_seeds():
         entry = json.loads((EXPECTED / f"{stem}.json").read_text(encoding="utf-8"))
-        assert grading_spec(tf.TOKEN, entry).expects_no_finding
+        assert grading_spec(tf.TOKEN_EFFICIENCY, entry).expects_no_finding
 
 
 def test_a_finding_id_names_one_site_of_one_seed():
@@ -175,7 +175,7 @@ def test_a_finding_id_names_one_site_of_one_seed():
 
 @pytest.mark.parametrize("defect", DEFECTS, ids=lambda d: d.name)
 def test_a_defect_cites_a_contract_heading_that_exists(defect):
-    assert defect.section in agent_headings(tf.TOKEN)
+    assert defect.section in agent_headings(tf.TOKEN_EFFICIENCY)
 
 
 BLOCKED_SITES = {
@@ -210,7 +210,7 @@ def test_site_text_that_is_not_in_the_seed_exactly_once_is_blocked():
 def test_the_real_corpus_meets_the_lens_validation_minimums():
     rows = coverage(AGENTS, EXPECTED, FIXTURES, LENS_VALIDATION_PROFILE, benchmark=())
 
-    (row,) = [r for r in rows if r.agent == tf.TOKEN]
+    (row,) = [r for r in rows if r.agent == tf.TOKEN_EFFICIENCY]
 
     assert row.gap_lines(LENS_VALIDATION_PROFILE) == []
 
@@ -299,7 +299,7 @@ def test_diff_hunks_is_empty_for_a_site_that_changes_nothing():
 
 # --- the catalog module holds registration only ---
 
-CATALOG_NAMES = {"TOKEN", "_defect", "register_token"}
+CATALOG_NAMES = {"TOKEN_EFFICIENCY", "_defect", "register_token"}
 
 
 def top_level_names(path) -> set[str]:

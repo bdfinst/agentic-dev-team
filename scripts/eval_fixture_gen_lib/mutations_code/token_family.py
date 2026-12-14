@@ -11,11 +11,11 @@ from ._targets import WARNING_OR_SUGGESTION, Defect
 from .surface import parse_surface_sites
 from .token_sites import CLEAN_KINDS, DEFECT_ROWS, TOKEN_SITES, seed_profile
 
-TOKEN = "token-efficiency-review"
+TOKEN_EFFICIENCY = "token-efficiency-review"
 
 
 def _defect(name, summary, keywords, section, severities=WARNING_OR_SUGGESTION):
-    return Defect(name, TOKEN, summary, keywords, severities, section)
+    return Defect(name, TOKEN_EFFICIENCY, summary, keywords, severities, section)
 
 
 def register_token(table: str) -> None:
@@ -25,7 +25,7 @@ def register_token(table: str) -> None:
     for kind in CLEAN_KINDS:
         register_mutation(MutationKind(kind, "derivative", indexed=False))
     for spec in parse_surface_sites(table, "token_family"):
-        if (profile := seed_profile(spec, TOKEN, defects)) is not None:
+        if (profile := seed_profile(spec, TOKEN_EFFICIENCY, defects)) is not None:
             register_seed(profile)
 
 

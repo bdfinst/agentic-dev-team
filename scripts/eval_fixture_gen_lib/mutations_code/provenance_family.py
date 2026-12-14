@@ -51,7 +51,7 @@ from ._targets import (
 )
 from .reactivity import parse_reactivity_sites
 
-PROVENANCE = "ai-provenance-review"
+AI_PROVENANCE = "ai-provenance-review"
 RENAME_LOCAL = "prov-rename-local"
 REWORD = "prov-reword-comment"
 CLEAN_KINDS = (RENAME_LOCAL, REWORD)
@@ -61,7 +61,7 @@ _RISK = "Regeneration-risk candidates"
 
 
 def _defect(name, summary, keywords, section, severities) -> Defect:
-    return Defect(name, PROVENANCE, summary, keywords, severities, section)
+    return Defect(name, AI_PROVENANCE, summary, keywords, severities, section)
 
 
 DEFECTS = (
@@ -168,7 +168,7 @@ def seed_profile(
                 ),
             )
     return SeedProfile(
-        stem=stem, agent=PROVENANCE, targets=targets, verdicts=(None, None)
+        stem=stem, agent=AI_PROVENANCE, targets=targets, verdicts=(None, None)
     )
 
 
@@ -176,20 +176,20 @@ def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8") if path.is_file() else ""
 
 
-def seed_specs() -> dict[str, list[SeedSpec]]:
-    """The specs of `_PROVENANCE_SITES`, grouped by seed stem."""
+def seed_specs(table: str) -> dict[str, list[SeedSpec]]:
+    """The specs of a provenance site table, grouped by seed stem."""
     grouped: dict[str, list[SeedSpec]] = {}
-    for spec in parse_reactivity_sites(_PROVENANCE_SITES, "provenance_family"):
+    for spec in parse_reactivity_sites(table, "provenance_family"):
         grouped.setdefault(spec.stem, []).append(spec)
     return grouped
 
 
-def register_provenance() -> None:
+def register_provenance(table: str) -> None:
     for defect in DEFECTS:
         register_mutation(MutationKind(defect.name, "site"))
     for kind in CLEAN_KINDS:
         register_mutation(MutationKind(kind, "derivative", indexed=False))
-    for specs in seed_specs().values():
+    for specs in seed_specs(table).values():
         if (profile := seed_profile(specs)) is not None:
             register_seed(profile)
 
@@ -508,4 +508,4 @@ _PROVENANCE_SITES = r"""
 - # Rule CX4: the finance team's sample order, used by every worked example.
 """
 
-register_provenance()
+register_provenance(_PROVENANCE_SITES)
