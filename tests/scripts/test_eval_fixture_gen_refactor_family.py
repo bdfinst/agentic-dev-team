@@ -16,7 +16,7 @@ from _label_checks import agent_headings, label_problems
 from eval_fixture_coverage import LENS_VALIDATION_PROFILE, coverage
 from eval_fixture_gen_lib.core import SEEDS, MutationError, generate, load_tree
 from eval_fixture_gen_lib.mutations_code import refactor_family as refactor
-from eval_fixture_gen_lib.mutations_code._site_table import TableSite
+from eval_fixture_gen_lib.mutations_code._site_table import SeedSpec, TableSite
 from eval_graders.finding_ids import grade_finding_ids
 from lens_validation.case_grading import grading_spec
 
@@ -292,3 +292,35 @@ def test_the_gate_fails_when_the_generated_cases_are_missing(tmp_path):
     (row,) = [row for row in rows if row.agent == LENS]
 
     assert row.gap_lines(LENS_VALIDATION_PROFILE)
+
+
+# --- a seed names at least one of the two clean edits ---
+
+SEED_TEXT = "def total(items):\n    # sum the items\n    return sum(items)\n"
+RENAME_ROW = ("total", "items", "values")
+REWORD_ROW = TableSite("# sum the items", "# add the items up")
+
+
+def _seed_with(tmp_path, **rows):
+    (tmp_path / "lv-ro-probe").mkdir()
+    (tmp_path / "lv-ro-probe" / "probe.py").write_text(SEED_TEXT, encoding="utf-8")
+    spec = SeedSpec("lv-ro-probe", "probe.py", None, **rows)
+    return refactor.seed_profile(spec, tmp_path)
+
+
+def test_a_seed_with_neither_a_rename_nor_a_reword_row_is_refused_by_name(tmp_path):
+    with pytest.raises(ValueError, match="lv-ro-probe"):
+        _seed_with(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("rows", "kind"),
+    [
+        ({"rename": RENAME_ROW}, refactor.RENAME_LOCAL),
+        ({"reword": REWORD_ROW}, refactor.REWORD),
+    ],
+)
+def test_a_seed_with_only_one_of_the_two_rows_builds_that_edit(tmp_path, rows, kind):
+    profile = _seed_with(tmp_path, **rows)
+
+    assert set(profile.targets) == {kind}

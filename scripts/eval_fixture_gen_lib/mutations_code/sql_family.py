@@ -37,7 +37,7 @@ from ._edit import (
     anchor_names,
     require_fixtures_dir,
 )
-from ._site_table import TableSite
+from ._site_table import SeedSpec, TableSite
 from ._sites import line_of
 from ._targets import ERROR, WARNING, Defect, rename_target, site_targets
 from .reactivity import parse_reactivity_sites
@@ -206,7 +206,9 @@ def defect_targets(
     )
 
 
-def seed_profile(spec, fixtures_dir: Path | None = None) -> SeedProfile | None:
+def seed_profile(
+    spec: SeedSpec, fixtures_dir: Path | None = None
+) -> SeedProfile | None:
     """The profile for a seed, or None when its fixture is not on disk."""
     fixtures_dir = fixtures_dir or require_fixtures_dir()
     path = fixtures_dir / spec.stem / spec.code

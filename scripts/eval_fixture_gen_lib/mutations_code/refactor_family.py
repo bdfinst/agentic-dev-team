@@ -140,7 +140,15 @@ def defect_targets(
 def seed_profile(
     spec: SeedSpec, fixtures_dir: Path | None = None
 ) -> SeedProfile | None:
-    """The profile for a seed, or None when its fixture is not on disk."""
+    """The profile for a seed, or None when its fixture is not on disk.
+
+    Raises `ValueError` when the seed has neither an `@ rename` nor an `@ reword`
+    row, since it would then offer no clean edit.
+    """
+    if not (spec.rename or spec.reword):
+        raise ValueError(
+            f"refactor seed {spec.stem!r} has neither an `@ rename` nor an `@ reword` row"
+        )
     fixtures_dir = fixtures_dir or require_fixtures_dir()
     path = fixtures_dir / spec.stem / spec.code
     if not path.is_file():
@@ -150,20 +158,22 @@ def seed_profile(
         kind: defect_targets(DEFECT_BY_NAME[kind], spec.code, text, sites)
         for kind, sites in spec.sites.items()
     }
-    function, old, new = spec.rename
-    targets[RENAME_LOCAL] = (
-        Target(
-            f"local `{old}` of {function} renamed to `{new}`",
-            edits=(RenameLocal(spec.code, function, old, new),),
-        ),
-    )
-    reword = spec.reword
-    targets[REWORD] = (
-        Target(
-            f"wording of {spec.code} line {line_of(text, reword.old)} changed, meaning kept",
-            edits=(ExactReplace(spec.code, reword.old, reword.new),),
-        ),
-    )
+    if spec.rename:
+        function, old, new = spec.rename
+        targets[RENAME_LOCAL] = (
+            Target(
+                f"local `{old}` of {function} renamed to `{new}`",
+                edits=(RenameLocal(spec.code, function, old, new),),
+            ),
+        )
+    if spec.reword:
+        reword = spec.reword
+        targets[REWORD] = (
+            Target(
+                f"wording of {spec.code} line {line_of(text, reword.old)} changed, meaning kept",
+                edits=(ExactReplace(spec.code, reword.old, reword.new),),
+            ),
+        )
     return SeedProfile(spec.stem, REFACTOR, targets, verdicts=(None, None))
 
 
