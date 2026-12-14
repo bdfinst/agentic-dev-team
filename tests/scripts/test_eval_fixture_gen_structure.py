@@ -7,8 +7,15 @@ from pathlib import Path
 
 import ab_harness_path  # noqa: F401  (puts scripts/ and scripts/lib on sys.path)
 import pytest
-from eval_fixture_gen_lib.mutations_code import _targets, reactivity, sql_family
+from eval_fixture_gen_lib.mutations_code import (
+    _targets,
+    reactivity,
+    refactor_family,
+    sql_family,
+    surface,
+)
 from eval_fixture_gen_lib.mutations_code._site_table import TableSite
+from eval_fixture_gen_lib.mutations_code._targets import Defect
 
 MUTATIONS_DIR = Path(_targets.__file__).parent
 SINGLE_FILE_FAMILIES = (
@@ -101,4 +108,79 @@ def test_sql_names_are_the_table_of_the_statement_holding_each_site():
 
     assert first.near.names == sql_family.statement_tables(text, 2) != ()
     assert second.near.names == sql_family.statement_tables(text, 5) != ()
+    assert first.near.names != second.near.names
+
+
+TWO_FUNCTIONS = (
+    "def alpha(rows):\n    return sum(rows)\n\ndef beta(rows):\n    return len(rows)\n"
+)
+TWO_SITES = [
+    TableSite("sum(rows)", "max(rows)"),
+    TableSite("len(rows)", "min(rows)"),
+]
+
+
+def test_surface_names_are_the_function_holding_each_site_in_a_python_file():
+    defect = Defect(
+        "doc-test", surface.DOC, "a test defect", "kernel", ("error",), "Detect"
+    )
+
+    first, second = surface.defect_targets(defect, "mod.py", TWO_FUNCTIONS, TWO_SITES)
+
+    assert (
+        first.near.names
+        == surface.site_names("mod.py", TWO_FUNCTIONS, TWO_SITES[0], 2)
+        != ()
+    )
+    assert (
+        second.near.names
+        == surface.site_names("mod.py", TWO_FUNCTIONS, TWO_SITES[1], 5)
+        != ()
+    )
+    assert first.near.names != second.near.names
+
+
+def test_surface_names_in_a_readme_are_the_functions_the_site_calls():
+    defect = Defect(
+        "doc-test", surface.DOC, "a test defect", "kernel", ("error",), "Detect"
+    )
+    text = "Call fetch_rows(page) to read a page.\n"
+    site = TableSite("fetch_rows(page)", "fetch_all(page)")
+
+    (target,) = surface.defect_targets(defect, "README.md", text, [site])
+
+    assert target.near.names == surface.site_names("README.md", text, site, 1) != ()
+
+
+def test_surface_blocks_a_python_mutant_that_does_not_parse_but_not_a_readme_one():
+    defect = Defect(
+        "doc-test", surface.DOC, "a test defect", "kernel", ("error",), "Detect"
+    )
+    text = "x = sum(rows)\n"
+    site = TableSite("sum(rows)", "sum(rows")
+
+    (python,) = surface.defect_targets(defect, "mod.py", text, [site])
+    (readme,) = surface.defect_targets(defect, "README.md", text, [site])
+
+    assert "does not parse" in python.blocked
+    assert readme.blocked is None
+
+
+def test_refactor_names_are_the_function_holding_each_site():
+    defect = refactor_family.DEFECT_BY_NAME["ro-reinvented-sum"]
+
+    first, second = refactor_family.defect_targets(
+        defect, "seed.py", TWO_FUNCTIONS, TWO_SITES
+    )
+
+    assert (
+        first.near.names
+        == surface.site_names("seed.py", TWO_FUNCTIONS, TWO_SITES[0], 2)
+        != ()
+    )
+    assert (
+        second.near.names
+        == surface.site_names("seed.py", TWO_FUNCTIONS, TWO_SITES[1], 5)
+        != ()
+    )
     assert first.near.names != second.near.names

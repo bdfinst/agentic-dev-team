@@ -45,14 +45,11 @@ from ._edit import (
     ExactReplace,
     RenameLocal,
     anchor_names,
-    finding_ids,
-    make_target,
-    mutant_hazard,
     require_fixtures_dir,
 )
 from ._site_table import SeedSpec, TableSite
 from ._sites import line_of, parse_or_none, scope_at
-from ._targets import Defect, changed_line
+from ._targets import Defect, site_targets
 
 SECURITY = "security-review"
 DOC = "doc-review"
@@ -348,32 +345,13 @@ def defect_targets(
     defect: Defect, path: str, text: str, sites: list[TableSite]
 ) -> tuple[Target, ...]:
     """One target per site: the finding id names the file and the line of the site."""
-    lines = [changed_line(text, site) for site in sites]
-    ids = finding_ids(defect.name, path, lines)
-    targets = []
-    for site, line, finding_id in zip(sites, lines, ids, strict=True):
-        found = text.count(site.old)
-        reason = site.blocked or (
-            None
-            if found == 1
-            else f"{path} has {found} occurrences of the site text, not one"
-        )
-        if reason is None and path.endswith(".py"):
-            reason = mutant_hazard(text, text.replace(site.old, site.new))
-        targets.append(
-            make_target(
-                f"{defect.summary} at {path} line {line}",
-                (ExactReplace(path, site.old, site.new),),
-                blocked=reason,
-                finding_id=finding_id,
-                keywords=tuple(defect.keywords.split("|")),
-                severities=defect.severities,
-                text_fields=_TEXT_FIELDS[defect.lens],
-                provenance=defect.provenance,
-                names=site_names(path, text, site, line),
-            )
-        )
-    return tuple(targets)
+    return site_targets(
+        defect,
+        [(path, text, site) for site in sites],
+        text_fields=_TEXT_FIELDS[defect.lens],
+        names=site_names,
+        hazard=True,
+    )
 
 
 def seed_profile(
