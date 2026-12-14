@@ -1689,11 +1689,20 @@ _CORPUS: tuple[tuple[str, str, str, tuple[tuple[str, str, str], ...]], ...] = (
 
 def _register_corpus() -> None:
     fixtures = require_fixtures_dir()
+    missing = [
+        fixtures / stem / filename
+        for stem, _, filename, _ in _CORPUS
+        if not (fixtures / stem / filename).is_file()
+    ]
+    if missing:
+        raise ValueError(
+            "runtime._CORPUS names seed files that do not exist: "
+            + ", ".join(str(path) for path in missing)
+            + "; add the fixture or remove its row from the table"
+        )
     for stem, lens, filename, renames in _CORPUS:
-        seed = fixtures / stem / filename
-        if seed.is_file():
-            source = seed.read_text(encoding="utf-8")
-            register_seed(code_profile(stem, lens, filename, source, renames))
+        source = (fixtures / stem / filename).read_text(encoding="utf-8")
+        register_seed(code_profile(stem, lens, filename, source, renames))
 
 
 _register_corpus()

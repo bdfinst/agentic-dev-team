@@ -49,3 +49,25 @@ def test_distinct_keys_register_side_by_side():
         core.register_mutation(core.MutationKind("probe-kind", "site"))
         core.register_mutation(core.MutationKind("Probe-kind", "site"))
         assert {"probe-kind", "Probe-kind"} <= set(core.MUTATIONS)
+
+
+def test_corpus_table_names_every_missing_seed_file_in_one_error(tmp_path, monkeypatch):
+    from eval_fixture_gen_lib.mutations_code import _edit, runtime
+
+    (tmp_path / "lv-cr-present").mkdir()
+    (tmp_path / "lv-cr-present" / "present.py").write_text("x = 1\n")
+    corpus = (
+        ("lv-cr-gone-a", runtime.CORRECTNESS, "a.py", ()),
+        ("lv-cr-present", runtime.CORRECTNESS, "present.py", ()),
+        ("lv-cr-gone-b", runtime.CORRECTNESS, "b.py", ()),
+    )
+    monkeypatch.setattr(_edit, "FIXTURES_DIR", tmp_path)
+    monkeypatch.setattr(runtime, "_CORPUS", corpus)
+    with patch.dict(core.SEEDS, clear=False):
+        with pytest.raises(ValueError) as raised:
+            runtime._register_corpus()
+        assert str(tmp_path / "lv-cr-gone-a" / "a.py") in str(raised.value)
+        assert str(tmp_path / "lv-cr-gone-b" / "b.py") in str(raised.value)
+        assert "present.py" not in str(raised.value)
+        assert "_CORPUS" in str(raised.value)
+        assert "lv-cr-present" not in core.SEEDS
