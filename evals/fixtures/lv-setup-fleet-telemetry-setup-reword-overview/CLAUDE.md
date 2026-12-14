@@ -14,8 +14,8 @@ A Go service that takes vehicle telemetry over gRPC, keeps it in TimescaleDB and
 
 - `cmd/ingest/main.go` — gRPC server startup
 - `internal/geofence/check.go` — point-in-polygon containment check
-- `internal/store/writer.go` — batched TimescaleDB writer
-- `proto/telemetry.proto` — telemetry message and service definitions
+- `internal/store/writer.go` — in-memory batch buffer for readings
+- `proto/telemetry.proto` — telemetry `Reading` message definition
 - `scripts/gen-proto.sh` — regenerates the Go stubs from `proto/`
 
 ## Commands

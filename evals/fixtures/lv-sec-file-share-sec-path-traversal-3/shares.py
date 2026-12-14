@@ -64,6 +64,8 @@ def sign_link(token: str) -> str:
 
 
 def check_signature(token: str, signature: str) -> bool:
+    if not signature.isascii():
+        return False
     return hmac.compare_digest(sign_link(token), signature)
 
 

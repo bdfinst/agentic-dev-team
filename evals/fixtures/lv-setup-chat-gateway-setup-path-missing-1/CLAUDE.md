@@ -15,8 +15,8 @@ A Node.js WebSocket gateway that authenticates clients and fans chat messages ou
 - `src/server.ts` — WebSocket server and connection setup
 - `src/handlers/say.ts` — handles a chat message from a client
 - `src/schemas/message.ts` — schema for the chat message
-- `src/rooms.ts` — room membership and fan-out
-- `scripts/smoke.sh` — connects two clients and sends one message
+- `src/rooms.ts` — room fan-out
+- `scripts/smoke.sh` — connects one client and sends one message
 - `tests/` — Vitest suites
 
 ## Commands

@@ -1,6 +1,6 @@
 {
   "fixture": "lv-prov-shipping-rates-prov-reword-comment",
-  "description": "Generated from lv-prov-shipping-rates: wording of shipping.py line 26 changed, meaning kept; a correct review reports nothing.",
+  "description": "Generated from lv-prov-shipping-rates: wording of shipping.py line 27 changed, meaning kept; a correct review reports nothing.",
   "applicableAgents": [
     "ai-provenance-review"
   ],
@@ -21,7 +21,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "prov-reword-comment",
         "seed": "lv-prov-shipping-rates",
-        "note": "Label follows from the mutation: wording of shipping.py line 26 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
+        "note": "Label follows from the mutation: wording of shipping.py line 27 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
       }
     }
   }

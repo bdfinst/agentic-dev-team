@@ -26,7 +26,7 @@ def gross_cents(net_cents: int, category: str) -> int:
 
 
 def threshold_applies(net_cents: int) -> bool:
-    # Rule TX1: the reduced rate applies from 5000 cents upward, and 5000 itself qualifies.
+    # Rule TX1: the threshold flag is set from 5000 cents upward, and 5000 itself qualifies.
     return net_cents >= 5000
 
 

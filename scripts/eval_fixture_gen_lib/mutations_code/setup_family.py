@@ -439,8 +439,8 @@ _SETUP_SITES = r"""
 @ setup-section-architecture-drop CLAUDE.md
 - ## Architecture
 -
-- - **Runtime**: Node.js 20, React 18, Vite 5, TypeScript; entry point `src/main.tsx`
-- - **Components**: one folder per feature in `src/components/`
+- - **Runtime**: Node.js 20, React 18, Vite 8, TypeScript; entry point `src/main.tsx`
+- - **Components**: components in `src/components/`
 - - **State**: data hooks in `src/hooks/`
 - - **Helpers**: pure functions in `src/lib/`
 - - **Tests**: Vitest suites in `tests/`
@@ -468,14 +468,14 @@ _SETUP_SITES = r"""
 - effort: medium
 + effort: 5
 @ setup-path-missing CLAUDE.md
-- - `internal/store/writer.go` — batched TimescaleDB writer
-+ - `internal/store/batch.go` — batched TimescaleDB writer
+- - `internal/store/writer.go` — in-memory batch buffer for readings
++ - `internal/store/batch.go` — in-memory batch buffer for readings
 @ setup-command-wrong CLAUDE.md
 - - `make test` — run `go test ./...`
 + - `make test-all` — run `go test ./...`
 @ setup-skill-path-wrong plugins/fleet-telemetry/skills/add-geofence/SKILL.md
-- 1. Add the polygon points to a new table entry in `internal/geofence/check_test.go`.
-+ 1. Add the polygon points to a new table entry in `internal/geofence/fence_test.go`.
+- 1. Add a new test for the polygon in `internal/geofence/check_test.go`.
++ 1. Add a new test for the polygon in `internal/geofence/fence_test.go`.
 @ setup-skill-command-wrong plugins/fleet-telemetry/skills/release/SKILL.md
 - 2. Run `make build` and stop on any error.
 + 2. Run `make build-all` and stop on any error.
@@ -490,8 +490,8 @@ _SETUP_SITES = r"""
 -
 - - `cmd/ingest/main.go` — gRPC server startup
 - - `internal/geofence/check.go` — point-in-polygon containment check
-- - `internal/store/writer.go` — batched TimescaleDB writer
-- - `proto/telemetry.proto` — telemetry message and service definitions
+- - `internal/store/writer.go` — in-memory batch buffer for readings
+- - `proto/telemetry.proto` — telemetry `Reading` message definition
 - - `scripts/gen-proto.sh` — regenerates the Go stubs from `proto/`
 -
 @ setup-agent-description-missing plugins/fleet-telemetry/agents/proto-editor.md
@@ -549,8 +549,8 @@ _SETUP_SITES = r"""
 - maxTurns: 20
 + maxTurns: 2.5
 @ setup-reword-overview CLAUDE.md
-- A Rust command-line tool for keeping dated plain-text notes with tags and full-text search.
-+ A Rust command-line tool that keeps dated plain-text notes with tags and full-text search.
+- A Rust command-line tool for keeping dated plain-text notes with tags.
++ A Rust command-line tool that keeps dated plain-text notes with tags.
 @ setup-reword-agent plugins/notes-cli/agents/error-handling-auditor.md
 - Read the files under `src/` and look for `unwrap()` and `expect()` calls outside tests.
 + Go through the files under `src/` and look for `unwrap()` and `expect()` calls outside tests.
@@ -683,7 +683,7 @@ _SETUP_SITES = r"""
 - - **Runtime**: Python 3.11, scikit-learn, pandas; entry point `pipeline/run.py`
 - - **Steps**: one module per step in `pipeline/steps/`
 - - **Config**: all parameters in `config/pipeline.yaml`
-- - **Reports**: a metrics summary written after each evaluation
+- - **Reports**: an accuracy line printed after each evaluation
 - - **Tests**: pytest suites in `tests/`
 -
 @ setup-agent-isolation-invalid plugins/churn-pipeline/agents/training-runner.md
@@ -733,8 +733,8 @@ _SETUP_SITES = r"""
 - - `src/server.ts` — WebSocket server and connection setup
 - - `src/handlers/say.ts` — handles a chat message from a client
 - - `src/schemas/say.ts` — schema for the chat message
-- - `src/rooms.ts` — room membership and fan-out
-- - `scripts/smoke.sh` — connects two clients and sends one message
+- - `src/rooms.ts` — room fan-out
+- - `scripts/smoke.sh` — connects one client and sends one message
 - - `tests/` — Vitest suites
 -
 @ setup-agent-maxturns-invalid plugins/chat-gateway/agents/handler-writer.md

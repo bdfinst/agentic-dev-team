@@ -77,6 +77,8 @@ def new_csrf_token() -> str:
 
 
 def check_csrf(expected: str, presented: str) -> bool:
+    if not presented.isascii():
+        return False
     return expected == presented
 
 

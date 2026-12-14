@@ -6,6 +6,7 @@ Written during an autonomous /build run (commit "build: shipping tariff").
 import math
 
 # ADR-0004: tariff amounts are integer cents, so sums never carry float error.
+# Rule R1: the carrier tariff sets each zone's base cents and per-started-kilogram surcharge.
 ZONE_BASE_CENTS = {1: 499, 2: 899, 3: 1599}
 SURCHARGE_CENTS = {1: 150, 2: 220, 3: 410}
 

@@ -1,6 +1,6 @@
 {
   "fixture": "lv-prov-shipping-rates-prov-magic-constant-bare-3",
-  "description": "Generated from lv-prov-shipping-rates: inline magic number with its explanatory comment removed at shipping.py line 41; a correct review reports prov-magic-constant-bare-shipping-line-41.",
+  "description": "Generated from lv-prov-shipping-rates: inline magic number with its explanatory comment removed at shipping.py line 42; a correct review reports prov-magic-constant-bare-shipping-line-42.",
   "applicableAgents": [
     "ai-provenance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "prov-magic-constant-bare-shipping-line-41",
+          "id": "prov-magic-constant-bare-shipping-line-42",
           "anyOf": [
             "magic",
             "constant",
@@ -41,11 +41,11 @@
             "places": [
               {
                 "file": "shipping.py",
-                "line": 40
+                "line": 41
               },
               {
                 "file": "shipping.py",
-                "line": 41
+                "line": 42
               }
             ],
             "within": 5
@@ -58,7 +58,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "prov-magic-constant-bare:3",
         "seed": "lv-prov-shipping-rates",
-        "note": "Label follows from the mutation: inline magic number with its explanatory comment removed at shipping.py line 41. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Regeneration-risk candidates."
+        "note": "Label follows from the mutation: inline magic number with its explanatory comment removed at shipping.py line 42. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Regeneration-risk candidates."
       }
     }
   }

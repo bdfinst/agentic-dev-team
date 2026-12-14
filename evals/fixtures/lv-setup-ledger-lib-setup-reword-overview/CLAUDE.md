@@ -15,7 +15,7 @@ A TypeScript library for double-entry ledgers that posts balanced journal entrie
 - `src/index.ts` — the public API
 - `src/core/journal.ts` — balanced journal entry posting
 - `src/core/money.ts` — integer minor-unit helpers
-- `src/adapters/csv.ts` — CSV import and export
+- `src/adapters/csv.ts` — CSV row parsing
 - `tests/` — Vitest suites
 
 ## Commands

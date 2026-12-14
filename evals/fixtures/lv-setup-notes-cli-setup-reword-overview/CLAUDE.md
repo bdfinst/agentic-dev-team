@@ -1,20 +1,20 @@
 # Notes CLI
 
-A Rust command-line tool that keeps dated plain-text notes with tags and full-text search.
+A Rust command-line tool that keeps dated plain-text notes with tags.
 
 ## Architecture
 
 - **Runtime**: Rust 1.78, clap 4; entry point `src/main.rs`
 - **Storage**: one text file per note, handled in `src/store.rs`
-- **Search**: tag and full-text matching in `src/search.rs`
+- **Search**: tag matching in `src/search.rs`
 - **Output**: plain text on stdout, errors on stderr
 - **Tests**: integration tests in `tests/`
 
 ## Directory Structure
 
-- `src/main.rs` — argument parsing and command dispatch
+- `src/main.rs` — lists notes tagged `todo`
 - `src/store.rs` — reads and writes note files
-- `src/search.rs` — tag and text search
+- `src/search.rs` — tag search
 - `tests/cli.rs` — end-to-end command tests
 - `scripts/install.sh` — installs the release binary into the user's local bin folder
 

@@ -9,7 +9,7 @@ RETRYABLE_CODES = frozenset({429, 502, 503, 504})
 
 def delay_ms(attempt: int) -> int:
     # ADR-0015: exponential backoff doubles from 250 ms, because the gateway
-    # sheds load for roughly one second after a 503.
+    # sheds load for roughly one second after a 503, and the delay is capped at 8000 ms.
     return min(8000, 250 * 2 ** (attempt - 1))
 
 
