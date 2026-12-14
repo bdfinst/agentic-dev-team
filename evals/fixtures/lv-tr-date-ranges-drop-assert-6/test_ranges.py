@@ -76,3 +76,11 @@ def test_contains_excludes_the_day_before_the_start():
 
 def test_merge_absorbs_a_range_that_lies_inside_another():
     assert merge([january(1, 20), january(5, 10)]) == [january(1, 20)]
+
+
+def test_merge_chains_three_ranges_into_one():
+    assert merge([january(12, 20), january(1, 5), january(6, 11)]) == [january(1, 20)]
+
+
+def test_a_range_inside_another_overlaps_it():
+    assert january(1, 20).overlaps(january(5, 10)) is True

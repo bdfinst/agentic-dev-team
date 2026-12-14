@@ -68,3 +68,8 @@ def test_kelvin_to_celsius_subtracts_the_offset():
 def test_unknown_target_length_unit_is_rejected():
     with pytest.raises(ValueError, match="unknown length unit"):
         convert_length(1, "m", "yd")
+
+
+
+def test_fahrenheit_converts_to_kelvin():
+    assert convert_temperature(32, "F", "K") == pytest.approx(273.15)

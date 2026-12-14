@@ -75,3 +75,14 @@ def test_shipping_more_than_is_reserved_is_rejected(inventory):
     inventory.reserve("bolt", 5)
     with pytest.raises(ValueError, match="cannot release more than is reserved"):
         inventory.ship("bolt", 6)
+
+
+def test_reserving_a_non_positive_quantity_is_rejected(inventory):
+    with pytest.raises(ValueError, match="reserved quantity must be positive"):
+        inventory.reserve("bolt", -5)
+
+
+def test_releasing_a_non_positive_quantity_is_rejected(inventory):
+    inventory.reserve("bolt", 5)
+    with pytest.raises(ValueError, match="released quantity must be positive"):
+        inventory.release("bolt", 0)

@@ -80,6 +80,26 @@ describe("session expiry", () => {
     expect(isExpired(session)).toBe(true);
   });
 
+  it("keeps an active session alive one millisecond before the absolute timeout", () => {
+    let session = freshSession();
+    const activityStep = IDLE_TIMEOUT_MS - 1;
+    while (Date.now() + activityStep < SIGN_IN + ABSOLUTE_TIMEOUT_MS) {
+      vi.advanceTimersByTime(activityStep);
+      session = touch(session);
+    }
+
+    vi.setSystemTime(SIGN_IN + ABSOLUTE_TIMEOUT_MS - 1);
+
+    expect(isExpired(session)).toBe(false);
+  });
+
+  it("keeps the original sign-in time when activity extends a session", () => {
+    const session = freshSession();
+    vi.advanceTimersByTime(IDLE_TIMEOUT_MS - 1);
+
+    expect(touch(session).signedInAt).toBe(SIGN_IN);
+  });
+
   it("refuses to extend an expired session", () => {
     const session = freshSession();
     vi.advanceTimersByTime(IDLE_TIMEOUT_MS);

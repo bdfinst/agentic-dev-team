@@ -14,6 +14,8 @@ class Cart:
             raise ValueError("quantity must be positive")
         if unit_price_cents < 0:
             raise ValueError("price cannot be negative")
+        if sku in self._lines and self._lines[sku][0] != unit_price_cents:
+            raise ValueError("price differs from the existing line")
         current = self.line_quantity(sku)
         if current + quantity > LINE_QUANTITY_CAP:
             raise ValueError("line quantity cap exceeded")

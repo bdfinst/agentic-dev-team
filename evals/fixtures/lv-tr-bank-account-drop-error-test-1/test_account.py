@@ -69,3 +69,27 @@ def test_transfer_to_the_same_account_is_rejected():
 def test_withdrawing_nothing_is_rejected():
     with pytest.raises(ValueError, match="withdrawal must be positive"):
         Account().withdraw(0)
+
+
+
+def test_a_rejected_withdrawal_leaves_balance_and_history_unchanged():
+    account = Account(0)
+    with pytest.raises(ValueError, match="overdraft limit exceeded"):
+        account.withdraw(OVERDRAFT_LIMIT_CENTS + 1)
+    assert (account.balance_cents, account.history()) == (0, [])
+
+
+def test_a_transfer_beyond_the_overdraft_moves_no_money():
+    source, target = Account(0), Account(500)
+    with pytest.raises(ValueError, match="overdraft limit exceeded"):
+        source.transfer_to(target, OVERDRAFT_LIMIT_CENTS + 1)
+    assert (source.balance_cents, target.balance_cents) == (0, 500)
+
+
+def test_a_transfer_is_recorded_as_a_withdrawal_and_a_deposit():
+    source, target = Account(1_000), Account(0)
+    source.transfer_to(target, 400)
+    assert (source.history(), target.history()) == (
+        [("withdrawal", 400)],
+        [("deposit", 400)],
+    )
