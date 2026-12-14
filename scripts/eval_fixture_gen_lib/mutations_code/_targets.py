@@ -12,6 +12,11 @@ from ._edit import ExactReplace, finding_ids, make_target, mutant_hazard
 from ._site_table import TableSite
 from ._sites import line_of
 
+ERROR_OR_WARNING = ("error", "warning")
+WARNING_OR_SUGGESTION = ("warning", "suggestion")
+WARNING = ("warning",)
+ERROR = ("error",)
+
 _AGENT_FILE = "plugins/dev-team/agents/{lens}.md"
 _OWASP_FILE = "plugins/dev-team/knowledge/owasp-detection.md"
 

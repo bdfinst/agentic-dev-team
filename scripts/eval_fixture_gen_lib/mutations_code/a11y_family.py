@@ -35,7 +35,7 @@ from ._edit import (
 )
 from ._site_table import SeedSpec, TableSite
 from ._sites import line_of
-from ._targets import Defect, site_targets
+from ._targets import ERROR_OR_WARNING, WARNING_OR_SUGGESTION, Defect, site_targets
 from .surface import parse_surface_sites
 
 A11Y = "a11y-review"
@@ -43,11 +43,8 @@ REWORD_TITLE = "a11y-reword-title"
 REWORD_COPY = "a11y-reword-copy"
 CLEAN_KINDS = (REWORD_TITLE, REWORD_COPY)
 
-_ERROR_OR_WARNING = ("error", "warning")
-_WARNING_OR_SUGGESTION = ("warning", "suggestion")
 
-
-def _defect(name, summary, keywords, section="Detect", severities=_ERROR_OR_WARNING):
+def _defect(name, summary, keywords, section="Detect", severities=ERROR_OR_WARNING):
     return Defect(name, A11Y, summary, keywords, severities, section)
 
 
@@ -91,7 +88,7 @@ DEFECTS = (
         "a11y-role-redundant",
         "role added that the element already has",
         "redundant|implicit|unnecessary|already|duplicate",
-        severities=_WARNING_OR_SUGGESTION,
+        severities=WARNING_OR_SUGGESTION,
     ),
     _defect(
         "a11y-aria-hidden-focusable",

@@ -50,6 +50,7 @@ from ._sites import (
     parse_or_none,
     statement_blocks,
 )
+from ._targets import ERROR_OR_WARNING
 from .comparison import LT_TO_LE, boundary_targets, lt_to_le_targets
 
 CORRECTNESS = "correctness-review"
@@ -75,7 +76,6 @@ RENAME_LOCAL = "rename-local"
 SWAP_INDEPENDENT = "swap-independent-assignments"
 
 # A reviewer may call a planted defect an error or only a warning; both count.
-_SEVERITIES = ("error", "warning")
 
 
 @dataclass(frozen=True)
@@ -188,7 +188,7 @@ def rewrite_targets(path: str, source: str, kind: Kind) -> tuple[Target, ...]:
             or mutant_hazard(source, replace_site(source, site, site.replacement)),
             finding_id=finding_id if kind.plants_finding else None,
             keywords=kind.keywords,
-            severities=_SEVERITIES,
+            severities=ERROR_OR_WARNING,
             provenance=kind.contract,
             names=anchor_names(*site.anchors),
         )

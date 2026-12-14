@@ -30,21 +30,26 @@ from ._edit import (
 )
 from ._site_table import TableSite
 from ._sites import line_of
-from ._targets import Defect, changed_line, diff_hunks, site_targets
+from ._targets import (
+    ERROR_OR_WARNING,
+    WARNING,
+    Defect,
+    changed_line,
+    diff_hunks,
+    site_targets,
+)
 
 JS_FP = "js-fp-review"
 COMPONENT = "component-architecture-review"
 
-_ERROR_OR_WARNING = ("error", "warning")
 _ANY = ("error", "warning", "suggestion")
 _STYLE = ("suggestion", "warning")
-_WARNING = ("warning",)
 
 RENAME_LOCAL = {JS_FP: "fp-rename-local", COMPONENT: "ca-rename-local"}
 REWORD = {JS_FP: "fp-reword-comment", COMPONENT: "ca-reword-comment"}
 
 
-def _fp(name, summary, keywords, severities=_ERROR_OR_WARNING) -> Defect:
+def _fp(name, summary, keywords, severities=ERROR_OR_WARNING) -> Defect:
     return Defect(name, JS_FP, summary, keywords, severities, "Detect")
 
 
@@ -130,7 +135,7 @@ DEFECTS = (
         "ca-barrel-omits",
         "a shared component dropped from the library barrel",
         "barrel|index|re-export|reexport|export|public entry|omit|missing from",
-        _WARNING,
+        WARNING,
         "Detect",
     ),
     _ca(
@@ -151,14 +156,14 @@ DEFECTS = (
         "ca-duplicate-subtree",
         "a row subtree copied into two more components",
         "duplicat|repeat|copies|copy|extract|same|identical|shared|three",
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
         "Detect",
     ),
     _ca(
         "ca-prop-drilling",
         "a prop threaded through three components that do not use it",
         "prop drilling|prop-drilling|drill|pass-through|pass through|threaded|context|intermediate|children",
-        _WARNING,
+        WARNING,
         "Detect",
     ),
 )

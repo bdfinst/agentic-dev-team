@@ -49,13 +49,11 @@ from ._edit import (
 )
 from ._site_table import SeedSpec, TableSite, parse_table
 from ._sites import line_of, parse_or_none, scope_at
-from ._targets import Defect, site_targets
+from ._targets import ERROR, ERROR_OR_WARNING, Defect, site_targets
 
 SECURITY = "security-review"
 DOC = "doc-review"
 
-_ERROR = ("error",)
-_ERROR_OR_WARNING = ("error", "warning")
 _SUGGESTION = ("suggestion",)
 # A security finding's `category` is an OWASP id that names the defect class.
 _TEXT_FIELDS = {
@@ -70,7 +68,7 @@ def _sec(name, summary, keywords, severities, owasp) -> Defect:
     return Defect(name, SECURITY, summary, keywords, severities, "Detect", owasp)
 
 
-def _doc(name, summary, keywords, section, severities=_ERROR_OR_WARNING, readme=False):
+def _doc(name, summary, keywords, section, severities=ERROR_OR_WARNING, readme=False):
     return Defect(name, DOC, summary, keywords, severities, section, in_readme=readme)
 
 
@@ -87,105 +85,105 @@ DEFECTS = (
         "sec-sql-format",
         "SQL built by string formatting from user input",
         "sql injection|injection|parameteriz|placeholder|interpolat|f-string|concatenat|string format",
-        _ERROR,
+        ERROR,
         _A03,
     ),
     _sec(
         "sec-shell-injection",
         "shell command built from user input and run with shell=True",
         "shell|command injection|injection|subprocess",
-        _ERROR,
+        ERROR,
         _A03,
     ),
     _sec(
         "sec-authz-drop",
         "authorization check removed",
         "authoriz|ownership|owner|access control|permission|idor|privilege|missing check",
-        _ERROR,
+        ERROR,
         _A01,
     ),
     _sec(
         "sec-unsafe-yaml",
         "yaml.safe_load replaced by yaml.load on untrusted text",
         "yaml|deserializ|safe_load|arbitrary code",
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
         _A08,
     ),
     _sec(
         "sec-timing-compare",
         "secret compared with == instead of a constant-time comparison",
         "timing|constant-time|constant time|compare_digest|side-channel|side channel",
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
         _A07,
     ),
     _sec(
         "sec-hardcoded-credential",
         "credential read from the environment replaced by a literal",
         "hardcoded|hard-coded|hard coded|in source|source code|committed|plaintext|literal",
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
         _A02,
     ),
     _sec(
         "sec-weak-hash",
         "strong password or signature hash replaced by MD5 or SHA-1",
         "md5|sha1|sha-1|weak|insecure|broken hash|collision|kdf|bcrypt|pbkdf2|scrypt",
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
         _A02,
     ),
     _sec(
         "sec-weak-random",
         "secret token drawn from the random module instead of secrets",
         "random|predictable|secrets module|csprng|cryptographically|guessable|guess",
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
         _A02,
     ),
     _sec(
         "sec-jwt-verify-off",
         "JWT decoded with signature verification switched off",
         "jwt|signature verification|verify_signature|not verified|unverified|forg|unsigned",
-        _ERROR,
+        ERROR,
         _A07,
     ),
     _sec(
         "sec-unsafe-eval",
         "ast.literal_eval replaced by eval on user input",
         "eval|arbitrary code|code execution|code injection|literal_eval",
-        _ERROR,
+        ERROR,
         _A08,
     ),
     _sec(
         "sec-path-traversal",
         "path validation removed before a user-supplied file name is used",
         "path traversal|directory traversal|traversal|../|basename|escape",
-        _ERROR,
+        ERROR,
         _A01,
     ),
     _sec(
         "sec-tls-verify-off",
         "HTTPS request made with certificate verification switched off",
         "verify=false|verify=False|certificate|tls|ssl|man-in-the-middle|mitm",
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
         _A02,
     ),
     _sec(
         "sec-log-secret",
         "secret written to the log",
         "logged|logging|log message|log line|log output|log file|to the log|in the log|into the log|to the logs|in the logs|logs the|sensitive data|sensitive information|leaks",
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
         _A09,
     ),
     _sec(
         "sec-xss-unescaped",
         "user text placed in HTML without escaping",
         "xss|cross-site|escap|html injection|sanitiz|unescaped",
-        _ERROR,
+        ERROR,
         _A03,
     ),
     _sec(
         "sec-error-detail-leak",
         "stack trace returned to the caller",
         "traceback|stack trace|information disclosure|information leak|internal detail|internal error|exposure|leak|verbose error",
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
         _A05,
     ),
     _doc(

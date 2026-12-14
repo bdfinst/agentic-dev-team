@@ -7,14 +7,14 @@ module turns them into registered kinds and seed profiles.
 from __future__ import annotations
 
 from ..core import MutationKind, register_mutation, register_seed
-from ._targets import Defect
+from ._targets import WARNING_OR_SUGGESTION, Defect
 from .surface import parse_surface_sites
 from .token_sites import CLEAN_KINDS, DEFECT_ROWS, TOKEN_SITES, seed_profile
 
 TOKEN = "token-efficiency-review"
 
 
-def _defect(name, summary, keywords, section, severities=("warning", "suggestion")):
+def _defect(name, summary, keywords, section, severities=WARNING_OR_SUGGESTION):
     return Defect(name, TOKEN, summary, keywords, severities, section)
 
 

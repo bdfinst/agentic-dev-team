@@ -38,22 +38,20 @@ from ._edit import (
 )
 from ._site_table import SeedSpec, TableSite
 from ._sites import line_of
-from ._targets import Defect, site_targets
+from ._targets import ERROR_OR_WARNING, WARNING_OR_SUGGESTION, Defect, site_targets
 from .surface import parse_surface_sites, site_names
 
 LENS = "refactor-opportunity-review"
 RENAME_LOCAL = "ro-rename-local"
 REWORD = "ro-reword-docstring"
 
-_ERROR_OR_WARNING = ("error", "warning")
-_WARNING_OR_SUGGESTION = ("warning", "suggestion")
 
 _CRITICAL = "Critical (fix now)"
 _HIGH = "High (this session)"
 _PLATFORM = "Use the platform (suggestion)"
 
 
-def _defect(name, summary, keywords, severities, section) -> Defect:
+def _defect(name, summary, keywords, section, severities) -> Defect:
     return Defect(name, LENS, summary, keywords, severities, section)
 
 
@@ -62,64 +60,64 @@ DEFECTS = (
         "ro-rule-duplicated",
         "a business rule that a helper already holds is written out again",
         "duplicat|same rule|same logic|reimplement|copy of|both copies|helper|instead of calling",
-        _ERROR_OR_WARNING,
         _CRITICAL,
+        ERROR_OR_WARNING,
     ),
     _defect(
         "ro-helper-bypassed",
         "an inline expression repeats the body of a helper the module already defines",
         "helper|already defined|existing function|instead of calling|reinvent|inline|duplicat",
-        _WARNING_OR_SUGGESTION,
         _PLATFORM,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "ro-reinvented-sum",
         "a hand-written accumulator loop computes what sum() computes",
         "sum()|accumulat|built-in|builtin|reinvent|hand-rolled|hand-written|running total",
-        _WARNING_OR_SUGGESTION,
         _PLATFORM,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "ro-reinvented-minmax",
         "a hand-written scan computes what min() or max() computes",
         "min()|max()|min/max|built-in|builtin|reinvent|hand-rolled|hand-written|scan",
-        _WARNING_OR_SUGGESTION,
         _PLATFORM,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "ro-reinvented-any-all",
         "a hand-written loop with an early return computes what any() or all() computes",
         "any()|all()|built-in|builtin|reinvent|hand-rolled|hand-written|early return",
-        _WARNING_OR_SUGGESTION,
         _PLATFORM,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "ro-dead-unused-variable",
         "a variable is assigned and never read",
         "unused|never used|never read|not used|assigned but|dead code",
-        _WARNING_OR_SUGGESTION,
         _HIGH,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "ro-dead-commented-code",
         "a line of code is left commented out",
         "commented|commented-out|dead code|leftover",
-        _WARNING_OR_SUGGESTION,
         _HIGH,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "ro-dead-unreachable",
         "a statement follows a return, so it can never run",
         "unreachable|dead code|never run|never executes|never execute|after the return|after return",
-        _WARNING_OR_SUGGESTION,
         _HIGH,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "ro-deep-nesting",
         "guard clauses of a loop are nested four levels deep",
         "nested|nesting|deeply|guard clause|early return|continue",
-        _ERROR_OR_WARNING,
         _CRITICAL,
+        ERROR_OR_WARNING,
     ),
 )
 DEFECT_BY_NAME = {defect.name: defect for defect in DEFECTS}

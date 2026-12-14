@@ -35,13 +35,12 @@ from ._edit import (
 )
 from ._site_table import SeedSpec, TableSite
 from ._sites import line_of
-from ._targets import Defect, diff_hunks, site_targets
+from ._targets import ERROR_OR_WARNING, Defect, diff_hunks, site_targets
 
 REWORD_TITLE = "te-reword-title"
 REWORD_LINE = "te-reword-line"
 CLEAN_KINDS = (REWORD_TITLE, REWORD_LINE)
 
-_ERROR_WARN = ("error", "warning")
 
 # One row per defect: name, summary, grading keywords, contract section, optional severities.
 DEFECT_ROWS = (
@@ -50,7 +49,7 @@ DEFECT_ROWS = (
         "role preamble added to a prompt file",
         "role preamble|preamble|you are an|act as|as an expert|persona",
         "LLM-Native Validation",
-        _ERROR_WARN,
+        ERROR_OR_WARNING,
     ),
     (
         "te-filler",
@@ -75,7 +74,7 @@ DEFECT_ROWS = (
         "explanation placed before the instructions it introduces",
         "explanation before|before the instruction|before the action|rationale|background|verbose explanation",
         "LLM-Native Validation",
-        _ERROR_WARN,
+        ERROR_OR_WARNING,
     ),
     (
         "te-ascii-diagram",

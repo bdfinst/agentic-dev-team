@@ -56,16 +56,19 @@ from ._site_table import (
     table_rows,
 )
 from ._sites import line_of
-from ._targets import Defect, site_targets
+from ._targets import (
+    ERROR,
+    ERROR_OR_WARNING,
+    WARNING_OR_SUGGESTION,
+    Defect,
+    site_targets,
+)
 
 SETUP = "claude-setup-review"
 REWORD_OVERVIEW = "setup-reword-overview"
 REWORD_AGENT = "setup-reword-agent"
 CLEAN_KINDS = (REWORD_OVERVIEW, REWORD_AGENT)
 
-_ERROR = ("error",)
-_ERROR_OR_WARNING = ("error", "warning")
-_WARNING_OR_SUGGESTION = ("warning", "suggestion")
 _SUGGESTION_OR_WARNING = ("suggestion", "warning")
 
 _CLAUDE_MD = "Detect — CLAUDE.md"
@@ -85,84 +88,84 @@ DEFECTS = (
         "agent name that is not lowercase letters, digits and hyphens starting with a letter",
         "lowercase|uppercase|kebab|name pattern|invalid name|not a valid name",
         _REQUIRED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-name-missing",
         "agent frontmatter with no name field",
         "no name|missing name|name field|name is missing|without a name|requires a name",
         _REQUIRED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-description-missing",
         "agent frontmatter with no description field",
         "description",
         _REQUIRED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-description-empty",
         "agent frontmatter whose description is empty",
         "description|empty",
         _REQUIRED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-model-invalid",
         "agent model that is not an alias, inherit or a full model id",
         "model|alias|recognized|recognised|full model id",
         _CONSTRAINED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-effort-invalid",
         "agent effort outside low, medium, high, xhigh and max",
         "effort|low, medium|xhigh",
         _CONSTRAINED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-memory-invalid",
         "agent memory outside user, project and local",
         "memory|user, project",
         _CONSTRAINED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-background-invalid",
         "agent background that is not true or false",
         "background|true or false|boolean",
         _CONSTRAINED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-isolation-invalid",
         "agent isolation other than worktree",
         "isolation|worktree",
         _CONSTRAINED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-color-invalid",
         "agent color outside the allowed palette",
         "color|colour",
         _CONSTRAINED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-maxturns-invalid",
         "agent maxTurns that is not a positive integer",
         "maxturns|max turns|positive integer",
         _CONSTRAINED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-unsupported-field",
         "plugin agent with a field that is ignored for plugin agents",
         "permissionmode|mcpservers|hooks|ignored for plugin|plugin agent",
         _UNSUPPORTED,
-        _WARNING_OR_SUGGESTION,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "setup-agent-unknown-field",
@@ -176,77 +179,77 @@ DEFECTS = (
         "CLAUDE.md names a file that does not exist",
         "does not exist|doesn't exist|not exist|no such|nonexistent|non-existent|broken path|missing file",
         _CLAUDE_MD,
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
     ),
     _defect(
         "setup-command-wrong",
         "CLAUDE.md documents a command the manifest does not define",
         "command|script|target|manifest|makefile|package.json",
         _CLAUDE_MD,
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
     ),
     _defect(
         "setup-skill-path-wrong",
         "skill step names a file that does not exist",
         "does not exist|doesn't exist|not exist|no such|nonexistent|non-existent|wrong path|missing file",
         _CLAUDE_MD,
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
     ),
     _defect(
         "setup-skill-command-wrong",
         "skill step runs a command the manifest does not define",
         "command|script|target|manifest|makefile|package.json",
         _CLAUDE_MD,
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
     ),
     _defect(
         "setup-section-overview-drop",
         "CLAUDE.md with no project overview",
         "overview|project description|what the project is",
         _CLAUDE_MD,
-        _WARNING_OR_SUGGESTION,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "setup-section-architecture-drop",
         "CLAUDE.md with no architecture documentation",
         "architecture",
         _CLAUDE_MD,
-        _WARNING_OR_SUGGESTION,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "setup-section-structure-drop",
         "CLAUDE.md with an undocumented directory structure",
         "directory structure|undocumented|project layout|folder layout",
         _CLAUDE_MD,
-        _WARNING_OR_SUGGESTION,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "setup-section-commands-drop",
         "CLAUDE.md with no commands section",
         "commands|how to build|how to run|build and test",
         _CLAUDE_MD,
-        _WARNING_OR_SUGGESTION,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "setup-section-conventions-drop",
         "CLAUDE.md with no coding conventions",
         "conventions|coding style|coding standards",
         _CLAUDE_MD,
-        _WARNING_OR_SUGGESTION,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "setup-rule-conflict",
         "two rules in CLAUDE.md that contradict each other",
         "conflict|contradict|inconsistent|opposite",
         _CLAUDE_MD,
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
     ),
     _defect(
         "setup-rule-vague",
         "rule too vague to act on",
         "vague|actionable|unclear|not specific|subjective",
         _CLAUDE_MD,
-        _WARNING_OR_SUGGESTION,
+        WARNING_OR_SUGGESTION,
     ),
 )
 DEFECT_BY_NAME = {defect.name: defect for defect in DEFECTS}
