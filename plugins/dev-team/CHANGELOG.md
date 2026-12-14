@@ -1,5 +1,13 @@
 # Changelog
 
+## [16.2.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v16.1.0...dev-team-v16.2.0) (2026-12-14)
+
+
+### Features
+
+* **evals:** run the tier-escalation benchmark and decide the default ([#2690](https://github.com/bdfinst/agentic-dev-team/issues/2690)) ([90c1069](https://github.com/bdfinst/agentic-dev-team/commit/90c10696b10ac532a92052d89a2dad06e01ff85c))
+* **tiers:** escalate model tiers on deterministic signals ([#2682](https://github.com/bdfinst/agentic-dev-team/issues/2682)) ([dac4ce4](https://github.com/bdfinst/agentic-dev-team/commit/dac4ce47c1e31c43d9dcccfa207601e952f214d0))
+
 ## [16.1.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v16.0.0...dev-team-v16.1.0) (2026-12-11)
 
 
