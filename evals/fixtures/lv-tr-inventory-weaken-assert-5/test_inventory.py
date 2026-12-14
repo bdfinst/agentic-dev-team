@@ -82,12 +82,19 @@ def test_shipping_more_than_is_reserved_is_rejected(inventory):
         inventory.ship("bolt", 6)
 
 
-def test_reserving_a_non_positive_quantity_is_rejected(inventory):
+@pytest.mark.parametrize("quantity", [0, -5])
+def test_reserving_a_non_positive_quantity_is_rejected(inventory, quantity):
     with pytest.raises(ValueError, match="reserved quantity must be positive"):
-        inventory.reserve("bolt", -5)
+        inventory.reserve("bolt", quantity)
 
 
 def test_releasing_a_non_positive_quantity_is_rejected(inventory):
     inventory.reserve("bolt", 5)
     with pytest.raises(ValueError, match="released quantity must be positive"):
         inventory.release("bolt", 0)
+
+
+def test_low_stock_lists_skus_in_sorted_order(inventory):
+    inventory.receive("zip", 2)
+    inventory.receive("axle", 3)
+    assert inventory.low_stock() == ["axle", "zip"]

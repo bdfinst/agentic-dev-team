@@ -72,7 +72,6 @@ def test_withdrawing_nothing_is_rejected():
         Account().withdraw(0)
 
 
-
 def test_a_rejected_withdrawal_leaves_balance_and_history_unchanged():
     account = Account(0)
     with pytest.raises(ValueError, match="overdraft limit exceeded"):

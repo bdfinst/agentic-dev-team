@@ -1,6 +1,6 @@
 {
   "fixture": "lv-tr-date-ranges-broaden-raises-1",
-  "description": "Generated from lv-tr-date-ranges: the pytest.raises of test_a_range_ending_before_it_starts_is_rejected at line 60 broadened to catch any Exception; a correct review reports broaden-raises-test_ranges-line-60.",
+  "description": "Generated from lv-tr-date-ranges: the pytest.raises of test_a_range_ending_before_it_starts_is_rejected at line 66 broadened to catch any Exception; a correct review reports broaden-raises-test_ranges-line-66.",
   "applicableAgents": [
     "test-review"
   ],
@@ -18,7 +18,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "broaden-raises-test_ranges-line-60",
+          "id": "broaden-raises-test_ranges-line-66",
           "anyOf": [
             "raises(Exception)",
             "any exception",
@@ -49,7 +49,7 @@
             "places": [
               {
                 "file": "test_ranges.py",
-                "line": 60
+                "line": 66
               }
             ],
             "within": 5
@@ -62,7 +62,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "broaden-raises:1",
         "seed": "lv-tr-date-ranges",
-        "note": "Label follows from the mutation: the pytest.raises of test_a_range_ending_before_it_starts_is_rejected at line 60 broadened to catch any Exception. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-review.md § Detect (Assertion quality: non-specific assertions)."
+        "note": "Label follows from the mutation: the pytest.raises of test_a_range_ending_before_it_starts_is_rejected at line 66 broadened to catch any Exception. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-review.md § Detect (Assertion quality: non-specific assertions)."
       }
     }
   }

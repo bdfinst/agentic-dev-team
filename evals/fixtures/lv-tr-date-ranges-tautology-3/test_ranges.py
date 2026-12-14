@@ -17,7 +17,10 @@ def test_days_counts_both_end_points():
 
 
 def test_weeks_counts_only_whole_weeks():
-    assert january(1, 2 * DAYS_PER_WEEK + 1).weeks() == january(1, 2 * DAYS_PER_WEEK + 1).weeks()
+    assert (
+        january(1, 2 * DAYS_PER_WEEK + 1).weeks()
+        == january(1, 2 * DAYS_PER_WEEK + 1).weeks()
+    )
 
 
 def test_a_range_of_exactly_one_week_has_one_week():
@@ -38,7 +41,13 @@ def test_contains_excludes_the_day_after_the_end():
 
 @pytest.mark.parametrize(
     ("other", "expected"),
-    [(january(15, 25), True), (january(20, 30), True), (january(21, 30), False)],
+    [
+        (january(15, 25), True),
+        (january(20, 30), True),
+        (january(21, 30), False),
+        (january(1, 10), True),
+        (january(1, 9), False),
+    ],
 )
 def test_overlaps_is_true_only_when_the_ranges_share_a_day(other, expected):
     assert january(10, 20).overlaps(other) is expected
