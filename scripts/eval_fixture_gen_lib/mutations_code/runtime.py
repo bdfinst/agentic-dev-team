@@ -306,14 +306,21 @@ def _raise_guards(source: _Source) -> list[Rewrite]:
             f"the `if` guard that raises is removed from `{name}`",
             anchors=(name,),
         )
-        if len(source.block_of(node)) == 1:
-            site = _blocked(site, "the guard is the only statement of its block")
+        if reason := _sole_statement_reason(source.block_of(node), "guard"):
+            site = _blocked(site, reason)
         sites.append(site)
     return sites
 
 
 def _blocked(site: Rewrite, reason: str) -> Rewrite:
     return replace(site, blocked=reason)
+
+
+def _sole_statement_reason(block: list[ast.stmt], what: str) -> str | None:
+    """Why `what` cannot be dropped when it is its block's only statement, else None."""
+    if len(block) == 1:
+        return f"the {what} is the only statement of its block"
+    return None
 
 
 def _dropped_assignments(source: _Source) -> list[Rewrite]:
@@ -342,8 +349,8 @@ def _dropped_assignments(source: _Source) -> list[Rewrite]:
 def _assignment_block_reason(
     source: _Source, node: ast.stmt, function: ast.AST, name: str
 ) -> str | None:
-    if len(source.block_of(node)) == 1:
-        return "the assignment is the only statement of its block"
+    if reason := _sole_statement_reason(source.block_of(node), "assignment"):
+        return reason
     bound_before = name in {
         arg.arg for arg in ast.walk(function.args) if isinstance(arg, ast.arg)
     } or _always_bound_before(source, node, function, name)
@@ -1025,8 +1032,8 @@ def _joins(source: _Source) -> list[Rewrite]:
             f"the wait on `{waited}` is removed from `{name}`",
             anchors=(name,),
         )
-        if len(source.block_of(node)) == 1:
-            site = _blocked(site, "the wait is the only statement of its block")
+        if reason := _sole_statement_reason(source.block_of(node), "wait"):
+            site = _blocked(site, reason)
         elif _blocking_get_after(source, node):
             site = _blocked(
                 site,
@@ -1151,8 +1158,8 @@ def _idempotency_guards(source: _Source) -> list[Rewrite]:
             anchors=(name,),
         )
         block = source.block_of(node)
-        if len(block) == 1:
-            site = _blocked(site, "the check is the only statement of its block")
+        if reason := _sole_statement_reason(block, "check"):
+            site = _blocked(site, reason)
         elif not _has_side_effect(block[block.index(node) + 1 :]):
             site = _blocked(
                 site,
@@ -1384,8 +1391,8 @@ def _eviction_guards(source: _Source) -> list[Rewrite]:
             f"the eviction that keeps a collection bounded is removed from `{name}`",
             anchors=(name, *_identifiers(node.test)),
         )
-        if len(source.block_of(node)) == 1:
-            site = _blocked(site, "the eviction is the only statement of its block")
+        if reason := _sole_statement_reason(source.block_of(node), "eviction"):
+            site = _blocked(site, reason)
         sites.append(site)
     return sites
 
