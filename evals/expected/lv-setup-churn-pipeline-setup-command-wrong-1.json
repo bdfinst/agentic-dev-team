@@ -1,6 +1,6 @@
 {
   "fixture": "lv-setup-churn-pipeline-setup-command-wrong-1",
-  "description": "Generated from lv-setup-churn-pipeline: CLAUDE.md documents a command the manifest does not define at CLAUDE.md line 27; a correct review reports setup-command-wrong-CLAUDE-line-27.",
+  "description": "Generated from lv-setup-churn-pipeline: CLAUDE.md documents a command the manifest does not define at CLAUDE.md line 28; a correct review reports setup-command-wrong-CLAUDE-line-28.",
   "applicableAgents": [
     "claude-setup-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "setup-command-wrong-CLAUDE-line-27",
+          "id": "setup-command-wrong-CLAUDE-line-28",
           "anyOf": [
             "command",
             "script",
@@ -36,7 +36,7 @@
             "places": [
               {
                 "file": "CLAUDE.md",
-                "line": 27
+                "line": 28
               }
             ],
             "within": 5
@@ -49,7 +49,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "setup-command-wrong:1",
         "seed": "lv-setup-churn-pipeline",
-        "note": "Label follows from the mutation: CLAUDE.md documents a command the manifest does not define at CLAUDE.md line 27. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/claude-setup-review.md § Detect — CLAUDE.md."
+        "note": "Label follows from the mutation: CLAUDE.md documents a command the manifest does not define at CLAUDE.md line 28. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/claude-setup-review.md § Detect — CLAUDE.md."
       }
     }
   }

@@ -6,17 +6,18 @@ A Python pipeline that trains and evaluates a churn model from weekly customer e
 
 - **Runtime**: Python 3.11, scikit-learn, pandas; entry point `pipeline/run.py`
 - **Steps**: one module per step in `pipeline/steps/`
-- **Config**: the seed is recorded in `config/pipeline.yaml`
+- **Config**: seed and input path in `config/pipeline.yaml`
 - **Reports**: an accuracy line printed after each evaluation
 - **Tests**: pytest suites in `tests/`
 
 ## Directory Structure
 
 - `pipeline/run.py` — runs the steps in order
+- `pipeline/config.py` — loads `config/pipeline.yaml`
 - `pipeline/evaluate.py` — scores the saved model on the hold-out set
 - `pipeline/steps/features.py` — builds model features from the export
 - `pipeline/steps/train.py` — fits the model
-- `config/pipeline.yaml` — the seed value
+- `config/pipeline.yaml` — seed, input path and model parameters
 - `scripts/fetch_export.sh` — downloads the latest weekly export
 - `tests/` — pytest suites
 

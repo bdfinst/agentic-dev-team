@@ -682,7 +682,7 @@ _SETUP_SITES = r"""
 -
 - - **Runtime**: Python 3.11, scikit-learn, pandas; entry point `pipeline/run.py`
 - - **Steps**: one module per step in `pipeline/steps/`
-- - **Config**: the seed is recorded in `config/pipeline.yaml`
+- - **Config**: seed and input path in `config/pipeline.yaml`
 - - **Reports**: an accuracy line printed after each evaluation
 - - **Tests**: pytest suites in `tests/`
 -
