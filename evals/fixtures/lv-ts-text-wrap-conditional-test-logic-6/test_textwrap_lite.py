@@ -85,7 +85,7 @@ def test_counts_of_random_words_add_up_to_the_word_total():
 
 
 def test_the_default_width_wraps_a_twenty_five_character_line():
-    text = "alpha beta gamma delta eps"
+    text = "alpha beta gamma delta ep"
     lines = wrap(text)
     assert max(len(line) for line in lines) <= DEFAULT_WIDTH
 

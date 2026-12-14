@@ -81,7 +81,7 @@ def test_counts_of_random_words_add_up_to_the_word_total():
     words = random_words(30)
     counts = word_counts(" ".join(words))
     assert sum(counts.values()) == 30
-    text = "alpha beta gamma delta eps"
+    text = "alpha beta gamma delta ep"
     lines = wrap(text)
     assert max(len(line) for line in lines) <= DEFAULT_WIDTH
 

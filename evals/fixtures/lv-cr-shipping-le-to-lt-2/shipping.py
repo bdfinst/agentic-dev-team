@@ -54,7 +54,7 @@ def tier_label(weight_kg):
 
 
 def quote_line(destination, weight_kg, cost):
-    """One quote line such as 'Oslo, 2.5 kg: 8.74'."""
+    """One quote line such as 'Oslo, 2.5 kg: 7.49'."""
     return f"{destination}, {weight_kg} kg: {cost:.2f}"
 
 
