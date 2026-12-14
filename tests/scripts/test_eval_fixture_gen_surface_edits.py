@@ -15,7 +15,7 @@ from eval_fixture_gen_lib.mutations_code._targets import Defect
 from eval_fixture_gen_lib.mutations_code.surface import (
     RenameLocal,
     defect_targets,
-    parse_sites,
+    parse_surface_sites,
 )
 
 PATH = "mod.py"
@@ -164,7 +164,7 @@ TABLE = r'''
 
 
 def test_a_site_table_reads_fragments_blocks_whole_lines_blocked_sites_and_clean_kinds():
-    (spec,) = parse_sites(TABLE)
+    (spec,) = parse_surface_sites(TABLE)
 
     assert (spec.stem, spec.code, spec.readme) == ("lv-doc-demo", "mod.py", "README.md")
     assert spec.sites["doc-wrong-return"] == [TableSite("Returns: int", "Returns: str")]
@@ -188,7 +188,7 @@ def test_a_site_table_reads_fragments_blocks_whole_lines_blocked_sites_and_clean
 )
 def test_a_malformed_site_table_is_refused(table):
     with pytest.raises(ValueError, match=r"unreadable|before any"):
-        parse_sites(table)
+        parse_surface_sites(table)
 
 
 def test_a_site_whose_text_left_the_seed_is_blocked_with_the_count_it_found():

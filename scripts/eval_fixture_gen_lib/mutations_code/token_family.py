@@ -2,7 +2,7 @@
 
 Each `Defect` names one waste pattern the token-efficiency-review contract lists
 under `## Findings` or `## LLM-Native Validation`. A seed's site table (the
-syntax of `surface.parse_sites`) lists, per defect, the places in a clean
+syntax of `surface.parse_surface_sites`) lists, per defect, the places in a clean
 CLAUDE.md, skill or source file where it can be planted: the whole lines to
 replace and the lines that replace them. Every site is a complete construct (a
 rule, a comment block, a function), and `ExactReplace` refuses any mutant that
@@ -41,7 +41,7 @@ from ._edit import (
 from ._site_table import SeedSpec, TableSite
 from ._sites import line_of
 from ._targets import Defect, site_targets
-from .surface import parse_sites
+from .surface import parse_surface_sites
 
 TOKEN = "token-efficiency-review"
 REWORD_TITLE = "te-reword-title"
@@ -1220,7 +1220,7 @@ def register_token(table: str) -> None:
         register_mutation(MutationKind(defect.name, "site"))
     for kind in CLEAN_KINDS:
         register_mutation(MutationKind(kind, "derivative", indexed=False))
-    for spec in parse_sites(table):
+    for spec in parse_surface_sites(table, "token_family"):
         if (profile := seed_profile(spec)) is not None:
             register_seed(profile)
 

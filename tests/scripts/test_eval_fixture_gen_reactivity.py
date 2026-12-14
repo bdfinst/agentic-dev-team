@@ -37,7 +37,7 @@ SITE_TABLES = {
 CODE_FILE = {
     spec.stem: spec.code
     for table in SITE_TABLES.values()
-    for spec in reactivity.parse_sites(table)
+    for spec in reactivity.parse_reactivity_sites(table)
 }
 EXTENSIONS = {
     reactivity.REACT: ".tsx",
@@ -312,7 +312,7 @@ def test_a_site_table_reads_arrow_code_deletions_blocks_and_derivatives():
         "@ reword /** a */ ==> /** b */\n"
     )
 
-    (spec,) = reactivity.parse_sites(table)
+    (spec,) = reactivity.parse_reactivity_sites(table)
 
     dep = spec.sites["react-missing-dep"][0]
     cleanup, block = spec.sites["react-missing-cleanup"]
@@ -329,7 +329,7 @@ def test_a_site_table_reads_arrow_code_deletions_blocks_and_derivatives():
 
 def test_a_site_table_line_it_cannot_read_is_an_error():
     with pytest.raises(ValueError, match="unreadable"):
-        reactivity.parse_sites("## lv-x Seed.tsx\nnot a site\n")
+        reactivity.parse_reactivity_sites("## lv-x Seed.tsx\nnot a site\n")
 
 
 def test_the_real_corpus_meets_the_lens_validation_minimums_for_the_three_lenses():

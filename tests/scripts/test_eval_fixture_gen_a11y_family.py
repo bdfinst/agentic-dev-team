@@ -26,7 +26,9 @@ FIXTURES = REPO_ROOT / "evals" / "fixtures"
 EXPECTED = REPO_ROOT / "evals" / "expected"
 AGENTS = REPO_ROOT / "plugins" / "dev-team" / "agents"
 SEED_COUNT = 10
-CODE_FILE = {spec.stem: spec.code for spec in a11y.parse_sites(a11y._A11Y_SITES)}
+CODE_FILE = {
+    spec.stem: spec.code for spec in a11y.parse_surface_sites(a11y._A11Y_SITES)
+}
 
 # The sites whose mutant would not give one unambiguous finding, by reason.
 BLOCKED = {
@@ -90,7 +92,7 @@ def test_no_site_was_split_on_an_arrow_inside_its_own_code():
     """
     split_inside_code = [
         f"{spec.stem}: {kind}: {site.old!r} => {site.new!r}"
-        for spec in a11y.parse_sites(a11y._A11Y_SITES)
+        for spec in a11y.parse_surface_sites(a11y._A11Y_SITES)
         for kind, sites in spec.sites.items()
         for site in sites
         if not site.blocked and not (_balanced(site.old) and _balanced(site.new))

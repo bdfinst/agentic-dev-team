@@ -34,7 +34,7 @@ from ._edit import (
     anchor_names,
     require_fixtures_dir,
 )
-from ._site_table import SeedSpec, TableSite
+from ._site_table import SeedSpec, TableSite, parse_table
 from ._sites import line_of
 from ._targets import Defect, rename_target, site_targets
 
@@ -321,56 +321,9 @@ DEFECTS = (
 DEFECT_BY_NAME = {defect.name: defect for defect in DEFECTS}
 
 
-def parse_sites(table: str) -> list[SeedSpec]:
-    """Read a site table: `##` seed lines, `@` sites, `- `/`+ ` block lines, `!` blocks."""
-    specs: list[SeedSpec] = []
-    entry: dict | None = None
-
-    def close() -> None:
-        nonlocal entry
-        if entry is None:
-            return
-        old, new = "\n".join(entry["old"]), "\n".join(entry["new"])
-        if entry["whole_lines"]:
-            old, new = old + "\n", (new + "\n" if entry["new"] else "")
-        site = TableSite(old, new, entry["blocked"])
-        if entry["kind"] == "reword":
-            specs[-1].reword = site
-        else:
-            specs[-1].sites.setdefault(entry["kind"], []).append(site)
-        entry = None
-
-    for line in table.strip("\n").split("\n"):
-        if line.startswith("## "):
-            close()
-            stem, code = line[3:].split()
-            specs.append(SeedSpec(stem, code, None))
-        elif line.startswith("@ "):
-            close()
-            kind, _, rest = line[2:].partition(" ")
-            if kind == "rename":
-                specs[-1].rename = tuple(rest.split())  # type: ignore[assignment]
-                continue
-            old, arrow, new = rest.partition(" ==> ")
-            if not arrow and rest.endswith(" ==>"):
-                old, arrow = rest[: -len(" ==>")], " ==> "
-            entry = {
-                "kind": kind,
-                "old": [old] if arrow else [],
-                "new": [new] if arrow and new else [],
-                "whole_lines": rest == "[lines]",
-                "blocked": None,
-            }
-        elif entry is not None and (
-            line.startswith(("- ", "+ ")) or line in {"-", "+"}
-        ):
-            entry["old" if line[0] == "-" else "new"].append(line[2:])
-        elif entry is not None and line.startswith("! "):
-            entry["blocked"] = line[2:]
-        elif line.strip():
-            raise ValueError(f"unreadable site-table line: {line!r}")
-    close()
-    return specs
+def parse_reactivity_sites(table: str, family: str = "reactivity") -> list[SeedSpec]:
+    """Read a site table: `surface`'s syntax with ` ==> ` between old and new text."""
+    return parse_table(table, arrow=" ==> ", with_readme=False, family=family)
 
 
 def scope_names(text: str, line: int) -> tuple[str, ...]:
@@ -431,7 +384,7 @@ def register_lens(lens: str, table: str) -> None:
             register_mutation(MutationKind(defect.name, "site"))
     register_mutation(MutationKind(RENAME_LOCAL[lens], "derivative", indexed=False))
     register_mutation(MutationKind(REWORD[lens], "derivative", indexed=False))
-    for spec in parse_sites(table):
+    for spec in parse_reactivity_sites(table):
         if (profile := seed_profile(spec, lens)) is not None:
             register_seed(profile)
 

@@ -40,7 +40,7 @@ SITE_TABLES = {
 CODE_FILE = {
     spec.stem: spec.code
     for table in SITE_TABLES.values()
-    for spec in surface.parse_sites(table)
+    for spec in surface.parse_surface_sites(table)
 }
 
 # The sites whose mutant would not give one unambiguous finding, by reason.

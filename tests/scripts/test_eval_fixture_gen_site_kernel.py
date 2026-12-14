@@ -7,8 +7,14 @@ from pathlib import Path
 
 import ab_harness_path  # noqa: F401  (puts scripts/ and scripts/lib on sys.path)
 import pytest
-from eval_fixture_gen_lib.mutations_code import _site_table, _targets, surface
-from eval_fixture_gen_lib.mutations_code._site_table import TableSite
+from eval_fixture_gen_lib.mutations_code import (
+    _site_table,
+    _targets,
+    reactivity,
+    setup_family,
+    surface,
+)
+from eval_fixture_gen_lib.mutations_code._site_table import TableSite, parse_table
 from eval_fixture_gen_lib.mutations_code._targets import Defect, site_targets
 
 MOVED_TYPES = {"Defect": _targets, "TableSite": _site_table, "SeedSpec": _site_table}
@@ -51,13 +57,13 @@ def test_no_module_takes_a_moved_type_from_surface():
 @pytest.mark.parametrize(
     ("source", "expected"),
     [
-        ("from .surface import Defect, parse_sites\n", ["Defect"]),
+        ("from .surface import Defect, parse_surface_sites\n", ["Defect"]),
         (
             "from eval_fixture_gen_lib.mutations_code.surface import TableSite\n",
             ["TableSite"],
         ),
         ("from . import surface\nx = surface.SeedSpec\n", ["SeedSpec"]),
-        ("from .surface import parse_sites\n", []),
+        ("from .surface import parse_surface_sites\n", []),
     ],
 )
 def test_the_surface_import_scan_finds_each_way_to_take_a_moved_type(source, expected):
@@ -170,3 +176,182 @@ def test_the_hazard_check_applies_only_to_python_files_and_only_when_asked():
     assert py_on.blocked
     assert js_on.blocked is None
     assert py_off.blocked is None
+
+
+# --- one parser for every site table, and a collected error that names each bad row ---
+
+SURFACE_TABLE = "## lv-demo mod.py README.md\n@ doc-x old => new\n"
+
+
+def _bad_rows(error: pytest.ExceptionInfo) -> list[str]:
+    return str(error.value).splitlines()[1:]
+
+
+@pytest.mark.parametrize(
+    ("parse", "family", "site"),
+    [
+        (surface.parse_surface_sites, "surface", "@ doc-x old => new"),
+        (reactivity.parse_reactivity_sites, "reactivity", "@ react-x old ==> new"),
+        (setup_family.parse_setup_sites, "setup_family", "@ setup-x CLAUDE.md"),
+    ],
+    ids=["surface", "reactivity", "setup"],
+)
+def test_a_site_before_any_seed_line_is_an_error_naming_family_row_and_text(
+    parse, family, site
+):
+    with pytest.raises(ValueError) as error:
+        parse(f"\n\n{site}\n## lv-demo mod.py\n")
+
+    message = str(error.value)
+    assert message.startswith(f"{family} site table")
+    assert _bad_rows(error) == [
+        f"  row 1: a site comes before any `##` seed line: {site!r}"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("parse", "family", "table"),
+    [
+        (
+            surface.parse_surface_sites,
+            "surface",
+            "## lv-demo mod.py\n@ doc-x a => b\nnope\n",
+        ),
+        (
+            reactivity.parse_reactivity_sites,
+            "reactivity",
+            "## lv-demo Seed.tsx\n@ react-x a ==> b\nnope\n",
+        ),
+        (
+            setup_family.parse_setup_sites,
+            "setup_family",
+            "## lv-s\n@ setup-x a.md\n- one\nnope\n",
+        ),
+    ],
+    ids=["surface", "reactivity", "setup"],
+)
+def test_an_unreadable_line_is_an_error_naming_family_row_and_text(
+    parse, family, table
+):
+    row = len(table.splitlines())
+
+    with pytest.raises(ValueError) as error:
+        parse(table)
+
+    assert str(error.value).startswith(f"{family} site table")
+    assert _bad_rows(error) == [f"  row {row}: unreadable site-table line: 'nope'"]
+
+
+def test_a_setup_site_header_without_a_path_is_an_error_naming_row_and_text():
+    with pytest.raises(ValueError) as error:
+        setup_family.parse_setup_sites("## lv-s\n@ setup-x\n- one\n")
+
+    assert str(error.value).startswith("setup_family site table")
+    assert _bad_rows(error) == [
+        "  row 2: an `@` line holds a kind and a path: '@ setup-x'"
+    ]
+
+
+def test_every_problem_is_reported_in_one_error():
+    table = "@ doc-x a => b\n## lv-demo mod.py\n@ doc-y a => b\nnope\n"
+
+    with pytest.raises(ValueError) as error:
+        surface.parse_surface_sites(table)
+
+    assert [row.split(": ")[0] for row in _bad_rows(error)] == ["  row 1", "  row 4"]
+
+
+def test_an_unreadable_seed_line_does_not_turn_its_sites_into_more_errors():
+    with pytest.raises(ValueError) as error:
+        reactivity.parse_reactivity_sites("## lv-demo\n@ react-x a ==> b\n- more\n")
+
+    assert _bad_rows(error) == [
+        "  row 1: a `##` line holds a stem and code file: '## lv-demo'"
+    ]
+
+
+def test_a_table_names_the_family_that_asked_for_the_parse():
+    with pytest.raises(ValueError, match=r"^a11y_family site table"):
+        surface.parse_surface_sites("nope\n", "a11y_family")
+
+
+@pytest.mark.parametrize(
+    ("arrow", "with_readme", "table"),
+    [
+        (" => ", True, "## lv-demo mod.py README.md\n@ doc-x gone =>\n"),
+        (" ==> ", False, "## lv-demo mod.py\n@ doc-x gone ==>\n"),
+    ],
+    ids=["surface-arrow", "reactivity-arrow"],
+)
+def test_a_trailing_arrow_with_nothing_after_it_deletes_the_text(
+    arrow, with_readme, table
+):
+    (spec,) = parse_table(table, arrow=arrow, with_readme=with_readme, family="t")
+
+    assert spec.sites["doc-x"] == [TableSite("gone", "")]
+
+
+def test_a_bare_block_line_with_no_site_above_it_is_unreadable_not_a_crash():
+    with pytest.raises(ValueError) as error:
+        surface.parse_surface_sites("## lv-demo mod.py\n-\n")
+
+    assert _bad_rows(error) == ["  row 2: unreadable site-table line: '-'"]
+
+
+def test_only_a_table_with_a_readme_column_takes_a_third_field_on_its_seed_line():
+    (with_readme,) = surface.parse_surface_sites("## lv-demo mod.py README.md\n")
+    with pytest.raises(ValueError) as error:
+        reactivity.parse_reactivity_sites("## lv-demo Seed.tsx README.md\n")
+
+    assert with_readme.readme == "README.md"
+    assert _bad_rows(error) == [
+        "  row 1: a `##` line holds a stem and code file: '## lv-demo Seed.tsx README.md'"
+    ]
+
+
+def _calls_in_function(module, name: str) -> set[str]:
+    tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
+    (function,) = (
+        node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == name
+    )
+    return {
+        node.func.id
+        for node in ast.walk(function)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+    }
+
+
+@pytest.mark.parametrize(
+    ("module", "name"),
+    [(surface, "parse_surface_sites"), (reactivity, "parse_reactivity_sites")],
+)
+def test_the_surface_and_reactivity_parsers_are_configured_calls_of_parse_table(
+    module, name
+):
+    assert _calls_in_function(module, name) == {"parse_table"}
+
+
+def _functions_named(source: str, name: str) -> list[str]:
+    return [
+        node.name
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.FunctionDef) and node.name == name
+    ]
+
+
+def test_no_module_defines_a_function_named_parse_sites():
+    defining = [
+        path.stem
+        for path in MUTATIONS_DIR.glob("*.py")
+        if _functions_named(path.read_text(encoding="utf-8"), "parse_sites")
+    ]
+
+    assert defining == []
+
+
+def test_the_parse_sites_scan_finds_a_nested_function_by_name():
+    source = "def helper():\n    def parse_sites(table):\n        pass\n"
+
+    assert _functions_named(source, "parse_sites") == ["parse_sites"]

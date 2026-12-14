@@ -18,7 +18,7 @@ defect takes that evidence away or falsifies it, in one hunk, and nothing else:
   `prov-encoding-assumption-bare` that of an encoding or normalization choice, and
   `prov-fixture-value-bare` that of a spec-mandated fixture value.
 
-A seed has a site table per file, in the syntax of `reactivity.parse_sites`: two
+A seed has a site table per file, in the syntax of `reactivity.parse_reactivity_sites`: two
 `##` blocks with the same stem, the module first and then its test file. Every
 site is a whole comment block, so a mutant keeps the seed's brackets and parses.
 `prov-rename-local` and `prov-reword-comment` give clean derivatives.
@@ -43,7 +43,7 @@ from ._edit import (
 from ._site_table import SeedSpec, TableSite
 from ._sites import line_of
 from ._targets import Defect, rename_target, site_targets
-from .reactivity import parse_sites
+from .reactivity import parse_reactivity_sites
 
 PROVENANCE = "ai-provenance-review"
 RENAME_LOCAL = "prov-rename-local"
@@ -175,7 +175,7 @@ def _read(path: Path) -> str:
 def seed_specs() -> dict[str, list[SeedSpec]]:
     """The specs of `_PROVENANCE_SITES`, grouped by seed stem."""
     grouped: dict[str, list[SeedSpec]] = {}
-    for spec in parse_sites(_PROVENANCE_SITES):
+    for spec in parse_reactivity_sites(_PROVENANCE_SITES, "provenance_family"):
         grouped.setdefault(spec.stem, []).append(spec)
     return grouped
 

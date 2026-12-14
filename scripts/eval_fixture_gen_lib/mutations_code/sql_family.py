@@ -2,7 +2,7 @@
 
 Each `Defect` names one rule of the sql-review catalog
 (`plugins/dev-team/knowledge/sql-anti-patterns/`). A seed is a clean `.sql` file;
-its site table (the syntax of `reactivity.parse_sites`, whose one-line form
+its site table (the syntax of `reactivity.parse_reactivity_sites`, whose one-line form
 separates old and new text with ` ==> `) lists, per rule, the statements or
 whole clauses where the rule can be planted. Each site becomes one `Target`, and
 `ExactReplace` refuses any mutant that differs from its seed in more than one
@@ -40,7 +40,7 @@ from ._edit import (
 from ._site_table import TableSite
 from ._sites import line_of
 from ._targets import Defect, rename_target, site_targets
-from .reactivity import parse_sites
+from .reactivity import parse_reactivity_sites
 
 SQL = "sql-review"
 RENAME_VIEW = "sql-rename-view"
@@ -239,7 +239,7 @@ def register_sql(table: str) -> None:
         register_mutation(MutationKind(defect.name, "site"))
     for kind in CLEAN_KINDS:
         register_mutation(MutationKind(kind, "derivative", indexed=False))
-    for spec in parse_sites(table):
+    for spec in parse_reactivity_sites(table, "sql_family"):
         if (profile := seed_profile(spec)) is not None:
             register_seed(profile)
 

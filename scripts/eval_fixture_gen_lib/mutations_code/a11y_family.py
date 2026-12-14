@@ -1,7 +1,7 @@
 """Code-defect mutations and seed profiles for a11y-review.
 
 Each `Defect` names one defect class the a11y-review contract lists under
-`## Detect`. A seed's site table (the syntax of `surface.parse_sites`) lists, per
+`## Detect`. A seed's site table (the syntax of `surface.parse_surface_sites`) lists, per
 defect, the places in a clean HTML seed where it can be planted: the exact text
 to replace and what replaces it. Each site becomes one `Target`, and
 `ExactReplace` refuses any mutant that differs from its seed in more than one
@@ -36,7 +36,7 @@ from ._edit import (
 from ._site_table import SeedSpec, TableSite
 from ._sites import line_of
 from ._targets import Defect, site_targets
-from .surface import parse_sites
+from .surface import parse_surface_sites
 
 A11Y = "a11y-review"
 REWORD_TITLE = "a11y-reword-title"
@@ -204,7 +204,7 @@ def register_a11y(table: str) -> None:
         register_mutation(MutationKind(defect.name, "site"))
     for kind in CLEAN_KINDS:
         register_mutation(MutationKind(kind, "derivative", indexed=False))
-    for spec in parse_sites(table):
+    for spec in parse_surface_sites(table, "a11y_family"):
         if (profile := seed_profile(spec)) is not None:
             register_seed(profile)
 

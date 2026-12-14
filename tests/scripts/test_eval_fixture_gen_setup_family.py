@@ -212,7 +212,7 @@ def test_a_mutant_keeps_the_structure_of_its_seed_outside_the_defect(
 
 
 def test_every_planted_edit_is_made_of_whole_lines():
-    for spec in setup.parse_sites(setup._SETUP_SITES):
+    for spec in setup.parse_setup_sites(setup._SETUP_SITES):
         for kind, sites in spec.sites.items():
             for at in sites:
                 for text in (at.site.old, at.site.new):
@@ -371,7 +371,7 @@ def test_a_site_table_reads_files_whole_lines_insertions_blanks_and_blocks():
         "! reason\n"
     )
 
-    (spec,) = setup.parse_sites(table)
+    (spec,) = setup.parse_setup_sites(table)
 
     (insert,) = spec.sites["setup-agent-unknown-field"]
     (drop,) = spec.sites["setup-section-overview-drop"]
@@ -389,7 +389,7 @@ def test_a_site_table_reads_files_whole_lines_insertions_blanks_and_blocks():
 
 def test_a_site_table_line_it_cannot_read_is_an_error():
     with pytest.raises(ValueError, match="unreadable"):
-        setup.parse_sites("## lv-x\nnot a site\n")
+        setup.parse_setup_sites("## lv-x\nnot a site\n")
 
 
 # --- the gate ---------------------------------------------------------------------

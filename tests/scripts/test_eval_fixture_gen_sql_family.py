@@ -40,7 +40,8 @@ import sql_scan
 LENS = sql_family.SQL
 SEED_COUNT = 6
 CODE_FILE = {
-    spec.stem: spec.code for spec in sql_family.parse_sites(sql_family._SQL_SITES)
+    spec.stem: spec.code
+    for spec in sql_family.parse_reactivity_sites(sql_family._SQL_SITES)
 }
 # The rules an agent owns: the detector reports nothing for a mutant of them.
 AGENT_OWNED = {

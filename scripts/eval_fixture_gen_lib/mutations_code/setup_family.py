@@ -47,7 +47,14 @@ from ._edit import (
     ExactReplace,
     require_fixtures_dir,
 )
-from ._site_table import TableSite
+from ._site_table import (
+    STRAY_SITE,
+    UNREADABLE,
+    RowProblems,
+    TableSite,
+    is_block_line,
+    table_rows,
+)
 from ._sites import line_of
 from ._targets import Defect, site_targets
 
@@ -259,10 +266,12 @@ class SetupSeed:
     sites: dict[str, list[SiteAt]] = field(default_factory=dict)
 
 
-def parse_sites(table: str) -> list[SetupSeed]:
+def parse_setup_sites(table: str) -> list[SetupSeed]:
     """Read a site table: `##` seed lines, `@ kind path` sites, `-`/`+` lines, `!` blocks."""
     seeds: list[SetupSeed] = []
+    seed: SetupSeed | None = None
     entry: dict | None = None
+    problems = RowProblems("setup_family")
 
     def close() -> None:
         nonlocal entry
@@ -270,28 +279,40 @@ def parse_sites(table: str) -> list[SetupSeed]:
             return
         old = "".join(f"{line}\n" for line in entry["old"])
         new = "".join(f"{line}\n" for line in entry["new"])
-        seeds[-1].sites.setdefault(entry["kind"], []).append(
+        seed.sites.setdefault(entry["kind"], []).append(
             SiteAt(entry["path"], TableSite(old, new, entry["blocked"]))
         )
         entry = None
 
-    for line in table.strip("\n").split("\n"):
+    for number, line in table_rows(table):
         if line.startswith("## "):
             close()
-            seeds.append(SetupSeed(line[3:].strip()))
+            seed = SetupSeed(line[3:].strip())
+            seeds.append(seed)
         elif line.startswith("@ "):
             close()
-            kind, path = line[2:].split()
-            entry = {"kind": kind, "path": path, "old": [], "new": [], "blocked": None}
-        elif entry is not None and (
-            line.startswith(("- ", "+ ")) or line in {"-", "+"}
-        ):
+            if seed is None:
+                problems.add(number, line, STRAY_SITE)
+                seed = SetupSeed("")
+            fields = line[2:].split()
+            if len(fields) != 2:
+                problems.add(number, line, "an `@` line holds a kind and a path")
+                fields = ["", ""]
+            entry = {
+                "kind": fields[0],
+                "path": fields[1],
+                "old": [],
+                "new": [],
+                "blocked": None,
+            }
+        elif entry is not None and is_block_line(line):
             entry["old" if line[0] == "-" else "new"].append(line[2:])
         elif entry is not None and line.startswith("! "):
             entry["blocked"] = line[2:]
         elif line.strip():
-            raise ValueError(f"unreadable site-table line: {line!r}")
+            problems.add(number, line, UNREADABLE)
     close()
+    problems.raise_if_any()
     return seeds
 
 
@@ -342,7 +363,7 @@ def register_setup(table: str) -> None:
         register_mutation(MutationKind(defect.name, "site"))
     for kind in CLEAN_KINDS:
         register_mutation(MutationKind(kind, "derivative", indexed=False))
-    for spec in parse_sites(table):
+    for spec in parse_setup_sites(table):
         if (profile := seed_profile(spec)) is not None:
             register_seed(profile)
 

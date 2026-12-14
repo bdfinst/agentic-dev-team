@@ -91,7 +91,7 @@ def test_a_site_text_that_is_cut_inside_a_construct_would_unbalance_its_brackets
 def test_every_site_keeps_the_brackets_of_its_old_and_new_text_balanced():
     unbalanced = [
         f"{spec.stem}: {kind}: {site.old!r}"
-        for spec in tf.parse_sites(tf._TOKEN_SITES)
+        for spec in tf.parse_surface_sites(tf._TOKEN_SITES)
         for kind, sites in spec.sites.items()
         for site in sites
         if not site.blocked and depth(site.old) != depth(site.new)

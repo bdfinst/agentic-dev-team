@@ -29,7 +29,8 @@ LENS = refactor.LENS
 SEED_COUNT = 8
 CLEAN_KINDS = {refactor.RENAME_LOCAL, refactor.REWORD}
 CODE_FILE = {
-    spec.stem: spec.code for spec in refactor.parse_sites(refactor._REFACTOR_SITES)
+    spec.stem: spec.code
+    for spec in refactor.parse_surface_sites(refactor._REFACTOR_SITES)
 }
 
 # The sites whose mutant would not give one unambiguous finding, by reason.

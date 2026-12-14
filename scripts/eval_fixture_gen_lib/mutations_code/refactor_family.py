@@ -39,7 +39,7 @@ from ._edit import (
 from ._site_table import SeedSpec, TableSite
 from ._sites import line_of
 from ._targets import Defect, site_targets
-from .surface import parse_sites, site_names
+from .surface import parse_surface_sites, site_names
 
 LENS = "refactor-opportunity-review"
 RENAME_LOCAL = "ro-rename-local"
@@ -173,7 +173,7 @@ def register_lens(table: str) -> None:
         register_mutation(MutationKind(defect.name, "site"))
     register_mutation(MutationKind(RENAME_LOCAL, "derivative", indexed=False))
     register_mutation(MutationKind(REWORD, "derivative", indexed=False))
-    for spec in parse_sites(table):
+    for spec in parse_surface_sites(table, "refactor_family"):
         if (profile := seed_profile(spec)) is not None:
             register_seed(profile)
 
