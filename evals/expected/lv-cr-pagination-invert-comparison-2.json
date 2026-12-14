@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cr-pagination-invert-comparison-2",
-  "description": "Generated from lv-cr-pagination: `==` becomes `!=` in a condition of `collect_pages` (pagination.py line 72); a correct review reports invert-comparison-pagination-line-72.",
+  "description": "Generated from lv-cr-pagination: `==` becomes `!=` in a condition of `collect_pages` (pagination.py line 77); a correct review reports invert-comparison-pagination-line-77.",
   "applicableAgents": [
     "correctness-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "invert-comparison-pagination-line-72",
+          "id": "invert-comparison-pagination-line-77",
           "anyOf": [
             "invert",
             "negat",
@@ -41,7 +41,7 @@
             "places": [
               {
                 "file": "pagination.py",
-                "line": 72
+                "line": 77
               }
             ],
             "within": 5
@@ -54,7 +54,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "invert-comparison:2",
         "seed": "lv-cr-pagination",
-        "note": "Label follows from the mutation: `==` becomes `!=` in a condition of `collect_pages` (pagination.py line 72). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/correctness-review.md § Detect. Category 5, inverted or incomplete conditionals."
+        "note": "Label follows from the mutation: `==` becomes `!=` in a condition of `collect_pages` (pagination.py line 77). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/correctness-review.md § Detect. Category 5, inverted or incomplete conditionals."
       }
     }
   }
