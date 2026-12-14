@@ -79,6 +79,7 @@ def parse_table(
     seeds: list[SeedSpec] = []
     seed: SeedSpec | None = None
     entry: dict | None = None
+    once: set[str] = set()
     problems = RowProblems(family)
 
     def close() -> None:
@@ -104,6 +105,7 @@ def parse_table(
                     fields[0], fields[1], fields[2] if len(fields) == 3 else None
                 )
                 seeds.append(seed)
+                once = set()
             else:
                 shape = (
                     "stem, code file and optional README"
@@ -112,18 +114,38 @@ def parse_table(
                 )
                 problems.add(number, line, f"a `##` line holds a {shape}")
                 seed = SeedSpec("", "", None)
+                once = set()
         elif line.startswith("@ "):
             close()
             if seed is None:
                 problems.add(number, line, STRAY_SITE)
                 seed = SeedSpec("", "", None)
+                once = set()
             kind, _, rest = line[2:].partition(" ")
+            if kind in {"rename", "reword"}:
+                if kind in once:
+                    problems.add(number, line, f"a seed takes one `{kind}` row")
+                once.add(kind)
             if kind == "rename":
-                seed.rename = tuple(rest.split())  # type: ignore[assignment]
+                words = rest.split()
+                if len(words) == 3:
+                    seed.rename = tuple(words)  # type: ignore[assignment]
+                else:
+                    problems.add(
+                        number,
+                        line,
+                        "a `rename` row holds a scope, an old name and a new name",
+                    )
                 continue
             old, found, new = rest.partition(arrow)
             if not found and rest.endswith(arrow.rstrip()):
                 old, found = rest[: -len(arrow.rstrip())], arrow
+            if rest and not found and rest != "[lines]":
+                problems.add(
+                    number,
+                    line,
+                    f"a one-line site holds old text, `{arrow.strip()}` and new text",
+                )
             entry = {
                 "kind": kind,
                 "old": [old] if found else [],

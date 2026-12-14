@@ -260,7 +260,7 @@ def defect_targets(
     sites: list[TableSite],
 ) -> tuple[Target, ...]:
     """One target per site: the finding id names the file and the line of the site."""
-    text = texts[path]
+    text = texts.get(path, "")
     return site_targets(
         defect,
         [(path, text, site) for site in sites],

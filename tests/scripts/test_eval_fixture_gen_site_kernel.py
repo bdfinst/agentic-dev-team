@@ -309,6 +309,97 @@ def test_only_a_table_with_a_readme_column_takes_a_third_field_on_its_seed_line(
     ]
 
 
+@pytest.mark.parametrize(
+    ("table", "row", "text"),
+    [
+        ("## lv-demo mod.py\n@ rename\n", 2, "@ rename"),
+        ("## lv-demo mod.py\n@ rename scope old\n", 2, "@ rename scope old"),
+        (
+            "## lv-demo mod.py\n@ rename scope old new extra\n",
+            2,
+            "@ rename scope old new extra",
+        ),
+    ],
+    ids=["bare", "two-words", "four-words"],
+)
+def test_a_rename_row_without_exactly_scope_old_and_new_is_an_error_naming_the_row(
+    table, row, text
+):
+    with pytest.raises(ValueError) as error:
+        surface.parse_surface_sites(table)
+
+    assert str(error.value).startswith("surface site table")
+    assert _bad_rows(error) == [
+        f"  row {row}: a `rename` row holds a scope, an old name and a new name: {text!r}"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("table", "kind"),
+    [
+        ("## lv-demo mod.py\n@ rename f a b\n@ rename f c d\n", "rename"),
+        ("## lv-demo mod.py\n@ reword a => b\n@ reword c => d\n", "reword"),
+    ],
+    ids=["rename", "reword"],
+)
+def test_a_second_rename_or_reword_row_for_one_seed_is_an_error_naming_the_row(
+    table, kind
+):
+    second = table.splitlines()[2]
+
+    with pytest.raises(ValueError) as error:
+        surface.parse_surface_sites(table)
+
+    assert _bad_rows(error) == [f"  row 3: a seed takes one `{kind}` row: {second!r}"]
+
+
+def test_a_second_rename_row_is_fine_under_another_seed():
+    table = "## a mod.py\n@ rename f a b\n## b mod.py\n@ rename f c d\n"
+
+    specs = surface.parse_surface_sites(table)
+
+    assert [spec.rename for spec in specs] == [("f", "a", "b"), ("f", "c", "d")]
+
+
+@pytest.mark.parametrize(
+    ("parse", "family", "table"),
+    [
+        (
+            surface.parse_surface_sites,
+            "surface",
+            "## lv-demo mod.py\n@ doc-x old -> new\n",
+        ),
+        (
+            reactivity.parse_reactivity_sites,
+            "reactivity",
+            "## lv-demo Seed.tsx\n@ react-x old => new\n",
+        ),
+    ],
+    ids=["surface", "reactivity"],
+)
+def test_a_one_line_site_with_text_but_no_arrow_is_an_error_naming_the_row(
+    parse, family, table
+):
+    row = table.splitlines()[1]
+
+    with pytest.raises(ValueError) as error:
+        parse(table)
+
+    assert str(error.value).startswith(f"{family} site table")
+    assert len(_bad_rows(error)) == 1
+    assert _bad_rows(error)[0].startswith("  row 2: a one-line site holds old text")
+    assert _bad_rows(error)[0].endswith(f": {row!r}")
+
+
+def test_a_site_with_no_inline_text_or_with_lines_opens_a_block():
+    table = "## lv-demo mod.py\n@ doc-x\n- a\n+ b\n@ doc-y [lines]\n- c\n"
+
+    (spec,) = surface.parse_surface_sites(table)
+
+    assert spec.sites["doc-x"] == [TableSite("a", "b")]
+    assert spec.sites["doc-y"] == [TableSite("c\n", "")]
+
+
 def _calls_in_function(module, name: str) -> set[str]:
     tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
     (function,) = (

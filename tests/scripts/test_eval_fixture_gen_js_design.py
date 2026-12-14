@@ -208,6 +208,23 @@ def test_a_site_whose_text_left_the_seed_is_blocked_not_planted_wrong():
     assert "0 occurrences" in target.blocked
 
 
+def test_a_site_naming_a_file_absent_from_the_seed_is_blocked_with_the_path():
+    seed = js_design.JS_FP_SEEDS[0]
+    drifted = js_design.Seed(
+        seed.stem,
+        seed.lens,
+        seed.code,
+        ((js_design.PUSH, "gone/missing.js", "  a;", "  b;"),),
+        seed.rename,
+        seed.reword,
+    )
+
+    profile = js_design.seed_profile(drifted)
+
+    (target,) = profile.targets[js_design.PUSH]
+    assert "gone/missing.js" in target.blocked
+
+
 @pytest.mark.parametrize("lens", LENSES)
 def test_the_corpus_meets_the_lens_validation_minimums_for_the_lens(lens: str):
     rows = {
