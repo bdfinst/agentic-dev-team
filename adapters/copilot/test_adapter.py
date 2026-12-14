@@ -426,6 +426,18 @@ class AdapterTests(unittest.TestCase):
                     f'"reviewer": {json.dumps(expected)}',
                     adapter.runtime_context(plugin),
                 )
+                output, _ = adapter.run_hook("PreToolUse", {
+                    "cwd": str(self.root), "toolName": "task",
+                    "toolArgs": {
+                        "agent_type": "dev-team:reviewer",
+                        "prompt": "Review",
+                    },
+                }, plugin)
+                modified = output["modifiedArgs"]
+                if expected in {None, "inherit"}:
+                    self.assertNotIn("reasoning_effort", modified)
+                else:
+                    self.assertEqual(expected, modified["reasoning_effort"])
 
     def test_empty_duplicate_or_unknown_effort_declarations_are_rejected(self) -> None:
         agent = self.source / "agents" / "reviewer.md"
@@ -630,6 +642,14 @@ class AdapterTests(unittest.TestCase):
             "toolArgs": {**original, "reasoning_effort": "low"},
         }, plugin)
         self.assertEqual("low", output["modifiedArgs"]["reasoning_effort"])
+        output, _ = adapter.run_hook("PreToolUse", {
+            "cwd": str(self.root), "toolName": "task",
+            "toolArgs": json.dumps(original),
+        }, plugin)
+        updated = output["modifiedArgs"]
+        self.assertEqual("explicit-override", updated["model"])
+        self.assertEqual("high", updated["reasoning_effort"])
+        self.assertTrue(updated["prompt"].startswith("Review this\n\n"))
         adapter.write_json(self.mapping, {"models": {"haiku": "changed-runtime-model"}})
         context, _ = adapter.run_hook("subagentStart", {
             "cwd": str(self.root), "agentName": "dev-team:reviewer",
@@ -715,6 +735,19 @@ class AdapterTests(unittest.TestCase):
         self.assertIn("Upstream instructions", output["additionalContext"])
 
     def test_real_claude_transcript_hooks_are_explicitly_omitted(self) -> None:
+        required = {
+            "hooks/autocompact_setup_nudge.py",
+            "hooks/post_compact_state_reinject.py",
+            "hooks/cost_meter.py",
+            "hooks/phase_marker.py",
+            "hooks/code_intelligence_nudge.py",
+            "hooks/code_intelligence_turn_mark.py",
+            "hooks/subagent_completion_guard.py",
+            "hooks/review_verdict_recorder.py",
+            "hooks/acceptance_examination_recorder.py",
+            "hooks/tier_dispatch_recorder.py",
+        }
+        self.assertLessEqual(required, set(adapter.UNSUPPORTED_HOOKS))
         source = marketplace.REPOSITORY / "plugins" / "dev-team"
         specs = adapter.hook_specs(source)
         registered = {
@@ -722,7 +755,7 @@ class AdapterTests(unittest.TestCase):
             for entries in specs.values()
             for spec in entries
         }
-        for script in adapter.UNSUPPORTED_HOOKS:
+        for script in required:
             with self.subTest(script=script):
                 self.assertIn(script, registered)
 
@@ -776,6 +809,61 @@ class AdapterTests(unittest.TestCase):
                 "agentTranscriptPath": "/sessions/child.jsonl",
             })["agent_transcript_path"],
         )
+        normalized = adapter.normalize_payload({
+            "transcriptPath": "/sessions/parent.jsonl",
+            "agentTranscriptPath": "/sessions/child.jsonl",
+            "transcript_path": "/sessions/authoritative-parent.jsonl",
+            "agent_transcript_path": "/sessions/authoritative-child.jsonl",
+        })
+        self.assertEqual(
+            "/sessions/authoritative-parent.jsonl",
+            normalized["transcript_path"],
+        )
+        self.assertEqual(
+            "/sessions/authoritative-child.jsonl",
+            normalized["agent_transcript_path"],
+        )
+        for payload in [
+            {
+                "toolName": "edit",
+                "toolArgs": json.dumps({
+                    "path": "safe.py",
+                    "old_str": "before",
+                    "new_str": "after",
+                }),
+            },
+            {
+                "tool_name": "apply_patch",
+                "tool_input": json.dumps({
+                    "input": "*** Begin Patch\n*** Add File: safe.py\n*** End Patch",
+                }),
+            },
+        ]:
+            with self.subTest(payload=payload):
+                normalized = adapter.normalize_payload(payload)
+                self.assertIsInstance(normalized["tool_input"], dict)
+                if payload.get("toolName") == "edit":
+                    self.assertEqual({
+                        "path": "safe.py",
+                        "file_path": "safe.py",
+                        "old_str": "before",
+                        "old_string": "before",
+                        "new_str": "after",
+                        "new_string": "after",
+                    }, normalized["tool_input"])
+                else:
+                    self.assertIn("*** Begin Patch", normalized["tool_input"]["input"])
+                    output, _ = adapter.run_hook("PreToolUse", {
+                        "cwd": str(self.root),
+                        "toolName": "apply_patch",
+                        "toolArgs": json.dumps({
+                            "input": (
+                                "*** Begin Patch\n*** Add File: .env\n"
+                                "x\n*** End Patch"
+                            ),
+                        }),
+                    }, adapter.prepare_plugin())
+                    self.assertEqual("deny", output["permissionDecision"])
 
     def test_real_post_edit_hooks_receive_native_patch_destinations(self) -> None:
         self.use_upstream_hook("PostToolUse", "Edit|Write", "js_fp_review.py")

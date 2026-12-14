@@ -509,7 +509,15 @@ def normalize_payload(payload: dict) -> dict:
     result["tool_name"] = CLAUDE_TOOLS.get(tool, tool)
     args = payload.get("tool_input", payload.get("toolArgs")) or {}
     if isinstance(args, str):
-        args = {"input": args} if result["tool_name"] == "Edit" else json.loads(args)
+        try:
+            args = json.loads(args)
+        except json.JSONDecodeError:
+            if result["tool_name"] != "Edit":
+                raise
+            args = {"input": args}
+        else:
+            if isinstance(args, str) and result["tool_name"] == "Edit":
+                args = {"input": args}
     if not isinstance(args, dict):
         raise TypeError(f"Unsupported arguments for tool {tool}")
     args = dict(args)
