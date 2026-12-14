@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-fp-feed-filters-fp-array-splice-2",
+  "description": "Generated from lv-fp-feed-filters: splice on an array parameter instead of slice and spread at filters.mjs line 27; a correct review reports fp-array-splice-filters-line-27.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-array-splice-filters-line-27",
+          "anyOf": [
+            "splice",
+            "mutat",
+            "slice",
+            "spread",
+            "in place",
+            "in-place"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "filters.mjs",
+                "line": 27
+              },
+              {
+                "file": "filters.mjs",
+                "line": 28
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-array-splice:2",
+        "seed": "lv-fp-feed-filters",
+        "note": "Label follows from the mutation: splice on an array parameter instead of slice and spread at filters.mjs line 27. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

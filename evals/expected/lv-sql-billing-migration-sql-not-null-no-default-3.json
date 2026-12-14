@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-sql-billing-migration-sql-not-null-no-default-3",
+  "description": "Generated from lv-sql-billing-migration: NOT NULL column added with no default at migrations/002_billing_expand.sql line 33; a correct review reports sql-not-null-no-default-002_billing_expand-line-33.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sql-not-null-no-default-002_billing_expand-line-33",
+          "anyOf": [
+            "not null",
+            "default",
+            "backfill",
+            "existing rows",
+            "fails",
+            "nullable",
+            "sql.ddl.not-null-without-default"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "migrations/002_billing_expand.sql",
+                "line": 33
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-not-null-no-default:3",
+        "seed": "lv-sql-billing-migration",
+        "note": "Label follows from the mutation: NOT NULL column added with no default at migrations/002_billing_expand.sql line 33. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/sql-review.md § Detect."
+      }
+    }
+  }
+}

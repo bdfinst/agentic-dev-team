@@ -104,7 +104,9 @@ def test_working_optional_tool_does_not_fail_the_run() -> None:
 
 
 def test_missing_required_tool_fails_the_run() -> None:
-    r = _run(f'require_tool "missing" "declared in requirements-dev.txt" {MISSING} --version')
+    r = _run(
+        f'require_tool "missing" "declared in requirements-dev.txt" {MISSING} --version'
+    )
     assert "FAILURES=1" in r.stdout, r.stdout + r.stderr
     assert "not found" in r.stderr
 
@@ -113,7 +115,9 @@ def test_missing_required_tool_reports_where_the_tool_comes_from() -> None:
     """Both wrappers take a note, so replacing the old hand-written messages
     with the shared helper does not cost the operator the "declared in
     requirements-dev.txt" hint those messages carried."""
-    r = _run(f'require_tool "missing" "declared in requirements-dev.txt" {MISSING} --version')
+    r = _run(
+        f'require_tool "missing" "declared in requirements-dev.txt" {MISSING} --version'
+    )
     assert "declared in requirements-dev.txt" in r.stderr, r.stderr
 
 
@@ -128,7 +132,9 @@ def test_missing_optional_tool_warns_but_does_not_fail_the_run() -> None:
 
 
 def test_broken_required_tool_fails_the_run(broken_tool: Path) -> None:
-    r = _run('require_tool "brokentool" "" brokentool --version', extra_path=broken_tool)
+    r = _run(
+        'require_tool "brokentool" "" brokentool --version', extra_path=broken_tool
+    )
     assert "FAILURES=1" in r.stdout, r.stdout + r.stderr
     assert "failed to run" in r.stderr
 
@@ -150,7 +156,9 @@ def test_broken_optional_tool_fails_the_run(broken_tool: Path) -> None:
 
 def test_broken_tool_report_includes_the_underlying_error(broken_tool: Path) -> None:
     """The diagnostic must name the cause, so the operator can act on it."""
-    r = _run('require_tool "brokentool" "" brokentool --version', extra_path=broken_tool)
+    r = _run(
+        'require_tool "brokentool" "" brokentool --version', extra_path=broken_tool
+    )
     assert "_cffi_backend" in r.stderr, r.stderr
 
 
@@ -187,7 +195,9 @@ def test_dev_setup_verifies_through_the_probe_helpers_not_command_v() -> None:
     back is `command -v` as the verification itself.
     """
     text = (REPO_ROOT / "scripts" / "dev-setup.sh").read_text(encoding="utf-8")
-    verifying = text[text.index('section "Verifying"') : text.index("# --- summary ---")]
+    verifying = text[
+        text.index('section "Verifying"') : text.index("# --- summary ---")
+    ]
 
     assert "require_tool" in verifying
     assert "optional_tool" in verifying

@@ -1,0 +1,32 @@
+$ /contract-testing "<tmp>" --component "orders" --yes --unattended
+[1 component] detected: orders; matched --component orders
+[2 preflight] stack spring-boot (pom.xml); container-runtime: present; cli: present; io.github.microcks:microcks-testcontainers: present
+  version pin 1.16.0; uber image quay.io/microcks/microcks-uber:1.16.0@sha256:0e487a792d542595fe718ec278d22ad9f5f954bb2d84446388d570ca4452b618
+[3 roles] consumer (OrderClient), provider (OrderServer); --yes approved without asking
+[4 artifact] openapi.yaml parses; reused unchanged; inline examples present; operations: POST /orders
+[5 write boundary] tree hashes recorded
+  write: src/test/java/example/orders/OrderConsumerContractTest.java: created
+  write: src/test/java/example/orders/OrderProviderContractTest.java: created
+[7 write boundary] contract_report.py tree verify (--allow .claude/metrics/config-changelog.jsonl --allow pom.xml) exit 0
+  git status --porcelain:
+     M pom.xml
+    ?? .claude/metrics/config-changelog.jsonl
+    ?? src/test/java/example/orders/OrderConsumerContractTest.java
+    ?? src/test/java/example/orders/OrderProviderContractTest.java
+
+Verdict: passed. 2 tests: 2 verified.
+
+| File | Operation | Status | Cause or failing check |
+| --- | --- | --- | --- |
+| src/test/java/example/orders/OrderConsumerContractTest.java | POST /orders | verified | mutations failed as expected: broken request: failed on request-conforms; skipped mock call: failed on mock-invoked |
+| src/test/java/example/orders/OrderProviderContractTest.java | POST /orders | verified | mutations failed as expected: broken response field: failed on schema-check |
+
+Coverage:
+- covered: POST /orders
+- uncovered: none
+
+Orphans and drafts: none
+
+Edited, not updated: none
+
+contract-testing-result: passed

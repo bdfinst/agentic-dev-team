@@ -26,22 +26,30 @@ def _step_0():
     return section.group(0)
 
 
+def _step_6():
+    body = collapsed(PROJECT_INIT)
+    section = re.search(
+        r"Step 6: Summary.*?(?=## Greenfield|\Z)", body, flags=re.DOTALL
+    )
+    assert section, "expected a Step 6: Summary section"
+    return section.group(0)
+
+
+# contract-pin: path: .claude/init-state.json whose last_run field Step 0 reads
 def test_step_0_reads_last_run_state_from_init_state_json():
     section = _step_0()
     assert "init-state.json" in section
     assert "last_run" in section
 
 
-def test_step_0_names_the_three_short_circuit_conditions():
-    section = _step_0()
-    assert "capability slot bound" in section
-    assert "durably declined" in section
-    body = collapsed(PROJECT_INIT)
-    step_6 = re.search(r"Step 6: Summary.*?(?=## Greenfield|\Z)", body, flags=re.DOTALL)
-    assert "all_slots_bound" in step_6.group(0)
-    assert "capability_tools_resolved" in step_6.group(0)
+# contract-pin: schema-field: all_slots_bound and capability_tools_resolved in the user's .claude/init-state.json record, kept for audit and telemetry readers
+def test_step_6_writes_the_slot_and_capability_tool_resolution_fields():
+    step_6 = _step_6()
+    assert "all_slots_bound" in step_6
+    assert "capability_tools_resolved" in step_6
 
 
+# contract-pin: command: --force flag of /project-init that bypasses the Step 0 short-circuit
 def test_force_flag_bypasses_the_short_circuit():
     body = collapsed(PROJECT_INIT)
     assert "--force" in body
@@ -49,20 +57,15 @@ def test_force_flag_bypasses_the_short_circuit():
     assert "--force" in section
 
 
+# contract-pin: path: .claude/init-state.json and its last_run field, which Step 6 writes and Step 0 reads back to compare last_run.stack on the next run
 def test_step_6_actually_writes_the_last_run_snapshot():
-    body = collapsed(PROJECT_INIT)
-    step_6 = re.search(r"Step 6: Summary.*?(?=## Greenfield|\Z)", body, flags=re.DOTALL)
-    assert step_6, "expected a Step 6: Summary section"
-    assert "last_run" in step_6.group(0)
-    assert "init-state.json" in step_6.group(0)
+    step_6 = _step_6()
+    assert "last_run" in step_6
+    assert "init-state.json" in step_6
 
 
+# contract-pin: command: mcp.json and graphify checks that the Step 0 short-circuit still runs
 def test_short_circuit_still_runs_the_two_standing_checks():
     section = _step_0()
     assert "mcp.json" in section.lower()
     assert "graphify" in section.lower()
-
-
-def test_short_circuit_condition_uses_fresh_detection_not_cached_booleans():
-    section = _step_0()
-    assert "re-derived from the live probes" in section or "live probes" in section

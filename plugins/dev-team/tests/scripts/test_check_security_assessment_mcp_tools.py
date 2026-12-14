@@ -24,6 +24,7 @@ REAL_AGENTS_DIR = _agents_dir_default()
 
 # --- Live checks against the real, shipped agent files ---------------------
 
+
 def test_real_repo_passes_clean():
     assert find_offenders(REAL_AGENTS_DIR) == {}
     assert unclassified_agents(REAL_AGENTS_DIR) == []
@@ -69,6 +70,7 @@ def test_non_code_reading_agents_are_not_granted_the_mcp_tools():
 
 # --- Behaviour against a synthetic copy ------------------------------------
 
+
 def _clone_agents(tmp_path):
     dst = tmp_path / "agents"
     shutil.copytree(REAL_AGENTS_DIR, dst)
@@ -109,9 +111,7 @@ def test_fix_appends_missing_without_dropping_existing(tmp_path):
     # index 0 (mcp__codegraph__codegraph_explore) is satisfied on disk via the
     # mcp__codegraph__* wildcard grant, not a literal substring — mutate one of
     # the literal, non-wildcarded Repowise tool names instead.
-    target.write_text(
-        before.replace(", " + BASE_MCP_TOOLS[1], "", 1), encoding="utf-8"
-    )
+    target.write_text(before.replace(", " + BASE_MCP_TOOLS[1], "", 1), encoding="utf-8")
     fixed = apply_fixes(agents)
     assert "recon-driven-scan" in fixed
     assert BASE_MCP_TOOLS[1] in fixed["recon-driven-scan"]
@@ -146,7 +146,14 @@ def test_json_report_smoke(tmp_path, capsys):
     out = json.loads(capsys.readouterr().out)
     # Common envelope shared by all three MCP grant-check scripts (#1393).
     assert set(out) == {
-        "check", "evaluated", "offenders", "unclassified", "fixed", "unfixable", "ok", "notes",
+        "check",
+        "evaluated",
+        "offenders",
+        "unclassified",
+        "fixed",
+        "unfixable",
+        "ok",
+        "notes",
     }
     assert out["check"] == "security-assessment-mcp-tools"
     assert set(out["evaluated"]) == set(CODE_READING_AGENTS)

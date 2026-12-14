@@ -3,7 +3,7 @@ name: progress-guardian
 description: Tracks plan step completion, enforces commit discipline, and gates plan changes through human approval
 tools: Read, Grep, Glob
 model: haiku
-effort: high
+effort: medium
 color: cyan
 ---
 
@@ -32,6 +32,8 @@ Produces `{"status": "skip", "issues": [], "summary": "No active plan found"}` w
 - The current task has no associated plan
 
 ## What the script detects
+
+The script reads plan progress from the view that `${CLAUDE_PLUGIN_ROOT}/scripts/feature_record.py` derives, not by parsing the Markdown itself.
 
 Plan adherence:
 

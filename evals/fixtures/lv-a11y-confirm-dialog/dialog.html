@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Project settings</title>
+    <style>
+      body { background: #ffffff; color: #1a1a1a; font-family: system-ui, sans-serif; }
+      :focus-visible { outline: 3px solid #005fcc; outline-offset: 2px; }
+      dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Project settings</h1>
+
+      <p>
+        <button type="button" id="renameBtn">Rename project</button>
+        <button type="button" id="deleteBtn">Delete project</button>
+        <button type="button" id="menuBtn" aria-haspopup="true" aria-expanded="false" aria-controls="moreMenu">More actions</button>
+        <button type="button" id="helpBtn" aria-label="Open settings help"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" stroke="currentColor" fill="none" /></svg></button>
+        <a href="/docs/projects" class="docs-link">Project docs</a>
+      </p>
+
+      <div id="moreMenu" role="menu" hidden>
+        <button type="button" role="menuitem" id="menuArchive">Archive</button>
+        <button type="button" role="menuitem" id="menuExport">Export</button>
+      </div>
+
+      <dialog id="renameDialog" aria-labelledby="renameTitle">
+        <h2 id="renameTitle">Rename project</h2>
+        <form method="dialog">
+          <p>
+            <label for="newName">New name</label>
+            <input id="newName" name="newName" type="text" required />
+          </p>
+          <button value="cancel">Cancel</button>
+          <button value="confirm">Rename</button>
+        </form>
+      </dialog>
+
+      <dialog id="deleteDialog" aria-labelledby="deleteTitle">
+        <h2 id="deleteTitle">Delete project?</h2>
+        <p>This cannot be undone.</p>
+        <form method="dialog">
+          <button value="cancel">Cancel</button>
+          <button value="confirm">Delete</button>
+        </form>
+      </dialog>
+    </main>
+
+    <script>
+      const renameBtn = document.getElementById("renameBtn");
+      const deleteBtn = document.getElementById("deleteBtn");
+      const renameDialog = document.getElementById("renameDialog");
+      const deleteDialog = document.getElementById("deleteDialog");
+      const menuBtn = document.getElementById("menuBtn");
+      const moreMenu = document.getElementById("moreMenu");
+
+      renameBtn.addEventListener("click", () => renameDialog.showModal());
+      renameDialog.addEventListener("close", () => renameBtn.focus());
+
+      deleteBtn.addEventListener("click", () => deleteDialog.showModal());
+      deleteDialog.addEventListener("close", () => deleteBtn.focus());
+
+      function closeMenu() {
+        moreMenu.hidden = true;
+        menuBtn.setAttribute("aria-expanded", "false");
+        menuBtn.focus();
+      }
+
+      menuBtn.addEventListener("click", () => {
+        moreMenu.hidden = false;
+        menuBtn.setAttribute("aria-expanded", "true");
+        moreMenu.querySelector("button").focus();
+      });
+
+      moreMenu.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          closeMenu();
+          return;
+        }
+        if (event.key === "Tab") {
+          const items = moreMenu.querySelectorAll("button");
+          const edge = event.shiftKey ? items[0] : items[items.length - 1];
+          if (document.activeElement === edge) {
+            event.preventDefault();
+            (event.shiftKey ? items[items.length - 1] : items[0]).focus();
+          }
+        }
+      });
+    </script>
+  </body>
+</html>

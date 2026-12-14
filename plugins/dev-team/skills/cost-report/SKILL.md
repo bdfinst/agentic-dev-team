@@ -1,10 +1,6 @@
 ---
 name: cost-report
-description: >-
-  Report actual token spend and dollar cost of dispatched work — per agent and
-  total — and flag cost regressions. Use when the user asks "how much did that
-  cost", "token spend", "cost of this run", "cost report", or wants to check for
-  a cost regression after /code-review or an orchestration run.
+description: "Report actual token spend and dollar cost of dispatched work — per agent and total — and flag cost regressions. Use when: \"how much did that cost\", \"token spend\"."
 argument-hint: "[--transcript <path>] [--tolerance <n>]"
 user-invocable: true
 allowed-tools: >-
@@ -89,6 +85,21 @@ dimensions were always empty. The main/subagent split uses the native
 `isSidechain` flag, which the harness does provide; the agent-type dimension
 likewise reads only harness-recorded fields (verified against a real
 transcript, #1094).
+
+## Per-request counting and timing
+
+One API request spans several transcript lines that repeat its usage, so the
+meter counts each `requestId` (falling back to `message.id`) once, keeping the
+largest usage seen. Log rows written before this fix over-count tokens and
+dollars (roughly 3x output, 1.8x input on a sample of local transcripts), so
+`regression` shows a one-time step down at the first post-fix row. That drop is
+the correction, not a saving.
+
+`report` also prints a TIME table per agent type, and each log row carries
+`timing_by_agent_type` (`wall_s`, `tool_s`). `wall_s` is last minus first record
+timestamp for that agent. `tool_s` sums every `tool_use` to `tool_result` gap,
+so parallel tool calls can push it past `wall_s`. Rows written before this
+change have no `timing_by_agent_type`; treat absence as "not measured".
 
 ## Review value (#348)
 

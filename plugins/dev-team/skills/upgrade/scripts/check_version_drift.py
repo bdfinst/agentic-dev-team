@@ -19,6 +19,7 @@ Modes:
 
 Honors ``CLAUDE_CONFIG_DIR``. Stdlib only, (ADR 0014 / 0015).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -46,9 +47,9 @@ def load(path: str):
 
 def installed(cfg: str) -> tuple[str | None, str | None]:
     """(version, marketplace) for the installed dev-team plugin, or (None, None)."""
-    plugins = (
-        load(os.path.join(cfg, "plugins", "installed_plugins.json")) or {}
-    ).get("plugins", {})
+    plugins = (load(os.path.join(cfg, "plugins", "installed_plugins.json")) or {}).get(
+        "plugins", {}
+    )
     for pid, entries in plugins.items():
         if pid.split("@", 1)[0] == PLUGIN and "@" in pid and entries:
             return entries[0].get("version"), pid.split("@", 1)[1]

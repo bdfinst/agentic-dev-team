@@ -1,0 +1,32 @@
+{
+  "fixture": "lv-tr-shopping-cart-rename",
+  "description": "Generated from lv-tr-shopping-cart: the constant MAX_LINE_QUANTITY renamed to LINE_QUANTITY_CAP, behavior unchanged; a correct review reports nothing.",
+  "applicableAgents": [
+    "test-review"
+  ],
+  "agents": {
+    "test-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests against the module. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedStatus": "pass",
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "rename",
+        "seed": "lv-tr-shopping-cart",
+        "note": "Label follows from the mutation: the constant MAX_LINE_QUANTITY renamed to LINE_QUANTITY_CAP, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

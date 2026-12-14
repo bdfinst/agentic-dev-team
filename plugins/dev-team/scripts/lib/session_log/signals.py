@@ -244,7 +244,9 @@ def accumulate_skill_agent_signals(
                 active["last"] = ("agent", active["agent"])
 
 
-def track_tool_call(block: dict, pending_tool: dict[str, str], tool_calls: Counter) -> None:
+def track_tool_call(
+    block: dict, pending_tool: dict[str, str], tool_calls: Counter
+) -> None:
     """Error-classification bookkeeping: count every tool invocation (the
     error-rate denominator) and remember its id -> name so a later
     tool_result can be attributed back to the tool that produced it."""
@@ -281,7 +283,11 @@ def new_thread() -> dict:
     transcript file is one thread of execution: a main-thread session, or a
     single dispatched agent's run. Reset at the top of each file's
     processing loop."""
-    return {"bash_commands": Counter(), "last_verify_norm": None, "edited_since_verify": False}
+    return {
+        "bash_commands": Counter(),
+        "last_verify_norm": None,
+        "edited_since_verify": False,
+    }
 
 
 def track_edit(block: dict, edits_per_file: Counter, thread: dict) -> None:

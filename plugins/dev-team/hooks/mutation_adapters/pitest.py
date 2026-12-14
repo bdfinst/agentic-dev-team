@@ -10,6 +10,7 @@ Key features (mirroring bash):
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -129,10 +130,8 @@ def pitest_parse(xml_file: Path, output_file: Path) -> None:
                 "Skipping mutation gate."
             )
         )
-        try:
+        with contextlib.suppress(OSError):
             output_file.write_text("[]")
-        except OSError:
-            pass
         return
 
     if not runner_stdout:
@@ -150,10 +149,8 @@ def pitest_parse(xml_file: Path, output_file: Path) -> None:
                 "was not captured. Manual review recommended."
             )
         )
-        try:
+        with contextlib.suppress(OSError):
             output_file.write_text("[]")
-        except OSError:
-            pass
         return
 
     content = xml_file.read_text()

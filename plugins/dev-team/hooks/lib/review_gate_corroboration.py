@@ -1,7 +1,8 @@
 """hooks/lib/review_gate_corroboration.py — fail-CLOSED dispatch-ledger
 corroboration reader for the review-corroboration gate (#1461).
 
-Read by `hooks/pre_pr_review.py`'s `.pr-review-passed` gate (#1886) — the
+Read by `hooks/lib/pr_review_evidence.py`, the evidence check behind
+`hooks/pre_pr_review.py`'s `.pr-review-passed` gate — the
 gate's hash-match check alone proves the branch-diff content hasn't changed
 since that file was written; it does NOT prove an independent review
 actually produced that write (see `hooks/lib/review_gate_hash.py`'s own
@@ -12,8 +13,10 @@ write was backed by genuine, recent, distinct review-agent dispatches.
 (`hooks/pre_commit_review.py`'s own `.review-passed` gate was this module's
 original consumer at #1461; that hook is now a documented no-op — see its
 own module docstring — following #1886's PR-time gate migration. This
-module's own `evaluate()`/`has_doc_only_exemption()`/
-`has_single_agent_exemption()` transferred to the new gate as-is; the
+module's own `evaluate()` transferred to the new gate, and its
+`doc_only_exempt` result answers the doc-only question;
+`has_single_agent_exemption()` transferred too, but the PR gate no
+longer consults it, since a single-agent review is a partial lens panel; the
 cosmetic-delta carry-forward machinery specific to the old commit-time gate
 — `evaluate_cosmetic_carry_forward()`, `distinct_normalized_dispatches()`,
 `distinct_review_agent_dispatches()`, `CosmeticCarryForwardEvidence` — was
@@ -176,6 +179,10 @@ class LedgerEvidence(NamedTuple):
             fix an implementation bug. Disclosed rather than silently
             assumed away, matching this codebase's own convention for a
             residual gap that raises the bar without claiming to close it.
+        doc_only_exempt: True when the doc-only short-circuit's
+            `"doc-only-review-exempt"` bypass event for THIS `subject_hash`
+            falls inside the recency window; read from the same ledger read
+            as the other fields. False on any read failure.
     """
 
     agents_in_window: frozenset
@@ -183,6 +190,7 @@ class LedgerEvidence(NamedTuple):
     same_subject_dispatch_ever: bool
     read_failure_reason: str | None
     dispatch_failure_agents: frozenset | None
+    doc_only_exempt: bool = False
 
 
 def mtime_to_iso(mtime: float) -> str:
@@ -203,14 +211,18 @@ def _parse_ts(ts: str) -> datetime:
 
 
 def _since_bound(before_ts: str, window_seconds: int) -> str:
-    return (_parse_ts(before_ts) - timedelta(seconds=window_seconds)).strftime(_TS_FORMAT)
+    return (_parse_ts(before_ts) - timedelta(seconds=window_seconds)).strftime(
+        _TS_FORMAT
+    )
 
 
 def _ledger_path(cwd) -> Path:
     base = Path(cwd) if cwd else Path.cwd()
     # Read-only: migrate=False so a corroboration read never migrates a
     # legacy file or creates .claude/metrics/ as a side effect.
-    return artifact_paths.resolve_file("metrics", _LEDGER_STREAM_NAME, base, migrate=False)
+    return artifact_paths.resolve_file(
+        "metrics", _LEDGER_STREAM_NAME, base, migrate=False
+    )
 
 
 def _registered_agents() -> frozenset | None:
@@ -373,9 +385,12 @@ def _binding_evidence(
     agents = frozenset(
         e["matched_rule"]
         for e in in_window
-        if isinstance(e.get("matched_rule"), str) and e["matched_rule"] in registered_for_positive
+        if isinstance(e.get("matched_rule"), str)
+        and e["matched_rule"] in registered_for_positive
     )
-    dispatch_failure_agents = _agents_with_unsuperseded_failure(dispatches, failures, registered)
+    dispatch_failure_agents = _agents_with_unsuperseded_failure(
+        dispatches, failures, registered
+    )
     return agents, dispatch_failure_agents
 
 
@@ -385,31 +400,37 @@ def _load_ledger_pipeline(cwd, before_ts: str, window_seconds: int) -> tuple:
     `evaluate_cosmetic_carry_forward()` each independently re-implemented
     this exact sequence before this extraction.
 
-    Returns `(failure, since, registered, all_dispatches, all_failures)`.
-    `failure` is `None` on a successful ledger read; when it is non-`None`
-    (`"missing"`/`"unreadable"` — see `_read_ledger`'s own docstring), every
-    other element is `None` and the caller must build its own fail-closed
+    Returns `(failure, since, registered, all_dispatches, all_failures,
+    entries)`. `failure` is `None` on a successful ledger read; when it is
+    non-`None` (`"missing"`/`"unreadable"` — see `_read_ledger`'s own
+    docstring), every other element is `None` and the caller must build its own fail-closed
     result immediately, matching each function's own `LedgerEvidence`/
     `CosmeticCarryForwardEvidence` shape — this helper does not build either
     result type itself, since the two callers' failure shapes differ.
     """
     entries, failure = _read_ledger(cwd)
     if failure is not None:
-        return failure, None, None, None, None
+        return failure, None, None, None, None, None
     since = _since_bound(before_ts, window_seconds)
     registered = _registered_agents()
     all_dispatches = list(
-        metrics_query.filter_entries(entries, event_type=_EVENT_TYPE, gate_outcome=_DECISION)
+        metrics_query.filter_entries(
+            entries, event_type=_EVENT_TYPE, gate_outcome=_DECISION
+        )
     )
     all_failures = list(
         metrics_query.filter_entries(
-            entries, event_type=_DISPATCH_FAILURE_HOOK, gate_outcome=_DISPATCH_FAILURE_DECISION
+            entries,
+            event_type=_DISPATCH_FAILURE_HOOK,
+            gate_outcome=_DISPATCH_FAILURE_DECISION,
         )
     )
-    return None, since, registered, all_dispatches, all_failures
+    return None, since, registered, all_dispatches, all_failures, entries
 
 
-def evaluate(cwd, before_ts: str, window_seconds: int, subject_hash: str) -> LedgerEvidence:
+def evaluate(
+    cwd, before_ts: str, window_seconds: int, subject_hash: str
+) -> LedgerEvidence:
     """Single-read-pass corroboration evaluation — the primary entry point.
 
     `before_ts` anchors the recency window (typically the gate file's own
@@ -433,8 +454,8 @@ def evaluate(cwd, before_ts: str, window_seconds: int, subject_hash: str) -> Led
     whatever the ledger says — defense in depth against a stale or
     hand-edited ledger.
     """
-    failure, since, registered, all_dispatches, all_failures = _load_ledger_pipeline(
-        cwd, before_ts, window_seconds
+    failure, since, registered, all_dispatches, all_failures, entries = (
+        _load_ledger_pipeline(cwd, before_ts, window_seconds)
     )
     if failure is not None:
         return LedgerEvidence(frozenset(), False, False, failure, None)
@@ -460,18 +481,37 @@ def evaluate(cwd, before_ts: str, window_seconds: int, subject_hash: str) -> Led
     # narrowed to THIS subject_hash and carries every qualifying "record"
     # regardless of age, so it doubles as the "records" side of the
     # supersession comparison with no extra filtering needed.
-    same_subject_failures = [e for e in all_failures if e.get("subject_hash") == subject_hash]
+    same_subject_failures = [
+        e for e in all_failures if e.get("subject_hash") == subject_hash
+    ]
     agents, dispatch_failure_agents = _binding_evidence(
         dispatches, same_subject_failures, since, before_ts, registered
     )
 
-    return LedgerEvidence(agents, any_ever, same_subject_ever, None, dispatch_failure_agents)
+    return LedgerEvidence(
+        agents,
+        any_ever,
+        same_subject_ever,
+        None,
+        dispatch_failure_agents,
+        _has_exemption_in(
+            entries, before_ts, window_seconds, subject_hash, _DOC_ONLY_RULE
+        ),
+    )
 
 
-def _has_exemption(cwd, before_ts: str, window_seconds: int, subject_hash: str, rule: str) -> bool:
+def _has_exemption(
+    cwd, before_ts: str, window_seconds: int, subject_hash: str, rule: str
+) -> bool:
     entries, failure = _read_ledger(cwd)
     if failure is not None:
         return False
+    return _has_exemption_in(entries, before_ts, window_seconds, subject_hash, rule)
+
+
+def _has_exemption_in(
+    entries, before_ts: str, window_seconds: int, subject_hash: str, rule: str
+) -> bool:
     since = _since_bound(before_ts, window_seconds)
     matched = metrics_query.filter_entries(
         entries,
@@ -481,23 +521,14 @@ def _has_exemption(cwd, before_ts: str, window_seconds: int, subject_hash: str, 
         until=before_ts,
     )
     return any(
-        e.get("matched_rule") == rule and e.get("subject_hash") == subject_hash for e in matched
+        e.get("matched_rule") == rule and e.get("subject_hash") == subject_hash
+        for e in matched
     )
 
 
-def has_doc_only_exemption(cwd, before_ts: str, window_seconds: int, subject_hash: str) -> bool:
-    """True if the doc-only short-circuit's `"doc-only-review-exempt"`
-    bypass event was recorded inside the recency window before `before_ts`,
-    bound to `subject_hash` — the doc-only path's auditable alternative to
-    dispatch-ledger evidence (#1461). Fails CLOSED like every other read in
-    this module: any read failure returns False, same as "no exemption
-    found". The `subject_hash` requirement means an exemption emitted for
-    one changeset cannot be replayed to pass the gate for a different one.
-    """
-    return _has_exemption(cwd, before_ts, window_seconds, subject_hash, _DOC_ONLY_RULE)
-
-
-def has_single_agent_exemption(cwd, before_ts: str, window_seconds: int, subject_hash: str) -> bool:
+def has_single_agent_exemption(
+    cwd, before_ts: str, window_seconds: int, subject_hash: str
+) -> bool:
     """True if `--agent <name>`'s `"single-agent-review-exempt"` bypass
     event was recorded inside the recency window before `before_ts`, bound
     to `subject_hash` (#1461) — a sanctioned single-agent `/code-review`
@@ -506,16 +537,19 @@ def has_single_agent_exemption(cwd, before_ts: str, window_seconds: int, subject
     existed to keep that documented workflow from regressing to an
     always-blocked gate; #2147 lowered the floor to 1, so a single dispatch
     now clears it unaided and this exemption is no longer load-bearing for
-    that case — kept as an explicit, auditable alternate path rather than
-    removed. Fails CLOSED like every other read in this module.
+    that case. The PR gate (`hooks/pre_pr_review.py`) no longer calls it: a
+    single-agent review is a partial lens panel and does not open the gate.
+    Kept for audit readers of the event. Fails CLOSED like every other read
+    in this module.
     """
-    return _has_exemption(cwd, before_ts, window_seconds, subject_hash, _SINGLE_AGENT_RULE)
+    return _has_exemption(
+        cwd, before_ts, window_seconds, subject_hash, _SINGLE_AGENT_RULE
+    )
 
 
 __all__ = (
     "LedgerEvidence",
     "evaluate",
-    "has_doc_only_exemption",
     "has_single_agent_exemption",
     "mtime_to_iso",
 )

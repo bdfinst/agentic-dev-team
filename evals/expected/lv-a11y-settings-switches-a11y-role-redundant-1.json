@@ -1,0 +1,55 @@
+{
+  "fixture": "lv-a11y-settings-switches-a11y-role-redundant-1",
+  "description": "Generated from lv-a11y-settings-switches: role added that the element already has at settings.html line 51; a correct review reports a11y-role-redundant-settings-line-51.",
+  "applicableAgents": [
+    "a11y-review"
+  ],
+  "agents": {
+    "a11y-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "a11y-role-redundant-settings-line-51",
+          "anyOf": [
+            "redundant",
+            "implicit",
+            "unnecessary",
+            "already",
+            "duplicate"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "settings.html",
+                "line": 51
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "a11y-role-redundant:1",
+        "seed": "lv-a11y-settings-switches",
+        "note": "Label follows from the mutation: role added that the element already has at settings.html line 51. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/a11y-review.md § Detect."
+      }
+    }
+  }
+}

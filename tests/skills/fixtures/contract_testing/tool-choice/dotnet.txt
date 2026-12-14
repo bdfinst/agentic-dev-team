@@ -1,0 +1,16 @@
+given roles: consumer
+stack: dotnet
+tool stack: dotnet
+
+$ command -v oasdiff -> not found
+$ command -v Microsoft.OpenApi -> not found
+$ command -v prism -> /usr/local/bin/prism
+
+| Test type | Tool | Pin | Mark |
+| --- | --- | --- | --- |
+| Breaking-change diff | oasdiff | 1.42.0 | verified |
+| Consumer request validation | Microsoft.OpenApi | 3.11.1 | verified |
+| Consumer tolerance | prism | 5.16.0 | verified |
+
+- oasdiff: `docker pull tufin/oasdiff:v1.42.0`
+- Microsoft.OpenApi: Add `#:package Microsoft.OpenApi@3.11.1`, `#:package Microsoft.OpenApi.YamlReader@3.11.1`, and `#:package JsonSchema.Net@9.7.1` to the validator program

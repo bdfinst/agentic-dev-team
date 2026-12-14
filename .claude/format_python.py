@@ -7,10 +7,9 @@ file fixed here is a file that gate no longer has to reject.
 
 Three deliberate constraints:
 
-- **`ruff check --fix`, never `ruff format`.** `ruff.toml` at the repo root
-  configures `ruff check` only and declares no `[format]` section, and no gate
-  runs `ruff format`. Formatting here would restyle the tree in a way nothing
-  else enforces.
+- **`ruff check --fix`, then `ruff format`.** `chk_ruff` runs both
+  `ruff check` and `ruff format --check`, so the hook runs both too, in that
+  order: a fix can leave lines the formatter then reflows.
 - **`--force-exclude` is mandatory, not cosmetic.** Ruff honors its exclude
   list for *discovered* paths but lints an *explicitly passed* path regardless
   — and a hook always passes one explicitly. Without this flag the hook would
@@ -66,17 +65,18 @@ def main() -> int:
     # ruff.toml and applies its excludes and per-file target versions.
     repo_root = Path(__file__).resolve().parent.parent
 
-    try:
-        subprocess.run(
-            [ruff, "check", "--fix", "--force-exclude", str(target)],
-            cwd=repo_root,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=TIMEOUT_SECONDS,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return 0
+    for args in (["check", "--fix"], ["format"]):
+        try:
+            subprocess.run(
+                [ruff, *args, "--force-exclude", str(target)],
+                cwd=repo_root,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=TIMEOUT_SECONDS,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return 0
 
     return 0
 

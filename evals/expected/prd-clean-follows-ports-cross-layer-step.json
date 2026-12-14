@@ -1,0 +1,54 @@
+{
+  "fixture": "prd-clean-follows-ports-cross-layer-step",
+  "description": "Generated from prd-clean-follows-ports: step 1.2 has the service build the Postgres adapter itself instead of using the injected `StockRepository` port; a correct review reports service-builds-pg-adapter.",
+  "applicableAgents": [
+    "plan-review-design"
+  ],
+  "agents": {
+    "plan-review-design": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the Design & Architecture Critic. The existing code it builds on is under `{fixture}/` (`inventory/ports.py`, `inventory/model.py`, `inventory/services/reservations.py`, `inventory/adapters/pg_stock_repo.py`). No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "findingFields": [
+        "issues"
+      ],
+      "expectedStatus": "needs-revision",
+      "expectedFindingIds": [
+        {
+          "id": "service-builds-pg-adapter",
+          "anyOf": [
+            "PgStockRepository",
+            "pg_stock_repo",
+            "adapter"
+          ],
+          "textFields": [
+            "description"
+          ],
+          "allOf": [
+            [
+              "inject",
+              "bypass",
+              "layer",
+              "dependency direction",
+              "hexagon",
+              "couple",
+              "the port",
+              "a port"
+            ]
+          ],
+          "severityAnyOf": [
+            "blocker"
+          ]
+        }
+      ],
+      "maxFindings": 5,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "cross-layer-step",
+        "seed": "prd-clean-follows-ports",
+        "note": "Label follows from the mutation: step 1.2 has the service build the Postgres adapter itself instead of using the injected `StockRepository` port. maxFindings is the seed's cap of 3 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/plan-review-design.md § Dependency Direction. Confirmed: 2026-12-06."
+      }
+    }
+  }
+}

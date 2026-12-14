@@ -1,0 +1,31 @@
+{
+  "fixture": "gqc-clean-shipping-fee-rename",
+  "description": "Generated from gqc-clean-shipping-fee: the constant RATES renamed to RATE_BY_COUNTRY, behavior unchanged; a correct review reports nothing.",
+  "applicableAgents": [
+    "gherkin-quality-critic"
+  ],
+  "agents": {
+    "gherkin-quality-critic": {
+      "grader": "finding_ids",
+      "task": "`/gherkin-derive` just wrote `{fixture}/features/shipping_fee.feature`. Its cited source surface is `{fixture}/pricing/shipping_fee.py`. Review the feature file for coverage gaps and positive/negative balance against that source. Respond with only the JSON object defined by your output contract.",
+      "findingFields": [
+        "gaps",
+        "balance_issues"
+      ],
+      "requiredFields": [
+        "gaps",
+        "balance_issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 1,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "rename",
+        "seed": "gqc-clean-shipping-fee",
+        "note": "Label follows from the mutation: the constant RATES renamed to RATE_BY_COUNTRY, behavior unchanged. maxFindings is the seed's cap of 1, not measured against a live run."
+      }
+    }
+  }
+}

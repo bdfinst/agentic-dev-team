@@ -34,9 +34,7 @@ _BDD_FRAMEWORKS_DOC = (
     / "bdd-frameworks.md"
 )
 
-_CUCUMBER_JS_PACKAGE_JSON = (
-    '{"devDependencies": {"@cucumber/cucumber": "^11.0.0"}}\n'
-)
+_CUCUMBER_JS_PACKAGE_JSON = '{"devDependencies": {"@cucumber/cucumber": "^11.0.0"}}\n'
 _REQNROLL_CSPROJ = (
     "<Project>\n"
     "  <ItemGroup>\n"
@@ -55,9 +53,7 @@ _CUCUMBER_JVM_POM = (
     "</project>\n"
 )
 _CUCUMBER_JVM_GRADLE = (
-    "dependencies {\n"
-    "  testImplementation 'io.cucumber:cucumber-java:7.18.1'\n"
-    "}\n"
+    "dependencies {\n  testImplementation 'io.cucumber:cucumber-java:7.18.1'\n}\n"
 )
 _GODOG_GO_MOD = (
     "module example.com/svc\n\ngo 1.22\n\nrequire github.com/cucumber/godog v0.14.0\n"
@@ -185,8 +181,11 @@ class TestFeatureFileScan:
 
     @pytest.mark.parametrize(
         "dir_name",
-        sorted(detect_bdd_convention._CONVENTIONAL_FEATURE_DIR_NAMES)
-        + ["Features", "SPECS"],
+        [
+            *sorted(detect_bdd_convention._CONVENTIONAL_FEATURE_DIR_NAMES),
+            "Features",
+            "SPECS",
+        ],
     )
     def test_every_conventional_dir_name_signals_case_insensitively(
         self, tmp_path: Path, dir_name: str
@@ -474,6 +473,7 @@ class TestPrecedenceAndConflicts:
 
 
 class TestMappingDocSync:
+    # contract-pin: path: canonical feature directories that scripts/detect_bdd_convention.py reports and bdd-frameworks.md tells the agent to create in a user project
     def test_every_mapping_destination_is_documented(self) -> None:
         doc = _BDD_FRAMEWORKS_DOC.read_text()
         for rule in detect_bdd_convention.MANIFEST_RULES:
@@ -598,9 +598,7 @@ class TestCliContract:
         assert completed.returncode != 0
         assert str(missing) in completed.stderr
 
-    def test_a_file_target_is_rejected_like_a_missing_one(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_file_target_is_rejected_like_a_missing_one(self, tmp_path: Path) -> None:
         not_a_dir = _touch(tmp_path, "a-file.txt", "hello\n")
 
         completed = _run_cli(str(not_a_dir))

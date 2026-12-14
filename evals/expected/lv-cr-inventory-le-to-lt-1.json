@@ -1,0 +1,62 @@
+{
+  "fixture": "lv-cr-inventory-le-to-lt-1",
+  "description": "Generated from lv-cr-inventory: `<=` at inventory.py line 15 becomes `<`; a correct review reports le-to-lt-inventory-line-15.",
+  "applicableAgents": [
+    "correctness-review"
+  ],
+  "agents": {
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "le-to-lt-inventory-line-15",
+          "anyOf": [
+            "`<`",
+            "'<'",
+            "off-by-one",
+            "boundary",
+            "exclusive",
+            "strict",
+            "less than"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`reserve`",
+              "reserve(",
+              ".reserve"
+            ],
+            "places": [
+              {
+                "file": "inventory.py",
+                "line": 15
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "le-to-lt:1",
+        "seed": "lv-cr-inventory",
+        "note": "Label follows from the mutation: `<=` at inventory.py line 15 becomes `<`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/correctness-review.md § Detect. Category 4, boundary-condition / off-by-one omission."
+      }
+    }
+  }
+}

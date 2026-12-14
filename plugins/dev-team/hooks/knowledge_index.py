@@ -14,7 +14,9 @@ as a test seam — there is no shipped `.sh` builder to fall back to).
 
 Contract (docs/python-hook-contract.md):
     Input : PostToolUse JSON on stdin
-    Output: stderr feedback when the corpus is touched; otherwise silent
+    Output: a failed rebuild, and each `warning:` line the builder prints, as
+            hook JSON on stdout every time; a clean rebuild and any other
+            edit are silent
     Exit  : always 0 (fail-open — never blocks an Edit)
 
 Env seams (TEST-ONLY):
@@ -35,13 +37,34 @@ _LIB_DIR = _HOOK_DIR / "lib"
 
 # Import the shared corpus predicate from the ported Cluster A lib (#575).
 sys.path.insert(0, str(_LIB_DIR))
+
 try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
+try:
+    from hook_output import advise, emit_advice  # type: ignore[import-not-found]
     from knowledge_index_paths import is_corpus_path  # type: ignore[import-not-found]
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover
     # Fail-open: if the shared lib is missing (should never happen in a
     # correctly installed plugin), treat every path as non-corpus and
     # exit silently.
+    def advise(*_args, **_kwargs) -> bool:  # type: ignore[misc]
+        return False
+
+    def emit_advice() -> None:  # type: ignore[misc]
+        return None
+
     def is_corpus_path(_: str) -> bool:  # type: ignore[misc]
         return False
 
@@ -87,33 +110,27 @@ def main() -> int:
             check=False,
         )
     except (FileNotFoundError, OSError) as exc:
-        print(f"[knowledge-index] rebuild failed: {exc}", file=sys.stderr)
+        advise("PostToolUse", [f"[knowledge-index] rebuild failed: {exc}"])
+        emit_advice()
         return 0
 
+    stderr_text = (completed.stderr or b"").decode("utf-8", errors="replace")
     if completed.returncode == 0:
-        print("[knowledge-index] rebuilt", file=sys.stderr)
-        # Forward the builder's own warnings (e.g. a refused symlink or
-        # escaping include target — see build_knowledge_index.py's
-        # resolve_contained_target) even on a successful build. A refused
-        # include target is a different event class from an ordinary
-        # authoring mistake and must stay visible to a real operator, not
-        # only to a test that captures the subprocess's stderr directly.
-        stderr_text = (completed.stderr or b"").decode("utf-8", errors="replace")
+        # A clean rebuild needs no action, so it is not announced. Forward the
+        # builder's own warnings (e.g. a refused symlink or escaping include
+        # target — see build_knowledge_index.py's resolve_contained_target)
+        # even on a successful build. A refused include target is a different
+        # event class from an ordinary authoring mistake and must stay visible.
         for line in stderr_text.splitlines():
             if line.startswith("warning:"):
-                print(f"[knowledge-index] {line}", file=sys.stderr)
+                advise("PostToolUse", [f"[knowledge-index] {line}"])
     else:
-        stderr_text = (completed.stderr or b"").decode("utf-8", errors="replace")
         first_line = stderr_text.splitlines()[0] if stderr_text.strip() else "unknown"
-        print(f"[knowledge-index] rebuild failed: {first_line}", file=sys.stderr)
+        advise("PostToolUse", [f"[knowledge-index] rebuild failed: {first_line}"])
+    emit_advice()
 
     return 0
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception:  # noqa: BLE001 - fail-open by design; absolute
-        # fail-open guarantee — this hook must never block on an
-        # unexpected error.
-        sys.exit(0)
+    sys.exit(guarded(main, "knowledge_index", on_error=0))

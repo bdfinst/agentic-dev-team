@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-pf-ingest-swap-independent-assignments-1",
+  "description": "Generated from lv-pf-ingest: the independent assignments to `SHIP_TIMEOUT` and `BUFFER_SIZE` swap places (ingest.py line 11); a correct review reports nothing.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "swap-independent-assignments:1",
+        "seed": "lv-pf-ingest",
+        "note": "Label follows from the mutation: the independent assignments to `SHIP_TIMEOUT` and `BUFFER_SIZE` swap places (ingest.py line 11). maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

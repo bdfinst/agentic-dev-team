@@ -1,11 +1,6 @@
 ---
 name: static-analysis-integration
-description: >-
-  SARIF-first pre-pass stage for /code-review that runs available static
-  analysis tools and normalizes their output to the unified finding envelope
-  defined in security-primitives-contract v1.0.0. Deduplicates findings across
-  tools and passes confirmed issues to AI agents so they can focus on semantic
-  concerns.
+description: "SARIF-first pre-pass for /code-review: runs available static analysis tools, normalizes findings, and passes confirmed issues to the agents so they focus on semantic concerns."
 role: worker
 user-invocable: false
 version: 2.0.0
@@ -41,11 +36,11 @@ Maintenance policies for adapters and rulesets live in `maintenance.md` — thos
 
 ### Tier 2 — optional SARIF adapters
 
-Shipped in P2 Step 3b. Not part of the baseline.
+None shipped. Not part of the baseline.
 
 ### Tier 3 — bespoke JSON adapters
 
-Shipped in P2 Step 3b for tools without upstream SARIF. Each adapter ≤ 40 LOC. A thin adapter normalizes `security-review` agent output into the unified envelope (see `adapters/security-review-adapter.py`). Rule_id lookup is driven by `plugins/dev-team/knowledge/security-review-rule-map.yaml`; malformed categories hard-fail, well-formed-but-unmapped categories fall back to `security-review.*` with a WARN.
+Shipped for tools without upstream SARIF. Each adapter ≤ 40 LOC. A thin adapter normalizes `security-review` agent output into the unified envelope (see `adapters/security-review-adapter.py`). Rule_id lookup is driven by `plugins/dev-team/knowledge/security-review-rule-map.yaml`; malformed categories hard-fail, well-formed-but-unmapped categories fall back to `security-review.*` with a WARN.
 
 mypy (≥ 1.11, `mypy --output json`) normalizes via `adapters/mypy-adapter.py` — rule ids `mypy.python.<error-code>`; on older mypy (no `--output json`) the adapter degrades to a skip-with-warning. Language-conditional like ruff (see step 1). Invocation and field mapping in `references/tool-configs.md`.
 

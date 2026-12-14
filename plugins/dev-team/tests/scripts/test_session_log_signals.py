@@ -71,8 +71,12 @@ def test_finalize_agent_buckets_context_per_dispatch_divides_by_dispatches():
 
 def test_merge_agent_buckets_sums_raw_fields():
     dest: dict = {}
-    signals.merge_agent_buckets(dest, {"main": {**signals.new_agent_bucket(), "messages": 2}})
-    signals.merge_agent_buckets(dest, {"main": {**signals.new_agent_bucket(), "messages": 3}})
+    signals.merge_agent_buckets(
+        dest, {"main": {**signals.new_agent_bucket(), "messages": 2}}
+    )
+    signals.merge_agent_buckets(
+        dest, {"main": {**signals.new_agent_bucket(), "messages": 3}}
+    )
     assert dest["main"]["messages"] == 5
 
 
@@ -99,7 +103,9 @@ def test_accumulate_token_signals_sums_into_totals_and_by_model():
         "cache_creation_input_tokens": 20,
         "cache_read_input_tokens": 10,
     }
-    signals.accumulate_token_signals(usage_fields, "claude-sonnet-5", tokens_total, by_model)
+    signals.accumulate_token_signals(
+        usage_fields, "claude-sonnet-5", tokens_total, by_model
+    )
     assert tokens_total["input_tokens"] == 100
     assert by_model["claude-sonnet-5"]["input_tokens"] == 100
 
@@ -108,8 +114,12 @@ def test_accumulate_token_signals_no_model_skips_by_model():
     tokens_total = Counter()
     by_model: dict = defaultdict(Counter)
     signals.accumulate_token_signals(
-        {"input_tokens": 5, "output_tokens": 0, "cache_creation_input_tokens": 0,
-         "cache_read_input_tokens": 0},
+        {
+            "input_tokens": 5,
+            "output_tokens": 0,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 0,
+        },
         None,
         tokens_total,
         by_model,
@@ -127,8 +137,12 @@ def test_accumulate_skill_agent_signals_counts_skill_dispatch():
     skills_invoked = Counter()
     agent_dispatches = Counter()
     active = {"skill": None, "agent": None}
-    content = [{"type": "tool_use", "name": "Skill", "input": {"skill": "dev-team:plan"}}]
-    signals.accumulate_skill_agent_signals(None, content, skills_invoked, agent_dispatches, active)
+    content = [
+        {"type": "tool_use", "name": "Skill", "input": {"skill": "dev-team:plan"}}
+    ]
+    signals.accumulate_skill_agent_signals(
+        None, content, skills_invoked, agent_dispatches, active
+    )
     assert skills_invoked["plan"] == 1
     assert active["skill"] == "plan"
 
@@ -137,8 +151,16 @@ def test_accumulate_skill_agent_signals_counts_agent_dispatch():
     skills_invoked = Counter()
     agent_dispatches = Counter()
     active = {"skill": None, "agent": None}
-    content = [{"type": "tool_use", "name": "Agent", "input": {"subagent_type": "dev-team:correctness-review"}}]
-    signals.accumulate_skill_agent_signals(None, content, skills_invoked, agent_dispatches, active)
+    content = [
+        {
+            "type": "tool_use",
+            "name": "Agent",
+            "input": {"subagent_type": "dev-team:correctness-review"},
+        }
+    ]
+    signals.accumulate_skill_agent_signals(
+        None, content, skills_invoked, agent_dispatches, active
+    )
     assert agent_dispatches["correctness-review"] == 1
     assert active["agent"] == "correctness-review"
 
@@ -151,14 +173,20 @@ def test_accumulate_skill_agent_signals_last_tracks_the_single_most_recent_dispa
     skills_invoked = Counter()
     agent_dispatches = Counter()
     active = {"skill": None, "agent": None}
-    skill_content = [{"type": "tool_use", "name": "Skill", "input": {"skill": "dev-team:plan"}}]
+    skill_content = [
+        {"type": "tool_use", "name": "Skill", "input": {"skill": "dev-team:plan"}}
+    ]
     signals.accumulate_skill_agent_signals(
         None, skill_content, skills_invoked, agent_dispatches, active
     )
     assert active["last"] == ("skill", "plan")
 
     agent_content = [
-        {"type": "tool_use", "name": "Agent", "input": {"subagent_type": "dev-team:doc-review"}}
+        {
+            "type": "tool_use",
+            "name": "Agent",
+            "input": {"subagent_type": "dev-team:doc-review"},
+        }
     ]
     signals.accumulate_skill_agent_signals(
         None, agent_content, skills_invoked, agent_dispatches, active
@@ -173,7 +201,9 @@ def test_accumulate_skill_agent_signals_last_absent_before_any_dispatch():
     skills_invoked = Counter()
     agent_dispatches = Counter()
     active = {"skill": None, "agent": None}
-    signals.accumulate_skill_agent_signals(None, None, skills_invoked, agent_dispatches, active)
+    signals.accumulate_skill_agent_signals(
+        None, None, skills_invoked, agent_dispatches, active
+    )
     assert "last" not in active
 
 
@@ -181,7 +211,9 @@ def test_accumulate_skill_agent_signals_legacy_skill_fallback():
     skills_invoked = Counter()
     agent_dispatches = Counter()
     active = {"skill": None, "agent": None}
-    signals.accumulate_skill_agent_signals("legacy-skill", None, skills_invoked, agent_dispatches, active)
+    signals.accumulate_skill_agent_signals(
+        "legacy-skill", None, skills_invoked, agent_dispatches, active
+    )
     assert skills_invoked["legacy-skill"] == 1
 
 
@@ -257,7 +289,9 @@ def test_track_edit_counts_per_file_basename():
     thread = signals.new_thread()
     edits_per_file = Counter()
     signals.track_edit(
-        {"name": "Edit", "input": {"file_path": "/repo/src/foo.py"}}, edits_per_file, thread
+        {"name": "Edit", "input": {"file_path": "/repo/src/foo.py"}},
+        edits_per_file,
+        thread,
     )
     assert edits_per_file["foo.py"] == 1
     assert thread["edited_since_verify"] is True
@@ -309,14 +343,22 @@ def test_track_bash_attributes_a_retry_to_the_active_skill():
     active = {"skill": "build", "agent": None}
     block = {"name": "Bash", "input": {"command": "python3 -m pytest -q"}}
     signals.track_bash(
-        block, bash_signal_counts, thread,
-        active=active, retried_by_skill=retried_by_skill, retried_by_agent=retried_by_agent,
+        block,
+        bash_signal_counts,
+        thread,
+        active=active,
+        retried_by_skill=retried_by_skill,
+        retried_by_agent=retried_by_agent,
     )
     # First occurrence is not a retry.
     assert retried_by_skill == {}
     signals.track_bash(
-        block, bash_signal_counts, thread,
-        active=active, retried_by_skill=retried_by_skill, retried_by_agent=retried_by_agent,
+        block,
+        bash_signal_counts,
+        thread,
+        active=active,
+        retried_by_skill=retried_by_skill,
+        retried_by_agent=retried_by_agent,
     )
     assert retried_by_skill == {"build": 1}
     assert retried_by_agent == {"unattributed": 1}
@@ -331,8 +373,12 @@ def test_track_bash_attributes_a_retry_to_the_active_agent():
     block = {"name": "Bash", "input": {"command": "npm run lint"}}
     for _ in range(3):
         signals.track_bash(
-            block, bash_signal_counts, thread,
-            active=active, retried_by_skill=retried_by_skill, retried_by_agent=retried_by_agent,
+            block,
+            bash_signal_counts,
+            thread,
+            active=active,
+            retried_by_skill=retried_by_skill,
+            retried_by_agent=retried_by_agent,
         )
     # 3 occurrences of the same command -> 2 retries.
     assert retried_by_agent == {"software-engineer": 2}
@@ -351,13 +397,21 @@ def test_track_bash_retry_attribution_follows_active_pointer_changes():
     active = {"skill": "fix", "agent": None}
     block = {"name": "Bash", "input": {"command": "go test ./..."}}
     signals.track_bash(
-        block, bash_signal_counts, thread,
-        active=active, retried_by_skill=retried_by_skill, retried_by_agent=retried_by_agent,
+        block,
+        bash_signal_counts,
+        thread,
+        active=active,
+        retried_by_skill=retried_by_skill,
+        retried_by_agent=retried_by_agent,
     )
     active["skill"] = "triage"
     signals.track_bash(
-        block, bash_signal_counts, thread,
-        active=active, retried_by_skill=retried_by_skill, retried_by_agent=retried_by_agent,
+        block,
+        bash_signal_counts,
+        thread,
+        active=active,
+        retried_by_skill=retried_by_skill,
+        retried_by_agent=retried_by_agent,
     )
     assert retried_by_skill == {"triage": 1}
 

@@ -34,5 +34,5 @@ fourth local fix.
 Cited by `skills/code-review/SKILL.md` and by review-agent/skill Skip or
 detection sections that probe for a directory's presence or contents
 (`claude-setup-review`, `progress-guardian`, `spec-compliance-review`, the
-`continue` skill) — add a citation here rather than re-explaining the
+`/continue`) — add a citation here rather than re-explaining the
 mechanism inline.

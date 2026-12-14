@@ -9,6 +9,7 @@ bats -> pytest).
 
 from __future__ import annotations
 
+import json
 import re
 
 import pytest
@@ -29,6 +30,7 @@ def test_adr_file_exists() -> None:
     assert ADR.is_file()
 
 
+# contract-pin: anchor: ADR Status/Context/Decision/Consequences headings the adr-tools CLI template and supersession edits rely on
 def test_adr_contains_standard_sections(adr_text: str) -> None:
     assert re.search(r"^## Status", adr_text, re.MULTILINE)
     assert re.search(r"^## Context", adr_text, re.MULTILINE)
@@ -36,16 +38,14 @@ def test_adr_contains_standard_sections(adr_text: str) -> None:
     assert re.search(r"^## Consequences", adr_text, re.MULTILINE)
 
 
-def test_adr_decision_rejects_runtime_model_not_available_retry(
+def test_pretooluse_hook_is_registered_and_adr_mentions_it(
     adr_text: str,
 ) -> None:
-    # Two anchors: the rejection itself and the rationale.
-    assert "model_not_available" in adr_text.lower()
-    assert "harness owns the dispatch" in adr_text.lower()
-
-
-def test_adr_decision_records_pretooluse_hook_vs_orchestrator_instruction(
-    adr_text: str,
-) -> None:
+    # The hook event the ADR weighs is a real hook event the plugin registers.
+    settings = json.loads(
+        (REPO_ROOT / "plugins" / "dev-team" / "settings.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert "PreToolUse" in settings["hooks"]
     assert "pretooluse" in adr_text.lower()
-    assert "orchestrator instruction" in adr_text.lower()

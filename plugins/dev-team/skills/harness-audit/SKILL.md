@@ -1,12 +1,6 @@
 ---
 name: harness-audit
-description: >-
-  Analyze review agent effectiveness, model routing, and orchestration complexity
-  against actual usage data. Produces a report of harness components that may be
-  candidates for simplification or removal. Use periodically to prevent harness
-  staleness as model capabilities improve. Audits the dev-team plugin's OWN
-  harness from runtime metrics — not your project repo's readiness (for that,
-  use /agent-readiness).
+description: "Analyze review agent effectiveness, model routing, and orchestration complexity against usage data, and flag harness parts to simplify or remove. Use periodically."
 argument-hint: "[--output <path>] [--pdf]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash(date *, python3 *, jq *), Write
@@ -70,7 +64,9 @@ exist:
   rule ID. Where `session-digest.jsonl`'s `rework` counts show outcomes
   without causes, join on `session_id` (when present on both streams) to
   attribute friction to a specific hook/rule instead of reasoning from counts
-  alone.
+  alone. A `fail-open` decision is not a verdict: it records a hook that
+  skipped its check because of an error. Count it per hook, as
+  `hooks_failed_open` in `/run-report`, and never as a block, warn, or bypass.
 - `metrics/eval-ablation.jsonl` — **causal** per-agent ablation evidence from
   `/agent-eval --ablation <agent>` (#868): a controlled baseline-vs-ablated
   integration-tier delta, not accumulated usage data. When a record exists
@@ -200,7 +196,7 @@ log=".claude/metrics/review-value.jsonl"; [ -f "$log" ] || log="metrics/review-v
 diff *size* (change-size), and architectural *signal* (change-impact). None of
 them exploits a fourth, structurally-guaranteed shape: under `/test-improve`'s
 default `refactor-mode: no-refactor`, Phase 5's diff **cannot** contain
-production code, because `/build` rejects it — yet the four opus-tier
+production code, because `/build` rejects it — yet the three opus-tier
 `Scope: always` lenses run on it anyway, per Story and again at phase end.
 
 Whether any of them can be dropped there is an empirical question, so answer
@@ -360,14 +356,18 @@ session that spans the migration (or a fork still running the older cached
 plugin version) is not silently undercounted:
 
 ```bash
-log=".claude/metrics/boundary-events.jsonl"
-[ -f "$log" ] && jq -rs '
+jq -rs '
   map(select((.hook == "pre_commit_review" or .hook == "pre_pr_review") and (.matched_rule | startswith("dispatch-evidence-"))))
   | group_by(.session_id)
   | map({session: (.[0].session_id // "unknown"), blocks: length, rules: (map(.matched_rule) | unique)})
   | sort_by(-.blocks)' \
-  "$log"
+  .claude/metrics/boundary-events.jsonl
 ```
+
+Run it as this one command, with no pipe, `&&` or variable holding the path:
+the ledger's write guard allows a command that names the ledger only when it
+is a single read. When the repository has no ledger yet, `jq` reports a missing
+file and exits non-zero: count that as zero blocks.
 
 Report all three together. State the sample size next to each number —
 small-N honesty, consistent with Step 5. These metrics exist to tell whether
@@ -725,7 +725,7 @@ Write the report to the output path using this structure:
 ## Summary
 
 - Agents to consider removing: <count>
-- Model tier changes suggested: <count>
+- Model/effort changes suggested: <count>
 - Orchestration simplifications: <count>
 - Review-value drop candidates: <count>
 - Review-value high-value checkpoints: <count>

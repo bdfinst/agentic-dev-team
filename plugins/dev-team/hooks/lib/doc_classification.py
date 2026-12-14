@@ -87,11 +87,15 @@ FUNCTIONAL_CONFIG_NAMES = frozenset({"claude.md", "agents.md"})
 # subset its docstring requires). That one-item divergence predates this
 # extraction and is preserved exactly as it was — not resolved — here; each
 # caller layers its own additions on top of this shared core.
-CORE_FUNCTIONAL_CONFIG_SEGMENTS = frozenset({".claude", "agents", "skills", "prompts", "knowledge"})
+CORE_FUNCTIONAL_CONFIG_SEGMENTS = frozenset(
+    {".claude", "agents", "skills", "prompts", "knowledge"}
+)
 
 # `change_shape.py`'s own "templates" addition, baked in here because
 # `select_lenses.py` wants the identical composed set — see `is_functional_config`.
-_FUNCTIONAL_CONFIG_SEGMENTS_WITH_TEMPLATES = CORE_FUNCTIONAL_CONFIG_SEGMENTS | {"templates"}
+_FUNCTIONAL_CONFIG_SEGMENTS_WITH_TEMPLATES = CORE_FUNCTIONAL_CONFIG_SEGMENTS | {
+    "templates"
+}
 
 
 def is_functional_config(file_path: str) -> bool:

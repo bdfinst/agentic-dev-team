@@ -17,6 +17,7 @@ Contract:
 
 Honors ``CLAUDE_CONFIG_DIR``. Stdlib only, (ADR 0014 / 0015).
 """
+
 from __future__ import annotations
 
 import json

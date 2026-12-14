@@ -14,6 +14,7 @@ categories:
     skills:
       [
         specs,
+        refine-spec,
         plan,
         design-doc,
         design-interrogation,
@@ -28,7 +29,7 @@ categories:
 
   - name: Build and ship
     skills:
-      [build, test-driven-development, continue, pr, ship, branch-workflow, autoship]
+      [build, test-driven-development, continue, pr, ship, branch-workflow, lane]
 
   - name: Code review and static analysis
     skills:

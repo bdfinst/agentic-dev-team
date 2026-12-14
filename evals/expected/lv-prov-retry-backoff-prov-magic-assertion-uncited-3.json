@@ -1,0 +1,64 @@
+{
+  "fixture": "lv-prov-retry-backoff-prov-magic-assertion-uncited-3",
+  "description": "Generated from lv-prov-retry-backoff: test assertion with a magic value whose citation of the spec was removed at test_backoff.py line 53; a correct review reports prov-magic-assertion-uncited-test_backoff-line-53.",
+  "applicableAgents": [
+    "ai-provenance-review"
+  ],
+  "agents": {
+    "ai-provenance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "prov-magic-assertion-uncited-test_backoff-line-53",
+          "anyOf": [
+            "magic",
+            "verification",
+            "unverified",
+            "no evidence",
+            "unexplained",
+            "rationale",
+            "uncited"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test_the_budget_is_the_first_four_delays"
+            ],
+            "places": [
+              {
+                "file": "test_backoff.py",
+                "line": 52
+              },
+              {
+                "file": "test_backoff.py",
+                "line": 53
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "prov-magic-assertion-uncited:3",
+        "seed": "lv-prov-retry-backoff",
+        "note": "Label follows from the mutation: test assertion with a magic value whose citation of the spec was removed at test_backoff.py line 53. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Verification debt."
+      }
+    }
+  }
+}

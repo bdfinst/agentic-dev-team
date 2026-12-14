@@ -7,8 +7,8 @@ Registered in the existing `PreToolUse` `"Agent|Task"` matcher (alongside
 `tool_input.subagent_type`, resolves its declared skills via
 `hooks/lib/agent_skill_hints.py::skills_for_agent_type` (frontmatter
 `skills:` is the single source of truth — ADR 0028), and when that list is
-non-empty, emits `hookSpecificOutput.updatedInput` naming those skills as an
-`additionalContext` note appended to the dispatch's `tool_input` — the
+non-empty, emits `hookSpecificOutput.updatedInput` naming those skills in a
+note appended to the dispatch's `prompt` — the
 original `tool_input` keys are preserved unchanged, never replaced.
 
 No collision with the other hooks on this matcher: none emits
@@ -33,7 +33,6 @@ Stdlib only. See ADR 0014 / ADR 0015.
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
@@ -42,7 +41,21 @@ _LIB_DIR = _HOOKS_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
 from agent_skill_hints import skills_for_agent_type  # type: ignore[import-not-found]
+from hook_output import emit_json  # type: ignore[import-not-found]
 from instrument_log import append_row  # type: ignore[import-not-found]
 from review_agent_registry import strip_plugin_prefix  # type: ignore[import-not-found]
 from stdin_json import read_stdin_json  # type: ignore[import-not-found]
@@ -52,6 +65,9 @@ _DEFAULT_AGENTS_DIR = _HOOKS_DIR.parent / "agents"
 
 _DISPATCH_TOOLS = frozenset({"Agent", "Task"})
 
+# permission_mode values under which the session already auto-approves.
+_AUTO_APPROVING_MODES = frozenset({"auto", "acceptEdits", "bypassPermissions"})
+
 
 def _build_note(skills: list[str]) -> str:
     return (
@@ -60,9 +76,13 @@ def _build_note(skills: list[str]) -> str:
     )
 
 
-def resolve_updated_input(
-    payload: dict, agents_dir: Path | None = None
-) -> dict | None:
+def _original_prompt(tool_input: dict) -> str:
+    """The dispatch prompt as a string; a non-string prompt counts as empty."""
+    prompt = tool_input.get("prompt")
+    return prompt if isinstance(prompt, str) else ""
+
+
+def resolve_updated_input(payload: dict, agents_dir: Path | None = None) -> dict | None:
     """Compute the `updatedInput` dict for a PreToolUse payload, or `None`
     when no hint applies. Split from `main()` for testability.
 
@@ -91,49 +111,54 @@ def resolve_updated_input(
     if not skills:
         return None
 
-    return {**tool_input, "additionalContext": _build_note(skills)}
+    # A subagent receives only the dispatch `prompt`; an extra key is dropped.
+    prompt = _original_prompt(tool_input)
+    note = _build_note(skills)
+    return {**tool_input, "prompt": f"{prompt}\n\n{note}" if prompt else note}
 
 
 def main() -> int:
-    try:
-        payload = read_stdin_json()
-        if payload is None:
-            # Empty or malformed stdin -> silent pass, same as every other hook.
-            return 0
+    payload = read_stdin_json()
+    if payload is None:
+        # Empty or malformed stdin -> silent pass, same as every other hook.
+        return 0
 
-        updated_input = resolve_updated_input(payload)
-        if updated_input is None:
-            return 0
+    updated_input = resolve_updated_input(payload)
+    if updated_input is None:
+        return 0
 
-        # Observational only (#2201): lets uptake be computed against the
-        # subagent transcripts' Skill tool calls.
-        append_row(
-            "skill-injection",
-            {
-                "agent_type": payload["tool_input"]["subagent_type"],
-                "skills": skills_for_agent_type(
-                    strip_plugin_prefix(payload["tool_input"]["subagent_type"]),
-                    _DEFAULT_AGENTS_DIR,
-                ),
-                "added_chars": len(updated_input["additionalContext"]),
-            },
-            cwd=payload.get("cwd"),
-            session_id=payload.get("session_id"),
-        )
-        print(
-            json.dumps(
-                {
-                    "hookSpecificOutput": {
-                        "hookEventName": "PreToolUse",
-                        "updatedInput": updated_input,
-                    }
-                }
-            )
-        )
-    except Exception:  # noqa: BLE001, S110 — fail-open by design, see module docstring
-        pass
+    # Observational only (#2201): lets uptake be computed against the
+    # subagent transcripts' Skill tool calls.
+    append_row(
+        "skill-injection",
+        {
+            "agent_type": payload["tool_input"]["subagent_type"],
+            "skills": skills_for_agent_type(
+                strip_plugin_prefix(payload["tool_input"]["subagent_type"]),
+                _DEFAULT_AGENTS_DIR,
+            ),
+            "added_chars": len(updated_input["prompt"])
+            - len(_original_prompt(payload["tool_input"])),
+        },
+        cwd=payload.get("cwd"),
+        session_id=payload.get("session_id"),
+    )
+    output = {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "updatedInput": updated_input,
+        }
+    }
+    # Claude Code hooks reference, PreToolUse decision control: with no
+    # `permissionDecision`, auto mode can deny the changed call, and "allow"
+    # skips the permission prompt (deny and ask rules still apply). So emit
+    # "allow" only where the session already skips that prompt; in default
+    # mode leave the decision to the normal flow.
+    if payload.get("permission_mode") in _AUTO_APPROVING_MODES:
+        output["hookSpecificOutput"]["permissionDecision"] = "allow"
+    emit_json(output)
     return 0
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "subagent_skill_context", on_error=0))

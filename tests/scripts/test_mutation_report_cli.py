@@ -25,7 +25,9 @@ import mutation_report_cli as cli
 # =============================================================================
 # Fixture helpers
 # =============================================================================
-def _mutant(status: str, mutator: str = "ArithmeticOperator", static: bool | None = None) -> dict:
+def _mutant(
+    status: str, mutator: str = "ArithmeticOperator", static: bool | None = None
+) -> dict:
     m = {"id": f"{mutator}-{status}", "mutatorName": mutator, "status": status}
     if static is not None:
         m["static"] = static
@@ -197,9 +199,7 @@ def test_skip_static_notice_when_file_absent_from_report(
 # =============================================================================
 
 
-def test_accepted_static_survivors_matches_library_call(
-    tmp_path: Path, capsys
-) -> None:
+def test_accepted_static_survivors_matches_library_call(tmp_path: Path, capsys) -> None:
     # Scope: JSON-passthrough fidelity only — see the comment on
     # test_survivors_by_line_matches_library_call above.
     report = _write_report(

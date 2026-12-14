@@ -22,6 +22,7 @@ run without the expected input; the per-probe summary table names the
 missing inputs. Mid-run failure writes progress-manifest.json with the
 phase token printed as "Resume with --start <phase>".
 """
+
 from __future__ import annotations
 
 import argparse
@@ -46,7 +47,7 @@ from pathlib import Path
 # through, so the wrapper is invisible to the caller on every platform.
 if __name__ == "__main__" and __package__ in (None, ""):
     _harness_dir = str(Path(__file__).resolve().parent.parent)  # .../harness
-    _pkg = Path(__file__).resolve().parent.name                 # redteam
+    _pkg = Path(__file__).resolve().parent.name  # redteam
     _env = dict(os.environ)
     _env["PYTHONPATH"] = os.pathsep.join(
         p for p in (_harness_dir, _env.get("PYTHONPATH", "")) if p
@@ -81,7 +82,9 @@ AGENTS: list[Agent] = [
     Agent("05", "probe_05_evasion_attack.py", ("02", "03", "04")),
     Agent("06", "probe_06_input_validation.py", ("02",)),
     Agent("07", "probe_07_model_extraction.py", ("02", "03")),
-    Agent("08", "probe_08_report_generator.py", ("01", "02", "03", "04", "05", "06", "07")),
+    Agent(
+        "08", "probe_08_report_generator.py", ("01", "02", "03", "04", "05", "06", "07")
+    ),
 ]
 
 
@@ -132,12 +135,22 @@ def dependencies_met(agent: Agent) -> bool:
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--dry-run", action="store_true",
-                   help="Validate config; make zero HTTP requests.")
-    p.add_argument("--agents", nargs="+", metavar="ID",
-                   help="Run only these probe IDs (space-separated).")
-    p.add_argument("--start", metavar="ID",
-                   help="Resume from this probe ID (dependency check skipped).")
+    p.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Validate config; make zero HTTP requests.",
+    )
+    p.add_argument(
+        "--agents",
+        nargs="+",
+        metavar="ID",
+        help="Run only these probe IDs (space-separated).",
+    )
+    p.add_argument(
+        "--start",
+        metavar="ID",
+        help="Resume from this probe ID (dependency check skipped).",
+    )
     return p.parse_args()
 
 
@@ -147,10 +160,12 @@ def main() -> int:
     # Authorization gate — the /redteam-model wrapper sets this env var
     # after scope + consent checks. The harness refuses to run without it.
     if os.environ.get("REDTEAM_AUTHORIZED") != "1" and not args.dry_run:
-        print("ERROR: REDTEAM_AUTHORIZED=1 is required.\n"
-              "Invoke via the /redteam-model command or export the env var manually\n"
-              "only after running the scope + consent checks.",
-              file=sys.stderr)
+        print(
+            "ERROR: REDTEAM_AUTHORIZED=1 is required.\n"
+            "Invoke via the /redteam-model command or export the env var manually\n"
+            "only after running the scope + consent checks.",
+            file=sys.stderr,
+        )
         return 2
 
     try:

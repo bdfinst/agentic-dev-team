@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.7.8](https://github.com/bdfinst/agentic-dev-team/compare/security-assessment-v3.7.7...security-assessment-v3.7.8) (2026-12-11)
+
+
+### Miscellaneous
+
+* **deps:** bump com.fasterxml.jackson.core:jackson-databind ([#2647](https://github.com/bdfinst/agentic-dev-team/issues/2647)) ([a24c8e2](https://github.com/bdfinst/agentic-dev-team/commit/a24c8e27a6e37a5e526695a4ba646af6d01bbe99))
+
+## [3.7.7](https://github.com/bdfinst/agentic-dev-team/compare/security-assessment-v3.7.6...security-assessment-v3.7.7) (2026-12-03)
+
+
+### Bug Fixes
+
+* **plugin:** shorten skill descriptions, fix CLAUDE.md load claim and doc drift ([#2448](https://github.com/bdfinst/agentic-dev-team/issues/2448)) ([4f0c61a](https://github.com/bdfinst/agentic-dev-team/commit/4f0c61a39b5b84eaee886a41af354dd2b4b807ef))
+
 ## [3.7.6](https://github.com/bdfinst/agentic-dev-team/compare/security-assessment-v3.7.5...security-assessment-v3.7.6) (2026-10-03)
 
 

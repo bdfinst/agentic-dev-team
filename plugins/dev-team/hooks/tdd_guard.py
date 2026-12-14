@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """tdd_guard.py — PostToolUse advisory hook (Python port of tdd-guard.sh).
 
-Tracks RED-GREEN-REFACTOR state and warns when implementation code is
-written without a preceding test file edit in the same session. State is
-tracked in a temp file per project (`$TMPDIR/tdd-guard/session-<hash>`),
-purged after 4 hours.
+Tracks RED-GREEN-REFACTOR state and records a `warn` boundary event when
+implementation code is written without a preceding test file edit in the
+same session. State is tracked in a temp file per project
+(`$TMPDIR/tdd-guard/session-<hash>`), purged after 4 hours.
 
-Advisory-only: always exits 0. Message on stdout follows the bash format
-byte-for-byte so consumers grepping the output keep working.
+Advisory-only: always exits 0 and writes nothing to stdout or stderr. The
+code-first build cadence does not require a test edit before the code edit,
+so telling the model to write the test first would contradict it.
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -24,6 +26,19 @@ _LIB_DIR = Path(__file__).resolve().parent / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
 from boundary_events import emit_boundary_event as _emit_boundary_event
 
 try:
@@ -31,20 +46,16 @@ try:
 except ImportError:  # pragma: no cover
 
     def atomic_write(path: Path, text: str) -> None:  # type: ignore[misc]
-        try:
+        with contextlib.suppress(OSError):
             path.write_text(text)
-        except OSError:
-            pass
 
 
 def emit_boundary_event(*args, **kwargs) -> None:
     """Local safety net (#859): even a misbehaving helper must never affect
     this hook's exit code, stdout, or stderr."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design; this
-        # helper must never affect the hook's exit code, stdout, or stderr.
-        pass
 
 
 _SOURCE_SUFFIXES = {
@@ -115,7 +126,7 @@ def is_test_file(path: str) -> bool:
     if lowered.endswith(".feature"):
         return True
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+        with open(path, encoding="utf-8", errors="replace") as handle:
             for _ in range(30):
                 line = handle.readline()
                 if not line:
@@ -215,15 +226,11 @@ def main() -> int:
         # Recent test edit — GREEN phase is fine.
         return 0
 
-    basename = os.path.basename(file_path)
-    print()
-    print("  TDD: Implementation file edited without a recent test edit.")
-    print(f"  File: {basename}")
-    print("  Write a failing test FIRST, then implement. RED before GREEN.")
-    print("  If this is a refactor with passing tests, run the test suite to confirm.")
-    emit_boundary_event(cwd, "tdd_guard", "Write", "warn", "tdd-red-before-green", session_id)
+    emit_boundary_event(
+        cwd, "tdd_guard", "Write", "warn", "tdd-red-before-green", session_id
+    )
     return 0
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "tdd_guard"))

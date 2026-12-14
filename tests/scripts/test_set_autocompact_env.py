@@ -60,7 +60,9 @@ def test_default_written_as_string_and_other_keys_preserved(tmp_path):
 
 def test_fresh_repo_creates_settings_with_only_the_key(tmp_path):
     assert _cli(tmp_path, "--yes").returncode == 0
-    assert json.loads(_settings(tmp_path).read_text(encoding="utf-8")) == {"env": {KEY: "40"}}
+    assert json.loads(_settings(tmp_path).read_text(encoding="utf-8")) == {
+        "env": {KEY: "40"}
+    }
 
 
 @pytest.mark.parametrize("value", ["1", "40", "100"])
@@ -74,7 +76,9 @@ def test_rejected_flag_values_leave_bytes_unchanged(tmp_path, value):
     before = _put(tmp_path, {"env": {"FOO": "1"}})
     result = _cli(tmp_path, f"--autocompact-pct={value}")
     assert result.returncode == 2
-    assert f"invalid --autocompact-pct '{value}': expected integer 1-100" in result.stderr
+    assert (
+        f"invalid --autocompact-pct '{value}': expected integer 1-100" in result.stderr
+    )
     assert _settings(tmp_path).read_bytes() == before
 
 
@@ -105,7 +109,9 @@ def test_existing_value_truth_table_with_yes(tmp_path, existing, flag, final, ne
 
 def test_prompt_enter_keeps_existing_value(tmp_path):
     _put(tmp_path, {"env": {KEY: "60"}})
-    lines = sae.run(tmp_path, None, False, False, interactive=True, input_fn=lambda _p: "")
+    lines = sae.run(
+        tmp_path, None, False, False, interactive=True, input_fn=lambda _p: ""
+    )
     assert _env(tmp_path)[KEY] == "60"
     assert any("kept existing" in line for line in lines)
 
@@ -128,7 +134,9 @@ def test_prompt_answer_overrides_and_states_its_effect(tmp_path):
 
 def test_prompt_invalid_answer_aborts_without_writing(tmp_path):
     with pytest.raises(sae.SetupError):
-        sae.run(tmp_path, None, False, False, interactive=True, input_fn=lambda _p: "abc")
+        sae.run(
+            tmp_path, None, False, False, interactive=True, input_fn=lambda _p: "abc"
+        )
     assert not _settings(tmp_path).exists()
 
 

@@ -17,6 +17,7 @@ Exits non-zero on any tool error, zero when scoring completes (regardless
 of whether either system met a pass threshold — there is no pass threshold,
 only measurement).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -39,11 +40,11 @@ GROUND_TRUTH_PATH = REPO / "evals/comparative/ground-truth.yaml"
 
 @dataclass
 class EmittedFinding:
-    source: str            # "reference" | "ours"
+    source: str  # "reference" | "ours"
     rule_id: str | None
-    file: str              # repo-relative
+    file: str  # repo-relative
     line: int | None
-    severity: str | None   # presentational (CRITICAL/HIGH/MEDIUM/LOW) or None
+    severity: str | None  # presentational (CRITICAL/HIGH/MEDIUM/LOW) or None
     message: str = ""
 
 
@@ -65,7 +66,7 @@ class ExpectedFinding:
 class MatchResult:
     expected_id: str
     matched: bool
-    matched_by: str = ""       # which rule_id pattern or location rule matched
+    matched_by: str = ""  # which rule_id pattern or location rule matched
     matched_finding: EmittedFinding | None = None
     severity_agreement: int | None = None  # tier-delta; None if unmatched
 
@@ -80,18 +81,20 @@ def load_ground_truth() -> tuple[list[ExpectedFinding], list[dict], dict]:
 
     expected = []
     for ef in data["expected_findings"]:
-        expected.append(ExpectedFinding(
-            id=ef["id"],
-            category=ef["category"],
-            reference_concern=ef["reference_concern"],
-            rule_id_patterns=ef["rule_id_patterns"],
-            expected_file=ef["expected_file"],
-            line_range=tuple(ef["line_range"]),
-            line_tolerance=ef.get("line_tolerance", 5),
-            expected_severity=ef["expected_severity"],
-            description=ef["description"],
-            also_at=ef.get("also_at", []),
-        ))
+        expected.append(
+            ExpectedFinding(
+                id=ef["id"],
+                category=ef["category"],
+                reference_concern=ef["reference_concern"],
+                rule_id_patterns=ef["rule_id_patterns"],
+                expected_file=ef["expected_file"],
+                line_range=tuple(ef["line_range"]),
+                line_tolerance=ef.get("line_tolerance", 5),
+                expected_severity=ef["expected_severity"],
+                description=ef["description"],
+                also_at=ef.get("also_at", []),
+            )
+        )
     return expected, data.get("expected_suppressions", []), data["severity_ranks"]
 
 
@@ -99,7 +102,7 @@ def load_ground_truth() -> tuple[list[ExpectedFinding], list[dict], dict]:
 
 
 UNIFIED_SEVERITY_TO_PRESENTATIONAL = {
-    "error": "HIGH",        # exec-report-generator maps error -> HIGH by default
+    "error": "HIGH",  # exec-report-generator maps error -> HIGH by default
     "warning": "MEDIUM",
     "suggestion": "LOW",
     "info": "LOW",
@@ -149,7 +152,9 @@ def parse_ours(ours_dir: Path) -> list[EmittedFinding]:
         for entry in reg.get("entries", []):
             # Nested-shape (schema-conformant)
             nested = entry.get("finding")
-            if isinstance(nested, dict) and (nested.get("rule_id") or nested.get("file")):
+            if isinstance(nested, dict) and (
+                nested.get("rule_id") or nested.get("file")
+            ):
                 rule_id = nested.get("rule_id")
                 file = nested.get("file", "")
                 line = nested.get("line")
@@ -167,14 +172,16 @@ def parse_ours(ours_dir: Path) -> list[EmittedFinding]:
             exploit_score = (entry.get("exploitability") or {}).get("score", 5)
             presentational = _map_presentational(unified_sev, exploit_score)
 
-            findings.append(EmittedFinding(
-                source="ours",
-                rule_id=rule_id,
-                file=file,
-                line=line,
-                severity=presentational,
-                message=message,
-            ))
+            findings.append(
+                EmittedFinding(
+                    source="ours",
+                    rule_id=rule_id,
+                    file=file,
+                    line=line,
+                    severity=presentational,
+                    message=message,
+                )
+            )
             disposition_entries_seen.add((rule_id, file, line))
 
     # Pass 2 — raw findings (only those NOT in the disposition register)
@@ -193,16 +200,18 @@ def parse_ours(ours_dir: Path) -> list[EmittedFinding]:
                 key = (obj.get("rule_id"), obj.get("file", ""), obj.get("line"))
                 if key in disposition_entries_seen:
                     continue  # already represented by a disposition entry
-                findings.append(EmittedFinding(
-                    source="ours",
-                    rule_id=obj.get("rule_id"),
-                    file=obj.get("file", ""),
-                    line=obj.get("line"),
-                    severity=UNIFIED_SEVERITY_TO_PRESENTATIONAL.get(
-                        obj.get("severity", "warning"), "MEDIUM"
-                    ),
-                    message=obj.get("message", ""),
-                ))
+                findings.append(
+                    EmittedFinding(
+                        source="ours",
+                        rule_id=obj.get("rule_id"),
+                        file=obj.get("file", ""),
+                        line=obj.get("line"),
+                        severity=UNIFIED_SEVERITY_TO_PRESENTATIONAL.get(
+                            obj.get("severity", "warning"), "MEDIUM"
+                        ),
+                        message=obj.get("message", ""),
+                    )
+                )
 
     return findings
 
@@ -319,14 +328,16 @@ def parse_reference(reports_dir: Path) -> list[EmittedFinding]:
                 if key in emitted_keys:
                     continue
                 emitted_keys.add(key)
-                findings.append(EmittedFinding(
-                    source="reference",
-                    rule_id=rule_id,
-                    file=path,
-                    line=line_no,
-                    severity=severity,
-                    message=title,
-                ))
+                findings.append(
+                    EmittedFinding(
+                        source="reference",
+                        rule_id=rule_id,
+                        file=path,
+                        line=line_no,
+                        severity=severity,
+                        message=title,
+                    )
+                )
                 emitted_block = True
 
             if not emitted_block:
@@ -334,14 +345,16 @@ def parse_reference(reports_dir: Path) -> list[EmittedFinding]:
                 key = (rule_id, "", 0)
                 if key not in emitted_keys:
                     emitted_keys.add(key)
-                    findings.append(EmittedFinding(
-                        source="reference",
-                        rule_id=rule_id,
-                        file="",
-                        line=None,
-                        severity=severity,
-                        message=title,
-                    ))
+                    findings.append(
+                        EmittedFinding(
+                            source="reference",
+                            rule_id=rule_id,
+                            file="",
+                            line=None,
+                            severity=severity,
+                            message=title,
+                        )
+                    )
 
             i = j
 
@@ -363,14 +376,16 @@ def parse_reference(reports_dir: Path) -> list[EmittedFinding]:
                 if any(f.file == path and f.line == line_no for f in findings):
                     continue
                 xref_counter += 1
-                findings.append(EmittedFinding(
-                    source="reference",
-                    rule_id=f"XREF-{xref_counter:03d}",
-                    file=path,
-                    line=line_no,
-                    severity=row_sev,
-                    message="cross-repo table entry",
-                ))
+                findings.append(
+                    EmittedFinding(
+                        source="reference",
+                        rule_id=f"XREF-{xref_counter:03d}",
+                        file=path,
+                        line=line_no,
+                        severity=row_sev,
+                        message="cross-repo table entry",
+                    )
+                )
 
     return findings
 
@@ -404,7 +419,8 @@ def match_finding(exp: ExpectedFinding, emitted: list[EmittedFinding]) -> MatchR
         if ef.line is not None:
             within_range = any(
                 low - exp.line_tolerance <= ef.line <= high + exp.line_tolerance
-                for low, high in [exp.line_range] + [tuple(alt.get("line_range", exp.line_range)) for alt in exp.also_at]
+                for low, high in [exp.line_range]
+                + [tuple(alt.get("line_range", exp.line_range)) for alt in exp.also_at]
             )
             if not within_range:
                 continue
@@ -428,7 +444,9 @@ def match_finding(exp: ExpectedFinding, emitted: list[EmittedFinding]) -> MatchR
             best = MatchResult(
                 expected_id=exp.id,
                 matched=True,
-                matched_by=f"rule:{matched_pattern}" if rule_id_match else "location-only",
+                matched_by=f"rule:{matched_pattern}"
+                if rule_id_match
+                else "location-only",
                 matched_finding=ef,
             )
 
@@ -444,15 +462,18 @@ def _file_matches(expected_path: str, actual_path: str) -> bool:
     # Strip any fixture-repo/ or evals/comparative/fixture-repo/ prefix from actual
     for prefix in ("evals/comparative/fixture-repo/", "fixture-repo/", "./"):
         if actual_path.startswith(prefix):
-            actual_path = actual_path[len(prefix):]
+            actual_path = actual_path[len(prefix) :]
             break
     # Also strip reference's repos/<name>/ prefix for per-repo paths.
     # Our ground-truth uses "services/fraud-scoring/src/server.py"; reference
     # may emit "src/server.py" (relative to repos/fraud-scoring/).
     for prefix in ("services/fraud-scoring/", "services/auth-gateway/"):
         if expected_path.startswith(prefix):
-            expected_remainder = expected_path[len(prefix):]
-            if actual_path.endswith(expected_remainder) or actual_path == expected_remainder:
+            expected_remainder = expected_path[len(prefix) :]
+            if (
+                actual_path.endswith(expected_remainder)
+                or actual_path == expected_remainder
+            ):
                 return True
     return actual_path.endswith(expected_path) or expected_path.endswith(actual_path)
 
@@ -473,6 +494,7 @@ def check_suppressions(
     count as "not suppressed".
     """
     import fnmatch
+
     correct = 0
     incorrect = 0
     details: list[str] = []
@@ -480,12 +502,15 @@ def check_suppressions(
         exp_file = supp["expected_file"]
         line_range = tuple(supp["line_range"])
         patterns = supp.get("rule_id_patterns") or []
+
         def _rule_matches(rid: str, patterns: list[str] = patterns) -> bool:
             if not patterns:
                 return True
             return any(fnmatch.fnmatch(rid, p) for p in patterns)
+
         emitted_on_suppressed = [
-            ef for ef in emitted
+            ef
+            for ef in emitted
             if _file_matches(exp_file, ef.file)
             and ef.line is not None
             and line_range[0] - 2 <= ef.line <= line_range[1] + 2
@@ -493,7 +518,9 @@ def check_suppressions(
         ]
         if not emitted_on_suppressed:
             correct += 1
-            details.append(f"  {supp['id']}: correctly suppressed ({exp_file}:{line_range})")
+            details.append(
+                f"  {supp['id']}: correctly suppressed ({exp_file}:{line_range})"
+            )
         else:
             incorrect += 1
             details.append(
@@ -525,7 +552,13 @@ class SystemScore:
     @property
     def severity_agreement_tight(self) -> float:
         """Fraction of matched findings with severity within ±1 tier."""
-        tight = [m for m in self.matches if m.matched and m.severity_agreement is not None and abs(m.severity_agreement) <= 1]
+        tight = [
+            m
+            for m in self.matches
+            if m.matched
+            and m.severity_agreement is not None
+            and abs(m.severity_agreement) <= 1
+        ]
         matched = [m for m in self.matches if m.matched]
         return len(tight) / len(matched) if matched else 0.0
 
@@ -535,13 +568,17 @@ class SystemScore:
         real finding that the ground-truth missed."""
         matched_findings = {id(m.matched_finding) for m in self.matches if m.matched}
         on_gt = sum(1 for m in self.matches if m.matched)
-        not_on_gt = len([e for e in self.extra_emissions if id(e) not in matched_findings])
+        not_on_gt = len(
+            [e for e in self.extra_emissions if id(e) not in matched_findings]
+        )
         return on_gt, not_on_gt
 
 
 def compute_score(
-    name: str, emitted: list[EmittedFinding],
-    expected: list[ExpectedFinding], expected_suppressions: list[dict],
+    name: str,
+    emitted: list[EmittedFinding],
+    expected: list[ExpectedFinding],
+    expected_suppressions: list[dict],
     severity_ranks: dict[str, int],
 ) -> SystemScore:
     score = SystemScore(name=name, total_expected=len(expected))
@@ -588,28 +625,39 @@ def print_scorecard(scores: list[SystemScore]) -> None:
     print(row("-" * 40, ["-" * 16] * len(names)))
 
     # Recall
-    print(row(
-        "Recall (findings caught)",
-        [f"{sum(1 for m in s.matches if m.matched)}/{s.total_expected} ({s.recall:.0%})" for s in scores],
-    ))
+    print(
+        row(
+            "Recall (findings caught)",
+            [
+                f"{sum(1 for m in s.matches if m.matched)}/{s.total_expected} ({s.recall:.0%})"
+                for s in scores
+            ],
+        )
+    )
 
     # Severity agreement
-    print(row(
-        "Severity agreement (±1 tier)",
-        [f"{s.severity_agreement_tight:.0%}" for s in scores],
-    ))
+    print(
+        row(
+            "Severity agreement (±1 tier)",
+            [f"{s.severity_agreement_tight:.0%}" for s in scores],
+        )
+    )
 
     # Suppression correctness
-    print(row(
-        "Suppressions (correct/total)",
-        [f"{s.correct_suppressions}/{s.total_suppressions}" for s in scores],
-    ))
+    print(
+        row(
+            "Suppressions (correct/total)",
+            [f"{s.correct_suppressions}/{s.total_suppressions}" for s in scores],
+        )
+    )
 
     # Extra emissions
-    print(row(
-        "Extra emissions (potential FPs)",
-        [str(len(s.extra_emissions)) for s in scores],
-    ))
+    print(
+        row(
+            "Extra emissions (potential FPs)",
+            [str(len(s.extra_emissions)) for s in scores],
+        )
+    )
 
     # Per-concern recall: group by reference_concern attribute from the expected list
     print("\n  Recall by reference concern:")
@@ -622,14 +670,18 @@ def print_scorecard(scores: list[SystemScore]) -> None:
         ids = by_concern[concern]
         vals = []
         for s in scores:
-            matched_here = sum(1 for m in s.matches if m.expected_id in ids and m.matched)
+            matched_here = sum(
+                1 for m in s.matches if m.expected_id in ids and m.matched
+            )
             vals.append(f"{matched_here}/{len(ids)}")
         print(row(f"  {concern}", vals))
 
     # Per-finding detail
     print("\n  Per-finding detail:")
     # Header
-    header = f"  {'ID':<8} {'Category':<14} {'Expected severity':<18}" + "".join(f"{s.name:<18}" for s in scores)
+    header = f"  {'ID':<8} {'Category':<14} {'Expected severity':<18}" + "".join(
+        f"{s.name:<18}" for s in scores
+    )
     print(header)
     print("  " + "-" * (len(header) - 2))
     for ef in expected:
@@ -650,12 +702,22 @@ def print_scorecard(scores: list[SystemScore]) -> None:
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--reference", type=Path, help="path to opus_repo_scan_test/results/reports/ directory")
-    p.add_argument("--ours", type=Path, help="path to our memory/ directory (contains findings-* / disposition-* / report-*)")
+    p.add_argument(
+        "--reference",
+        type=Path,
+        help="path to opus_repo_scan_test/results/reports/ directory",
+    )
+    p.add_argument(
+        "--ours",
+        type=Path,
+        help="path to our memory/ directory (contains findings-* / disposition-* / report-*)",
+    )
     args = p.parse_args()
 
     if not args.reference and not args.ours:
-        print("error: must supply at least one of --reference or --ours", file=sys.stderr)
+        print(
+            "error: must supply at least one of --reference or --ours", file=sys.stderr
+        )
         return 2
 
     expected, expected_suppressions, severity_ranks = load_ground_truth()
@@ -663,17 +725,32 @@ def main() -> int:
 
     if args.reference:
         if not args.reference.is_dir():
-            print(f"error: reference path is not a directory: {args.reference}", file=sys.stderr)
+            print(
+                f"error: reference path is not a directory: {args.reference}",
+                file=sys.stderr,
+            )
             return 2
         ref_emitted = parse_reference(args.reference)
-        scores.append(compute_score("reference", ref_emitted, expected, expected_suppressions, severity_ranks))
+        scores.append(
+            compute_score(
+                "reference",
+                ref_emitted,
+                expected,
+                expected_suppressions,
+                severity_ranks,
+            )
+        )
 
     if args.ours:
         if not args.ours.is_dir():
             print(f"error: ours path is not a directory: {args.ours}", file=sys.stderr)
             return 2
         ours_emitted = parse_ours(args.ours)
-        scores.append(compute_score("ours", ours_emitted, expected, expected_suppressions, severity_ranks))
+        scores.append(
+            compute_score(
+                "ours", ours_emitted, expected, expected_suppressions, severity_ranks
+            )
+        )
 
     print_scorecard(scores)
     return 0

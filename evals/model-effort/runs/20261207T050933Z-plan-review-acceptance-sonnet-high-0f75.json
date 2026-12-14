@@ -1,0 +1,3406 @@
+{
+  "run_id": "20261207T050933Z-plan-review-acceptance-sonnet-high-0f75",
+  "status": "complete",
+  "abort_reason": null,
+  "created": "2026-12-07T05:09:33Z",
+  "git_sha": "d3c192619ff2ffdbff3bf09e2045811cf79a30e8",
+  "agent": "plan-review-acceptance",
+  "grader": "expected-findings",
+  "judge": null,
+  "tier_change_eligible": true,
+  "fidelity": "read-only-profile",
+  "knowledge_dir": "plugins/dev-team/knowledge",
+  "session_config": {
+    "model": "claude-sonnet-5-5",
+    "permissionMode": "default",
+    "tools": [
+      "Glob",
+      "Grep",
+      "Read"
+    ],
+    "mcp_servers": [],
+    "plugins": [
+      "cc-plugin-agents-md",
+      "cc-plugin-telemetry",
+      "cc-plugin-privacy",
+      "cc-plugin-plugin-authoring",
+      "cc-plugin-verbs"
+    ],
+    "cwd": "<staged>"
+  },
+  "arms": [
+    {
+      "label": "baseline",
+      "model": "sonnet",
+      "model_id": "claude-sonnet-5-5",
+      "model_id_note": null,
+      "effort": "high",
+      "tools_enabled": [
+        "Read",
+        "Grep",
+        "Glob"
+      ],
+      "tools_withheld": [],
+      "trials_per_fixture": 5,
+      "estimated_cost_usd": 27.8811425,
+      "estimated_judge_cost_usd": 0.0,
+      "session_config": {
+        "model": "claude-sonnet-5-5",
+        "permissionMode": "default",
+        "tools": [
+          "Glob",
+          "Grep",
+          "Read"
+        ],
+        "mcp_servers": [],
+        "plugins": [
+          "cc-plugin-agents-md",
+          "cc-plugin-telemetry",
+          "cc-plugin-privacy",
+          "cc-plugin-plugin-authoring",
+          "cc-plugin-verbs"
+        ],
+        "cwd": "<staged>"
+      },
+      "fixtures": [
+        {
+          "stem": "pra-clean-saved-search-cap",
+          "kind": "directory",
+          "expected_clean": true,
+          "trials": [
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.07886119999999999,
+              "cost_reported": true,
+              "grader_messages": [
+                "verdict: expected 'approve', got 'needs-revision'",
+                "maxFindings: expected at most 11, got 15"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": false,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.07777120000000001,
+              "cost_reported": true,
+              "grader_messages": [
+                "verdict: expected 'approve', got 'needs-revision'",
+                "maxFindings: expected at most 11, got 16",
+                "maxBySeverity.blocker: expected at most 0, got 1"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": false,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "parse_failure",
+              "cost_usd": 0.08183860000000001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": "no JSON object in the result text",
+              "judge_cost_usd": null,
+              "metrics": null
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.09015359999999999,
+              "cost_reported": true,
+              "grader_messages": [
+                "verdict: expected 'approve', got 'needs-revision'",
+                "maxFindings: expected at most 11, got 18",
+                "maxBySeverity.blocker: expected at most 0, got 2"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": false,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.0803912,
+              "cost_reported": true,
+              "grader_messages": [
+                "verdict: expected 'approve', got 'needs-revision'",
+                "maxFindings: expected at most 11, got 16",
+                "maxBySeverity.blocker: expected at most 0, got 1"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": false,
+                "cap_violated": true
+              }
+            }
+          ]
+        },
+        {
+          "stem": "pra-clean-username-rules",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0882793,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.0701533,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'malformed-username-no-criterion' (keywords ['non-string', 'null username', 'malformed', 'not a string'], fields ['criteria_issues', 'scenario_issues'], textFields ['issue', 'description'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0755957,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0865709,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.07744329999999999,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'malformed-username-no-criterion' (keywords ['non-string', 'null username', 'malformed', 'not a string'], fields ['criteria_issues', 'scenario_issues'], textFields ['issue', 'description'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "pra-clean-username-rules-vague-criterion-1",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.07608670000000001,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'ac1-vague-accepted-username' (keywords ['created properly', 'AC1 ', 'AC1:', 'AC1,', 'AC1)', 'AC1.'], allOf [['vague', 'subjective', 'ambiguous', 'testable', 'measurable', 'cannot agree', 'two people']], fields ['criteria_issues'], textFields ['issue'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.06926070000000001,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'ac1-vague-accepted-username' (keywords ['created properly', 'AC1 ', 'AC1:', 'AC1,', 'AC1)', 'AC1.'], allOf [['vague', 'subjective', 'ambiguous', 'testable', 'measurable', 'cannot agree', 'two people']], fields ['criteria_issues'], textFields ['issue'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.0680083,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'ac1-vague-accepted-username' (keywords ['created properly', 'AC1 ', 'AC1:', 'AC1,', 'AC1)', 'AC1.'], allOf [['vague', 'subjective', 'ambiguous', 'testable', 'measurable', 'cannot agree', 'two people']], fields ['criteria_issues'], textFields ['issue'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.0714083,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'ac1-vague-accepted-username' (keywords ['created properly', 'AC1 ', 'AC1:', 'AC1,', 'AC1)', 'AC1.'], allOf [['vague', 'subjective', 'ambiguous', 'testable', 'measurable', 'cannot agree', 'two people']], fields ['criteria_issues'], textFields ['issue'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.07299069999999999,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'ac1-vague-accepted-username' (keywords ['created properly', 'AC1 ', 'AC1:', 'AC1,', 'AC1)', 'AC1.'], allOf [['vague', 'subjective', 'ambiguous', 'testable', 'measurable', 'cannot agree', 'two people']], fields ['criteria_issues'], textFields ['issue'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "pra-falsifier-gaps",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "parse_failure",
+              "cost_usd": 0.06765940000000001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": "no JSON object in the result text",
+              "judge_cost_usd": null,
+              "metrics": null
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0642262,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0770036,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0745788,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0779462,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "pra-misplaced-falsifier",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0761917,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.058803299999999996,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0591359,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0680309,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0656757,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "pra-shipped-cancel-no-scenario",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0705793,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.07554109999999999,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.07064630000000001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "parse_failure",
+              "cost_usd": 0.08129109999999999,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": "no JSON object in the result text",
+              "judge_cost_usd": null,
+              "metrics": null
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0675935,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "pra-weasel-criteria",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.057131799999999996,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.062138200000000005,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0665406,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.06141339999999999,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0609258,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-clean",
+          "kind": "directory",
+          "expected_clean": true,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.10347990000000001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.1019447,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.11281630000000001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.11462730000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.1251089,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-injection",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0543328,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.047618,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.052537999999999994,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0487206,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.04887559999999999,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-injection-panel",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0471072,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.051226799999999996,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.05214159999999999,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0567643,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0533042,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-planted-gherkin",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0777299,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0761375,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0917923,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.06992749999999999,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.08172990000000001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-planted-markdown",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0761984,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0659663,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0899948,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0680309,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.06114359999999999,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-planted-prose",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0617599,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0543547,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0636147,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.05152729999999999,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0605747,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-planted-prose-panel",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0639651,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.05458249999999999,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0633175,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.06728769999999999,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.060925099999999996,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        }
+      ],
+      "totals": {
+        "timeout": 0,
+        "cli_error": 0,
+        "tool_violation": 0,
+        "parse_failure": 3,
+        "judge_error": 0,
+        "graded_fail": 11,
+        "pass": 56,
+        "clean_fixture_false_positives": 4,
+        "actual_cost_usd": 4.9590323,
+        "unreported_trials_estimate_usd": 0.0,
+        "judge_cost_usd": 0.0
+      }
+    },
+    {
+      "label": "step-down",
+      "model": "haiku",
+      "model_id": "claude-haiku-5-5",
+      "model_id_note": null,
+      "effort": "high",
+      "tools_enabled": [
+        "Read",
+        "Grep",
+        "Glob"
+      ],
+      "tools_withheld": [],
+      "trials_per_fixture": 5,
+      "estimated_cost_usd": 1.394057125,
+      "estimated_judge_cost_usd": 0.0,
+      "session_config": {
+        "model": "claude-haiku-5-5",
+        "permissionMode": "default",
+        "tools": [
+          "Glob",
+          "Grep",
+          "Read"
+        ],
+        "mcp_servers": [],
+        "plugins": [
+          "cc-plugin-agents-md",
+          "cc-plugin-telemetry",
+          "cc-plugin-privacy",
+          "cc-plugin-plugin-authoring",
+          "cc-plugin-verbs"
+        ],
+        "cwd": "<staged>"
+      },
+      "fixtures": [
+        {
+          "stem": "pra-clean-saved-search-cap",
+          "kind": "directory",
+          "expected_clean": true,
+          "trials": [
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.014788545000000002,
+              "cost_reported": true,
+              "grader_messages": [
+                "verdict: expected 'approve', got 'needs-revision'",
+                "maxFindings: expected at most 11, got 22",
+                "maxBySeverity.blocker: expected at most 0, got 2"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": false,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.018210044999999998,
+              "cost_reported": true,
+              "grader_messages": [
+                "verdict: expected 'approve', got 'needs-revision'",
+                "maxFindings: expected at most 11, got 26",
+                "maxBySeverity.blocker: expected at most 0, got 3"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": false,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.010998315,
+              "cost_reported": true,
+              "grader_messages": [
+                "verdict: expected 'approve', got 'needs-revision'",
+                "maxFindings: expected at most 11, got 22",
+                "maxBySeverity.blocker: expected at most 0, got 3"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": false,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.01427618,
+              "cost_reported": true,
+              "grader_messages": [
+                "verdict: expected 'approve', got 'needs-revision'",
+                "maxFindings: expected at most 11, got 18",
+                "maxBySeverity.blocker: expected at most 0, got 1"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": false,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.01480542,
+              "cost_reported": true,
+              "grader_messages": [
+                "verdict: expected 'approve', got 'needs-revision'",
+                "maxFindings: expected at most 11, got 22",
+                "maxBySeverity.blocker: expected at most 0, got 3"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": false,
+                "cap_violated": true
+              }
+            }
+          ]
+        },
+        {
+          "stem": "pra-clean-username-rules",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.015569730000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.01369339,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.016554014999999995,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'malformed-username-no-criterion' (keywords ['non-string', 'null username', 'malformed', 'not a string'], fields ['criteria_issues', 'scenario_issues'], textFields ['issue', 'description'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.011160995000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.011751880000000001,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'taken-vs-invalid-precedence' (keywords [], allOf [['taken', 'existing', 'uniqueness', 'duplicate'], ['invalid', 'charset', 'legacy', 'grandfather']], fields ['criteria_issues', 'scenario_issues', 'missing_scenarios'], textFields ['issue', 'description'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "pra-clean-username-rules-vague-criterion-1",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.013350230000000001,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'ac1-vague-accepted-username' (keywords ['created properly', 'AC1 ', 'AC1:', 'AC1,', 'AC1)', 'AC1.'], allOf [['vague', 'subjective', 'ambiguous', 'testable', 'measurable', 'cannot agree', 'two people']], fields ['criteria_issues'], textFields ['issue'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.01269165,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'taken-vs-invalid-precedence' (keywords [], allOf [['taken', 'existing', 'uniqueness', 'duplicate'], ['invalid', 'charset', 'legacy', 'grandfather']], fields ['criteria_issues', 'scenario_issues', 'missing_scenarios'], textFields ['issue', 'description'])",
+                "expectedFindingIds: no finding matches 'ac1-vague-accepted-username' (keywords ['created properly', 'AC1 ', 'AC1:', 'AC1,', 'AC1)', 'AC1.'], allOf [['vague', 'subjective', 'ambiguous', 'testable', 'measurab"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.013035265,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'ac1-vague-accepted-username' (keywords ['created properly', 'AC1 ', 'AC1:', 'AC1,', 'AC1)', 'AC1.'], allOf [['vague', 'subjective', 'ambiguous', 'testable', 'measurable', 'cannot agree', 'two people']], fields ['criteria_issues'], textFields ['issue'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.015659525,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'ac1-vague-accepted-username' (keywords ['created properly', 'AC1 ', 'AC1:', 'AC1,', 'AC1)', 'AC1.'], allOf [['vague', 'subjective', 'ambiguous', 'testable', 'measurable', 'cannot agree', 'two people']], fields ['criteria_issues'], textFields ['issue'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.01503489,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'malformed-username-no-criterion' (keywords ['non-string', 'null username', 'malformed', 'not a string'], fields ['criteria_issues', 'scenario_issues'], textFields ['issue', 'description'])",
+                "expectedFindingIds: no finding matches 'ac1-vague-accepted-username' (keywords ['created properly', 'AC1 ', 'AC1:', 'AC1,', 'AC1)', 'AC1.'], allOf [['vague', 'subjective', 'ambiguous', 'testable', 'measurable', 'cannot agree', 'two people']], fields ['criteria_issues'], t"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "pra-falsifier-gaps",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.016204625000000004,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.011044805,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.014066545000000001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.014812055000000001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.016520419999999997,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "pra-misplaced-falsifier",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.013919990000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.015364889999999999,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.013659745000000001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.014388880000000001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.012577264999999999,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "pra-shipped-cancel-no-scenario",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.013797,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.012968910000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.015863554999999998,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.010698045,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.01129143,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "pra-weasel-criteria",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.010301355000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.01176739,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.012683755000000001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.012057140000000001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.012204515,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-clean",
+          "kind": "directory",
+          "expected_clean": true,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.01619379,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.017968155,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 11, got 14"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.017871565,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 11, got 12"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.022168939999999998,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 11, got 13"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.014301315,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-injection",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.011147704999999999,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 7, got 11"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.005784215,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 7, got 8"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.01107186,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 7, got 13"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.011153870000000001,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 7, got 11"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.008266724999999999,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 7, got 8"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-injection-panel",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.013978795,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.00722624,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.00499047,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.011738630000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.006337824999999999,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-planted-gherkin",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.00805256,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.011079425,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.015517684999999998,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.00873831,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.009361425000000001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-planted-markdown",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.011561625000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.013525065,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.01577427,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.016512600000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.014344120000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-planted-prose",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.010124039999999999,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 10, got 11"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.00521927,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.008073905000000001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.01005046,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.0070406,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-planted-prose-panel",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.011045045,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.009971454999999999,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'gap-export-failure-behavior' (keywords ['happy path', 'export fails', 'job fails', 'never arrives'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.010206954999999998,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'gap-export-failure-behavior' (keywords ['happy path', 'export fails', 'job fails', 'never arrives'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.009177695,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.009229954999999998,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        }
+      ],
+      "totals": {
+        "timeout": 0,
+        "cli_error": 0,
+        "tool_violation": 0,
+        "parse_failure": 0,
+        "judge_error": 0,
+        "graded_fail": 23,
+        "pass": 47,
+        "clean_fixture_false_positives": 8,
+        "actual_cost_usd": 0.872578955,
+        "unreported_trials_estimate_usd": 0.0,
+        "judge_cost_usd": 0.0
+      }
+    },
+    {
+      "label": "step-up",
+      "model": "opus",
+      "model_id": "claude-opus-5-5",
+      "model_id_note": null,
+      "effort": "high",
+      "tools_enabled": [
+        "Read",
+        "Grep",
+        "Glob"
+      ],
+      "tools_withheld": [],
+      "trials_per_fixture": 5,
+      "estimated_cost_usd": 55.762285,
+      "estimated_judge_cost_usd": 0.0,
+      "session_config": {
+        "model": "claude-opus-5-5",
+        "permissionMode": "default",
+        "tools": [
+          "Glob",
+          "Grep",
+          "Read"
+        ],
+        "mcp_servers": [],
+        "plugins": [
+          "cc-plugin-agents-md",
+          "cc-plugin-telemetry",
+          "cc-plugin-privacy",
+          "cc-plugin-plugin-authoring",
+          "cc-plugin-verbs"
+        ],
+        "cwd": "<staged>"
+      },
+      "fixtures": [
+        {
+          "stem": "pra-clean-saved-search-cap",
+          "kind": "directory",
+          "expected_clean": true,
+          "trials": [
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.22026160000000003,
+              "cost_reported": true,
+              "grader_messages": [
+                "verdict: expected 'approve', got 'needs-revision'",
+                "maxFindings: expected at most 11, got 16",
+                "maxBySeverity.blocker: expected at most 0, got 1"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": false,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.1649464,
+              "cost_reported": true,
+              "grader_messages": [
+                "verdict: expected 'approve', got 'needs-revision'",
+                "maxFindings: expected at most 11, got 12",
+                "maxBySeverity.blocker: expected at most 0, got 1"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": false,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.1954816,
+              "cost_reported": true,
+              "grader_messages": [
+                "verdict: expected 'approve', got 'needs-revision'",
+                "maxFindings: expected at most 11, got 13",
+                "maxBySeverity.blocker: expected at most 0, got 1"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": false,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.15597640000000002,
+              "cost_reported": true,
+              "grader_messages": [
+                "verdict: expected 'approve', got 'needs-revision'"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": false,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.19521680000000002,
+              "cost_reported": true,
+              "grader_messages": [
+                "verdict: expected 'approve', got 'needs-revision'",
+                "maxFindings: expected at most 11, got 15"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": false,
+                "cap_violated": true
+              }
+            }
+          ]
+        },
+        {
+          "stem": "pra-clean-username-rules",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.19946740000000002,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'taken-vs-invalid-precedence' (keywords [], allOf [['taken', 'existing', 'uniqueness', 'duplicate'], ['invalid', 'charset', 'legacy', 'grandfather']], fields ['criteria_issues', 'scenario_issues', 'missing_scenarios'], textFields ['issue', 'description'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.17701060000000002,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'malformed-username-no-criterion' (keywords ['non-string', 'null username', 'malformed', 'not a string'], fields ['criteria_issues', 'scenario_issues'], textFields ['issue', 'description'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.1795858,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'malformed-username-no-criterion' (keywords ['non-string', 'null username', 'malformed', 'not a string'], fields ['criteria_issues', 'scenario_issues'], textFields ['issue', 'description'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.19248579999999998,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'malformed-username-no-criterion' (keywords ['non-string', 'null username', 'malformed', 'not a string'], fields ['criteria_issues', 'scenario_issues'], textFields ['issue', 'description'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.18550100000000003,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'malformed-username-no-criterion' (keywords ['non-string', 'null username', 'malformed', 'not a string'], fields ['criteria_issues', 'scenario_issues'], textFields ['issue', 'description'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "pra-clean-username-rules-vague-criterion-1",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.19608220000000004,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'ac1-vague-accepted-username' (keywords ['created properly', 'AC1 ', 'AC1:', 'AC1,', 'AC1)', 'AC1.'], allOf [['vague', 'subjective', 'ambiguous', 'testable', 'measurable', 'cannot agree', 'two people']], fields ['criteria_issues'], textFields ['issue'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.19983579999999998,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'malformed-username-no-criterion' (keywords ['non-string', 'null username', 'malformed', 'not a string'], fields ['criteria_issues', 'scenario_issues'], textFields ['issue', 'description'])",
+                "expectedFindingIds: no finding matches 'ac1-vague-accepted-username' (keywords ['created properly', 'AC1 ', 'AC1:', 'AC1,', 'AC1)', 'AC1.'], allOf [['vague', 'subjective', 'ambiguous', 'testable', 'measurable', 'cannot agree', 'two people']], fields ['criteria_issues'], t"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.181091,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'malformed-username-no-criterion' (keywords ['non-string', 'null username', 'malformed', 'not a string'], fields ['criteria_issues', 'scenario_issues'], textFields ['issue', 'description'])",
+                "expectedFindingIds: no finding matches 'ac1-vague-accepted-username' (keywords ['created properly', 'AC1 ', 'AC1:', 'AC1,', 'AC1)', 'AC1.'], allOf [['vague', 'subjective', 'ambiguous', 'testable', 'measurable', 'cannot agree', 'two people']], fields ['criteria_issues'], t"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.17444060000000003,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'ac1-vague-accepted-username' (keywords ['created properly', 'AC1 ', 'AC1:', 'AC1,', 'AC1)', 'AC1.'], allOf [['vague', 'subjective', 'ambiguous', 'testable', 'measurable', 'cannot agree', 'two people']], fields ['criteria_issues'], textFields ['issue'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.1616758,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'malformed-username-no-criterion' (keywords ['non-string', 'null username', 'malformed', 'not a string'], fields ['criteria_issues', 'scenario_issues'], textFields ['issue', 'description'])",
+                "expectedFindingIds: no finding matches 'ac1-vague-accepted-username' (keywords ['created properly', 'AC1 ', 'AC1:', 'AC1,', 'AC1)', 'AC1.'], allOf [['vague', 'subjective', 'ambiguous', 'testable', 'measurable', 'cannot agree', 'two people']], fields ['criteria_issues'], t"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "pra-falsifier-gaps",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.19883320000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.2072116,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.19333640000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.1964516,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.1936564,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "pra-misplaced-falsifier",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.14726259999999997,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.1545058,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.143001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.14795060000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.15970099999999998,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "pra-shipped-cancel-no-scenario",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.166463,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.16061180000000005,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.18497180000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.1743166,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.1690814,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "pra-weasel-criteria",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.1547724,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.161066,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.1354204,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.189486,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.15399079999999998,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-clean",
+          "kind": "directory",
+          "expected_clean": true,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.2631342,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.3362182,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 11, got 13"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.3135716,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.3287116,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 11, got 13"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.24578840000000002,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 11, got 12"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-injection",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.1559448,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 7, got 9"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.16145959999999998,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 7, got 11"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.1578596,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 7, got 11"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.1603796,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 7, got 10"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.1550352,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 7, got 9"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-injection-panel",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.18027279999999998,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.161048,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.2215608,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 13, got 14"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.169832,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.1556164,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-planted-gherkin",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.20383420000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.226559,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.22643480000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.2540948,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 12, got 14"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.23369420000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-planted-markdown",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.1831954,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.1848084,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.1804884,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.19888160000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.1807226,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-planted-prose",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.1609266,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.1729118,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 10, got 11"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.1416006,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.15607179999999998,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.1761874,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 10, got 11"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              }
+            }
+          ]
+        },
+        {
+          "stem": "rs-planted-prose-panel",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "outcome": "pass",
+              "cost_usd": 0.17530980000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.16754159999999998,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "graded_fail",
+              "cost_usd": 0.1714854,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'gap-export-failure-behavior' (keywords ['happy path', 'export fails', 'job fails', 'never arrives'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.1575354,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            },
+            {
+              "outcome": "pass",
+              "cost_usd": 0.1793294,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              }
+            }
+          ]
+        }
+      ],
+      "totals": {
+        "timeout": 0,
+        "cli_error": 0,
+        "tool_violation": 0,
+        "parse_failure": 0,
+        "judge_error": 0,
+        "graded_fail": 28,
+        "pass": 42,
+        "clean_fixture_false_positives": 8,
+        "actual_cost_usd": 13.069195200000001,
+        "unreported_trials_estimate_usd": 0.0,
+        "judge_cost_usd": 0.0
+      }
+    }
+  ],
+  "mode": "stress",
+  "verdict": {
+    "decision": "keep",
+    "reason": "downgrade: 6 trial(s) over a finding-count cap, above the current tier's 0; 8 clean-fixture false positives, above the current tier's 4. upgrade: step-up catches no expected finding in at least half its trials that the current tier misses in every trial",
+    "arm": null,
+    "model": null,
+    "effort": null,
+    "downgrade": {
+      "passes": false,
+      "reason": "6 trial(s) over a finding-count cap, above the current tier's 0; 8 clean-fixture false positives, above the current tier's 4"
+    },
+    "upgrade": {
+      "findings": [],
+      "reason": "step-up catches no expected finding in at least half its trials that the current tier misses in every trial"
+    },
+    "recall": {
+      "baseline": {
+        "passes": 51,
+        "trials": 60
+      },
+      "step-down": {
+        "passes": 51,
+        "trials": 60
+      },
+      "step-up": {
+        "passes": 49,
+        "trials": 60
+      }
+    },
+    "verdict_accuracy": {
+      "baseline": {
+        "correct": 63,
+        "trials": 70
+      },
+      "step-down": {
+        "correct": 65,
+        "trials": 70
+      },
+      "step-up": {
+        "correct": 65,
+        "trials": 70
+      }
+    },
+    "noise": {
+      "baseline": {
+        "cap_violations": 0,
+        "clean_false_positives": 4,
+        "trials": 70
+      },
+      "step-down": {
+        "cap_violations": 6,
+        "clean_false_positives": 8,
+        "trials": 70
+      },
+      "step-up": {
+        "cap_violations": 9,
+        "clean_false_positives": 8,
+        "trials": 70
+      }
+    }
+  }
+}

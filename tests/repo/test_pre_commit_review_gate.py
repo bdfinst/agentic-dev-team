@@ -24,6 +24,13 @@ import pytest
 
 from _repo_root import REPO_ROOT
 
+_TESTS_LIB = REPO_ROOT / "plugins" / "dev-team" / "tests" / "lib"
+if str(_TESTS_LIB) not in sys.path:
+    sys.path.insert(0, str(_TESTS_LIB))
+from review_panel import (
+    full_review_panel,  # type: ignore[import-not-found]
+)
+
 COMMIT_HOOK = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "pre_commit_review.py"
 PR_HOOK = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "pre_pr_review.py"
 GATEHASH = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib" / "review_gate_hash.py"
@@ -31,7 +38,12 @@ GATEHASH = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib" / "review_gate_h
 
 @pytest.fixture
 def work(tmp_path: Path, hermetic_env: dict[str, str]) -> Path:
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=str(tmp_path), env=hermetic_env, check=True)
+    subprocess.run(
+        ["git", "init", "-q", "-b", "main"],
+        cwd=str(tmp_path),
+        env=hermetic_env,
+        check=True,
+    )
     subprocess.run(
         ["git", "config", "user.email", "t@t.dev"],
         cwd=str(tmp_path),
@@ -45,12 +57,20 @@ def work(tmp_path: Path, hermetic_env: dict[str, str]) -> Path:
         check=True,
     )
     (tmp_path / "base.txt").write_text("base\n")
-    subprocess.run(["git", "add", "base.txt"], cwd=str(tmp_path), env=hermetic_env, check=True)
     subprocess.run(
-        ["git", "commit", "-q", "-m", "initial"], cwd=str(tmp_path), env=hermetic_env, check=True
+        ["git", "add", "base.txt"], cwd=str(tmp_path), env=hermetic_env, check=True
     )
     subprocess.run(
-        ["git", "checkout", "-q", "-b", "feature"], cwd=str(tmp_path), env=hermetic_env, check=True
+        ["git", "commit", "-q", "-m", "initial"],
+        cwd=str(tmp_path),
+        env=hermetic_env,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "checkout", "-q", "-b", "feature"],
+        cwd=str(tmp_path),
+        env=hermetic_env,
+        check=True,
     )
     return tmp_path
 
@@ -88,7 +108,9 @@ def test_commit_hook_is_now_a_no_op(work: Path, hermetic_env: dict[str, str]) ->
     unconditionally, with no gate file and no dispatch evidence needed."""
     (work / "a.ts").write_text("v1\n")
     _git(work, hermetic_env, "add", "a.ts")
-    payload = json.dumps({"tool_input": {"command": "git commit -m x"}, "cwd": str(work)})
+    payload = json.dumps(
+        {"tool_input": {"command": "git commit -m x"}, "cwd": str(work)}
+    )
     result = subprocess.run(
         [sys.executable, str(COMMIT_HOOK)],
         cwd=str(work),
@@ -127,7 +149,7 @@ def _write_gate(work: Path, hermetic_env: dict[str, str]) -> None:
 
 
 def _write_dispatch_evidence(work: Path, hermetic_env: dict[str, str]) -> None:
-    """Seed .claude/metrics/boundary-events.jsonl with 2 distinct genuine
+    """Seed .claude/metrics/boundary-events.jsonl with the full lens panel of genuine
     review-agent dispatches (#1461/#1886), bound to the CURRENT branch-diff
     hash."""
     subject_hash = _branch_diff_hash(work, hermetic_env)
@@ -138,7 +160,7 @@ def _write_dispatch_evidence(work: Path, hermetic_env: dict[str, str]) -> None:
     # file's mtime, so this just needs to land inside the window.
     stamp = (datetime.now(UTC) - timedelta(seconds=60)).strftime("%Y-%m-%dT%H:%M:%SZ")
     with log.open("a", encoding="utf-8") as fh:
-        for agent in ("security-review", "structure-review"):
+        for agent in full_review_panel():
             fh.write(
                 json.dumps(
                     {

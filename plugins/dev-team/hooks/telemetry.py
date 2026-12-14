@@ -38,6 +38,7 @@ Posture: record-only, fail-open. Never blocks; any error → exit 0.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -51,6 +52,19 @@ _LIB_DIR = _HOOK_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
 import telemetry_consent
 from atomic_state import append_line_locked
 from boundary_events import emit_boundary_event as _emit_boundary_event
@@ -60,10 +74,9 @@ from gh_pr_create_detect import is_gh_pr_create_command
 def emit_boundary_event(*args, **kwargs) -> None:
     """Local safety net (#859): even a misbehaving helper must never affect
     this hook's exit code, stdout, or stderr."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
 
 
 _SLASH_CMD_RE = re.compile(r"^/([a-zA-Z][a-zA-Z0-9_-]*)")
@@ -246,10 +259,8 @@ def _upsert_artifact_usage(skill: str) -> None:
         os.replace(tmp_path, usage_file)
     except OSError as exc:
         sys.stderr.write(f"WARN: could not write {usage_file}: {exc}\n")
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(tmp_path)
-        except OSError:
-            pass
 
 
 def main() -> int:
@@ -338,4 +349,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "telemetry"))

@@ -26,6 +26,7 @@ indistinguishable from a genuine negative and would be checkpointed as one.
 Fewer concurrent dispatches means fewer such errors; durability comes from the
 checkpoint, not from a large worker pool, so there is no reason to max it out.
 """
+
 from __future__ import annotations
 
 import concurrent.futures
@@ -106,9 +107,7 @@ def run_durable(
 
     todo = [(k, p) for (k, p) in cells if k not in done]
     banked = sum(len(v) for k, v in partial.items() if k not in done)
-    logger(
-        f"durable run: {len(cells)} cells @ samples={samples}, {workers} workers"
-    )
+    logger(f"durable run: {len(cells)} cells @ samples={samples}, {workers} workers")
     logger(
         f"  resuming: {len(done)}/{len(cells)} banked, {len(todo)} to run "
         f"({banked} partial samples preserved)"
@@ -144,7 +143,7 @@ def run_durable(
             try:
                 key, record = fut.result()
             except Exception as exc:  # noqa: BLE001 — one poison cell must not
-                failures += 1        # kill the pool; it stays unbanked for the
+                failures += 1  # kill the pool; it stays unbanked for the
                 logger(f"  ERROR cell failed, will retry next launch: {exc!r}")
                 continue
             completed += 1

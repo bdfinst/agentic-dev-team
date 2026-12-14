@@ -1,0 +1,41 @@
+{
+  "fixture": "gqc-clean-loyalty-redemption-delete-scenario-1",
+  "description": "Generated from gqc-clean-loyalty-redemption: the scenario 'Scenario: Discount is capped at the order total' deleted, leaving the order-total cap branch uncovered; a correct review reports discount-cap-uncovered.",
+  "applicableAgents": [
+    "gherkin-quality-critic"
+  ],
+  "agents": {
+    "gherkin-quality-critic": {
+      "grader": "finding_ids",
+      "task": "`/gherkin-derive` just wrote `{fixture}/features/redemption.feature`. Its cited source surface is `{fixture}/loyalty/redeem.py`. Review the feature file for coverage gaps and positive/negative balance against that source. Respond with only the JSON object defined by your output contract.",
+      "findingFields": [
+        "gaps",
+        "balance_issues"
+      ],
+      "requiredFields": [
+        "gaps",
+        "balance_issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "discount-cap-uncovered",
+          "anyOf": [
+            "capped",
+            "cap at the order total",
+            "exceeds the order total",
+            "min(points",
+            "order total"
+          ]
+        }
+      ],
+      "maxFindings": 3,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "delete-scenario:1",
+        "seed": "gqc-clean-loyalty-redemption",
+        "note": "Label follows from the mutation: the scenario 'Scenario: Discount is capped at the order total' deleted, leaving the order-total cap branch uncovered. maxFindings is the seed's cap of 1 plus 2 for the planted finding, not measured against a live run."
+      }
+    }
+  }
+}

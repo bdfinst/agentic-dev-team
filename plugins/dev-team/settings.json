@@ -21,6 +21,7 @@
   "hooks": {
     "SessionStart": [
       {
+        "matcher": "startup|resume|clear",
         "hooks": [
           {
             "type": "command",
@@ -71,6 +72,15 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh hooks/py.sh hooks/pre_tool_guard.py"
+          }
+        ]
+      },
+      {
         "matcher": "Write|Edit",
         "hooks": [
           {
@@ -87,7 +97,7 @@
           },
           {
             "type": "command",
-            "command": "sh hooks/py.sh hooks/boundary_events_write_guard.py"
+            "command": "sh hooks/py.sh hooks/feature_record_guard.py"
           }
         ]
       },
@@ -106,6 +116,10 @@
           {
             "type": "command",
             "command": "sh hooks/py.sh hooks/destructive_guard.py"
+          },
+          {
+            "type": "command",
+            "command": "sh hooks/py.sh hooks/bash_regulator.py"
           },
           {
             "type": "command",
@@ -149,7 +163,7 @@
           },
           {
             "type": "command",
-            "command": "sh hooks/py.sh hooks/boundary_events_write_guard.py"
+            "command": "sh hooks/py.sh hooks/proto_push_guard.py"
           }
         ]
       },
@@ -205,6 +219,19 @@
             "command": "sh hooks/py.sh hooks/subagent_skill_context.py"
           }
         ]
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh hooks/py.sh hooks/boundary_events_write_guard.py"
+          },
+          {
+            "type": "command",
+            "command": "sh hooks/py.sh hooks/pr_gate_write_guard.py"
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -234,6 +261,19 @@
           {
             "type": "command",
             "command": "sh hooks/py.sh hooks/skills_index.py"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh hooks/py.sh hooks/post_lint.py"
+          },
+          {
+            "type": "command",
+            "command": "sh hooks/py.sh hooks/post_format.py"
           }
         ]
       },
@@ -338,6 +378,14 @@
           {
             "type": "command",
             "command": "sh hooks/py.sh hooks/review_verdict_recorder.py"
+          },
+          {
+            "type": "command",
+            "command": "sh hooks/py.sh hooks/acceptance_examination_recorder.py"
+          },
+          {
+            "type": "command",
+            "command": "sh hooks/py.sh hooks/tier_dispatch_recorder.py"
           }
         ]
       }

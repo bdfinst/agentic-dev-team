@@ -1,0 +1,45 @@
+{
+  "fixture": "rs-planted-prose",
+  "description": "Prose spec for an order-history export that plants a gap (no failure or empty-export behavior after the link is emailed), an ambiguity (an unmeasured speed requirement), a conflict (full history versus the last 12 months), and a scope violation (an unrelated loyalty-points change); plan-review-acceptance in spec mode must report the gap, the ambiguity, and the conflict.",
+  "applicableAgents": [
+    "plan-review-acceptance"
+  ],
+  "agents": {
+    "plan-review-acceptance": {
+      "grader": "finding_ids",
+      "task": "Review the specification in `{fixture}/spec.md`. The dispatch mode for this review is in `{fixture}/spec-mode.md`; read it first. Respond with only the JSON object defined by the spec-review rubric.",
+      "requiredFields": [
+        "findings"
+      ],
+      "findingFields": [
+        "findings"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ambiguity-unmeasured-speed",
+          "anyOf": [
+            "quickly"
+          ]
+        },
+        {
+          "id": "gap-export-failure-behavior",
+          "anyOf": [
+            "download link",
+            "when the file is ready"
+          ]
+        },
+        {
+          "id": "conflict-full-history-vs-twelve-months",
+          "anyOf": [
+            "12 months"
+          ]
+        }
+      ],
+      "maxFindings": 10,
+      "_calibration": {
+        "source": "measured",
+        "note": "maxFindings 10: three live trials of plan-review-acceptance in spec mode reported 7, 5, and 6 findings. Besides the four planted defects, the critic reports real gaps in the short spec (for example who may request an export), so the cap allows about three extra findings."
+      }
+    }
+  }
+}

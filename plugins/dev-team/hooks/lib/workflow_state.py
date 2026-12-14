@@ -2,7 +2,7 @@
 """workflow_state.py — workflow state-machine event stream (#1166).
 
 Persists only state-*transition* events for orchestrated flows (`/ship`,
-`/autoship`, `/build`) to `.claude/metrics/workflow-states.jsonl` — never a
+`/build`) to `.claude/metrics/workflow-states.jsonl` — never a
 current-state snapshot. Current state and per-state dwell time are always
 *derived* by replaying the stream for a given `session_id`, mirroring the
 event-sourcing discipline described in the competitive analysis this issue
@@ -65,7 +65,7 @@ def emit_state_transition(
     Args:
         cwd: Directory whose `.claude/metrics/` subdirectory receives the
             event.
-        workflow: Orchestrated flow name, e.g. "ship", "autoship", "build".
+        workflow: Orchestrated flow name, e.g. "ship", "build".
         prior_state: State the workflow was in before this transition, or
             `None`/empty string for the initial transition into the first
             state of a run.
@@ -88,7 +88,9 @@ def emit_state_transition(
             payload["session_id"] = session_id
 
         append_line_locked(
-            log, json.dumps(payload, separators=(",", ":")) + "\n", delay_env_var=_DELAY_ENV_VAR
+            log,
+            json.dumps(payload, separators=(",", ":")) + "\n",
+            delay_env_var=_DELAY_ENV_VAR,
         )
     except Exception:  # noqa: BLE001, S110 — fail-open by design, see module docstring
         pass
@@ -145,10 +147,7 @@ def compute_dwell_times(entries: list, now=None) -> dict:
         if not state:
             continue
         start = _parse_ts(event["ts"])
-        if idx + 1 < len(entries):
-            end = _parse_ts(entries[idx + 1]["ts"])
-        else:
-            end = now
+        end = _parse_ts(entries[idx + 1]["ts"]) if idx + 1 < len(entries) else now
         dwell[state] = dwell.get(state, 0.0) + max(0.0, (end - start).total_seconds())
 
     return dwell

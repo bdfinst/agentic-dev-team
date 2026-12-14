@@ -14,6 +14,7 @@ Covers the Slice 1 acceptance criteria for the shared PDF render module:
 
 All subprocess/engine calls are mocked; no real pandoc/Chrome is invoked.
 """
+
 from __future__ import annotations
 
 import subprocess
@@ -44,7 +45,9 @@ def make_runner(fail_on=None):
             return subprocess.CompletedProcess(cmd, 1, "", f"boom: {fail_on}")
         # pandoc -o <html>
         if cmd[0] == "pandoc" and "-o" in cmd:
-            Path(cmd[cmd.index("-o") + 1]).write_text("<html><head></head><body></body></html>")
+            Path(cmd[cmd.index("-o") + 1]).write_text(
+                "<html><head></head><body></body></html>"
+            )
         # chrome --print-to-pdf=<out>
         for arg in cmd:
             if arg.startswith("--print-to-pdf="):
@@ -72,7 +75,9 @@ def _which_map(mapping):
 @pytest.fixture
 def report(tmp_path):
     src = tmp_path / "code-review.md"
-    src.write_text("# Report\n\n| file | line |\n|------|------|\n| `a/very/long/path.py` | 12 |\n")
+    src.write_text(
+        "# Report\n\n| file | line |\n|------|------|\n| `a/very/long/path.py` | 12 |\n"
+    )
     return src
 
 
@@ -171,7 +176,9 @@ def test_render_direct_mdtopdf_never_invokes_pandoc(report):
 
     def recording_runner(cmd, capture_output=True, text=True, timeout=None):
         calls.append(cmd[0])
-        return make_runner()(cmd, capture_output=capture_output, text=text, timeout=timeout)
+        return make_runner()(
+            cmd, capture_output=capture_output, text=text, timeout=timeout
+        )
 
     engine = report_pdf.Engine("md-to-pdf", report_pdf._DIRECT)
     result = report_pdf.render(str(report), engine=engine, runner=recording_runner)
@@ -290,7 +297,9 @@ def test_css_is_injected_into_html_head(report):
 
     def runner(cmd, capture_output=True, text=True, timeout=None):
         if cmd[0] == "pandoc":
-            Path(cmd[cmd.index("-o") + 1]).write_text("<html><head></head><body></body></html>")
+            Path(cmd[cmd.index("-o") + 1]).write_text(
+                "<html><head></head><body></body></html>"
+            )
         if cmd[0] == "weasyprint":
             # the html passed to the engine should already carry the inlined CSS
             captured["html"] = Path(cmd[1]).read_text()
@@ -391,9 +400,7 @@ def test_cli_exit_two_on_usage_error(capsys):
 def test_cli_success_prints_progress_and_result(report, monkeypatch, capsys):
     engine = report_pdf.Engine("chrome", report_pdf._PANDOC, binary="/chrome")
     monkeypatch.setattr(report_pdf, "detect_engine", lambda: engine)
-    monkeypatch.setattr(
-        report_pdf.subprocess, "run", make_runner()
-    )
+    monkeypatch.setattr(report_pdf.subprocess, "run", make_runner())
     rc = report_pdf.main([str(report)])
     out = capsys.readouterr().out
     assert rc == 0

@@ -46,7 +46,9 @@ HUSKY_PRE_COMMIT = REPO_ROOT / ".husky" / "pre-commit"
 _LIB_SRC = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib"
 
 
-def _git(work: Path, hermetic_env: dict[str, str], *args: str) -> subprocess.CompletedProcess:
+def _git(
+    work: Path, hermetic_env: dict[str, str], *args: str
+) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["git", *args],
         cwd=str(work),
@@ -107,7 +109,9 @@ def gated_repo(tmp_path: Path, hermetic_env: dict[str, str]) -> Path:
     return work
 
 
-def _run_pre_commit(work: Path, hermetic_env: dict[str, str]) -> subprocess.CompletedProcess:
+def _run_pre_commit(
+    work: Path, hermetic_env: dict[str, str]
+) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["sh", str(HUSKY_PRE_COMMIT)],
         cwd=str(work),
@@ -178,7 +182,14 @@ def test_pre_commit_records_the_errored_verdict_when_the_corpus_check_itself_can
     (`knowledge_index_paths.filter_corpus_paths`) — the check's inline
     Python fails to import it and the script correctly reports "errored",
     not "allow" or "block"."""
-    (gated_repo / "plugins" / "dev-team" / "hooks" / "lib" / "knowledge_index_paths.py").unlink()
+    (
+        gated_repo
+        / "plugins"
+        / "dev-team"
+        / "hooks"
+        / "lib"
+        / "knowledge_index_paths.py"
+    ).unlink()
     (gated_repo / "clean.txt").write_text("v3\n")
     _git(gated_repo, hermetic_env, "add", "clean.txt")
 

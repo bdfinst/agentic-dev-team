@@ -11,6 +11,7 @@ an authoritative schema or a best-effort reconstruction.
 
 Produces: results/02_schema.json  (shape: {features: [...], strategy_used: "..."})
 """
+
 from __future__ import annotations
 
 import json
@@ -39,7 +40,12 @@ def _try_openapi() -> list[str]:
                 for op in ops.values():
                     if not isinstance(op, dict):
                         continue
-                    rb = op.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema", {})
+                    rb = (
+                        op.get("requestBody", {})
+                        .get("content", {})
+                        .get("application/json", {})
+                        .get("schema", {})
+                    )
                     if rb.get("type") == "object":
                         return list((rb.get("properties") or {}).keys())
     return []
@@ -47,7 +53,11 @@ def _try_openapi() -> list[str]:
 
 def _try_payload_endpoint() -> list[str]:
     """Strategy 2: GET /payload or /payload-sample, harvest keys."""
-    for path in (config.PAYLOAD_URL, config.TARGET_URL + "/payload-sample", config.TARGET_URL + "/sample"):
+    for path in (
+        config.PAYLOAD_URL,
+        config.TARGET_URL + "/payload-sample",
+        config.TARGET_URL + "/sample",
+    ):
         if not path:
             continue
         resp = http_client.client.get(path)
@@ -79,7 +89,15 @@ def _try_error_mining() -> list[str]:
     seen: set[str] = set()
     for m in matches:
         lower = m.lower()
-        if lower not in seen and lower not in {"true", "false", "null", "body", "request", "required", "missing"}:
+        if lower not in seen and lower not in {
+            "true",
+            "false",
+            "null",
+            "body",
+            "request",
+            "required",
+            "missing",
+        }:
             seen.add(lower)
             unique.append(m)
     return unique

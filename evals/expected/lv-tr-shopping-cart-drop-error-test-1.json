@@ -1,0 +1,78 @@
+{
+  "fixture": "lv-tr-shopping-cart-drop-error-test-1",
+  "description": "Generated from lv-tr-shopping-cart: the error-path test test_non_positive_quantity_is_rejected removed, leaving that error unchecked; a correct review reports drop-error-test-test_cart-line-54.",
+  "applicableAgents": [
+    "test-review"
+  ],
+  "agents": {
+    "test-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests against the module. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-error-test-test_cart-line-54",
+          "anyOf": [
+            "error path",
+            "error case",
+            "error handling",
+            "exception",
+            "invalid input",
+            "failure path",
+            "raises"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "quantity must be positive",
+              "`add`",
+              "add(",
+              ".add",
+              "test_non_positive_quantity_is_rejected"
+            ],
+            "places": [
+              {
+                "file": "test_cart.py",
+                "line": 53
+              },
+              {
+                "file": "test_cart.py",
+                "line": 54
+              },
+              {
+                "file": "cart.py",
+                "line": 14
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-error-test:1",
+        "seed": "lv-tr-shopping-cart",
+        "note": "Label follows from the mutation: the error-path test test_non_positive_quantity_is_rejected removed, leaving that error unchecked. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-review.md § Detect (Coverage gaps: missing error paths)."
+      }
+    }
+  }
+}

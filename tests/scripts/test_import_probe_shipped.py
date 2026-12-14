@@ -31,7 +31,9 @@ SCRIPT = REPO_ROOT / "scripts" / "import_probe_shipped.py"
 
 
 def _load_probe_module():
-    spec = importlib.util.spec_from_file_location("import_probe_shipped_under_test", SCRIPT)
+    spec = importlib.util.spec_from_file_location(
+        "import_probe_shipped_under_test", SCRIPT
+    )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -159,8 +161,8 @@ class TestEndToEnd:
 
         script_text = SCRIPT.read_text(encoding="utf-8")
         patched = script_text.replace(
-            'REPO_ROOT = Path(__file__).resolve().parent.parent\n',
-            f'REPO_ROOT = Path({str(tmp_path)!r})\n',
+            "REPO_ROOT = Path(__file__).resolve().parent.parent\n",
+            f"REPO_ROOT = Path({str(tmp_path)!r})\n",
         )
         assert patched != script_text, "REPO_ROOT assignment line not found to patch"
         patched_script = tmp_path / "import_probe_shipped_patched.py"
@@ -192,8 +194,8 @@ class TestEndToEnd:
 
         script_text = SCRIPT.read_text(encoding="utf-8")
         patched = script_text.replace(
-            'REPO_ROOT = Path(__file__).resolve().parent.parent\n',
-            f'REPO_ROOT = Path({str(tmp_path)!r})\n',
+            "REPO_ROOT = Path(__file__).resolve().parent.parent\n",
+            f"REPO_ROOT = Path({str(tmp_path)!r})\n",
         )
         patched_script = tmp_path / "import_probe_shipped_patched.py"
         patched_script.write_text(patched, encoding="utf-8")
@@ -222,8 +224,8 @@ class TestEndToEnd:
 
         script_text = SCRIPT.read_text(encoding="utf-8")
         patched = script_text.replace(
-            'REPO_ROOT = Path(__file__).resolve().parent.parent\n',
-            f'REPO_ROOT = Path({str(tmp_path)!r})\n',
+            "REPO_ROOT = Path(__file__).resolve().parent.parent\n",
+            f"REPO_ROOT = Path({str(tmp_path)!r})\n",
         )
         patched_script = tmp_path / "import_probe_shipped_patched.py"
         patched_script.write_text(patched, encoding="utf-8")

@@ -96,7 +96,13 @@ def test_bash_error_paired_with_originating_command(tmp_path):
         path,
         [
             _assistant([_tool_use("t1", "Bash", "grep foo bar.txt")]),
-            _user([_tool_result("t1", "grep: bar.txt: No such file or directory", is_error=True)]),
+            _user(
+                [
+                    _tool_result(
+                        "t1", "grep: bar.txt: No such file or directory", is_error=True
+                    )
+                ]
+            ),
         ],
     )
 
@@ -191,7 +197,13 @@ def test_corrupt_json_line_skipped_without_raising(tmp_path):
     path = tmp_path / "session.jsonl"
     good_pair = [
         _assistant([_tool_use("t1", "Bash", "cat missing.txt")]),
-        _user([_tool_result("t1", "cat: missing.txt: No such file or directory", is_error=True)]),
+        _user(
+            [
+                _tool_result(
+                    "t1", "cat: missing.txt: No such file or directory", is_error=True
+                )
+            ]
+        ),
     ]
     lines = [json.dumps(r) for r in good_pair]
     lines.insert(1, "{not valid json,,,")
@@ -223,7 +235,9 @@ def test_arg_parser_exposes_attributes_resolve_functions_require(tmp_path):
     assert bft.resolve_all_transcripts(args) == []
 
 
-def test_arg_parser_transcript_flag_is_repeatable_and_attribute_named_transcript(tmp_path):
+def test_arg_parser_transcript_flag_is_repeatable_and_attribute_named_transcript(
+    tmp_path,
+):
     transcript = tmp_path / "one.jsonl"
     _write_transcript(transcript, [])
 
@@ -244,7 +258,13 @@ def test_non_dict_top_level_record_skipped_without_raising(tmp_path):
     path = tmp_path / "session.jsonl"
     good_pair = [
         _assistant([_tool_use("t1", "Bash", "false")]),
-        _user([_tool_result("t1", "command exited with a real error message", is_error=True)]),
+        _user(
+            [
+                _tool_result(
+                    "t1", "command exited with a real error message", is_error=True
+                )
+            ]
+        ),
     ]
     lines = [json.dumps(r) for r in good_pair]
     # A record that decodes as valid JSON but is not a dict (a bare array).
@@ -276,7 +296,12 @@ def test_tool_result_content_as_list_of_content_blocks(tmp_path):
                     "type": "tool_result",
                     "tool_use_id": "t1",
                     "is_error": True,
-                    "content": [{"type": "text", "text": "cat: missing.txt: No such file or directory"}],
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "cat: missing.txt: No such file or directory",
+                        }
+                    ],
                 }
             ]
         ),
@@ -295,7 +320,13 @@ def test_message_field_non_dict_skipped_without_raising(tmp_path):
     path = tmp_path / "session.jsonl"
     good_pair = [
         _assistant([_tool_use("t1", "Bash", "false")]),
-        _user([_tool_result("t1", "command exited with a real error message", is_error=True)]),
+        _user(
+            [
+                _tool_result(
+                    "t1", "command exited with a real error message", is_error=True
+                )
+            ]
+        ),
     ]
     lines = [json.dumps(r) for r in good_pair]
     # A record whose "message" field is not a dict.
@@ -313,11 +344,22 @@ def test_content_field_non_list_skipped_without_raising(tmp_path):
     path = tmp_path / "session.jsonl"
     good_pair = [
         _assistant([_tool_use("t1", "Bash", "false")]),
-        _user([_tool_result("t1", "command exited with a real error message", is_error=True)]),
+        _user(
+            [
+                _tool_result(
+                    "t1", "command exited with a real error message", is_error=True
+                )
+            ]
+        ),
     ]
     lines = [json.dumps(r) for r in good_pair]
     # A record whose "message.content" field is not a list.
-    lines.insert(1, json.dumps({"type": "user", "message": {"role": "user", "content": "not-a-list"}}))
+    lines.insert(
+        1,
+        json.dumps(
+            {"type": "user", "message": {"role": "user", "content": "not-a-list"}}
+        ),
+    )
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     result = bft.pair_bash_errors([path])
@@ -333,7 +375,14 @@ def test_non_dict_item_inside_content_list_skipped_without_raising(tmp_path):
         _assistant([_tool_use("t1", "Bash", "false")]),
         # A content list containing a non-dict item alongside the real
         # tool_result block.
-        _user(["not-a-dict-block", _tool_result("t1", "command exited with a real error message", is_error=True)]),
+        _user(
+            [
+                "not-a-dict-block",
+                _tool_result(
+                    "t1", "command exited with a real error message", is_error=True
+                ),
+            ]
+        ),
     ]
     _write_transcript(path, records)
 
@@ -363,7 +412,9 @@ def test_classify_bare_exit_code_line_followed_by_real_stderr_is_genuine_error()
     # A bare exit-code line stripped away must not swallow real,
     # descriptive multi-line stderr text that follows it -- the combination
     # should still classify as genuine-command-error, not unclassified.
-    error_text = "1\nfatal: not a git repository (or any of the parent directories): .git"
+    error_text = (
+        "1\nfatal: not a git repository (or any of the parent directories): .git"
+    )
 
     assert bft.classify("git status", error_text) == "genuine-command-error"
 
@@ -376,7 +427,9 @@ def test_classify_bare_exit_code_line_followed_by_real_stderr_is_genuine_error()
 def test_bash_error_pair_repr_never_contains_command_or_error_text():
     marker_command = "echo REPR-MARKER-COMMAND-XYZ"
     marker_error = "REPR-MARKER-ERROR-XYZ: command not found"
-    pair = bft.BashErrorPair(tool_use_id="t1", command=marker_command, error_text=marker_error)
+    pair = bft.BashErrorPair(
+        tool_use_id="t1", command=marker_command, error_text=marker_error
+    )
 
     rendered = repr(pair)
 
@@ -684,7 +737,13 @@ def test_tool_result_block_missing_required_fields_skipped_without_raising(tmp_p
         # "tool_use_id" -- must be skipped, not raise, and not appear as
         # either a pair or an unpaired result.
         _user([{"type": "tool_result", "is_error": True}]),
-        _user([_tool_result("t1", "command exited with a real error message", is_error=True)]),
+        _user(
+            [
+                _tool_result(
+                    "t1", "command exited with a real error message", is_error=True
+                )
+            ]
+        ),
     ]
     _write_transcript(path, records)
 
@@ -700,7 +759,9 @@ def test_tool_result_block_missing_required_fields_skipped_without_raising(tmp_p
 # ---------------------------------------------------------------------------
 
 
-def _append_bash_pair(records: list[dict], tool_id: str, command: str, error_text: str) -> None:
+def _append_bash_pair(
+    records: list[dict], tool_id: str, command: str, error_text: str
+) -> None:
     records.append(_assistant([_tool_use(tool_id, "Bash", command)]))
     records.append(_user([_tool_result(tool_id, error_text, is_error=True)]))
 
@@ -714,8 +775,12 @@ def test_build_distribution_from_corpus_counts_all_six_buckets(tmp_path):
         "echo 'unterminated",
         "bash: -c: line 1: unexpected EOF while looking for matching quote",
     )
-    _append_bash_pair(records, "t2", "foobarbaz --version", "bash: foobarbaz: command not found")
-    _append_bash_pair(records, "t3", "cat bar.txt", "cat: bar.txt: No such file or directory")
+    _append_bash_pair(
+        records, "t2", "foobarbaz --version", "bash: foobarbaz: command not found"
+    )
+    _append_bash_pair(
+        records, "t3", "cat bar.txt", "cat: bar.txt: No such file or directory"
+    )
     _append_bash_pair(records, "t4", "sleep 300", "Command timed out after 120000ms")
     _append_bash_pair(
         records,
@@ -799,7 +864,13 @@ def test_main_without_baseline_flag_prints_pairing_counts_only(tmp_path, capsys)
         path,
         [
             _assistant([_tool_use("t1", "Bash", "false")]),
-            _user([_tool_result("t1", "command exited with a real error message", is_error=True)]),
+            _user(
+                [
+                    _tool_result(
+                        "t1", "command exited with a real error message", is_error=True
+                    )
+                ]
+            ),
         ],
     )
 
@@ -816,7 +887,13 @@ def test_main_with_baseline_flag_emits_distribution_to_dict(tmp_path, capsys):
         path,
         [
             _assistant([_tool_use("t1", "Bash", "foobarbaz --version")]),
-            _user([_tool_result("t1", "bash: foobarbaz: command not found", is_error=True)]),
+            _user(
+                [
+                    _tool_result(
+                        "t1", "bash: foobarbaz: command not found", is_error=True
+                    )
+                ]
+            ),
         ],
     )
 

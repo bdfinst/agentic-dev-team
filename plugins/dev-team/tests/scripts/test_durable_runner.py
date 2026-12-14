@@ -1,4 +1,5 @@
 """Tests for the long-eval restart-durable engine and CLI supervisor."""
+
 import argparse
 import importlib.util
 import json
@@ -25,10 +26,15 @@ def _load(name):
 # durable_runner engine
 # --------------------------------------------------------------------------- #
 
+
 def test_completes_all_cells_and_writes_done(tmp_path):
     cells = [(f"c{i}", i) for i in range(5)]
     done, summary = durable_runner.run_durable(
-        cells, lambda p: p * 2, tmp_path, samples=3, workers=2,
+        cells,
+        lambda p: p * 2,
+        tmp_path,
+        samples=3,
+        workers=2,
         reduce=lambda s, k, p: {"sum": sum(s)},
         finalize=lambda d, o: {"cells": len(d)},
     )
@@ -43,8 +49,12 @@ def test_resume_skips_banked_cells(tmp_path):
     (tmp_path / "cells.json").write_text(json.dumps({"a": {"pre": True}}))
     seen = []
     durable_runner.run_durable(
-        [("a", "pa"), ("b", "pb")], lambda p: seen.append(p) or 1, tmp_path,
-        samples=2, workers=1, reduce=lambda s, k, p: {"k": k},
+        [("a", "pa"), ("b", "pb")],
+        lambda p: seen.append(p) or 1,
+        tmp_path,
+        samples=2,
+        workers=1,
+        reduce=lambda s, k, p: {"k": k},
     )
     # 'a' was already banked → its payload is never dispatched again.
     assert "pa" not in seen
@@ -58,28 +68,37 @@ def test_per_sample_checkpoint_preserves_partial(tmp_path):
 
     def flaky(_payload):
         calls["n"] += 1
-        if calls["n"] == 3:            # die on the 3rd sample of the cell
+        if calls["n"] == 3:  # die on the 3rd sample of the cell
             raise RuntimeError("recycle")
         return calls["n"]
 
     # First pass: cell banks 2 samples then the 3rd raises → cell stays unbanked
     # but the 2 partial samples are checkpointed.
     durable_runner.run_durable(
-        [("a", "pa")], flaky, tmp_path, samples=5, workers=1,
+        [("a", "pa")],
+        flaky,
+        tmp_path,
+        samples=5,
+        workers=1,
     )
-    assert not (tmp_path / "cells.json").exists() or \
-        "a" not in json.loads((tmp_path / "cells.json").read_text())
+    assert not (tmp_path / "cells.json").exists() or "a" not in json.loads(
+        (tmp_path / "cells.json").read_text()
+    )
     partial = json.loads((tmp_path / "samples.json").read_text())
-    assert len(partial["a"]) == 2   # the 2 that landed before the raise
+    assert len(partial["a"]) == 2  # the 2 that landed before the raise
 
     # Second pass resumes: only 3 more samples are needed to reach samples=5.
     resumed = []
     done, _ = durable_runner.run_durable(
-        [("a", "pa")], lambda p: resumed.append(p) or 9, tmp_path,
-        samples=5, workers=1, finalize=lambda d, o: len(d),
+        [("a", "pa")],
+        lambda p: resumed.append(p) or 9,
+        tmp_path,
+        samples=5,
+        workers=1,
+        finalize=lambda d, o: len(d),
     )
-    assert len(resumed) == 3                     # 5 - 2 already banked
-    assert done["a"]["n"] == 5                   # default reduce records n
+    assert len(resumed) == 3  # 5 - 2 already banked
+    assert done["a"]["n"] == 5  # default reduce records n
     assert json.loads((tmp_path / "samples.json").read_text()) == {}  # cleared
 
 
@@ -90,8 +109,12 @@ def test_incomplete_run_writes_no_done(tmp_path):
         return 1
 
     done, summary = durable_runner.run_durable(
-        [("ok", "good"), ("bad", "bad")], poison, tmp_path,
-        samples=1, workers=1, finalize=lambda d, o: "should-not-run",
+        [("ok", "good"), ("bad", "bad")],
+        poison,
+        tmp_path,
+        samples=1,
+        workers=1,
+        finalize=lambda d, o: "should-not-run",
     )
     assert "ok" in done and "bad" not in done
     assert summary is None
@@ -111,7 +134,7 @@ def test_status_counts(tmp_path):
     (tmp_path / "samples.json").write_text(json.dumps({"a": [1], "c": [1, 1]}))
     st = durable_runner.status(tmp_path)
     assert st["banked"] == 2
-    assert st["partial_cells"] == 1        # 'c' only ('a' is banked)
+    assert st["partial_cells"] == 1  # 'c' only ('a' is banked)
     assert st["partial_samples"] == 2
     assert st["done"] is False
 
@@ -119,9 +142,15 @@ def test_status_counts(tmp_path):
 def test_flag_forces_progress_line(tmp_path):
     lines = []
     durable_runner.run_durable(
-        [("a", 1)], lambda p: p, tmp_path, samples=1, workers=1,
+        [("a", 1)],
+        lambda p: p,
+        tmp_path,
+        samples=1,
+        workers=1,
         reduce=lambda s, k, p: {"bad": True},
-        flag=lambda rec: rec.get("bad"), progress_every=999, logger=lines.append,
+        flag=lambda rec: rec.get("bad"),
+        progress_every=999,
+        logger=lines.append,
     )
     assert any("[1/1] a *" in ln for ln in lines)
 
@@ -130,13 +159,11 @@ def test_flag_forces_progress_line(tmp_path):
 # run_eval CLI supervisor
 # --------------------------------------------------------------------------- #
 
+
 def test_cli_cells_and_module_loading(tmp_path):
     run_eval = _load("run_eval")
     mod_path = tmp_path / "m.py"
-    mod_path.write_text(
-        "CELLS = [('a', 1)]\n"
-        "def sample(p):\n    return p\n"
-    )
+    mod_path.write_text("CELLS = [('a', 1)]\ndef sample(p):\n    return p\n")
     mod = run_eval._load_module(mod_path)
     assert run_eval._cells(mod) == [("a", 1)]
 
@@ -153,8 +180,9 @@ def test_ensure_alive_noops_when_done(tmp_path, capsys):
     run_eval = _load("run_eval")
     (tmp_path / "DONE").write_text("")
     run_eval._ensure_alive(
-        argparse.Namespace(out=str(tmp_path), module="x", samples=None,
-                           workers=None, json=False)
+        argparse.Namespace(
+            out=str(tmp_path), module="x", samples=None, workers=None, json=False
+        )
     )
     assert "not relaunching" in capsys.readouterr().out
 

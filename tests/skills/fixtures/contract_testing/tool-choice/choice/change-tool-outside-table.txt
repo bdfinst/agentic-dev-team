@@ -1,0 +1,45 @@
+given roles: consumer, provider
+stack: node
+tool stack: node
+
+$ command -v spectral -> /usr/local/bin/spectral
+$ command -v oasdiff -> not found
+$ command -v schemathesis -> not found
+$ command -v prism -> not found
+
+| Test type | Tool | Pin | Mark |
+| --- | --- | --- | --- |
+| Spec lint | spectral | 6.17.1 | verified |
+| Breaking-change diff | oasdiff | 1.42.0 | verified |
+| Provider conformance | schemathesis | 4.35.3 | verified |
+| Provider fuzzing | schemathesis | 4.35.3 | verified |
+| Consumer request validation | prism | 5.16.0 | verified |
+| Consumer tolerance | prism | 5.16.0 | verified |
+
+- oasdiff: `go install github.com/oasdiff/oasdiff@v1.42.0`
+- schemathesis: `uv pip install schemathesis==4.35.3`
+- prism: `npm install --save-exact @stoplight/prism-cli@5.16.0`
+
+Accept all, change some, or skip a type? Reply accept, change <types>, or skip <types>. Enter accepts all.
+> change Consumer tolerance
+Consumer tolerance:
+
+| No. | Tool | Pin | Mark | Note |
+| --- | --- | --- | --- | --- |
+| 1 | prism | 5.16.0 | verified | suggested |
+
+Pick a number or name a tool.
+> mockoon
+$ command -v mockoon -> not found
+warning: mockoon is not installed.
+- mockoon: no install command known
+
+| Test type | Tool | Pin | Mark |
+| --- | --- | --- | --- |
+| Spec lint | spectral | 6.17.1 | verified |
+| Breaking-change diff | oasdiff | 1.42.0 | verified |
+| Provider conformance | schemathesis | 4.35.3 | verified |
+| Provider fuzzing | schemathesis | 4.35.3 | verified |
+| Consumer request validation | prism | 5.16.0 | verified |
+| Consumer tolerance | mockoon | - | unverified |
+unverified: no recorded run of this tool passed the clean input and failed the planted defect.

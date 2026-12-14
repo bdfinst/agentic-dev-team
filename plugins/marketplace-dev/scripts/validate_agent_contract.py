@@ -120,7 +120,9 @@ def _check_required_and_pattern(
     return issues
 
 
-def _check_unknown_keys(fields: dict[str, str], contract: dict, file: str) -> list[dict]:
+def _check_unknown_keys(
+    fields: dict[str, str], contract: dict, file: str
+) -> list[dict]:
     known = set(contract.get("fields", {}).keys())
     issues = []
     for key in fields:

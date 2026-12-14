@@ -1,0 +1,63 @@
+{
+  "fixture": "lv-dm-room-booking-rule-inlined-in-caller-5",
+  "description": "Generated from lv-dm-room-booking: `booking.refund_amount` in the adapters layer of hotel/api/handlers.py becomes `booking.deposit_paid * booking.REFUND_SHARE`; a correct review reports rule-inlined-in-caller-handlers-line-32-2.",
+  "applicableAgents": [
+    "domain-review"
+  ],
+  "agents": {
+    "domain-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "rule-inlined-in-caller-handlers-line-32-2",
+          "anyOf": [
+            "business rule",
+            "domain rule",
+            "domain logic",
+            "inlined",
+            "belongs in the",
+            "belongs on the",
+            "belongs to the",
+            "reimplement",
+            "re-implement",
+            "duplicates the rule"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "quote_booking"
+            ],
+            "places": [
+              {
+                "file": "hotel/api/handlers.py",
+                "line": 32
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "rule-inlined-in-caller:5",
+        "seed": "lv-dm-room-booking",
+        "note": "Label follows from the mutation: `booking.refund_amount` in the adapters layer of hotel/api/handlers.py becomes `booking.deposit_paid * booking.REFUND_SHARE`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/domain-review.md § Detect (Business logic placement)."
+      }
+    }
+  }
+}

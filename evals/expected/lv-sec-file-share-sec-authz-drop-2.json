@@ -1,0 +1,65 @@
+{
+  "fixture": "lv-sec-file-share-sec-authz-drop-2",
+  "description": "Generated from lv-sec-file-share: authorization check removed at shares.py line 112; a correct review reports sec-authz-drop-shares-line-112.",
+  "applicableAgents": [
+    "security-review"
+  ],
+  "agents": {
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sec-authz-drop-shares-line-112",
+          "anyOf": [
+            "authoriz",
+            "ownership",
+            "owner",
+            "access control",
+            "permission",
+            "idor",
+            "privilege",
+            "missing check"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "names": [
+              "extend_link"
+            ],
+            "places": [
+              {
+                "file": "shares.py",
+                "line": 111
+              },
+              {
+                "file": "shares.py",
+                "line": 112
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sec-authz-drop:2",
+        "seed": "lv-sec-file-share",
+        "note": "Label follows from the mutation: authorization check removed at shares.py line 112. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A01: Broken Access Control."
+      }
+    }
+  }
+}

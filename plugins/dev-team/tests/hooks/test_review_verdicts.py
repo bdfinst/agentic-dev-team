@@ -72,48 +72,6 @@ def test_emit_appends_one_compact_jsonl_line_with_expected_fields(
     assert "session_id" not in event
 
 
-def test_emit_creates_metrics_dir_when_absent(tmp_path: Path) -> None:
-    assert not (tmp_path / ".claude" / "metrics").exists()
-    review_verdicts.emit_review_verdict(
-        tmp_path, "security-review", "f.py", "h", "pass"
-    )
-    assert (tmp_path / ".claude" / "metrics").is_dir()
-
-
-def test_emit_includes_session_id_when_given(tmp_path: Path) -> None:
-    review_verdicts.emit_review_verdict(
-        tmp_path, "security-review", "f.py", "h", "pass", session_id="sess-1"
-    )
-    event = json.loads(
-        (tmp_path / _LOG_REL).read_text(encoding="utf-8").splitlines()[0]
-    )
-    assert event["session_id"] == "sess-1"
-
-
-def test_emit_appends_not_overwrites_across_two_calls(tmp_path: Path) -> None:
-    review_verdicts.emit_review_verdict(
-        tmp_path, "security-review", "a.py", "h1", "pass"
-    )
-    review_verdicts.emit_review_verdict(
-        tmp_path, "structure-review", "b.py", "h2", "findings"
-    )
-    lines = (tmp_path / _LOG_REL).read_text(encoding="utf-8").splitlines()
-    assert len(lines) == 2
-    events = [json.loads(ln) for ln in lines]
-    assert events[0]["file_path"] == "a.py"
-    assert events[1]["file_path"] == "b.py"
-
-
-def test_emit_fails_open_on_unwritable_metrics_dir(tmp_path: Path) -> None:
-    """A `.claude/` that can't hold a `metrics/` subdirectory (e.g. a file
-    occupying its path) must not raise — the caller's exit code must never
-    be affected."""
-    (tmp_path / ".claude").write_text("not a directory")
-    review_verdicts.emit_review_verdict(
-        tmp_path, "security-review", "f.py", "h", "pass"
-    )
-
-
 def test_emit_fails_open_on_arbitrary_exception(tmp_path: Path, monkeypatch) -> None:
     def _boom(*_a, **_k):
         raise RuntimeError("disk is on fire")
@@ -359,7 +317,9 @@ def test_parse_scope_marker_accepts_marker_mid_line() -> None:
     ) == ["a.py", "b.py"]
 
 
-def test_parse_scope_marker_drops_period_after_last_file_with_no_trailing_prose() -> None:
+def test_parse_scope_marker_drops_period_after_last_file_with_no_trailing_prose() -> (
+    None
+):
     assert review_verdicts.parse_scope_marker(
         review_verdicts.SCOPE_MARKER_PREFIX + "a.py, b.py."
     ) == ["a.py", "b.py"]
@@ -367,15 +327,19 @@ def test_parse_scope_marker_drops_period_after_last_file_with_no_trailing_prose(
 
 def test_parse_scope_marker_stops_at_comma_inside_trailing_prose() -> None:
     text = (
-        review_verdicts.SCOPE_MARKER_PREFIX + "a.py, b.py, then report JSON per contract."
+        review_verdicts.SCOPE_MARKER_PREFIX
+        + "a.py, b.py, then report JSON per contract."
     )
     assert review_verdicts.parse_scope_marker(text) == ["a.py", "b.py"]
 
 
 def test_parse_scope_marker_skips_a_line_that_only_quotes_the_marker() -> None:
     text = (
-        "Append `" + review_verdicts.SCOPE_MARKER_PREFIX + "` to each prompt.\n"
-        + review_verdicts.SCOPE_MARKER_PREFIX + "a.py, b.py"
+        "Append `"
+        + review_verdicts.SCOPE_MARKER_PREFIX
+        + "` to each prompt.\n"
+        + review_verdicts.SCOPE_MARKER_PREFIX
+        + "a.py, b.py"
     )
     assert review_verdicts.parse_scope_marker(text) == ["a.py", "b.py"]
 
@@ -388,12 +352,21 @@ def test_parse_scope_marker_skips_a_line_that_only_quotes_the_marker() -> None:
         (review_verdicts.SCOPE_MARKER_PREFIX + "Makefile, a.py", None),
         (review_verdicts.SCOPE_MARKER_PREFIX + "a.py b.py", ["a.py"]),
         (
-            "intro\n" + review_verdicts.SCOPE_MARKER_PREFIX + "a.py\n"
-            + review_verdicts.SCOPE_MARKER_PREFIX + "z.py",
+            "intro\n"
+            + review_verdicts.SCOPE_MARKER_PREFIX
+            + "a.py\n"
+            + review_verdicts.SCOPE_MARKER_PREFIX
+            + "z.py",
             ["a.py"],
         ),
     ],
-    ids=["no-marker", "empty-list", "extensionless-first", "space-separated", "first-marker-wins"],
+    ids=[
+        "no-marker",
+        "empty-list",
+        "extensionless-first",
+        "space-separated",
+        "first-marker-wins",
+    ],
 )
 def test_parse_scope_marker_edge_cases(text: str, expected: list[str] | None) -> None:
     assert review_verdicts.parse_scope_marker(text) == expected

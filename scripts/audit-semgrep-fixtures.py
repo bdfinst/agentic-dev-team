@@ -35,6 +35,7 @@ positive MUST fire.
 Usage: audit-semgrep-fixtures.py [--write] [--json]
   --write   stamp `fp_rate:` into each rule's metadata block (in place).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -64,24 +65,41 @@ def _load_known_broken() -> set[str]:
         if line:
             out.add(line)
     return out
+
+
 _ERR_RE = re.compile(r"Rule parse error in rule \S*?\.?([a-z0-9._-]+):", re.IGNORECASE)
 
 
 def _run_semgrep(ruleset: Path):
     out = subprocess.run(
-        ["semgrep", "--config", str(ruleset), "--json", "--quiet",
-         "--no-git-ignore", "--disable-version-check", str(FIX_DIR)],
-        capture_output=True, text=True, check=False)
+        [
+            "semgrep",
+            "--config",
+            str(ruleset),
+            "--json",
+            "--quiet",
+            "--no-git-ignore",
+            "--disable-version-check",
+            str(FIX_DIR),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     try:
         data = json.loads(out.stdout)
     except json.JSONDecodeError:
         return set(), set()
-    fired = set()           # (rule_id_suffix, path)
+    fired = set()  # (rule_id_suffix, path)
     for r in data.get("results", []):
-        fired.add((r["check_id"].split(".")[-1] if "." in r["check_id"]
-                   else r["check_id"], r["path"]))
+        fired.add(
+            (
+                r["check_id"].split(".")[-1] if "." in r["check_id"] else r["check_id"],
+                r["path"],
+            )
+        )
         fired.add((r["check_id"], r["path"]))
-    errored = set()         # rule-id suffixes that failed to compile
+    errored = set()  # rule-id suffixes that failed to compile
     for e in data.get("errors", []):
         m = _ERR_RE.search(e.get("message", ""))
         if m:
@@ -109,13 +127,13 @@ def audit():
             neg = sorted(d.glob("negative.*")) if d.is_dir() else []
             if not pos or not neg:
                 fatal.append(f"{rid}: missing fixtures (pos={len(pos)} neg={len(neg)})")
-                rows.append({"rule": rid, "status": "MISSING-FIXTURE",
-                             "fp_rate": None})
+                rows.append({"rule": rid, "status": "MISSING-FIXTURE", "fp_rate": None})
                 continue
 
             def _fired(p, rid=rid):
                 return (rid, str(p)) in fired or any(
-                    cid.endswith(rid) and path == str(p) for cid, path in fired)
+                    cid.endswith(rid) and path == str(p) for cid, path in fired
+                )
 
             pos_fires = any(_fired(p) for p in pos)
             neg_fired = [p for p in neg if _fired(p)]
@@ -131,22 +149,36 @@ def audit():
                 status = "WORKING"
 
             if status == "WORKING" and fp_rate > FP_CEILING:
-                fatal.append(f"{rid}: measured fp_rate {fp_rate} exceeds "
-                             f"{FP_CEILING} (negative fired) — demote candidate")
+                fatal.append(
+                    f"{rid}: measured fp_rate {fp_rate} exceeds "
+                    f"{FP_CEILING} (negative fired) — demote candidate"
+                )
             if status in ("PARSE-ERROR", "NO-FIRE"):
                 seen_broken.add(rid)
                 if rid not in known_broken:
-                    fatal.append(f"{rid}: positive fires on nothing ({status}) and "
-                                 f"is not in known-broken-rules.txt — fix the rule "
-                                 f"or record it as known-broken with justification")
+                    fatal.append(
+                        f"{rid}: positive fires on nothing ({status}) and "
+                        f"is not in known-broken-rules.txt — fix the rule "
+                        f"or record it as known-broken with justification"
+                    )
             elif rid in known_broken:
-                fatal.append(f"{rid}: listed in known-broken-rules.txt but now "
-                             f"WORKS — remove it from the list")
-            rows.append({"rule": rid, "status": status,
-                         "fp_rate": fp_rate if status == "WORKING" else None})
+                fatal.append(
+                    f"{rid}: listed in known-broken-rules.txt but now "
+                    f"WORKS — remove it from the list"
+                )
+            rows.append(
+                {
+                    "rule": rid,
+                    "status": status,
+                    "fp_rate": fp_rate if status == "WORKING" else None,
+                }
+            )
 
-    stale = known_broken - seen_broken - {r["rule"] for r in rows
-                                          if r["status"] == "MISSING-FIXTURE"}
+    stale = (
+        known_broken
+        - seen_broken
+        - {r["rule"] for r in rows if r["status"] == "MISSING-FIXTURE"}
+    )
     for rid in sorted(stale):
         fatal.append(f"{rid}: in known-broken-rules.txt but not found among rules")
     return rows, fatal
@@ -171,7 +203,7 @@ def _stamp(rows):
                 indent = " " * (len(line) - len(line.lstrip()) + 2)
                 r = by_id[cur]
                 # skip if next lines already contain fp_rate (idempotent)
-                follow = "\n".join(lines[i + 1:i + 12])
+                follow = "\n".join(lines[i + 1 : i + 12])
                 if r["fp_rate"] is not None:
                     if "fp_rate:" not in follow:
                         # quoted string — semgrep's metadata schema rejects bare floats
@@ -183,8 +215,9 @@ def _stamp(rows):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--write", action="store_true")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
@@ -202,11 +235,12 @@ def main(argv=None):
             print(f"{r['status']:<14} {fp:<6} {r['rule']}")
         broken = [r for r in rows if r["status"] in ("PARSE-ERROR", "NO-FIRE")]
         if broken:
-            print(f"\n⚠ {len(broken)} rule(s) fire on nothing (fix candidates — "
-                  "see #124): " + ", ".join(r["rule"] for r in broken))
+            print(
+                f"\n⚠ {len(broken)} rule(s) fire on nothing (fix candidates — "
+                "see #124): " + ", ".join(r["rule"] for r in broken)
+            )
         working = [r for r in rows if r["status"] == "WORKING"]
-        print(f"\n{len(working)} working, {len(broken)} broken, "
-              f"{len(rows)} total.")
+        print(f"\n{len(working)} working, {len(broken)} broken, {len(rows)} total.")
 
     if fatal:
         print("\nFAIL:", file=sys.stderr)

@@ -63,7 +63,6 @@ The plugin has two multi-phase pipelines with inter-phase gates.
 | `/build` | `skills/build/SKILL.md` | Execute an approved plan in small per-behavior batches (Code-First Small Batches) with inline review checkpoints and verification evidence | `[--plan <path>] [--yes]` |
 | `/setup` | `skills/setup/SKILL.md` | Provision a repo end to end: install prerequisites, generate project config, activate agent templates | `[--yes] [--dry-run]` |
 | `/project-init` | `skills/project-init/SKILL.md` | Detect the stack, inventory tools, install only what's missing; offers opt-in graph-tools | `[--yes]` |
-| `/autoship` | `skills/autoship/SKILL.md` | Orchestrate a bounded round of automated issue processing: reclaim orphaned in-progress issues, discover `autoship:ready` issues, and invoke `/ship` for each until a cost or count cap is hit | `--max-issues N --max-cost-usd N [--dry-run] [--label LABEL]` |
 
 ### Standalone
 
@@ -110,7 +109,8 @@ The plugin has two multi-phase pipelines with inter-phase gates.
 
 | Command | File | What it does | Arguments |
 | --- | --- | --- | --- |
-| `/test-health` | `skills/test-health/SKILL.md` | Project-wide test-strategy audit; runs `/test-design` and `mutation-testing`, folds results in | `[--path <dir>] [--pdf]` |
+| `/test-health` | `skills/test-health/SKILL.md` | Project-wide test-strategy audit; runs `/test-design` and `mutation-testing`, folds results in | `[--path <dir>] [--repos <path>...] [--pdf]` |
+| `/system-test-design` | `skills/system-test-design/SKILL.md` | Test design across several deployables: E2E triage, minimum E2E set, entangled workflows, cross-layer overlap, double validation | `<entry-repo> [related-repo...] [--coverage <repo>=<path>]... [--mutation <repo>=<path>]... [--aliases <path>] [--e2e-only] [--overlap-only]` |
 | `/test-design` | `skills/test-design/SKILL.md` | Deep test-design review: dispatch `test-review` + `test-smell-review`, Farley Score, testability/refactor recommendations | `[--path <dir>] [--since <ref>] [--advise]` |
 | `/explore` | `skills/explore/SKILL.md` | Charter-driven exploratory testing (Chaos Specialist mode) with adversarial expansion; auto-triages critical defects | `--charter '<goal>' [target] [--probe-budget <n>] [--invariants '<expr,...>'] [--no-adversarial] [--force]` |
 | `/cd-test-architecture` | `skills/cd-test-architecture/SKILL.md` | Evaluate an app's tests and recommend a CD-pipeline-aligned test architecture — fast, deterministic tests that validate behavior in CI without configuring the rest of the system | `[--component <name>] [--ci <path>] [--external-tests <path>] [--stack <id>] [--pdf]` |
@@ -122,7 +122,7 @@ The plugin has two multi-phase pipelines with inter-phase gates.
 | --- | --- | --- | --- |
 | `/mutation-testing` | `skills/mutation-testing/SKILL.md` | Run a real mutation testing tool and triage survivors | `[--scope <files-or-globs>] [--emit-json <path>] [--workflow-managed-approval]` |
 | `/coverage-baseline` | `skills/coverage-baseline/SKILL.md` | Capture line+branch coverage percentages as the pre-improvement baseline | `<repo-path> [--parent <issue-url>] [--repo-slug <slug>] [--workflow <name>]` |
-| `/coverage-delta` | `skills/coverage-delta/SKILL.md` | Re-run coverage and post delta vs. baseline after each Story closes | `<repo-path> [--parent <issue-url>] [--repo-slug <slug>] [--workflow <name>] [--story <id-or-path>] [--story-files <glob-or-comma-list>]` |
+| `/coverage-delta` | `skills/coverage-delta/SKILL.md` | Re-run coverage and post delta vs. baseline after each Story closes | `<repo-path> [--parent <issue-url>] [--repo-slug <slug>] [--workflow <name>] [--story <id-or-path>] [--story-files <glob-or-comma-list>] [--story-kind <name>]` |
 | `/farley-score` | `skills/farley-score/SKILL.md` | Evaluate test quality using Dave Farley's 8 properties with a weighted Farley Score | `[path]` |
 | `/gherkin-derive` | `skills/gherkin-derive/SKILL.md` | Standalone Gherkin derivation from code — discovers the public surface, recommends BDD binding mode | `<repo-path> [--mode none\|xunit-with-annotations\|bdd-runner] [--repo-slug <slug>]` |
 | `/gherkin-public` | `skills/gherkin-public/SKILL.md` | Author Gherkin scenarios for the entire public interface at the observable boundary | `<repo-path> [--repo-slug <slug>] [--parent <issue-url>] [--create-stories]` |
@@ -169,6 +169,7 @@ The plugin has two multi-phase pipelines with inter-phase gates.
 | `/telemetry` | `skills/telemetry/SKILL.md` | Manage and report the opt-in usage telemetry beacon | `[on\|off\|status\|report]` |
 | `/version` | `skills/version/SKILL.md` | Report the installed plugin version | `(none)` |
 | `/upgrade` | `skills/upgrade/SKILL.md` | Check for and apply plugin updates from within a session | `(none)` |
+| `/doctor` | `skills/doctor/SKILL.md` | Diagnose the plugin install and this repo's dev-team configuration; `--fix` creates the missing runtime directories | `[--json] [--fix]` |
 | `/help` | `skills/help/SKILL.md` | List the main dev-team workflows; `--all` shows every user command | `[--all]` |
 | `/agent-readiness` | `skills/agent-readiness/SKILL.md` | Score how ready the current repo is for AI-assisted development against the Agent-Readiness Scorecard and emit a tiered report | `[repo-path] [--json <file>] [--markdown <file>]` |
 | `/run-report` | `skills/run-report/SKILL.md` | Report one orchestrated run's timeline — per-state dwell time, rejection count, hook denials/bypasses, and cost — joined from the boundary/cost/state event logs | `[--session <id>]` |

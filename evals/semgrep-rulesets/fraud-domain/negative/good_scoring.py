@@ -15,5 +15,5 @@ def build_features(request, velocity_lookup):
     # velocity computed server-side, not from request
     return {
         "velocity_24h": velocity_lookup.get(request.card_id, "24h"),
-        "amount": request.body.amount,   # OK: amount is not an aggregate
+        "amount": request.body.amount,  # OK: amount is not an aggregate
     }

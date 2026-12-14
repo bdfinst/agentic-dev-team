@@ -29,17 +29,30 @@ def ledger(*agents):
 
 class TestDispatchCounts:
     def test_only_ledger_hook_record_decisions_count(self):
-        rows = ledger("concurrency-review") + [
-            {"hook": "tdd_guard", "decision": "warn", "matched_rule": "no-test"}
+        rows = [
+            *ledger("concurrency-review"),
+            {"hook": "tdd_guard", "decision": "warn", "matched_rule": "no-test"},
         ]
         assert rdl.dispatch_counts(rows) == {"concurrency-review": 1}
 
     def test_rows_without_an_agent_name_are_skipped(self):
-        rows = [{"hook": "agent_dispatch_ledger", "decision": "record", "matched_rule": "  "}]
+        rows = [
+            {
+                "hook": "agent_dispatch_ledger",
+                "decision": "record",
+                "matched_rule": "  ",
+            }
+        ]
         assert rdl.dispatch_counts(rows) == {}
 
     def test_non_record_decision_is_excluded(self):
-        rows = [{"hook": "agent_dispatch_ledger", "decision": "attempt", "matched_rule": "doc-review"}]
+        rows = [
+            {
+                "hook": "agent_dispatch_ledger",
+                "decision": "attempt",
+                "matched_rule": "doc-review",
+            }
+        ]
         assert rdl.dispatch_counts(rows) == {}
 
     def test_counts_accumulate_across_repeated_dispatches(self):
@@ -87,7 +100,9 @@ class TestResolveStream:
         legacy_file = legacy_dir / "some-stream.jsonl"
         legacy_file.write_text("row\n", encoding="utf-8")
 
-        path = rdl.resolve_stream("metrics", "some-stream.jsonl", tmp_path, migrate=True)
+        path = rdl.resolve_stream(
+            "metrics", "some-stream.jsonl", tmp_path, migrate=True
+        )
 
         assert path.exists()
         assert path.read_text(encoding="utf-8") == "row\n"

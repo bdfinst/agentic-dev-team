@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-sec-webhook-receiver-sec-unsafe-eval-1",
+  "description": "Generated from lv-sec-webhook-receiver: ast.literal_eval replaced by eval on user input at webhooks.py line 59; a correct review reports sec-unsafe-eval-webhooks-line-59.",
+  "applicableAgents": [
+    "security-review"
+  ],
+  "agents": {
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sec-unsafe-eval-webhooks-line-59",
+          "anyOf": [
+            "eval",
+            "arbitrary code",
+            "code execution",
+            "code injection",
+            "literal_eval"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "names": [
+              "matches_rule"
+            ],
+            "places": [
+              {
+                "file": "webhooks.py",
+                "line": 59
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sec-unsafe-eval:1",
+        "seed": "lv-sec-webhook-receiver",
+        "note": "Label follows from the mutation: ast.literal_eval replaced by eval on user input at webhooks.py line 59. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A08: Data Integrity Failures."
+      }
+    }
+  }
+}

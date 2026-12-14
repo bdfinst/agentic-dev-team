@@ -54,7 +54,11 @@ def test_js_merge_scenario_produces_weighted_merged_percentage(tmp_path):
         json.dumps({"included": ["packages/a", "packages/b"], "excluded": []}),
         encoding="utf-8",
     )
-    baseline = {"captured_at": "2026-08-04T12:00:00Z", "line_pct": 41.2, "branch_pct": 28.7}
+    baseline = {
+        "captured_at": "2026-08-04T12:00:00Z",
+        "line_pct": 41.2,
+        "branch_pct": 28.7,
+    }
 
     discovered = cdj.discover_js_packages(tmp_path)
     reports = {
@@ -97,7 +101,11 @@ def test_js_unaccounted_package_hard_fails_without_generic_banner_text(tmp_path)
     config_path.write_text(
         json.dumps({"included": ["packages/a"], "excluded": []}), encoding="utf-8"
     )
-    baseline = {"captured_at": "2026-08-04T12:00:00Z", "line_pct": 41.2, "branch_pct": 28.7}
+    baseline = {
+        "captured_at": "2026-08-04T12:00:00Z",
+        "line_pct": 41.2,
+        "branch_pct": 28.7,
+    }
 
     discovered = cdj.discover_js_packages(tmp_path)
     result = run_delta_flow(discovered, config_path, baseline)
@@ -127,7 +135,11 @@ def test_js_second_call_hard_fails_on_a_newly_unaccounted_package(tmp_path):
     config_path.write_text(
         json.dumps({"included": ["packages/a"], "excluded": []}), encoding="utf-8"
     )
-    baseline = {"captured_at": "2026-08-04T12:00:00Z", "line_pct": 41.2, "branch_pct": 28.7}
+    baseline = {
+        "captured_at": "2026-08-04T12:00:00Z",
+        "line_pct": 41.2,
+        "branch_pct": 28.7,
+    }
 
     # First call: only packages/a exists on disk — matches config, succeeds.
     discovered_1 = cdj.discover_js_packages(tmp_path)
@@ -183,7 +195,11 @@ def test_js_stale_exclusion_is_nonblocking_and_run_still_completes(tmp_path):
         ),
         encoding="utf-8",
     )
-    baseline = {"captured_at": "2026-08-04T12:00:00Z", "line_pct": 41.2, "branch_pct": 28.7}
+    baseline = {
+        "captured_at": "2026-08-04T12:00:00Z",
+        "line_pct": 41.2,
+        "branch_pct": 28.7,
+    }
 
     # packages/b no longer exists at all — a stale exclusion.
     discovered = cdj.discover_js_packages(tmp_path)
@@ -233,7 +249,11 @@ def test_js_basis_notice_appears_when_baseline_predates_bootstrap(tmp_path):
         ),
         encoding="utf-8",
     )
-    baseline = {"captured_at": "2026-01-01T00:00:00Z", "line_pct": 41.2, "branch_pct": 28.7}
+    baseline = {
+        "captured_at": "2026-01-01T00:00:00Z",
+        "line_pct": 41.2,
+        "branch_pct": 28.7,
+    }
 
     discovered = cdj.discover_js_packages(tmp_path)
     result = run_delta_flow(discovered, config_path, baseline)
@@ -259,7 +279,11 @@ def test_js_basis_notice_absent_once_a_fresh_baseline_is_captured(tmp_path):
         ),
         encoding="utf-8",
     )
-    baseline = {"captured_at": "2026-08-04T12:00:00Z", "line_pct": 41.2, "branch_pct": 28.7}
+    baseline = {
+        "captured_at": "2026-08-04T12:00:00Z",
+        "line_pct": 41.2,
+        "branch_pct": 28.7,
+    }
 
     discovered = cdj.discover_js_packages(tmp_path)
     result = run_delta_flow(discovered, config_path, baseline)

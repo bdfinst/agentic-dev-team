@@ -31,12 +31,17 @@ class TestHasRuntimeSurface:
         assert change_shape.has_runtime_surface(["src/app.ts", "README.md"]) is True
 
     def test_docs_only_has_no_runtime_surface(self):
-        assert change_shape.has_runtime_surface(["README.md", "docs/guide.rst"]) is False
+        assert (
+            change_shape.has_runtime_surface(["README.md", "docs/guide.rst"]) is False
+        )
 
     def test_config_only_has_no_runtime_surface(self):
-        assert change_shape.has_runtime_surface(
-            ["config.json", "app.yaml", ".gitignore", "settings.toml"]
-        ) is False
+        assert (
+            change_shape.has_runtime_surface(
+                ["config.json", "app.yaml", ".gitignore", "settings.toml"]
+            )
+            is False
+        )
 
     def test_docs_and_config_mixed_has_no_runtime_surface(self):
         assert change_shape.has_runtime_surface(["CHANGELOG.md", "ci.yml"]) is False
@@ -111,7 +116,9 @@ class TestTestOnlyClassification:
         "files",
         [
             pytest.param(["tests/a.test.js", "src/b.spec.ts"], id="js-test-and-spec"),
-            pytest.param(["tests/test_a.py", "tests/b_test.py"], id="python-both-conventions"),
+            pytest.param(
+                ["tests/test_a.py", "tests/b_test.py"], id="python-both-conventions"
+            ),
             pytest.param(["features/login.feature"], id="gherkin-feature"),
             pytest.param(["steps/login.steps.js"], id="step-definitions"),
             pytest.param(["pkg/__tests__/a.js"], id="tests-directory"),
@@ -128,12 +135,28 @@ class TestTestOnlyClassification:
     @pytest.mark.parametrize(
         "files,why",
         [
-            pytest.param(["tests/a.test.js", "src/prod.js"], "production file present", id="mixed"),
-            pytest.param(["tests/conftest.py"], "fixture module, not a test by name", id="conftest"),
-            pytest.param(["tests/helpers.py"], "test helper, not a test by name", id="helper"),
-            pytest.param(["tests/FooTests.cs"], "C# test-ness needs file contents", id="csharp"),
-            pytest.param(["src/Foo.java"], "no test class-name suffix", id="plain-java"),
-            pytest.param(["tests/fixtures/data.json"], "fixture data", id="fixture-data"),
+            pytest.param(
+                ["tests/a.test.js", "src/prod.js"],
+                "production file present",
+                id="mixed",
+            ),
+            pytest.param(
+                ["tests/conftest.py"],
+                "fixture module, not a test by name",
+                id="conftest",
+            ),
+            pytest.param(
+                ["tests/helpers.py"], "test helper, not a test by name", id="helper"
+            ),
+            pytest.param(
+                ["tests/FooTests.cs"], "C# test-ness needs file contents", id="csharp"
+            ),
+            pytest.param(
+                ["src/Foo.java"], "no test class-name suffix", id="plain-java"
+            ),
+            pytest.param(
+                ["tests/fixtures/data.json"], "fixture data", id="fixture-data"
+            ),
             pytest.param(["weird.xyz"], "unknown extension", id="unknown-ext"),
             pytest.param(["README.md"], "documentation", id="docs"),
             pytest.param([], "nothing to prove", id="empty"),
@@ -142,7 +165,9 @@ class TestTestOnlyClassification:
     def test_not_test_only_is_the_fail_safe_answer(self, files, why):
         assert change_shape.is_test_only(files) is False, why
 
-    def test_csharp_classification_does_not_touch_the_filesystem(self, tmp_path, monkeypatch):
+    def test_csharp_classification_does_not_touch_the_filesystem(
+        self, tmp_path, monkeypatch
+    ):
         """The module's no-I/O contract: a real C# test file on disk still
         classifies as unproven, because the content probe is starved rather
         than allowed to read it."""
@@ -214,9 +239,15 @@ class TestProseOnlyClassification:
     @pytest.mark.parametrize(
         "files,why",
         [
-            pytest.param(["README.md", "src/app.py"], "a source file present", id="mixed-source"),
-            pytest.param(["README.md", "config.json"], "config is not prose", id="mixed-config"),
-            pytest.param([".claude/settings.json"], "json, not markdown", id="json-config"),
+            pytest.param(
+                ["README.md", "src/app.py"], "a source file present", id="mixed-source"
+            ),
+            pytest.param(
+                ["README.md", "config.json"], "config is not prose", id="mixed-config"
+            ),
+            pytest.param(
+                [".claude/settings.json"], "json, not markdown", id="json-config"
+            ),
             pytest.param([], "nothing to prove", id="empty"),
         ],
     )
@@ -231,7 +262,12 @@ class TestProseOnlyClassification:
         `correctness-review` (still meaningful on functional-config content)
         untouched — it is absent from both source lists for this changeset."""
         skip = change_shape.lenses_to_skip(["skills/setup/SKILL.md"])
-        assert skip == ["security-review", "domain-review", "test-review", "performance-review"]
+        assert skip == [
+            "security-review",
+            "domain-review",
+            "test-review",
+            "performance-review",
+        ]
         assert "correctness-review" not in skip
         assert "arch-review" not in skip
         assert "doc-review" not in skip
@@ -241,10 +277,17 @@ class TestProseOnlyClassification:
 
     def test_mixed_functional_and_plain_markdown_is_still_prose_only(self):
         skip = change_shape.lenses_to_skip(["agents/security-review.md", "README.md"])
-        assert skip == ["security-review", "domain-review", "test-review", "performance-review"]
+        assert skip == [
+            "security-review",
+            "domain-review",
+            "test-review",
+            "performance-review",
+        ]
 
     def test_source_file_present_keeps_the_four_lenses(self):
-        assert change_shape.lenses_to_skip(["skills/setup/SKILL.md", "src/app.py"]) == []
+        assert (
+            change_shape.lenses_to_skip(["skills/setup/SKILL.md", "src/app.py"]) == []
+        )
 
 
 class TestTestOnlyCli:
@@ -277,7 +320,10 @@ class TestProseOnlyCli:
         assert out["isProseOnly"] is True
         assert out["hasRuntimeSurface"] is True
         assert out["skipLenses"] == [
-            "security-review", "domain-review", "test-review", "performance-review",
+            "security-review",
+            "domain-review",
+            "test-review",
+            "performance-review",
         ]
 
     def test_cli_reports_not_prose_only_for_mixed(self, capsys):

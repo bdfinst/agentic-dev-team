@@ -162,8 +162,8 @@ def main(argv: list[str] | None = None) -> int:
         "--rounds",
         required=True,
         help=(
-            "Path to a JSON file: a list of {\"applied_findings\": [...], "
-            "\"pretool_findings\": [...]} round records for ONE lens."
+            'Path to a JSON file: a list of {"applied_findings": [...], '
+            '"pretool_findings": [...]} round records for ONE lens.'
         ),
     )
     parser.add_argument("--tolerance", type=int, default=DEFAULT_TOLERANCE)
@@ -174,7 +174,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         rounds = json.loads(rounds_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        print(f"redundancy_criterion: cannot read {rounds_path}: {exc}", file=sys.stderr)
+        print(
+            f"redundancy_criterion: cannot read {rounds_path}: {exc}", file=sys.stderr
+        )
         return 1
 
     result = classify_lens_redundancy(

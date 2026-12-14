@@ -108,14 +108,21 @@ def test_run_fixture_records_tokens_and_issues_caught(monkeypatch, tmp_path):
         metrics_dir = workdir / "metrics"
         metrics_dir.mkdir(parents=True, exist_ok=True)
         (metrics_dir / "review-value.jsonl").write_text(
-            json.dumps({"issues_found": 2}) + "\n" + json.dumps({"issues_found": 1}) + "\n"
+            json.dumps({"issues_found": 2})
+            + "\n"
+            + json.dumps({"issues_found": 1})
+            + "\n"
         )
         return 42
 
     monkeypatch.setattr(rie, "dispatch_orchestrator", fake_dispatch)
-    monkeypatch.setattr(rie, "run_commands", lambda workdir, commands: [
-        {"command": c, "exit_code": 0, "stderr_first_line": ""} for c in commands
-    ])
+    monkeypatch.setattr(
+        rie,
+        "run_commands",
+        lambda workdir, commands: [
+            {"command": c, "exit_code": 0, "stderr_first_line": ""} for c in commands
+        ],
+    )
 
     actual = rie.run_fixture(
         "int-demo",
@@ -128,10 +135,14 @@ def test_run_fixture_records_tokens_and_issues_caught(monkeypatch, tmp_path):
     )
     assert actual["tokens"] == 42
     assert actual["issues_caught"] == 3
-    assert actual["results"] == [{"command": "pytest", "exit_code": 0, "stderr_first_line": ""}]
+    assert actual["results"] == [
+        {"command": "pytest", "exit_code": 0, "stderr_first_line": ""}
+    ]
 
 
-def test_run_fixture_skip_dispatch_records_zero_tokens_and_issues(monkeypatch, tmp_path):
+def test_run_fixture_skip_dispatch_records_zero_tokens_and_issues(
+    monkeypatch, tmp_path
+):
     fixtures_dir = tmp_path / "fixtures"
     (fixtures_dir / "int-demo").mkdir(parents=True)
     monkeypatch.setattr(rie, "extract_golden_repo", lambda tarball, dest: None)
@@ -139,9 +150,12 @@ def test_run_fixture_skip_dispatch_records_zero_tokens_and_issues(monkeypatch, t
     monkeypatch.setattr(rie, "run_commands", lambda workdir, commands: [])
 
     actual = rie.run_fixture(
-        "int-demo", "orchestrator",
+        "int-demo",
+        "orchestrator",
         {"goldenRepo": "g.tar.gz", "spec": "spec.md", "testCommands": []},
-        fixtures_dir, skip_dispatch=True, model="claude-sonnet-4-6",
+        fixtures_dir,
+        skip_dispatch=True,
+        model="claude-sonnet-4-6",
     )
     assert actual == {"results": [], "tokens": 0, "issues_caught": 0}
 
@@ -151,18 +165,20 @@ def test_run_fixture_skip_dispatch_records_zero_tokens_and_issues(monkeypatch, t
 # dimensions, failing-baseline gate, and the harness-audit lookup helper.
 # ---------------------------------------------------------------------------
 
-EXPECTED_INT_DEMO = json.dumps({
-    "fixture": "int-demo",
-    "applicableSkills": ["orchestrator"],
-    "integration": {
-        "orchestrator": {
-            "grader": "integration",
-            "spec": "spec.md",
-            "goldenRepo": "golden-repo.tar.gz",
-            "testCommands": ["pytest"],
-        }
-    },
-})
+EXPECTED_INT_DEMO = json.dumps(
+    {
+        "fixture": "int-demo",
+        "applicableSkills": ["orchestrator"],
+        "integration": {
+            "orchestrator": {
+                "grader": "integration",
+                "spec": "spec.md",
+                "goldenRepo": "golden-repo.tar.gz",
+                "testCommands": ["pytest"],
+            }
+        },
+    }
+)
 
 
 def _trial_actual(exit_code: int, tokens: int, issues_caught: int) -> dict:
@@ -170,8 +186,13 @@ def _trial_actual(exit_code: int, tokens: int, issues_caught: int) -> dict:
         "int-demo": {
             "integration": {
                 "orchestrator": {
-                    "results": [{"command": "pytest", "exit_code": exit_code,
-                                "stderr_first_line": ""}],
+                    "results": [
+                        {
+                            "command": "pytest",
+                            "exit_code": exit_code,
+                            "stderr_first_line": "",
+                        }
+                    ],
                     "tokens": tokens,
                     "issues_caught": issues_caught,
                 }
@@ -193,8 +214,11 @@ def test_agent_ablation_report_covers_all_three_delta_dimensions(expected_dir):
     ablated_trials = [_trial_actual(0, 60, 4) for _ in range(3)]
 
     report = ablation.agent_ablation_report(
-        expected_dir, baseline_trials, ablated_trials,
-        ablated_agent="security-review", model="claude-sonnet-4-6",
+        expected_dir,
+        baseline_trials,
+        ablated_trials,
+        ablated_agent="security-review",
+        model="claude-sonnet-4-6",
     )
     assert report["schema"] == "eval-ablation/v1"
     assert report["ablated_agent"] == "security-review"
@@ -217,8 +241,11 @@ def test_agent_ablation_load_bearing_agent_shows_negative_delta_and_retain_verdi
     ablated_trials = [_trial_actual(1, 100, 1) for _ in range(3)]
 
     report = ablation.agent_ablation_report(
-        expected_dir, baseline_trials, ablated_trials,
-        ablated_agent="security-review", model="claude-sonnet-4-6",
+        expected_dir,
+        baseline_trials,
+        ablated_trials,
+        ablated_agent="security-review",
+        model="claude-sonnet-4-6",
     )
     assert report["delta"]["issues_caught"] == -3
     assert report["delta"]["test_commands_passed"] == -1
@@ -231,8 +258,11 @@ def test_agent_ablation_failing_baseline_blocks_verdict(expected_dir):
     ablated_trials = [_trial_actual(0, 100, 4) for _ in range(3)]
 
     report = ablation.agent_ablation_report(
-        expected_dir, baseline_trials, ablated_trials,
-        ablated_agent="security-review", model="claude-sonnet-4-6",
+        expected_dir,
+        baseline_trials,
+        ablated_trials,
+        ablated_agent="security-review",
+        model="claude-sonnet-4-6",
     )
     assert report["baseline"]["grade"] == "fail"
     assert report["verdict"] == "baseline failed — inconclusive"
@@ -244,8 +274,11 @@ def test_agent_ablation_report_persists_as_valid_jsonl(expected_dir, tmp_path):
     log = tmp_path / "eval-ablation.jsonl"
 
     report = ablation.agent_ablation_report(
-        expected_dir, baseline_trials, ablated_trials,
-        ablated_agent="doc-review", model="claude-sonnet-4-6",
+        expected_dir,
+        baseline_trials,
+        ablated_trials,
+        ablated_agent="doc-review",
+        model="claude-sonnet-4-6",
     )
     with open(log, "a") as fh:
         fh.write(json.dumps(report, sort_keys=True) + "\n")
@@ -260,14 +293,31 @@ def test_agent_ablation_report_persists_as_valid_jsonl(expected_dir, tmp_path):
 
 def test_find_latest_ablation_record_returns_most_recent_for_agent(tmp_path):
     log = tmp_path / "eval-ablation.jsonl"
-    older = {"schema": "eval-ablation/v1", "ablated_agent": "doc-review",
-             "recorded_at": "2026-01-01T00:00:00Z", "verdict": "no measured impact — supports drop"}
-    newer = {"schema": "eval-ablation/v1", "ablated_agent": "doc-review",
-             "recorded_at": "2026-06-01T00:00:00Z", "verdict": "agent is load-bearing — retain"}
-    other_agent = {"schema": "eval-ablation/v1", "ablated_agent": "security-review",
-                   "recorded_at": "2026-12-01T00:00:00Z", "verdict": "no measured impact — supports drop"}
+    older = {
+        "schema": "eval-ablation/v1",
+        "ablated_agent": "doc-review",
+        "recorded_at": "2026-01-01T00:00:00Z",
+        "verdict": "no measured impact — supports drop",
+    }
+    newer = {
+        "schema": "eval-ablation/v1",
+        "ablated_agent": "doc-review",
+        "recorded_at": "2026-06-01T00:00:00Z",
+        "verdict": "agent is load-bearing — retain",
+    }
+    other_agent = {
+        "schema": "eval-ablation/v1",
+        "ablated_agent": "security-review",
+        "recorded_at": "2026-12-01T00:00:00Z",
+        "verdict": "no measured impact — supports drop",
+    }
     log.write_text(
-        json.dumps(older) + "\n" + json.dumps(newer) + "\n" + json.dumps(other_agent) + "\n"
+        json.dumps(older)
+        + "\n"
+        + json.dumps(newer)
+        + "\n"
+        + json.dumps(other_agent)
+        + "\n"
     )
     result = ablation.find_latest_ablation_record(log, "doc-review")
     assert result == newer
@@ -275,14 +325,24 @@ def test_find_latest_ablation_record_returns_most_recent_for_agent(tmp_path):
 
 def test_find_latest_ablation_record_returns_none_when_no_match(tmp_path):
     log = tmp_path / "eval-ablation.jsonl"
-    log.write_text(json.dumps(
-        {"schema": "eval-ablation/v1", "ablated_agent": "other", "recorded_at": "2026-01-01T00:00:00Z"}
-    ) + "\n")
+    log.write_text(
+        json.dumps(
+            {
+                "schema": "eval-ablation/v1",
+                "ablated_agent": "other",
+                "recorded_at": "2026-01-01T00:00:00Z",
+            }
+        )
+        + "\n"
+    )
     assert ablation.find_latest_ablation_record(log, "doc-review") is None
 
 
 def test_find_latest_ablation_record_missing_file_returns_none(tmp_path):
-    assert ablation.find_latest_ablation_record(tmp_path / "absent.jsonl", "doc-review") is None
+    assert (
+        ablation.find_latest_ablation_record(tmp_path / "absent.jsonl", "doc-review")
+        is None
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -293,7 +353,10 @@ def test_find_latest_ablation_record_missing_file_returns_none(tmp_path):
 
 def _run_cli(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, str(ABLATION_PATH), *args], check=False, capture_output=True, text=True
+        [sys.executable, str(ABLATION_PATH), *args],
+        check=False,
+        capture_output=True,
+        text=True,
     )
 
 
@@ -303,16 +366,22 @@ def test_cli_agent_mode_requires_model(tmp_path):
     baseline_dir.mkdir()
     ablated_dir.mkdir()
     res = _run_cli(
-        "--mode", "agent",
-        "--baseline-trials-dir", str(baseline_dir),
-        "--ablated-trials-dir", str(ablated_dir),
-        "--ablated-agent", "doc-review",
+        "--mode",
+        "agent",
+        "--baseline-trials-dir",
+        str(baseline_dir),
+        "--ablated-trials-dir",
+        str(ablated_dir),
+        "--ablated-agent",
+        "doc-review",
     )
     assert res.returncode == 2
     assert "--model" in res.stderr
 
 
 def test_cli_find_latest_prints_null_when_absent(tmp_path):
-    res = _run_cli("--find-latest", "doc-review", "--jsonl", str(tmp_path / "none.jsonl"))
+    res = _run_cli(
+        "--find-latest", "doc-review", "--jsonl", str(tmp_path / "none.jsonl")
+    )
     assert res.returncode == 0
     assert res.stdout.strip() == "null"

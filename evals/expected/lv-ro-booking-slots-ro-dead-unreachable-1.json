@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-ro-booking-slots-ro-dead-unreachable-1",
+  "description": "Generated from lv-ro-booking-slots: a statement follows a return, so it can never run at slots.py line 105; a correct review reports ro-dead-unreachable-slots-line-105.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ro-dead-unreachable-slots-line-105",
+          "anyOf": [
+            "unreachable",
+            "dead code",
+            "never run",
+            "never executes",
+            "never execute",
+            "after the return",
+            "after return"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "rooms_in_use"
+            ],
+            "places": [
+              {
+                "file": "slots.py",
+                "line": 105
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-dead-unreachable:1",
+        "seed": "lv-ro-booking-slots",
+        "note": "Label follows from the mutation: a statement follows a return, so it can never run at slots.py line 105. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § High (this session)."
+      }
+    }
+  }
+}

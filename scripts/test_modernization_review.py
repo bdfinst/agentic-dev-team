@@ -29,7 +29,9 @@ sys.path.insert(0, str(Path(__file__).parent))
 # the two same-named namespace packages never have to merge implicitly.
 sys.path.insert(
     0,
-    str(Path(__file__).resolve().parents[1] / "plugins" / "dev-team" / "scripts" / "lib"),
+    str(
+        Path(__file__).resolve().parents[1] / "plugins" / "dev-team" / "scripts" / "lib"
+    ),
 )
 from review_result import build_result, main_exit, make_issue
 

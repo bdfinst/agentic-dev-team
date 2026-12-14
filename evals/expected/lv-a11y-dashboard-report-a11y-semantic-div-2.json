@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-a11y-dashboard-report-a11y-semantic-div-2",
+  "description": "Generated from lv-a11y-dashboard-report: landmark element replaced by a div at dashboard.html line 51; a correct review reports a11y-semantic-div-dashboard-line-51.",
+  "applicableAgents": [
+    "a11y-review"
+  ],
+  "agents": {
+    "a11y-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "a11y-semantic-div-dashboard-line-51",
+          "anyOf": [
+            "semantic",
+            "landmark",
+            "div",
+            "nav",
+            "aside",
+            "footer",
+            "element",
+            "role"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "dashboard.html",
+                "line": 51
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "a11y-semantic-div:2",
+        "seed": "lv-a11y-dashboard-report",
+        "note": "Label follows from the mutation: landmark element replaced by a div at dashboard.html line 51. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/a11y-review.md § Detect."
+      }
+    }
+  }
+}

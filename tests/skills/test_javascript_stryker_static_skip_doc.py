@@ -62,7 +62,9 @@ def test_flag_is_named_in_the_static_skip_subsection(static_skip_section: str) -
     assert "--skip-static-mutants" in static_skip_section
 
 
-def test_subsection_links_back_to_mutation_kill_invocation(static_skip_flat: str) -> None:
+def test_subsection_links_back_to_mutation_kill_invocation(
+    static_skip_flat: str,
+) -> None:
     assert "agents/mutation-kill.md#invocation" in static_skip_flat
 
 
@@ -116,10 +118,10 @@ def test_trade_off_does_not_claim_stryker_runs_faster(static_skip_flat: str) -> 
     That framing is retired in favor of "deferring ... rather than
     eliminating", now genuinely documented via accepted_static_survivors()
     (see test_adjusted_score_folds_in_accepted_static_survivors below)."""
+    assert re.search(r"cannot make Stryker'?s own run faster", static_skip_flat)
     assert re.search(
-        r"cannot make Stryker'?s own run faster", static_skip_flat
+        r"saves is the generation-and-verify.{0,10}rounds", static_skip_flat
     )
-    assert re.search(r"saves is the generation-and-verify.{0,10}rounds", static_skip_flat)
     assert re.search(r"deferring each skipped static mutant", static_skip_flat)
 
 
@@ -135,7 +137,9 @@ def test_scoring_and_convergence_stay_unfiltered(static_skip_flat: str) -> None:
     assert re.search(r'never be written as `?status: "converged"`?', static_skip_flat)
 
 
-def test_adjusted_score_folds_in_accepted_static_survivors(static_skip_flat: str) -> None:
+def test_adjusted_score_folds_in_accepted_static_survivors(
+    static_skip_flat: str,
+) -> None:
     """Plan #1940, Slice 2, Step 2.3: adjusted_score now accounts for
     static-skipped mutants via mutation_report_cli.py's
     --accepted-static-survivors mode (added in Steps 2.1/2.2). This is a
@@ -167,7 +171,9 @@ def test_skip_static_is_a_no_op_on_survivors_by_line_clustering(
         r"survivors_by_line\(\).{0,40}accept.{0,10}skip_static", static_skip_flat
     )
     assert re.search(r"no-op", static_skip_flat)
-    assert re.search(r"still counts toward its line'?s cluster weight", static_skip_flat)
+    assert re.search(
+        r"still counts toward its line'?s cluster weight", static_skip_flat
+    )
 
 
 def test_reconciliation_guidance_names_the_static_field_check(
@@ -178,7 +184,9 @@ def test_reconciliation_guidance_names_the_static_field_check(
     generation list — checking each survivor's own `static` field before
     writing a test for it, and moving to the next cluster when every
     survivor in the top one is static."""
-    assert re.search(r"check.{0,20}each survivor'?s own `?static`? field", static_skip_flat)
+    assert re.search(
+        r"check.{0,20}each survivor'?s own `?static`? field", static_skip_flat
+    )
     assert re.search(r"move to the next cluster", static_skip_flat)
 
 
@@ -189,9 +197,7 @@ def test_absent_static_field_has_a_stated_fallback(static_skip_flat: str) -> Non
     # inapplicable case — pin the corrected ownership claim, not just the
     # surrounding phrases that were already true pre-fix.
     assert re.search(r"mutation_report_cli\.py --skip-static", static_skip_flat)
-    assert re.search(
-        r"not re-detect the inapplicable case itself", static_skip_flat
-    )
+    assert re.search(r"not re-detect the inapplicable case itself", static_skip_flat)
 
 
 def test_scope_is_interactive_agent_path_only(static_skip_flat: str) -> None:
@@ -210,6 +216,8 @@ def test_scope_is_interactive_agent_path_only(static_skip_flat: str) -> None:
     )
 
 
-def test_parallel_fan_out_does_not_auto_propagate_the_flag(static_skip_flat: str) -> None:
+def test_parallel_fan_out_does_not_auto_propagate_the_flag(
+    static_skip_flat: str,
+) -> None:
     assert re.search(r"--all --parallel", static_skip_flat)
     assert re.search(r"does not propagate automatically", static_skip_flat)

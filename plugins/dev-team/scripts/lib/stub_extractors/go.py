@@ -63,16 +63,24 @@ def _bound_func_body(text: str, decl_start: int, params_open: int) -> _GoFuncBod
     (`find_scenario_initializer_body`) lookup paths."""
     params_close = scan_balanced(text, params_open, "(", ")", _LANGUAGE)
     if params_close is None:
-        return _GoFuncBody(decl_start=decl_start, start=0, end=0, error=ERROR_UNBALANCED_BRACES)
+        return _GoFuncBody(
+            decl_start=decl_start, start=0, end=0, error=ERROR_UNBALANCED_BRACES
+        )
 
     body_open = find_next_brace(text, params_close, len(text), _LANGUAGE)
     if body_open is None:
-        return _GoFuncBody(decl_start=decl_start, start=0, end=0, error=ERROR_UNBALANCED_BRACES)
+        return _GoFuncBody(
+            decl_start=decl_start, start=0, end=0, error=ERROR_UNBALANCED_BRACES
+        )
     body_close = scan_balanced(text, body_open, "{", "}", _LANGUAGE)
     if body_close is None:
-        return _GoFuncBody(decl_start=decl_start, start=0, end=0, error=ERROR_UNBALANCED_BRACES)
+        return _GoFuncBody(
+            decl_start=decl_start, start=0, end=0, error=ERROR_UNBALANCED_BRACES
+        )
 
-    return _GoFuncBody(decl_start=decl_start, start=body_open, end=body_close, error=None)
+    return _GoFuncBody(
+        decl_start=decl_start, start=body_open, end=body_close, error=None
+    )
 
 
 def _find_func_body(text: str, func_name: str) -> _GoFuncBody | None:
@@ -130,7 +138,9 @@ def parse(text: str, markers: tuple) -> ParseResult:
         if call_end is None:
             return ParseResult(bindings=None, error=ERROR_UNBALANCED_BRACES)
 
-        pattern, pattern_end = extract_first_string(text, call_open + 1, call_end, _LANGUAGE)
+        pattern, pattern_end = extract_first_string(
+            text, call_open + 1, call_end, _LANGUAGE
+        )
         func_name = extract_identifier(text, pattern_end, call_end)
         if not func_name:
             return ParseResult(bindings=None, error=ERROR_DANGLING_ANNOTATION)

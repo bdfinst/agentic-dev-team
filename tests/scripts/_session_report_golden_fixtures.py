@@ -27,7 +27,9 @@ from _repo_root import REPO_ROOT
 FIXTURE_ROOT = REPO_ROOT / "tests" / "fixtures" / "session_log"
 CORPUS_ROOT = FIXTURE_ROOT / "projects"
 
-SESSION_REPORT_SCRIPT = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "session_report.py"
+SESSION_REPORT_SCRIPT = (
+    REPO_ROOT / "plugins" / "dev-team" / "scripts" / "session_report.py"
+)
 
 SESSION_EXTRACT_GOLDEN = FIXTURE_ROOT / "session_extract.golden.json"
 EXTRACT_SESSION_REPORT_GOLDEN = FIXTURE_ROOT / "extract_session_report.golden.json"

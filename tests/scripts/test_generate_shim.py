@@ -79,7 +79,9 @@ def test_compile_exclude_appends_to_shim_compile_set(tmp_path):
         "..\\Acme.Widgets.Tests\\TestContextUsage.cs",
     )
     assert proc.returncode == 0, proc.stderr
-    shim_csproj = (_shim_dir(tmp_path) / "Acme.Widgets.Tests.Mutation.csproj").read_text()
+    shim_csproj = (
+        _shim_dir(tmp_path) / "Acme.Widgets.Tests.Mutation.csproj"
+    ).read_text()
     assert "ExplicitTests.cs" in shim_csproj
     assert "TestContextUsage.cs" in shim_csproj
     # Still inside the <Compile ... Exclude="..."> attribute alongside obj/bin.
@@ -90,7 +92,9 @@ def test_compile_exclude_single_value(tmp_path):
     csproj = _make_project(tmp_path)
     proc = _run_gen(csproj, "--compile-exclude", "..\\Acme.Widgets.Tests\\OneFile.cs")
     assert proc.returncode == 0, proc.stderr
-    shim_csproj = (_shim_dir(tmp_path) / "Acme.Widgets.Tests.Mutation.csproj").read_text()
+    shim_csproj = (
+        _shim_dir(tmp_path) / "Acme.Widgets.Tests.Mutation.csproj"
+    ).read_text()
     assert "OneFile.cs" in shim_csproj
     # Appended after the two defaults with a single separator, no doubled ';'.
     assert "bin\\**\\*.cs;..\\Acme.Widgets.Tests\\OneFile.cs" in shim_csproj
@@ -101,14 +105,20 @@ def test_compile_exclude_drops_empty_and_trims(tmp_path):
     csproj = _make_project(tmp_path)
     proc = _run_gen(
         csproj,
-        "--compile-exclude", "",
-        "--compile-exclude", "   ",
-        "--compile-exclude", "  ..\\Acme.Widgets.Tests\\Padded.cs  ",
+        "--compile-exclude",
+        "",
+        "--compile-exclude",
+        "   ",
+        "--compile-exclude",
+        "  ..\\Acme.Widgets.Tests\\Padded.cs  ",
     )
     assert proc.returncode == 0, proc.stderr
     exclude_line = next(
-        ln for ln in (_shim_dir(tmp_path) / "Acme.Widgets.Tests.Mutation.csproj")
-        .read_text().splitlines() if "Exclude=" in ln
+        ln
+        for ln in (_shim_dir(tmp_path) / "Acme.Widgets.Tests.Mutation.csproj")
+        .read_text()
+        .splitlines()
+        if "Exclude=" in ln
     )
     # Empty/whitespace entries dropped → no doubled/trailing separators.
     assert ";;" not in exclude_line
@@ -122,15 +132,22 @@ def test_no_compile_exclude_keeps_default_excludes_only(tmp_path):
     csproj = _make_project(tmp_path)
     proc = _run_gen(csproj)
     assert proc.returncode == 0
-    shim_csproj = (_shim_dir(tmp_path) / "Acme.Widgets.Tests.Mutation.csproj").read_text()
-    assert 'Exclude="..\\Acme.Widgets.Tests\\obj\\**\\*.cs;..\\Acme.Widgets.Tests\\bin\\**\\*.cs"' in shim_csproj
+    shim_csproj = (
+        _shim_dir(tmp_path) / "Acme.Widgets.Tests.Mutation.csproj"
+    ).read_text()
+    assert (
+        'Exclude="..\\Acme.Widgets.Tests\\obj\\**\\*.cs;..\\Acme.Widgets.Tests\\bin\\**\\*.cs"'
+        in shim_csproj
+    )
 
 
 def test_non_v3_csproj_refuses(tmp_path):
     d = tmp_path / "tests" / "Plain"
     d.mkdir(parents=True)
     csproj = d / "Plain.csproj"
-    csproj.write_text('<Project><ItemGroup><PackageReference Include="xunit" Version="2.9.2" /></ItemGroup></Project>')
+    csproj.write_text(
+        '<Project><ItemGroup><PackageReference Include="xunit" Version="2.9.2" /></ItemGroup></Project>'
+    )
     proc = _run_gen(csproj)
     assert proc.returncode != 0
     assert "xunit.v3" in proc.stderr

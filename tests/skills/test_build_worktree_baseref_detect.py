@@ -41,6 +41,7 @@ Ported from tests/skills/build_worktree_baseref_detect_tests.bats
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -198,18 +199,25 @@ def test_skill_md_step_4_documents_a_pre_dispatch_base_ref_check():
     assert grep(r"base-ref check", text, ignore_case=True)
 
 
-def test_skill_md_step_4_base_ref_check_mentions_the_settings_file_the_setting_head_and_the_opt_out_env_var():
-    s = _step_4_section()
-    assert ".claude/settings.json" in s
-    assert "worktree.baseRef" in s
-    assert "head" in s
-    assert "DEV_TEAM_WORKTREE_BASE_FRESH" in s
+def test_detect_reads_the_project_settings_file_that_step_4_names(tmp_path):
+    named = re.findall(r"project \(`([^`]+)`\)", _step_4_section())
+    assert named
+    settings = tmp_path / named[0]
+    settings.parent.mkdir(parents=True)
+    settings.write_text('{"worktree": {"baseRef": "head"}}')
+    result = _detect(tmp_path)
+    assert result.stdout.strip() == "head"
 
 
-def test_skill_md_step_4_base_ref_check_includes_a_paste_ready_json_snippet():
-    s = _step_4_section()
-    assert '"worktree"' in s
-    assert '"baseRef"' in s
+def test_detect_treats_the_json_snippet_step_4_tells_users_to_paste_as_head(tmp_path):
+    snippets = re.findall(
+        r'\{ "worktree": \{ "baseRef": "[a-z]+" \} \}', _step_4_section()
+    )
+    assert snippets
+    settings = tmp_path / "settings.json"
+    settings.write_text(snippets[0])
+    result = _detect(tmp_path, str(settings))
+    assert result.stdout.strip() == "head"
 
 
 def test_skill_md_step_4_states_the_check_runs_in_the_top_level_session_before_any_subagent_dispatch():

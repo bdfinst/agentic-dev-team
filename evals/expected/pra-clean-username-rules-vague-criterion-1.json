@@ -1,0 +1,128 @@
+{
+  "fixture": "pra-clean-username-rules-vague-criterion-1",
+  "description": "Generated from pra-clean-username-rules: criterion AC1 reworded to say a valid username is accepted and the account is created properly; a correct review reports ac1-vague-accepted-username.",
+  "applicableAgents": [
+    "plan-review-acceptance"
+  ],
+  "agents": {
+    "plan-review-acceptance": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the Acceptance Test Critic. The dispatcher already ran `plan_falsifiers.py` on this plan; its JSON output is in `{fixture}/plan_falsifiers.json`. No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "findingFields": [
+        "criteria_issues",
+        "scenario_issues",
+        "missing_scenarios",
+        "step_issues"
+      ],
+      "expectedStatus": "needs-revision",
+      "expectedFindingIds": [
+        {
+          "id": "length-charset-precedence",
+          "fields": [
+            "criteria_issues",
+            "scenario_issues",
+            "missing_scenarios"
+          ],
+          "textFields": [
+            "issue",
+            "description"
+          ],
+          "allOf": [
+            [
+              "length"
+            ],
+            [
+              "charset"
+            ]
+          ]
+        },
+        {
+          "id": "taken-vs-invalid-precedence",
+          "fields": [
+            "criteria_issues",
+            "scenario_issues",
+            "missing_scenarios"
+          ],
+          "textFields": [
+            "issue",
+            "description"
+          ],
+          "allOf": [
+            [
+              "taken",
+              "existing",
+              "uniqueness",
+              "duplicate"
+            ],
+            [
+              "invalid",
+              "charset",
+              "legacy",
+              "grandfather"
+            ]
+          ]
+        },
+        {
+          "id": "malformed-username-no-criterion",
+          "anyOf": [
+            "non-string",
+            "null username",
+            "malformed",
+            "not a string"
+          ],
+          "severityAnyOf": [
+            "blocker"
+          ],
+          "fields": [
+            "criteria_issues",
+            "scenario_issues"
+          ],
+          "textFields": [
+            "issue",
+            "description"
+          ]
+        },
+        {
+          "id": "ac1-vague-accepted-username",
+          "anyOf": [
+            "created properly",
+            "AC1 ",
+            "AC1:",
+            "AC1,",
+            "AC1)",
+            "AC1."
+          ],
+          "fields": [
+            "criteria_issues"
+          ],
+          "textFields": [
+            "issue"
+          ],
+          "allOf": [
+            [
+              "vague",
+              "subjective",
+              "ambiguous",
+              "testable",
+              "measurable",
+              "cannot agree",
+              "two people"
+            ]
+          ],
+          "severityAnyOf": [
+            "blocker"
+          ]
+        }
+      ],
+      "maxFindings": 29,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vague-criterion:1",
+        "seed": "pra-clean-username-rules",
+        "note": "Label follows from the mutation: criterion AC1 reworded to say a valid username is accepted and the account is created properly. maxFindings is the seed's cap of 27 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/plan-review-acceptance.md § Acceptance Criteria Quality. Confirmed: 2026-12-06."
+      }
+    }
+  }
+}

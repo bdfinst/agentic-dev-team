@@ -65,19 +65,10 @@ def _corrupting_installer(path: Path) -> None:
     lines = path.read_text(encoding="utf-8").splitlines()
     start = next(i for i, line in enumerate(lines) if line.strip() == "## graphify")
 
-    # Find the next "##" heading after start.
-    next_heading = None
-    for i in range(start + 1, len(lines)):
-        if lines[i].startswith("## "):
-            next_heading = i
-            break
-
-    if next_heading is None:
-        end = len(lines)
-    else:
-        # Over-delete: consume the next heading's entire body too, not just
-        # the stale graphify section — this is the bug being reproduced.
-        end = len(lines)
+    # Over-delete: consume everything after the header, the next heading's
+    # body included, not just the stale graphify section — this is the bug
+    # being reproduced.
+    end = len(lines)
 
     corrupted = lines[:start] + lines[end:]
     path.write_text("\n".join(corrupted) + "\n", encoding="utf-8")

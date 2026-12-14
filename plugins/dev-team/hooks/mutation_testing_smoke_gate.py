@@ -8,9 +8,10 @@ StrykerOutput/smoke/reports/ with at least one Killed mutant.
 
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin
-    Output: exit 2 + message on stdout to BLOCK
+    Output: exit 2 + message on stdout and stderr to BLOCK
             exit 0 + no stdout for SILENT-PASS
-            exit 0 + ADVISORY-prefixed stdout for missing-dep / malformed / drift
+            exit 0 + one hook JSON object holding an ADVISORY line for a
+            malformed or drifted report, shown to the model and the developer
     Env   : MUTATION_SMOKE_GATE_SKIP=1 → silent bypass + audit-log line
 
 Stdlib-only. See docs/python-hook-contract.md.
@@ -20,12 +21,12 @@ Refs: #565 (the .sh predecessor), #554, #557 (the failure modes it guards).
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
 import re
 import shlex
-import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -34,7 +35,25 @@ _HOOK_DIR = Path(__file__).resolve().parent
 _LIB_DIR = _HOOK_DIR / "lib"
 
 sys.path.insert(0, str(_LIB_DIR))
+
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
 import artifact_paths  # type: ignore[import-not-found]
+from hook_output import advise, block, emit_advice  # type: ignore[import-not-found]
 
 try:
     from atomic_state import (  # type: ignore[import-not-found]
@@ -46,7 +65,10 @@ try:
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover
 
-    def read_stdin_json() -> dict | None:  # type: ignore[misc]
+    def read_stdin_json(gate: bool = False) -> dict | None:  # type: ignore[misc]
+        # Without a payload `main()` allows every command, so the gate is off
+        # for this run. Record it here, where the stand-in is used.
+        queue_fail_open("import-fallback")
         return None
 
     def _emit_boundary_event(*_args, **_kwargs) -> None:  # type: ignore[misc]
@@ -72,10 +94,9 @@ except ImportError:  # pragma: no cover
 def emit_boundary_event(*args, **kwargs) -> None:
     """Local safety net (#859): even a misbehaving helper must never affect
     this hook's exit code, stdout, or stderr."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
 
 
 # ---------------------------------------------------------------------------
@@ -87,6 +108,8 @@ try:
         is_stryker_invocation as _is_stryker_invocation,
     )
 except ImportError:  # pragma: no cover - degraded fallback, hooks/lib unreachable
+    # Not recorded: this pattern still detects every command the gate
+    # enforces on, so the gate stays on.
     _STRYKER_TRIGGER_FALLBACK = re.compile(
         r"(?:^|[^a-zA-Z0-9])dotnet[ \t]+stryker(?:\b|$)|csharp-stryker-net-wrapper\.sh"
     )
@@ -183,7 +206,9 @@ def log_bypass_audit(raw_command: str, payload_cwd: str) -> None:
     try:
         # Match jq -c compact output: no spaces after ',' or ':'.
         append_line_locked(
-            audit_file, json.dumps(record, separators=(",", ":")) + "\n", fail_open=False
+            audit_file,
+            json.dumps(record, separators=(",", ":")) + "\n",
+            fail_open=False,
         )
     except OSError:
         print(
@@ -216,9 +241,26 @@ Then re-run this command. To bypass this gate for a legitimate exception,
 set MUTATION_SMOKE_GATE_SKIP=1 in the environment (audit-logged)."""
 
 
-def print_block_message(diagnostic: str) -> None:
-    """Write the shared block-message body with the caller's diagnostic."""
-    print(_BLOCK_TEMPLATE.format(diagnostic=diagnostic))
+def _block_and_record(diagnostic: str, rule_id: str, cwd: str, session_id) -> int:
+    """Refuse the whole-scope run: write the shared block message with the
+    caller's diagnostic, record the decision, and return the exit code."""
+    exit_code = block([_BLOCK_TEMPLATE.format(diagnostic=diagnostic)], user_remedy=True)
+    emit_boundary_event(
+        cwd, "mutation_testing_smoke_gate", "Bash", "block", rule_id, session_id
+    )
+    return exit_code
+
+
+def _advise_not_enforced(reason: str) -> int:
+    """Tell the model and the developer the gate is off for this run, and
+    allow the command."""
+    advise(
+        "PreToolUse",
+        [f"ADVISORY: mutation-testing-smoke-gate: {reason}"],
+        notify_user=True,
+    )
+    emit_advice()
+    return 0
 
 
 # ---------------------------------------------------------------------------
@@ -239,23 +281,9 @@ def count_mutants_by_status(report: dict, status: str) -> int:
 
 def main() -> int:
     # -------------------------------------------------------------------
-    # Dependency guards — a missing dep must NOT become a de facto gate.
-    # -------------------------------------------------------------------
-    if shutil.which("jq") is None:
-        # Preserve parity with the .sh, which uses jq for JSON parsing.
-        # The Python port does not itself use jq, but flags the missing
-        # dep to keep the failure mode identical across ports.
-        print(
-            "ADVISORY: mutation-testing-smoke-gate: jq is required but not installed; gate not enforced"
-        )
-        return 0
-    # python3 is always present by construction in a .py hook; the .sh's
-    # python3 dep check is a no-op here.
-
-    # -------------------------------------------------------------------
     # Parse PreToolUse payload
     # -------------------------------------------------------------------
-    payload = read_stdin_json()
+    payload = read_stdin_json(gate=True)
     if payload is None:
         # Empty or malformed stdin — nothing to check, silent-pass.
         return 0
@@ -302,40 +330,40 @@ def main() -> int:
     session_id = payload.get("session_id")
 
     if not report_path.is_file():
-        print_block_message(f"no smoke report at {report_path}")
-        emit_boundary_event(
-            payload_cwd, "mutation_testing_smoke_gate", "Bash", "block",
-            "mutation-smoke-report-missing", session_id,
+        return _block_and_record(
+            f"no smoke report at {report_path}",
+            "mutation-smoke-report-missing",
+            payload_cwd,
+            session_id,
         )
-        return 2
 
     try:
         report_text = report_path.read_text(encoding="utf-8")
     except OSError:
-        print_block_message(f"no smoke report at {report_path}")
-        emit_boundary_event(
-            payload_cwd, "mutation_testing_smoke_gate", "Bash", "block",
-            "mutation-smoke-report-missing", session_id,
+        return _block_and_record(
+            f"no smoke report at {report_path}",
+            "mutation-smoke-report-missing",
+            payload_cwd,
+            session_id,
         )
-        return 2
 
     try:
         report = json.loads(report_text)
     except json.JSONDecodeError:
         # Malformed JSON — advisory (not block, not silent-pass). Matches .sh.
-        print(
-            f"ADVISORY: mutation-testing-smoke-gate: report at {report_path} is not valid JSON — cannot enforce gate; command not blocked"
+        queue_fail_open("gate-state-unreadable")
+        return _advise_not_enforced(
+            f"report at {report_path} is not valid JSON — cannot enforce gate; command not blocked"
         )
-        return 0
 
     # Schema drift — valid JSON without mutants[]. Advisory. ORDERING NOTE
     # (from .sh): schema-drift advisory MUST run before counting logic;
     # otherwise a schema-drift report incorrectly reports "no scored mutants".
     if not isinstance(report, dict) or "mutants" not in report:
-        print(
-            f"ADVISORY: mutation-testing-smoke-gate: report at {report_path} lacks the mutants[] key — not the mutation-testing-elements shape; cannot enforce gate"
+        queue_fail_open("gate-state-unreadable")
+        return _advise_not_enforced(
+            f"report at {report_path} lacks the mutants[] key — not the mutation-testing-elements shape; cannot enforce gate"
         )
-        return 0
 
     killed = count_mutants_by_status(report, "Killed")
     survived = count_mutants_by_status(report, "Survived")
@@ -346,26 +374,22 @@ def main() -> int:
 
     # Killed==0 && Survived>0 → mutation-switch not observing mutations.
     if survived > 0:
-        print_block_message(
+        return _block_and_record(
             f"killed=0 survived={survived} — mutation-switch not observing mutations at runtime "
-            "(see #554, #557 and SKILL.md Step 1c diagnostic checklist)"
+            "(see #554, #557 and SKILL.md Step 1c diagnostic checklist)",
+            "mutation-smoke-switch-not-observed",
+            payload_cwd,
+            session_id,
         )
-        emit_boundary_event(
-            payload_cwd, "mutation_testing_smoke_gate", "Bash", "block",
-            "mutation-smoke-switch-not-observed", session_id,
-        )
-        return 2
 
     # Killed==0 && Survived==0 → empty mutants[] or only NoCoverage/CompileError.
-    print_block_message(
-        "no scored mutants in smoke report — pick a different probe file with real test coverage"
+    return _block_and_record(
+        "no scored mutants in smoke report — pick a different probe file with real test coverage",
+        "mutation-smoke-no-scored-mutants",
+        payload_cwd,
+        session_id,
     )
-    emit_boundary_event(
-        payload_cwd, "mutation_testing_smoke_gate", "Bash", "block",
-        "mutation-smoke-no-scored-mutants", session_id,
-    )
-    return 2
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(guarded(main, "mutation_testing_smoke_gate"))

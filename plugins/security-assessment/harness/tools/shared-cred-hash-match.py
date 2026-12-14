@@ -15,6 +15,7 @@ Exit codes:
     0  — scan complete (findings reported via SARIF, not exit code)
     2  — argument error (fewer than two repos)
 """
+
 from __future__ import annotations
 
 import argparse
@@ -25,8 +26,15 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-ENV_FILE_PATTERNS = (".env", ".env.local", ".env.development", ".env.staging",
-                     ".env.production", ".env.test", ".env.example")
+ENV_FILE_PATTERNS = (
+    ".env",
+    ".env.local",
+    ".env.development",
+    ".env.staging",
+    ".env.production",
+    ".env.test",
+    ".env.example",
+)
 SENSITIVE_KEY_PATTERN = re.compile(
     r"^(?P<key>[A-Z_][A-Z0-9_]*(PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|CREDENTIAL|KEY))\s*=\s*(?P<value>.+?)\s*$",
     re.IGNORECASE,
@@ -72,7 +80,12 @@ def sarif_from_findings(
     matches: dict[str, list[Location]], repo_roots: list[str]
 ) -> dict:
     """Build SARIF with one result per Location that's part of a shared-hash group."""
-    rules = [{"id": "shared-credential", "shortDescription": {"text": "Same secret value appears in multiple repos"}}]
+    rules = [
+        {
+            "id": "shared-credential",
+            "shortDescription": {"text": "Same secret value appears in multiple repos"},
+        }
+    ]
     results = []
     for h, locs in matches.items():
         if len(locs) < 2:
@@ -80,39 +93,45 @@ def sarif_from_findings(
         # Emit one result per location, citing the shared-hash group
         other_repos = sorted({loc.repo for loc in locs})
         for loc in locs:
-            results.append({
-                "ruleId": "shared-credential",
-                "ruleIndex": 0,
-                "level": "error",
-                "message": {
-                    "text": (
-                        f"Secret value (SHA-256 {h[:12]}...) also appears in "
-                        f"{len(other_repos) - 1} other repo(s): "
-                        f"{', '.join(r for r in other_repos if r != loc.repo)}"
-                    )
-                },
-                "locations": [{
-                    "physicalLocation": {
-                        "artifactLocation": {"uri": loc.file},
-                        "region": {"startLine": loc.line},
-                    }
-                }],
-            })
+            results.append(
+                {
+                    "ruleId": "shared-credential",
+                    "ruleIndex": 0,
+                    "level": "error",
+                    "message": {
+                        "text": (
+                            f"Secret value (SHA-256 {h[:12]}...) also appears in "
+                            f"{len(other_repos) - 1} other repo(s): "
+                            f"{', '.join(r for r in other_repos if r != loc.repo)}"
+                        )
+                    },
+                    "locations": [
+                        {
+                            "physicalLocation": {
+                                "artifactLocation": {"uri": loc.file},
+                                "region": {"startLine": loc.line},
+                            }
+                        }
+                    ],
+                }
+            )
 
     return {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
-        "runs": [{
-            "tool": {
-                "driver": {
-                    "name": "shared-cred-hash-match",
-                    "version": "1.0.0",
-                    "informationUri": "https://github.com/bdfinst/agentic-dev-team",
-                    "rules": rules,
-                }
-            },
-            "results": results,
-        }],
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "shared-cred-hash-match",
+                        "version": "1.0.0",
+                        "informationUri": "https://github.com/bdfinst/agentic-dev-team",
+                        "rules": rules,
+                    }
+                },
+                "results": results,
+            }
+        ],
     }
 
 

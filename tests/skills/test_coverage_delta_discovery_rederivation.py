@@ -58,19 +58,12 @@ TEST_CSPROJ = """<Project Sdk="Microsoft.NET.Sdk">
 """
 
 
-
-
 # ---------------------------------------------------------------------------
 # Content-guard: Step 2's narrowed tool-vs-list wording; Step 2a names both
 # discovery scripts, links to the shared reference file, documents the
 # hard-failure block and the measurement-basis notice; Step 5 documents the
 # stale-exclusion warning.
 # ---------------------------------------------------------------------------
-
-
-def test_step_2_narrows_instruction_to_tool_never_project_list():
-    step_2 = collapsed(_step_2_section())
-    assert "the tool only, never the project/package list" in step_2
 
 
 def test_step_2_documents_printing_measurement_basis_notice():
@@ -152,7 +145,11 @@ def test_second_call_hard_fails_on_a_newly_unaccounted_project(tmp_path):
     config_path.write_text(
         f'{{"included": ["{project_a}"], "excluded": []}}', encoding="utf-8"
     )
-    baseline = {"captured_at": "2026-08-04T12:00:00Z", "line_pct": 41.2, "branch_pct": 28.7}
+    baseline = {
+        "captured_at": "2026-08-04T12:00:00Z",
+        "line_pct": 41.2,
+        "branch_pct": 28.7,
+    }
 
     # First call: discovery reports only project_a — matches config, succeeds.
     with stub_dotnet([project_a]):
@@ -205,7 +202,11 @@ def test_basis_notice_appears_when_baseline_predates_bootstrap(tmp_path):
         f'"bootstrapped_at": "2026-08-04T12:00:00Z"}}',
         encoding="utf-8",
     )
-    baseline = {"captured_at": "2026-01-01T00:00:00Z", "line_pct": 41.2, "branch_pct": 28.7}
+    baseline = {
+        "captured_at": "2026-01-01T00:00:00Z",
+        "line_pct": 41.2,
+        "branch_pct": 28.7,
+    }
 
     with stub_dotnet([project_a]):
         discovered = cdd.discover_dotnet_projects(tmp_path)
@@ -228,7 +229,11 @@ def test_basis_notice_absent_once_a_fresh_baseline_is_captured(tmp_path):
         f'"bootstrapped_at": "2026-01-01T00:00:00Z"}}',
         encoding="utf-8",
     )
-    baseline = {"captured_at": "2026-08-04T12:00:00Z", "line_pct": 41.2, "branch_pct": 28.7}
+    baseline = {
+        "captured_at": "2026-08-04T12:00:00Z",
+        "line_pct": 41.2,
+        "branch_pct": 28.7,
+    }
 
     with stub_dotnet([project_a]):
         discovered = cdd.discover_dotnet_projects(tmp_path)
@@ -255,7 +260,11 @@ def test_stale_exclusion_is_nonblocking_and_run_still_completes(tmp_path):
         '[{"path": "tests/ProjectB/ProjectB.csproj", "reason": "all pending stubs"}]}',
         encoding="utf-8",
     )
-    baseline = {"captured_at": "2026-08-04T12:00:00Z", "line_pct": 41.2, "branch_pct": 28.7}
+    baseline = {
+        "captured_at": "2026-08-04T12:00:00Z",
+        "line_pct": 41.2,
+        "branch_pct": 28.7,
+    }
 
     # project_b no longer appears in discovery at all — a stale exclusion.
     with stub_dotnet([project_a]):

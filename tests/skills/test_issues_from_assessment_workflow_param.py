@@ -16,7 +16,16 @@ Ported from tests/skills/issues_from_assessment_workflow_param_tests.bats
 
 from __future__ import annotations
 
-from skill_doc_helpers import PLUGIN_ROOT, grep, parse_arguments_section
+import re
+from pathlib import Path
+
+from skill_doc_helpers import (
+    PLUGIN_ROOT,
+    frontmatter_fields,
+    grep,
+    option_flags,
+    parse_arguments_section,
+)
 
 SKILL = PLUGIN_ROOT / "skills" / "issues-from-assessment" / "SKILL.md"
 COV_BASELINE = PLUGIN_ROOT / "skills" / "coverage-baseline" / "SKILL.md"
@@ -31,11 +40,21 @@ def _parse_arguments_section() -> str:
     return parse_arguments_section(_text())
 
 
+def _assert_default_workflow_skill_exists(skill_md: Path) -> None:
+    """The skill's `--workflow` bullet gives a default that names a skill."""
+    arguments = parse_arguments_section(skill_md.read_text())
+    default = re.search(r"Defaults to `([a-z-]+)`", arguments)
+    assert default, f"{skill_md} documents no --workflow default"
+    assert (PLUGIN_ROOT / "skills" / default.group(1) / "SKILL.md").is_file()
+
+
 # --- Step 11.1: --workflow surface -------------------------------------------
 
 
-def test_skill_parse_arguments_documents_workflow_name():
-    assert "--workflow" in _parse_arguments_section()
+def test_skill_parse_arguments_and_argument_hint_list_the_same_option_flags():
+    hinted = option_flags(frontmatter_fields(_text())["argument-hint"])
+    assert "--workflow" in hinted
+    assert hinted == option_flags(_parse_arguments_section())
 
 
 def test_skill_parse_arguments_documents_the_workflow_default_value():
@@ -91,16 +110,16 @@ def test_skill_system_tags_snippet_references_workflow():
 # --- Step 11.1: test-improve example ------------------------------------------
 
 
-def test_skill_names_test_improve_as_a_supported_workflow_value():
-    assert "test-improve" in _text()
+def test_skill_default_workflow_names_an_existing_skill():
+    _assert_default_workflow_skill_exists(SKILL)
 
 
 # --- Step 11.4: coverage-baseline + coverage-delta name test-improve ---------
 
 
-def test_coverage_baseline_skill_md_references_test_improve_as_a_supported_workflow():
-    assert "test-improve" in COV_BASELINE.read_text()
+def test_coverage_baseline_default_workflow_names_an_existing_skill():
+    _assert_default_workflow_skill_exists(COV_BASELINE)
 
 
-def test_coverage_delta_skill_md_references_test_improve_as_a_supported_workflow():
-    assert "test-improve" in COV_DELTA.read_text()
+def test_coverage_delta_default_workflow_names_an_existing_skill():
+    _assert_default_workflow_skill_exists(COV_DELTA)

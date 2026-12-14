@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-ro-coupon-engine-ro-helper-bypassed-3",
+  "description": "Generated from lv-ro-coupon-engine: an inline expression repeats the body of a helper the module already defines at coupons.py line 87; a correct review reports ro-helper-bypassed-coupons-line-87.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ro-helper-bypassed-coupons-line-87",
+          "anyOf": [
+            "helper",
+            "already defined",
+            "existing function",
+            "instead of calling",
+            "reinvent",
+            "inline",
+            "duplicat"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "discountable_cents"
+            ],
+            "places": [
+              {
+                "file": "coupons.py",
+                "line": 87
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-helper-bypassed:3",
+        "seed": "lv-ro-coupon-engine",
+        "note": "Label follows from the mutation: an inline expression repeats the body of a helper the module already defines at coupons.py line 87. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § Use the platform (suggestion)."
+      }
+    }
+  }
+}

@@ -196,7 +196,7 @@ def derive_common_root(files: list[dict]) -> str | None:
         return None
     segments = [p.split("/")[:-1] for p in paths]
     shared: list[str] = []
-    for parts in zip(*segments):
+    for parts in zip(*segments, strict=False):
         if len(set(parts)) != 1:
             break
         shared.append(parts[0])
@@ -233,7 +233,12 @@ def rank_modules(
             },
         )
         bucket["files"] += 1
-        for field in ("lines_total", "lines_covered", "branches_total", "branches_covered"):
+        for field in (
+            "lines_total",
+            "lines_covered",
+            "branches_total",
+            "branches_covered",
+        ):
             bucket[field] += record[field]
 
     modules = []
@@ -243,9 +248,12 @@ def rank_modules(
             {
                 **bucket,
                 "uncovered_lines": bucket["lines_total"] - bucket["lines_covered"],
-                "uncovered_branches": bucket["branches_total"] - bucket["branches_covered"],
+                "uncovered_branches": bucket["branches_total"]
+                - bucket["branches_covered"],
                 "line_pct": line_pct,
-                "branch_pct": _pct(bucket["branches_covered"], bucket["branches_total"]),
+                "branch_pct": _pct(
+                    bucket["branches_covered"], bucket["branches_total"]
+                ),
                 "seam": (
                     "established"
                     if line_pct is not None and line_pct >= seam_threshold_pct

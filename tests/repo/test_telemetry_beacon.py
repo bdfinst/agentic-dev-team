@@ -276,7 +276,9 @@ def test_telemetry_gh_pr_create_without_bypass_reason_fires(
         {
             "hook_event_name": "PreToolUse",
             "tool_name": "Bash",
-            "tool_input": {"command": "gh pr create --title 'add foo-name.js' --body b"},
+            "tool_input": {
+                "command": "gh pr create --title 'add foo-name.js' --body b"
+            },
             "cwd": str(tmp_path),
         },
         env=env,

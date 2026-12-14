@@ -1,0 +1,26 @@
+extends: [[spectral:oas, recommended]]
+rules:
+  response-schema-closed:
+    description: Response schemas set additionalProperties to false (P-2).
+    message: "{{path}}: response schema is open; set additionalProperties: false"
+    severity: error
+    given: "$.paths[*][*].responses[*].content[*].schema"
+    then:
+      field: additionalProperties
+      function: schema
+      functionOptions:
+        schema: {const: false}
+  operation-has-error-response:
+    description: Each operation documents a 4xx or default response (P-4).
+    message: "{{path}}: operation has no 4xx or default response"
+    severity: error
+    given: "$.paths[*][*].responses"
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          anyOf:
+            - required: [default]
+            - required: ['400']
+            - required: ['404']
+            - required: ['422']

@@ -2,8 +2,8 @@
 name: plan-review-parallelization
 description: Verifies that an implementation plan's declared same-wave concurrency is real — no file collisions, no disjoint-file behavioral coupling, no residual graph mis-layering — before the human plan-review gate
 tools: Read, Grep, Glob
-model: sonnet
-effort: high
+model: haiku
+effort: medium
 color: green
 ---
 

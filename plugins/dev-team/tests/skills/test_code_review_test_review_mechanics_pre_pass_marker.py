@@ -1,25 +1,27 @@
-"""Content guard for code-review/SKILL.md step 2b's test-review mechanical
-pre-phase (#2169 Step 2.3, arch-review + correctness-review finding #1).
+"""code-review/SKILL.md step 2b's static-analysis pre-pass calls scripts that
+exist.
 
-`test_review_mechanics.py` (Step 2.2) is only useful if something actually
-invokes it. `agents/test-review.md`'s Protocol Phase 0 expects the *caller*
-dispatching test-review to run it per file and supply the result as
-context -- since no `*-review.md` agent has a Bash tool, the dispatch site
-has to live in the orchestrating skill, not the agent file. `/code-review`
-step 2b is the established pattern for exactly this kind of pre-pass
-(`repo_invariants.py` #1608, `internal_double_detector.py` #2130) -- this
-test pins that `test_review_mechanics.py` is named in that same step 2b
-location, so a future SKILL.md edit can't silently drop the only place this
-script is ever invoked.
+`test_review_mechanics.py` is only useful if something invokes it.
+`agents/test-review.md`'s Protocol Phase 0 expects the *caller* dispatching
+test-review to run it per file and supply the result as context, since no
+`*-review.md` agent has a Bash tool. `/code-review` step 2b is the established
+home for this kind of pre-pass, next to `repo_invariants.py` and
+`internal_double_detector.py`.
 """
 
 from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from skill_doc_helpers import PLUGIN_ROOT
 
 from _repo_root import REPO_ROOT
 
 SKILL = REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "SKILL.md"
 
 _MARKER = "### 2b. Static analysis pre-pass"
+_CALL = re.compile(r'python3 "\$CLAUDE_PLUGIN_ROOT/([^"]+\.py)"')
 
 
 def _step_2b_section() -> str:
@@ -29,23 +31,12 @@ def _step_2b_section() -> str:
     return section
 
 
-def test_step_2b_invokes_test_review_mechanics_script() -> None:
-    section = _step_2b_section()
-    assert "test_review_mechanics.py" in section, (
-        "code-review SKILL.md step 2b no longer names test_review_mechanics.py "
-        "-- test-review's Phase 0 mechanical pre-phase would have no dispatch site"
-    )
-
-
-def test_step_2b_test_review_pre_pass_is_alongside_the_other_two_pre_passes() -> None:
-    section = _step_2b_section()
-    assert "repo_invariants.py" in section
-    assert "internal_double_detector.py" in section
-    assert "test_review_mechanics.py" in section
-
-
-def test_step_2b_test_review_pre_pass_cites_its_issue_and_envelope() -> None:
-    section = _step_2b_section()
-    assert "**Test-review mechanical pre-phase (#2169).**" in section
-    pre_pass = " ".join(section.split("Test-review mechanical pre-phase", 1)[1].split())
-    assert "detected by static analysis" in pre_pass
+def test_step_2b_calls_the_three_pre_pass_scripts_and_they_exist() -> None:
+    called = {Path(script).name: script for script in _CALL.findall(_step_2b_section())}
+    assert {
+        "repo_invariants.py",
+        "internal_double_detector.py",
+        "test_review_mechanics.py",
+    } <= set(called)
+    for script in called.values():
+        assert (PLUGIN_ROOT / script).is_file(), f"step 2b calls missing {script}"

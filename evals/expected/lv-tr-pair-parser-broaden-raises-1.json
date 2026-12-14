@@ -1,0 +1,69 @@
+{
+  "fixture": "lv-tr-pair-parser-broaden-raises-1",
+  "description": "Generated from lv-tr-pair-parser: the pytest.raises of test_parse_pairs_rejects_one_pair_over_the_maximum at line 32 broadened to catch any Exception; a correct review reports broaden-raises-test_kvparse-line-32.",
+  "applicableAgents": [
+    "test-review"
+  ],
+  "agents": {
+    "test-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests against the module. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "broaden-raises-test_kvparse-line-32",
+          "anyOf": [
+            "raises(Exception)",
+            "any exception",
+            "bare exception",
+            "broad exception",
+            "generic exception",
+            "base exception",
+            "too broad",
+            "too general",
+            "overly broad",
+            "any error"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test_parse_pairs_rejects_one_pair_over_the_maximum"
+            ],
+            "places": [
+              {
+                "file": "test_kvparse.py",
+                "line": 32
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "broaden-raises:1",
+        "seed": "lv-tr-pair-parser",
+        "note": "Label follows from the mutation: the pytest.raises of test_parse_pairs_rejects_one_pair_over_the_maximum at line 32 broadened to catch any Exception. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-review.md § Detect (Assertion quality: non-specific assertions)."
+      }
+    }
+  }
+}

@@ -15,11 +15,7 @@ import sys
 from pathlib import Path
 
 _MARKETPLACE_DEV_SCRIPTS = (
-    Path(__file__).resolve().parent
-    / ".."
-    / "plugins"
-    / "marketplace-dev"
-    / "scripts"
+    Path(__file__).resolve().parent / ".." / "plugins" / "marketplace-dev" / "scripts"
 )
 
 if str(_MARKETPLACE_DEV_SCRIPTS) not in sys.path:

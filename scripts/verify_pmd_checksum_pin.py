@@ -31,7 +31,9 @@ import urllib.request
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-INSTALLER = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "install-java-static-analysis.py"
+INSTALLER = (
+    REPO_ROOT / "plugins" / "dev-team" / "scripts" / "install-java-static-analysis.py"
+)
 
 #: Fetch timeout in seconds — bounds a hung connection instead of relying
 #: solely on the calling CI job's own overall timeout-minutes.
@@ -57,10 +59,15 @@ def _load_installer_constants() -> tuple[str, str]:
         if not isinstance(node, ast.Assign):
             continue
         for target in node.targets:
-            if isinstance(target, ast.Name) and target.id in ("PMD_VERSION", "PMD_SHA256"):
+            if isinstance(target, ast.Name) and target.id in (
+                "PMD_VERSION",
+                "PMD_SHA256",
+            ):
                 found[target.id] = ast.literal_eval(node.value)
     missing = {"PMD_VERSION", "PMD_SHA256"} - found.keys()
-    assert not missing, f"{INSTALLER} is missing module-level constant(s): {sorted(missing)}"
+    assert not missing, (
+        f"{INSTALLER} is missing module-level constant(s): {sorted(missing)}"
+    )
     return found["PMD_VERSION"], found["PMD_SHA256"]
 
 
@@ -141,10 +148,10 @@ def main() -> int:
 
     print(f"Downloading {archive} from the real release URL...")
     digest = hashlib.sha256()
-    with urllib.request.urlopen(
-        url, timeout=_FETCH_TIMEOUT_SECONDS
-    ) as response:
-        assert response.url.startswith("https://"), f"redirected off https: {response.url}"
+    with urllib.request.urlopen(url, timeout=_FETCH_TIMEOUT_SECONDS) as response:
+        assert response.url.startswith("https://"), (
+            f"redirected off https: {response.url}"
+        )
         for chunk in iter(lambda: response.read(65536), b""):
             digest.update(chunk)
     actual_sha256 = digest.hexdigest()

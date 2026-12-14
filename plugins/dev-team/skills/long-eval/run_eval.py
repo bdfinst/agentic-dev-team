@@ -19,6 +19,7 @@ eval-specific bits:
     finalize(done, out_dir) -> summary        # optional
     SAMPLES, WORKERS                          # optional int defaults
 """
+
 from __future__ import annotations
 
 import argparse
@@ -112,9 +113,13 @@ def _ensure_alive(args):
         return
     out_dir.mkdir(parents=True, exist_ok=True)
     cmd = [
-        sys.executable, str(Path(__file__).resolve()), "run",
-        "--module", str(Path(args.module).resolve()),
-        "--out", str(out_dir),
+        sys.executable,
+        str(Path(__file__).resolve()),
+        "run",
+        "--module",
+        str(Path(args.module).resolve()),
+        "--out",
+        str(out_dir),
     ]
     if args.samples is not None:
         cmd += ["--samples", str(args.samples)]
@@ -125,7 +130,9 @@ def _ensure_alive(args):
     # The child inherits its own dup'd copy of the fd on exec, so closing
     # our handle when the `with` block exits does not affect it.
     with open(out_dir / "driver.log", "ab") as log:
-        subprocess.Popen(cmd, stdout=log, stderr=log, start_new_session=True, close_fds=True)
+        subprocess.Popen(
+            cmd, stdout=log, stderr=log, start_new_session=True, close_fds=True
+        )
     print("RELAUNCHED (was dead)")
     _status(args)
 
@@ -146,7 +153,9 @@ def main(argv=None):
     ps.add_argument("--json", action="store_true")
     ps.set_defaults(fn=_status)
 
-    pe = sub.add_parser("ensure-alive", help="relaunch (detached) iff dead and not DONE")
+    pe = sub.add_parser(
+        "ensure-alive", help="relaunch (detached) iff dead and not DONE"
+    )
     pe.add_argument("--module", required=True)
     pe.add_argument("--out", required=True)
     pe.add_argument("--samples", type=int, default=None)

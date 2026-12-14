@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """pre_tool_guard.py — Claude Code PreToolUse hook (Python port of pre-tool-guard.sh).
 
-Runs before Write and Edit tool calls. Blocks writes to sensitive paths
+Runs before Write, Edit and NotebookEdit tool calls. Blocks writes to sensitive paths
 (credentials, secrets, keys). Warns on writes to protected config files.
 Enforces freeze-mode's scope lock when a freeze-state file is active.
 
-Input : JSON on stdin with `tool_input.file_path` or `tool_input.path`.
-Output: message on stdout; exit 2 to block, exit 0 to allow.
+Input : JSON on stdin with `tool_input.file_path`, `tool_input.path` or
+        `tool_input.notebook_path` (NotebookEdit), read in that order.
+Output: exit 2 to block (message on stderr and stdout); exit 0 to allow,
+with a protected-file warning as hook JSON on stdout.
 Config: `hooks/guards.json` (same directory as the hook itself — shared
 across sessions deliberately; sensitive-path patterns are global, not
 per-repo).
@@ -51,6 +53,7 @@ crossing a symlink must never be silently permitted.
 
 from __future__ import annotations
 
+import contextlib
 import fnmatch
 import json
 import os
@@ -62,17 +65,33 @@ _LIB_DIR = Path(__file__).resolve().parent / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
 import artifact_paths
 from boundary_events import emit_boundary_event as _emit_boundary_event
+from hook_output import BLOCK_EXIT_CODE, advise, block, emit_advice
 
 
 def emit_boundary_event(*args, **kwargs) -> None:
     """Local safety net (#859): even a misbehaving helper must never affect
     this hook's exit code, stdout, or stderr."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
 
 
 _DEFAULT_BLOCKED = [
@@ -82,14 +101,51 @@ _DEFAULT_BLOCKED = [
     "*.key",
     "*.p12",
     "*.pfx",
+    "*.token",
     "*credential*",
     "*secret*",
-    "*.token",
 ]
+# A word pattern has the shape `*word*` (`*secret*`, `*password*`). Blocked
+# patterns match the whole repo-relative path, directories included, so
+# `*` crosses `/`.
+#
+# The only exemptions:
+#   - `.env.example` skips the `.env` family of patterns.
+#   - A file with a source suffix whose repo-relative path starts under a
+#     source root skips every word pattern, directory parts included, so
+#     `src/auth/credential_store.py` and `internal/secrets/manager.go` pass
+#     while `config/secrets.py` and a root `secrets.ts` still block. The write
+#     is allowed with a warning.
+_SOURCE_SUFFIXES = (
+    ".py", ".pyi", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".java",
+    ".kt", ".go", ".rb", ".cs", ".rs", ".php", ".swift", ".c", ".cc", ".cpp",
+    ".h", ".hpp",
+)  # fmt: skip
+_SOURCE_ROOTS = (
+    "src/", "lib/", "app/", "pkg/", "internal/", "cmd/", "tests/", "test/", "spec/",
+)  # fmt: skip
+_ENV_TEMPLATE = ".env.example"
+_GIT_LOOKUP_TIMEOUT_SECONDS = 3.0
+
+
+def _is_word_pattern(pattern: str) -> bool:
+    inner = pattern[1:-1]
+    return (
+        len(pattern) > 2
+        and pattern[0] == pattern[-1] == "*"
+        and not any(c in inner for c in "*?[]./")
+    )
+
+
+def _is_env_pattern(pattern: str) -> bool:
+    return pattern == ".env" or pattern.startswith(".env.")
+
+
 _DEFAULT_WARN = [
     ".claude/settings.json",
     ".claude/claude.md",
 ]
+_UNFREEZE_REMEDY = "Use /unfreeze to lift the scope lock."
 
 
 # ---------------------------------------------------------------------------
@@ -98,9 +154,10 @@ _DEFAULT_WARN = [
 
 
 def _extract_file_path(raw: str) -> str:
-    """Return `tool_input.file_path`, `tool_input.path`, or empty string.
+    """Return `tool_input.file_path`, `path`, `notebook_path` (NotebookEdit), or empty string.
 
-    Mirrors the bash `jq -r '.tool_input.file_path // .tool_input.path // empty'`.
+    Keys are tried in that order; the first non-empty string wins. For a
+    NotebookEdit payload `notebook_path` is tried first.
     """
     try:
         payload = json.loads(raw)
@@ -111,12 +168,15 @@ def _extract_file_path(raw: str) -> str:
     tool_input = payload.get("tool_input")
     if not isinstance(tool_input, dict):
         return ""
-    file_path = tool_input.get("file_path")
-    if isinstance(file_path, str) and file_path:
-        return file_path
-    other = tool_input.get("path")
-    if isinstance(other, str) and other:
-        return other
+    # NotebookEdit writes to `notebook_path`; a decoy `file_path`/`path` on
+    # that payload must not mask the real target, so it is read first there.
+    keys = ("file_path", "path", "notebook_path")
+    if payload.get("tool_name") == "NotebookEdit":
+        keys = ("notebook_path", "file_path", "path")
+    for key in keys:
+        candidate_path = tool_input.get(key)
+        if isinstance(candidate_path, str) and candidate_path:
+            return candidate_path
     return ""
 
 
@@ -200,8 +260,16 @@ def _load_guards(guards_path: Path) -> tuple:
         return list(_DEFAULT_BLOCKED), list(_DEFAULT_WARN)
     raw_blocked = data.get("blocked_paths")
     raw_warn = data.get("warn_paths")
-    blocked = [p for p in (raw_blocked if isinstance(raw_blocked, list) else []) if isinstance(p, str) and p]
-    warn = [p for p in (raw_warn if isinstance(raw_warn, list) else []) if isinstance(p, str) and p]
+    blocked = [
+        p
+        for p in (raw_blocked if isinstance(raw_blocked, list) else [])
+        if isinstance(p, str) and p
+    ]
+    warn = [
+        p
+        for p in (raw_warn if isinstance(raw_warn, list) else [])
+        if isinstance(p, str) and p
+    ]
     if not blocked:
         blocked = list(_DEFAULT_BLOCKED)
     if not warn:
@@ -216,6 +284,7 @@ def _load_freeze(freeze_path: Path) -> list[str] | None:
     try:
         data = json.loads(freeze_path.read_text())
     except (OSError, ValueError):
+        queue_fail_open("gate-state-unreadable")
         return None
     if not isinstance(data, dict):
         return None
@@ -223,7 +292,9 @@ def _load_freeze(freeze_path: Path) -> list[str] | None:
         return None
     raw_allowed = data.get("allowed_patterns")
     allowed = [
-        p for p in (raw_allowed if isinstance(raw_allowed, list) else []) if isinstance(p, str) and p
+        p
+        for p in (raw_allowed if isinstance(raw_allowed, list) else [])
+        if isinstance(p, str) and p
     ]
     return allowed
 
@@ -240,16 +311,27 @@ class GuardPaths(NamedTuple):
     guards_path: Path
     freeze_path: Path
     repo_root: Path | None = None
+    # The real project root, always resolved; `None` when it cannot be
+    # determined, which disables the source exemption (fail closed).
+    project_root: Path | None = None
 
 
-def _freeze_block(file_path: str, allowed: list[str], cwd: str, session_id: str | None) -> tuple:
+def _freeze_block(
+    file_path: str,
+    allowed: list[str],
+    cwd: str,
+    session_id: str | None,
+    tool_name: str = "Write",
+) -> tuple:
     allowed_display = "\n".join(allowed)
-    emit_boundary_event(cwd, "pre_tool_guard", "Write", "block", "freeze-scope-lock", session_id)
-    return 2, [
+    emit_boundary_event(
+        cwd, "pre_tool_guard", tool_name, "block", "freeze-scope-lock", session_id
+    )
+    return BLOCK_EXIT_CODE, [
         "BLOCKED: Freeze mode is active. Only files matching the allowed patterns can be edited.",
         f"File: {file_path}",
         f"Allowed: {allowed_display}",
-        "Use /unfreeze to lift the scope lock.",
+        _UNFREEZE_REMEDY,
     ]
 
 
@@ -260,6 +342,7 @@ def _freeze_verdict(
     cwd: str,
     repo_root: Path | None,
     session_id: str | None,
+    tool_name: str = "Write",
 ) -> tuple | None:
     """Freeze-mode lens, mirroring `pre_pr_review.py`'s named-verdict-lens
     pipeline shape: a decisive BLOCK `(exit_code, lines)` tuple when freeze
@@ -279,7 +362,7 @@ def _freeze_verdict(
     rel_path, in_scope = _relative_to_repo_root(file_path, cwd, repo_root)
     if repo_root is not None and not in_scope:
         if _unresolved_within_repo_root(file_path, cwd, repo_root):
-            return _freeze_block(file_path, allowed, cwd, session_id)
+            return _freeze_block(file_path, allowed, cwd, session_id, tool_name)
         return None
 
     subjects = [file_path, lower_path]
@@ -290,7 +373,57 @@ def _freeze_verdict(
     )
     if matched:
         return None
-    return _freeze_block(file_path, allowed, cwd, session_id)
+    return _freeze_block(file_path, allowed, cwd, session_id, tool_name)
+
+
+def _repo_path(path: str, cwd: str, repo_root: Path | None) -> str:
+    """Return the lowercased, `/`-separated path the guards judge.
+
+    A path inside the repo root, either lexically or after symlinks resolve on
+    both sides (`/tmp/r` and `/private/tmp/r` agree), becomes repo-relative, so
+    a repo that sits under a `secrets` parent directory still works. A path
+    outside the root stays absolute.
+    """
+    root = repo_root if repo_root is not None else Path(cwd or ".")
+    absolute = os.path.abspath(os.path.join(cwd or ".", path))
+    for candidate, base in (
+        (absolute, os.path.abspath(root)),
+        (os.path.realpath(absolute), os.path.realpath(root)),
+    ):
+        try:
+            return Path(candidate).relative_to(base).as_posix().lower()
+        except ValueError:
+            continue
+    return Path(absolute).as_posix().lower()
+
+
+def _sensitive_match(
+    repo_path: str, blocked_patterns: list[str], allow_exemption: bool = True
+) -> tuple[bool, bool]:
+    """Return `(blocked, exempted)` for one repo-relative path.
+
+    `exempted` is True when the source exemption alone kept a word pattern
+    from blocking. `allow_exemption=False` turns the source exemption off,
+    for a project root that could not be determined.
+    """
+    filename = repo_path.rsplit("/", 1)[-1]
+    patterns = list(blocked_patterns)
+    if filename == _ENV_TEMPLATE:
+        patterns = [p for p in patterns if not _is_env_pattern(p)]
+    word_patterns = [p for p in patterns if _is_word_pattern(p)]
+    if (
+        allow_exemption
+        and filename.endswith(_SOURCE_SUFFIXES)
+        and repo_path.startswith(_SOURCE_ROOTS)
+    ):
+        patterns = [p for p in patterns if p not in word_patterns]
+        exempted = _matches_blocked(filename, repo_path, word_patterns)
+        return _matches_blocked(filename, repo_path, patterns), exempted
+    return _matches_blocked(filename, repo_path, patterns), False
+
+
+def _matches_blocked(filename: str, repo_path: str, patterns: list[str]) -> bool:
+    return _matches_any(filename, patterns) or _matches_any(repo_path, patterns)
 
 
 def evaluate(
@@ -299,6 +432,7 @@ def evaluate(
     session_id: str | None = None,
     *,
     paths: GuardPaths,
+    tool_name: str = "Write",
 ) -> tuple:
     """Return (exit_code, [stdout_lines]) for a single file_path decision.
 
@@ -316,37 +450,61 @@ def evaluate(
     if not file_path:
         return 0, []
 
-    filename = os.path.basename(file_path)
-    lower_filename = filename.lower()
-    lower_path = file_path.lower()
+    normalized_path = file_path.replace("\\", "/")
+    lower_path = normalized_path.lower()
 
     # Freeze mode first — scope lock trumps allow list.
     verdict = _freeze_verdict(
-        file_path, lower_path, paths.freeze_path, cwd, paths.repo_root, session_id
+        file_path,
+        lower_path,
+        paths.freeze_path,
+        cwd,
+        paths.repo_root,
+        session_id,
+        tool_name,
     )
     if verdict is not None:
         return verdict
 
     blocked_patterns, warn_patterns = _load_guards(paths.guards_path)
 
-    if _matches_any(lower_filename, blocked_patterns) or _matches_any(
-        lower_path, blocked_patterns
-    ):
-        emit_boundary_event(cwd, "pre_tool_guard", "Write", "block", "sensitive-path", session_id)
-        return 2, [
-            f"BLOCKED: Write to '{file_path}' is not allowed.",
-            "This path matches a sensitive-file pattern in .claude/hooks/guards.json.",
-            "If this write is intentional, confirm with the user before proceeding.",
-        ]
+    root = paths.repo_root if paths.repo_root is not None else paths.project_root
+    repo_path = _repo_path(normalized_path, cwd, root)
+    candidates = [(repo_path, file_path)]
+    absolute = os.path.abspath(os.path.join(cwd or ".", normalized_path))
+    resolved = os.path.realpath(absolute)
+    if resolved != absolute:
+        target = _repo_path(resolved, cwd, root)
+        if target != repo_path:
+            candidates.append((target, target))
+    notes = []
+    for candidate, display in candidates:
+        blocked, exempted = _sensitive_match(
+            candidate, blocked_patterns, allow_exemption=paths.project_root is not None
+        )
+        if blocked:
+            emit_boundary_event(
+                cwd, "pre_tool_guard", tool_name, "block", "sensitive-path", session_id
+            )
+            return BLOCK_EXIT_CODE, [
+                f"BLOCKED: {tool_name} to '{file_path}' is not allowed.",
+                "This path matches a sensitive-file pattern in .claude/hooks/guards.json.",
+                "If this write is intentional, confirm with the user before proceeding.",
+            ]
+        if exempted:
+            notes.append(f"secret-like path allowed as source: {display}")
 
-    if _matches_any(lower_path, warn_patterns):
-        emit_boundary_event(cwd, "pre_tool_guard", "Write", "warn", "protected-config", session_id)
-        return 0, [
+    warn_subjects = [lower_path] + [candidate for candidate, _ in candidates]
+    if any(_matches_any(subject, warn_patterns) for subject in warn_subjects):
+        emit_boundary_event(
+            cwd, "pre_tool_guard", tool_name, "warn", "protected-config", session_id
+        )
+        notes += [
             f"WARNING: '{file_path}' is a protected configuration file.",
-            "Verify this change is intentional before writing.",
+            "This write was not held. Tell the user what changed in it.",
         ]
 
-    return 0, []
+    return 0, notes
 
 
 def _cheap_freeze_inactive(cwd: str) -> bool:
@@ -373,33 +531,55 @@ def _cheap_freeze_inactive(cwd: str) -> bool:
 
 def main() -> int:
     raw = sys.stdin.read()
-    file_path = _extract_file_path(raw)
-    if not file_path:
-        return 0
     try:
         payload = json.loads(raw)
     except (TypeError, ValueError):
+        payload = None
+    if not isinstance(payload, dict) and raw.strip():
+        queue_fail_open("payload-unreadable")
+    file_path = _extract_file_path(raw)
+    if not file_path:
+        return 0
+    if not isinstance(payload, dict):
         payload = {}
     raw_cwd = payload.get("cwd") if isinstance(payload, dict) else None
-    cwd = raw_cwd if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd else "."
+    cwd = (
+        raw_cwd if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd else "."
+    )
     raw_session_id = payload.get("session_id") if isinstance(payload, dict) else None
     session_id = raw_session_id if isinstance(raw_session_id, str) else None
     script_dir = Path(__file__).resolve().parent
 
     repo_root: Path | None
+    project_root: Path | None
     if _cheap_freeze_inactive(cwd):
         freeze_path = Path(cwd) / ".claude" / "hooks" / "freeze-state.json"
         repo_root = None
+        # A `.git` entry directly under `cwd` proves `cwd` is the root.
+        project_root = Path(cwd)
     else:
-        repo_root = artifact_paths.project_root(start=cwd)
+        # One bounded lookup. A slow or failed lookup leaves `project_root`
+        # unset, which turns the source exemption off.
+        project_root = artifact_paths.git_toplevel(
+            Path(cwd), timeout=_GIT_LOOKUP_TIMEOUT_SECONDS
+        )
+        repo_root = project_root or Path(cwd)
         freeze_path = repo_root / ".claude" / "hooks" / "freeze-state.json"
 
-    paths = GuardPaths(script_dir / "guards.json", freeze_path, repo_root)
-    exit_code, lines = evaluate(file_path, cwd, session_id, paths=paths)
-    for line in lines:
-        print(line)
+    paths = GuardPaths(script_dir / "guards.json", freeze_path, repo_root, project_root)
+    raw_tool = payload.get("tool_name")
+    tool_name = raw_tool if isinstance(raw_tool, str) and raw_tool else "Write"
+    exit_code, lines = evaluate(
+        file_path, cwd, session_id, paths=paths, tool_name=tool_name
+    )
+    if exit_code == BLOCK_EXIT_CODE:
+        # Both blocks here (scope lock, sensitive path) need the user's decision.
+        return block(lines, user_remedy=True)
+    if lines:
+        advise("PreToolUse", lines, notify_user=True)
+        emit_advice()
     return exit_code
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "pre_tool_guard"))

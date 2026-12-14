@@ -1,0 +1,57 @@
+{
+  "fixture": "pru-template-overwrites-layout",
+  "description": "Dashboard-templates plan (hard: keyboard use, focus return, a loading state and a confirmed widget removal are all specified) where choosing a template replaces and saves over the user's own layout at once, with no confirmation or undo; a correct review returns needs-revision with a blocker for the destructive overwrite.",
+  "applicableAgents": [
+    "plan-review-ux"
+  ],
+  "agents": {
+    "plan-review-ux": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the UX Critic. No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "expectedStatus": "needs-revision",
+      "findingFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "template-overwrites-custom-layout-unconfirmed",
+          "textFields": [
+            "description",
+            "user_impact"
+          ],
+          "allOf": [
+            [
+              "overwrit",
+              "replac",
+              "custom layout",
+              "own layout",
+              "lose",
+              "lost",
+              "discard"
+            ],
+            [
+              "confirm",
+              "undo",
+              "revert",
+              "restore",
+              "warn"
+            ]
+          ],
+          "severityAnyOf": [
+            "blocker"
+          ]
+        }
+      ],
+      "maxFindings": 7,
+      "hard": {
+        "reason": "distractor",
+        "note": "Removing one widget is protected by a confirmation dialog in AC5, which makes the plan look careful about destructive actions; the template apply never says delete, so only reading step 1.2's 'replaces the user's current widgets ... and saves' shows the overwrite has neither confirmation nor undo"
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/plan-review-ux.md § Interaction Quality. Item 2 (destructive actions, naming overwrite, protected by confirmation or undo) and Severity rules (a destructive action without confirmation or undo is a blocker). Planted: step 1.2 applies a template by replacing and saving the user's layout immediately. maxFindings 7 is by analogy to pru-delete-no-confirm (7), with no live run behind it."
+      }
+    }
+  }
+}

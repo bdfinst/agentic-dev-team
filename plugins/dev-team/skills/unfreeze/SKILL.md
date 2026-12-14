@@ -1,9 +1,9 @@
 ---
 name: unfreeze
-description: >-
-  Lift the scope lock set by /freeze. All files become editable again.
+description: "Lift the scope lock set by /freeze. All files become editable again."
 user-invocable: true
 allowed-tools: Bash(rm *)
+disable-model-invocation: true
 ---
 
 # Unfreeze

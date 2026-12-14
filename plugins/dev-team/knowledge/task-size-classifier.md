@@ -20,8 +20,8 @@ plan yet exists), omit it and classify conservatively.
 |--------|---------------|
 | `files_changed` | `git diff --name-only HEAD` or the plan's slice file lists (deduplicated) |
 | `loc_delta` | `git diff --stat HEAD \| awk '/files? changed/ {print $4+$6}'` — net insertions + deletions |
-| `slice_count` | `plan-waves.sh` JSON `.slices \| length` — or 1 when no plan exists |
-| `wave_count` | `plan-waves.sh` JSON `.waves \| length` — or 1 when no plan exists |
+| `slice_count` | `scripts/plan_waves.py` JSON `.slices \| length` — or 1 when no plan exists |
+| `wave_count` | `scripts/plan_waves.py` JSON `.waves \| length` — or 1 when no plan exists |
 | `has_complex_step` | Any step in the plan with `**Complexity**: complex` |
 | `decision_axis_triggered` | Any high-reversal-cost axis in `knowledge/decision-defaults.md` raised by this task (checked during discovery) |
 | `single_module` | True when every changed file (from the plan's slice file lists, or `git diff --name-only HEAD`) lives in one module — a single top-level source directory/package plus its test mirror. False when files span modules or the file set is unknown. |

@@ -38,6 +38,7 @@ def _approx_tokens(text: str) -> int:
     `→`). Immaterial at current ceiling margins."""
     return len(text) // 4
 
+
 # Pre-split baseline was ~16,500 tokens (measured before Step 1.1). The plan's
 # placeholder ceiling — 30% of that baseline, ~4,950 tokens — would pass
 # trivially here: post-split SKILL.md measures ~2,973 tokens (11,894 chars),

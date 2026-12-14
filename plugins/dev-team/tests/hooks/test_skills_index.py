@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import sys
 from pathlib import Path
 
@@ -95,13 +96,20 @@ def test_main_silent_on_empty_stdin(monkeypatch, capsys):
     assert capsys.readouterr().err == ""
 
 
+def _delivered(stdout: str) -> str:
+    """The `additionalContext` of the one hook JSON object on stdout."""
+    output = json.loads(stdout)["hookSpecificOutput"]
+    assert output["hookEventName"] == "PostToolUse"
+    return output["additionalContext"]
+
+
 def _make_builder(tmp_path: Path, script: str) -> Path:
     path = tmp_path / "builder.sh"
     path.write_text(script)
     return path
 
 
-def test_main_reports_rebuild_on_success(monkeypatch, tmp_path, capsys):
+def test_main_is_silent_on_a_clean_rebuild(monkeypatch, tmp_path, capsys):
     builder = _make_builder(tmp_path, "#!/usr/bin/env bash\nexit 0\n")
     monkeypatch.setenv("SKILLS_INDEX_BUILDER", str(builder))
     _feed(
@@ -109,8 +117,8 @@ def test_main_reports_rebuild_on_success(monkeypatch, tmp_path, capsys):
         '{"tool_name":"Edit","tool_input":{"file_path":"plugins/dev-team/skills/foo/SKILL.md"}}',
     )
     assert skills_index.main() == 0
-    err = capsys.readouterr().err
-    assert err.strip() == "[skills-index] rebuilt"
+    captured = capsys.readouterr()
+    assert (captured.out, captured.err) == ("", "")
 
 
 def test_main_reports_first_stderr_line_on_failure(monkeypatch, tmp_path, capsys):
@@ -124,8 +132,11 @@ def test_main_reports_first_stderr_line_on_failure(monkeypatch, tmp_path, capsys
         '{"tool_name":"Edit","tool_input":{"file_path":"plugins/dev-team/skills/foo/SKILL.md"}}',
     )
     assert skills_index.main() == 0
-    err = capsys.readouterr().err.strip().splitlines()
-    assert err == ["[skills-index] rebuild failed: first line reason"]
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert (
+        _delivered(captured.out) == "[skills-index] rebuild failed: first line reason"
+    )
 
 
 def test_main_missing_builder_fails_open(monkeypatch, tmp_path, capsys):
@@ -135,7 +146,8 @@ def test_main_missing_builder_fails_open(monkeypatch, tmp_path, capsys):
         '{"tool_name":"Edit","tool_input":{"file_path":"plugins/dev-team/skills/foo/SKILL.md"}}',
     )
     assert skills_index.main() == 0
-    err = capsys.readouterr().err
+    captured = capsys.readouterr()
+    assert captured.err == ""
     # bash `bash <missing>` produces "No such file or directory" on first stderr line;
     # we surface it via the same reporting path.
-    assert err.startswith("[skills-index] rebuild failed:")
+    assert _delivered(captured.out).startswith("[skills-index] rebuild failed:")

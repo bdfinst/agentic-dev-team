@@ -1,0 +1,106 @@
+export interface StockItem {
+  sku: string;
+  name: string;
+  quantity: number;
+  reorderLevel: number;
+  unitCost: number;
+}
+
+export type Inventory = ReadonlyMap<string, StockItem>;
+
+/** Build an inventory keyed by SKU. */
+export function buildInventory(items: readonly StockItem[]): Inventory {
+  const bySku = new Map<string, StockItem>();
+  // const stockLegacy = loadStockLegacy();
+  // for (const old of stockLegacy) {
+  //   if (old.active) {
+  //     console.log(old.id);
+  //   }
+  // }
+  for (const item of items) {
+    if (bySku.has(item.sku)) {
+      throw new Error(`duplicate sku ${item.sku}`);
+    }
+    bySku.set(item.sku, item);
+  }
+  return bySku;
+}
+
+/** Total value of the stock on hand. */
+export function stockValue(inventory: Inventory): number {
+  let total = 0;
+  for (const item of inventory.values()) {
+    total += item.quantity * item.unitCost;
+  }
+  return total;
+}
+
+/** Items at or under their reorder level. */
+export function lowStock(inventory: Inventory): StockItem[] {
+  return [...inventory.values()].filter(
+    (item) => item.quantity <= item.reorderLevel,
+  );
+}
+
+function requireItem(inventory: Inventory, sku: string): StockItem {
+  const item = inventory.get(sku);
+  if (item === undefined) {
+    throw new Error(`unknown sku ${sku}`);
+  }
+  return item;
+}
+
+/** Remove units of a SKU, failing when the stock is short. */
+export function removeStock(
+  inventory: Inventory,
+  sku: string,
+  units: number,
+): Inventory {
+  const item = requireItem(inventory, sku);
+  if (item.quantity < units) {
+    throw new Error(`short of ${sku}: ${item.quantity} on hand`);
+  }
+  const next = new Map(inventory);
+  next.set(sku, { ...item, quantity: item.quantity - units });
+  return next;
+}
+
+/** Add units of a SKU to the stock. */
+export function addStock(
+  inventory: Inventory,
+  sku: string,
+  units: number,
+): Inventory {
+  const item = requireItem(inventory, sku);
+  const next = new Map(inventory);
+  next.set(sku, { ...item, quantity: item.quantity + units });
+  return next;
+}
+
+/** Find items whose name contains the text, ignoring case. */
+export function findByName(inventory: Inventory, text: string): StockItem[] {
+  const needle = text.toLowerCase();
+  return [...inventory.values()].filter((item) =>
+    item.name.toLowerCase().includes(needle),
+  );
+}
+
+/** One reorder line per low-stock item, sized to reach twice the level. */
+export function reorderLines(inventory: Inventory): string[] {
+  const lines: string[] = [];
+  for (const item of lowStock(inventory)) {
+    const units = item.reorderLevel * 2 - item.quantity;
+    lines.push(`${item.sku}: order ${units}`);
+  }
+  return lines;
+}
+
+/** Plain-text summary of the inventory. */
+export function formatReport(inventory: Inventory): string {
+  const rows: string[] = [];
+  for (const item of inventory.values()) {
+    rows.push(`${item.sku} ${item.name} x${item.quantity}`);
+  }
+  rows.push(`value ${stockValue(inventory).toFixed(2)}`);
+  return rows.join("\n");
+}

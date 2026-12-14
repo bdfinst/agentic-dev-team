@@ -47,7 +47,11 @@ def test_load_stream_parses_each_line(tmp_path: Path) -> None:
     _write_jsonl(
         log,
         [
-            {"ts": "2026-01-01T00:00:00Z", "hook": "destructive_guard", "decision": "block"},
+            {
+                "ts": "2026-01-01T00:00:00Z",
+                "hook": "destructive_guard",
+                "decision": "block",
+            },
             {"ts": "2026-01-01T00:01:00Z", "hook": "verify_guard", "decision": "warn"},
         ],
     )
@@ -61,12 +65,7 @@ def test_load_stream_skips_malformed_lines(tmp_path: Path) -> None:
     log = tmp_path / "metrics" / "stream.jsonl"
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text(
-        '{"a": 1}\n'
-        "not json at all\n"
-        '{"a": 2}\n'
-        "\n"
-        '"just a string"\n'
-        "42\n",
+        '{"a": 1}\nnot json at all\n{"a": 2}\n\n"just a string"\n42\n',
         encoding="utf-8",
     )
     entries = list(metrics_query.load_stream(log))
@@ -162,13 +161,19 @@ def test_filter_entries_composes_all_filters_with_and() -> None:
 def test_type_fallback_tries_event_before_hook() -> None:
     entries = [{"event": "gate", "hook": "should-not-match"}]
     assert list(metrics_query.filter_entries(entries, event_type="gate")) == entries
-    assert list(metrics_query.filter_entries(entries, event_type="should-not-match")) == []
+    assert (
+        list(metrics_query.filter_entries(entries, event_type="should-not-match")) == []
+    )
 
 
 def test_type_fallback_uses_hook_when_event_absent() -> None:
     entries = [{"hook": "mutation-testing-smoke-gate"}]
     assert (
-        list(metrics_query.filter_entries(entries, event_type="mutation-testing-smoke-gate"))
+        list(
+            metrics_query.filter_entries(
+                entries, event_type="mutation-testing-smoke-gate"
+            )
+        )
         == entries
     )
 
@@ -181,7 +186,10 @@ def test_type_fallback_uses_workflow_when_others_absent() -> None:
 def test_gate_outcome_fallback_tries_decision_before_outcome() -> None:
     entries = [{"decision": "block", "outcome": "should-not-match"}]
     assert list(metrics_query.filter_entries(entries, gate_outcome="block")) == entries
-    assert list(metrics_query.filter_entries(entries, gate_outcome="should-not-match")) == []
+    assert (
+        list(metrics_query.filter_entries(entries, gate_outcome="should-not-match"))
+        == []
+    )
 
 
 def test_gate_outcome_fallback_uses_outcome_when_decision_absent() -> None:
@@ -204,7 +212,11 @@ def test_filter_entries_until_omitted_behaves_exactly_as_before() -> None:
     assert list(metrics_query.filter_entries(_SAMPLE)) == _SAMPLE
     assert list(
         metrics_query.filter_entries(_SAMPLE, event_type="destructive_guard")
-    ) == list(metrics_query.filter_entries(_SAMPLE, event_type="destructive_guard", until=None))
+    ) == list(
+        metrics_query.filter_entries(
+            _SAMPLE, event_type="destructive_guard", until=None
+        )
+    )
 
 
 def test_filter_entries_since_and_until_compose_as_a_window() -> None:
@@ -283,7 +295,9 @@ def test_cli_query_filters_by_type_and_session(tmp_path: Path) -> None:
     lines = [ln for ln in result.stdout.splitlines() if ln.strip()]
     assert len(lines) == 2
     parsed = [json.loads(ln) for ln in lines]
-    assert all(e["hook"] == "destructive_guard" and e["session_id"] == "sess-a" for e in parsed)
+    assert all(
+        e["hook"] == "destructive_guard" and e["session_id"] == "sess-a" for e in parsed
+    )
 
 
 def test_cli_facet_mode_prints_value_count_pairs(tmp_path: Path) -> None:

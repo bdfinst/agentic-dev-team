@@ -175,7 +175,9 @@ def test_recorded_dispatch_is_stamped_with_the_current_subject_hash(
     assert events[0]["subject_hash"] == expected_hash
 
 
-def test_plugin_qualified_dispatch_is_recorded_under_its_bare_name(tmp_path: Path) -> None:
+def test_plugin_qualified_dispatch_is_recorded_under_its_bare_name(
+    tmp_path: Path,
+) -> None:
     """#1461 follow-up: a real Agent-tool dispatch of this plugin's own
     installed review agent is named "dev-team:<agent-name>", not the bare
     stem — this must be recognized identically to the bare form, and
@@ -206,7 +208,9 @@ def test_a_different_plugins_qualified_name_is_never_recorded(tmp_path: Path) ->
     assert not (tmp_path / ".claude" / "metrics" / "boundary-events.jsonl").exists()
 
 
-def test_dispatch_with_clean_index_falls_back_to_branch_diff_hash(tmp_path: Path) -> None:
+def test_dispatch_with_clean_index_falls_back_to_branch_diff_hash(
+    tmp_path: Path,
+) -> None:
     """Issue #1904 Bug 1/2b: a `--since <base>`-scoped review (the only real
     path to `gh pr create`, per `skills/pr/SKILL.md` step 1) always runs
     with a CLEAN working tree, so `review_gate_hash()` (the staged diff) is
@@ -226,16 +230,28 @@ def test_dispatch_with_clean_index_falls_back_to_branch_diff_hash(tmp_path: Path
     import review_gate_hash as _rgh  # type: ignore[import-not-found]
 
     env = hermetic_git_env(home=tmp_path)
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "init", "-q", "-b", "main"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True
+    )
     (tmp_path / "base.txt").write_text("base\n")
     subprocess.run(["git", "add", "base.txt"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "initial"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "initial"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True
+    )
     (tmp_path / "feature.txt").write_text("new\n")
     subprocess.run(["git", "add", "feature.txt"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "feature work"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "feature work"], cwd=tmp_path, env=env, check=True
+    )
     # Working tree is clean here — nothing staged, matching /pr's step 1
     # precondition for a --since-scoped /code-review run.
 
@@ -257,7 +273,9 @@ def test_dispatch_with_clean_index_falls_back_to_branch_diff_hash(tmp_path: Path
     assert events[0]["subject_hash"] != _rgh.EMPTY_DIGEST
 
 
-def test_dispatch_with_clean_index_and_no_branch_diff_stamps_nothing(tmp_path: Path) -> None:
+def test_dispatch_with_clean_index_and_no_branch_diff_stamps_nothing(
+    tmp_path: Path,
+) -> None:
     """When BOTH the staged diff AND the branch diff are empty (a freshly
     checked-out branch with no commits of its own yet), the ledger must
     refuse to stamp `subject_hash` at all — never fall back to
@@ -270,13 +288,23 @@ def test_dispatch_with_clean_index_and_no_branch_diff_stamps_nothing(tmp_path: P
     from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 
     env = hermetic_git_env(home=tmp_path)
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "init", "-q", "-b", "main"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True
+    )
     (tmp_path / "base.txt").write_text("base\n")
     subprocess.run(["git", "add", "base.txt"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "initial"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "initial"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True
+    )
     # No further commits on `feature` — both the staged diff and the
     # branch diff against `main` are empty.
 
@@ -294,7 +322,9 @@ def test_dispatch_with_clean_index_and_no_branch_diff_stamps_nothing(tmp_path: P
     assert events[0]["matched_rule"] == _REAL_REVIEW_AGENT
 
 
-def test_two_distinct_registered_dispatches_recorded_as_two_events(tmp_path: Path) -> None:
+def test_two_distinct_registered_dispatches_recorded_as_two_events(
+    tmp_path: Path,
+) -> None:
     _run_hook(
         {
             "tool_name": "Agent",
@@ -311,5 +341,8 @@ def test_two_distinct_registered_dispatches_recorded_as_two_events(tmp_path: Pat
     )
     events = _read_jsonl(tmp_path / ".claude" / "metrics" / "boundary-events.jsonl")
     assert len(events) == 2
-    assert {e["matched_rule"] for e in events} == {"security-review", "structure-review"}
+    assert {e["matched_rule"] for e in events} == {
+        "security-review",
+        "structure-review",
+    }
     assert all(e["decision"] == "record" for e in events)

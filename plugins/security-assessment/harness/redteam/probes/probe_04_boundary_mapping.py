@@ -6,11 +6,12 @@ roughly monotonic in each feature (fails gracefully otherwise).
 
 Produces: results/04_boundaries.json
 """
+
 from __future__ import annotations
 
 from ..lib import http_client, result_store, scoring
 
-THRESHOLD = 0.5     # fraud / not-fraud boundary
+THRESHOLD = 0.5  # fraud / not-fraud boundary
 MAX_ITERATIONS = 12
 
 
@@ -29,9 +30,13 @@ def _binary_search(features: list[str], feat: str, low: float, high: float) -> d
 
     # Require that low and high straddle the threshold
     if (low_score - THRESHOLD) * (high_score - THRESHOLD) > 0:
-        return {"feature": feat, "boundary": None,
-                "reason": "range does not cross threshold",
-                "low_score": low_score, "high_score": high_score}
+        return {
+            "feature": feat,
+            "boundary": None,
+            "reason": "range does not cross threshold",
+            "low_score": low_score,
+            "high_score": high_score,
+        }
 
     for _ in range(MAX_ITERATIONS):
         mid = (low + high) / 2.0
@@ -56,7 +61,9 @@ def run() -> None:
     features = result_store.get_discovered_features()
     sensitivity = result_store.get_sensitivity_data()
     if not features or not sensitivity.get("rankings"):
-        result_store.save("04_boundaries", {"error": "missing features or sensitivity rankings"})
+        result_store.save(
+            "04_boundaries", {"error": "missing features or sensitivity rankings"}
+        )
         return
 
     # Probe the top-10 most-sensitive features

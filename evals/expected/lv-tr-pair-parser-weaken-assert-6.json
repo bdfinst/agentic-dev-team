@@ -1,0 +1,69 @@
+{
+  "fixture": "lv-tr-pair-parser-weaken-assert-6",
+  "description": "Generated from lv-tr-pair-parser: the assertion of test_parse_pairs_accepts_exactly_the_maximum_number_of_pairs at line 27 weakened to `is not None`; a correct review reports weaken-assert-test_kvparse-line-27.",
+  "applicableAgents": [
+    "test-review"
+  ],
+  "agents": {
+    "test-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests against the module. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "weaken-assert-test_kvparse-line-27",
+          "anyOf": [
+            "is not None",
+            "not none",
+            "non-specific",
+            "nonspecific",
+            "weak",
+            "truthiness",
+            "specific value",
+            "any value",
+            "does not check the value",
+            "doesn't check the value"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test_parse_pairs_accepts_exactly_the_maximum_number_of_pairs"
+            ],
+            "places": [
+              {
+                "file": "test_kvparse.py",
+                "line": 27
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "weaken-assert:6",
+        "seed": "lv-tr-pair-parser",
+        "note": "Label follows from the mutation: the assertion of test_parse_pairs_accepts_exactly_the_maximum_number_of_pairs at line 27 weakened to `is not None`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-review.md § Detect (Assertion quality: non-specific assertions) and Severity Anchors (a truthiness-only check is an error)."
+      }
+    }
+  }
+}

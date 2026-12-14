@@ -25,9 +25,11 @@ Pre-registration (from experiment spec):
   test-after-refactor: test-after-refactor dominance (EDGE ≥ test-after, blast ≈ tdd-refactor,
          cost < tdd-refactor) — all three must hold
 """
+
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -41,6 +43,7 @@ from statistics import mean, stdev
 
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
+
 
 from run_integration_eval import (
     extract_golden_repo,
@@ -174,9 +177,12 @@ CHANGE_PROMPTS = {
 # Second-run cells add test-after-refactor (both clarities) + ship (vague only).
 # Use --run=first, --run=second, or --run=all to select.
 _FIRST_RUN = [
-    ("tdd-refactor", "clear"), ("test-after", "clear"),
-    ("tdd-refactor", "vague"), ("tdd-no-refactor", "vague"),
-    ("test-after", "vague"), ("bduf", "vague"),
+    ("tdd-refactor", "clear"),
+    ("test-after", "clear"),
+    ("tdd-refactor", "vague"),
+    ("tdd-no-refactor", "vague"),
+    ("test-after", "vague"),
+    ("bduf", "vague"),
 ]
 _SECOND_RUN = [
     ("test-after-refactor", "clear"),
@@ -185,11 +191,19 @@ _SECOND_RUN = [
 ]
 
 CLARITY_PAIRS = {
-    "clear": [("tdd-refactor", "clear"), ("test-after", "clear"),
-              ("test-after-refactor", "clear")],
-    "vague": [("tdd-refactor", "vague"), ("tdd-no-refactor", "vague"),
-              ("test-after", "vague"), ("test-after-refactor", "vague"),
-              ("bduf", "vague"), ("ship", "vague")],
+    "clear": [
+        ("tdd-refactor", "clear"),
+        ("test-after", "clear"),
+        ("test-after-refactor", "clear"),
+    ],
+    "vague": [
+        ("tdd-refactor", "vague"),
+        ("tdd-no-refactor", "vague"),
+        ("test-after", "vague"),
+        ("test-after-refactor", "vague"),
+        ("bduf", "vague"),
+        ("ship", "vague"),
+    ],
     "both": _FIRST_RUN + _SECOND_RUN,
     "first": _FIRST_RUN,
     "second": _SECOND_RUN,
@@ -202,14 +216,27 @@ def _utc() -> str:
 
 # ── git utilities ─────────────────────────────────────────────────────────────
 
+
 def _git_commit_all(workdir: Path, message: str) -> str | None:
     """Commit all current files and return the commit sha, or None on failure."""
     quiet = {"cwd": str(workdir), "capture_output": True, "text": True}
     try:
         subprocess.run(["git", "add", "-A"], **quiet, check=True)
         subprocess.run(
-            ["git", "-c", "user.email=exp@dev-team", "-c", "user.name=exp",
-             "commit", "-m", message, "--allow-empty"], **quiet, check=True)
+            [
+                "git",
+                "-c",
+                "user.email=exp@dev-team",
+                "-c",
+                "user.name=exp",
+                "commit",
+                "-m",
+                message,
+                "--allow-empty",
+            ],
+            **quiet,
+            check=True,
+        )
         r = subprocess.run(["git", "rev-parse", "HEAD"], **quiet, check=True)
         return r.stdout.strip()
     except subprocess.CalledProcessError:
@@ -218,14 +245,22 @@ def _git_commit_all(workdir: Path, message: str) -> str | None:
 
 def measure_blast_radius(workdir: Path, from_sha: str | None) -> dict:
     """Measure structural change between from_sha and HEAD."""
-    out = {"files_changed": None, "lines_added": None, "lines_deleted": None,
-           "api_churn": None}
+    out = {
+        "files_changed": None,
+        "lines_added": None,
+        "lines_deleted": None,
+        "api_churn": None,
+    }
     if from_sha is None:
         return out
     try:
         stat = subprocess.run(
             ["git", "diff", "--stat", from_sha, "HEAD"],
-            cwd=str(workdir), capture_output=True, text=True, check=False)
+            cwd=str(workdir),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
         lines = stat.stdout.strip().split("\n")
         # last line: "N files changed, X insertions(+), Y deletions(-)"
         if lines:
@@ -239,9 +274,16 @@ def measure_blast_radius(workdir: Path, from_sha: str | None) -> dict:
         # Detect public-API churn: check for def/class changes in non-test modules
         name_re = subprocess.run(
             ["git", "diff", from_sha, "HEAD", "--", "*.py"],
-            cwd=str(workdir), capture_output=True, text=True, check=False)
-        api_lines = [line for line in name_re.stdout.split("\n")
-                     if line.startswith(("+def ", "-def ", "+class ", "-class "))]
+            cwd=str(workdir),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        api_lines = [
+            line
+            for line in name_re.stdout.split("\n")
+            if line.startswith(("+def ", "-def ", "+class ", "-class "))
+        ]
         out["api_churn"] = len(api_lines)
     except (subprocess.CalledProcessError, OSError, ValueError):
         pass
@@ -249,6 +291,7 @@ def measure_blast_radius(workdir: Path, from_sha: str | None) -> dict:
 
 
 # ── radon metrics ─────────────────────────────────────────────────────────────
+
 
 def measure_radon(workdir: Path, prod: list[Path]) -> dict:
     """Compute radon cc (avg cyclomatic complexity) and mi (maintainability index)."""
@@ -259,16 +302,24 @@ def measure_radon(workdir: Path, prod: list[Path]) -> dict:
     mi_scores: list[float] = []
     for p in prod:
         try:
-            r = subprocess.run(["radon", "cc", "-s", "-a", str(p)],
-                               capture_output=True, text=True, cwd=str(workdir),
-                               check=False)
+            r = subprocess.run(
+                ["radon", "cc", "-s", "-a", str(p)],
+                capture_output=True,
+                text=True,
+                cwd=str(workdir),
+                check=False,
+            )
             for line in r.stdout.split("\n"):
                 m = re.search(r"Average complexity: [A-F] \((\d+\.\d+)\)", line)
                 if m:
                     cc_scores.append(float(m.group(1)))
-            r2 = subprocess.run(["radon", "mi", "-s", str(p)],
-                                capture_output=True, text=True, cwd=str(workdir),
-                                check=False)
+            r2 = subprocess.run(
+                ["radon", "mi", "-s", str(p)],
+                capture_output=True,
+                text=True,
+                cwd=str(workdir),
+                check=False,
+            )
             for line in r2.stdout.split("\n"):
                 m2 = re.search(r"\((\d+\.\d+)\)", line)
                 if m2:
@@ -285,6 +336,7 @@ def measure_radon(workdir: Path, prod: list[Path]) -> dict:
 
 def _test_code_ratio(workdir: Path, prod: list[Path], tests: list[Path]) -> dict:
     """Count non-blank, non-comment lines in prod vs test files."""
+
     def _loc(paths: list[Path]) -> int:
         total = 0
         for p in paths:
@@ -315,20 +367,22 @@ def _collect_code(workdir: Path, prod: list[Path], tests: list[Path]) -> str:
     """Concatenate production and test code for review."""
     parts: list[str] = []
     for p in prod[:4]:  # cap to avoid huge prompts
-        try:
+        with contextlib.suppress(OSError):
             parts.append(f"# --- {p.name} ---\n{p.read_text()}")
-        except OSError:
-            pass
     for p in tests[:2]:
-        try:
+        with contextlib.suppress(OSError):
             parts.append(f"# --- {p.name} (tests) ---\n{p.read_text()}")
-        except OSError:
-            pass
     return "\n\n".join(parts)[:12000]  # hard-cap at ~12k chars
 
 
-def multi_rater_review(workdir: Path, prod: list[Path], tests: list[Path],
-                       model: str, env: dict, k: int = REVIEW_PASSES) -> dict:
+def multi_rater_review(
+    workdir: Path,
+    prod: list[Path],
+    tests: list[Path],
+    model: str,
+    env: dict,
+    k: int = REVIEW_PASSES,
+) -> dict:
     """Run K review passes and return mean±stdev scores per dimension."""
     code = _collect_code(workdir, prod, tests)
     if not code.strip():
@@ -339,10 +393,23 @@ def multi_rater_review(workdir: Path, prod: list[Path], tests: list[Path],
         try:
             skip_flag = [] if os.getuid() == 0 else ["--dangerously-skip-permissions"]
             r = subprocess.run(
-                ["claude", "-p", prompt, "--model", model,
-                 "--output-format", "json", *skip_flag],
-                cwd=str(workdir), env=env, capture_output=True, text=True, timeout=120,
-                check=False)
+                [
+                    "claude",
+                    "-p",
+                    prompt,
+                    "--model",
+                    model,
+                    "--output-format",
+                    "json",
+                    *skip_flag,
+                ],
+                cwd=str(workdir),
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
             d = json.loads(r.stdout)
             result_text = d.get("result", "")
             m = re.search(r"\{[^}]+\}", result_text, re.DOTALL)
@@ -350,8 +417,13 @@ def multi_rater_review(workdir: Path, prod: list[Path], tests: list[Path],
                 scores = json.loads(m.group())
                 for k_name, v in scores.items():
                     all_scores.setdefault(k_name, []).append(float(v))
-        except (json.JSONDecodeError, subprocess.TimeoutExpired,
-                ValueError, OSError, AttributeError):
+        except (
+            json.JSONDecodeError,
+            subprocess.TimeoutExpired,
+            ValueError,
+            OSError,
+            AttributeError,
+        ):
             pass
     summary: dict = {}
     for dim, vals in all_scores.items():
@@ -365,10 +437,20 @@ def multi_rater_review(workdir: Path, prod: list[Path], tests: list[Path],
 
 # ── stage runner ──────────────────────────────────────────────────────────────
 
-def run_stage0(stem: str, arm: str, clarity: str, trial: int,
-               espec: dict, fixture_dir: Path, run_root: Path,
-               model: str, skip_dispatch: bool, capture: bool,
-               plugin_template: Path | None = None) -> tuple[dict, Path | None]:
+
+def run_stage0(
+    stem: str,
+    arm: str,
+    clarity: str,
+    trial: int,
+    espec: dict,
+    fixture_dir: Path,
+    run_root: Path,
+    model: str,
+    skip_dispatch: bool,
+    capture: bool,
+    plugin_template: Path | None = None,
+) -> tuple[dict, Path | None]:
     """Build stage: dispatch then grade CORE and EDGE separately."""
     cell_id = f"{stem}__{arm}__{clarity}__t{trial}__stage0"
     tpl = plugin_template if arm in PLUGIN_ARMS else None
@@ -407,28 +489,53 @@ def run_stage0(stem: str, arm: str, clarity: str, trial: int,
     edge_results = run_commands(workdir, espec.get("edgeTestCommands", []))
 
     row = {
-        "ts": _utc(), "task": stem, "arm": arm, "clarity": clarity,
-        "trial": trial, "stage": "stage0", "model": model,
-        "core_passed": all(r["exit_code"] == 0 for r in core_results) and bool(core_results),
-        "edge_passed": all(r["exit_code"] == 0 for r in edge_results) and bool(edge_results),
-        "core_results": core_results, "edge_results": edge_results,
-        "cost": cost, "agent_test_files": agent_tests,
-        "self_coverage": coverage, "mutation": mutation, "test_code_ratio": test_code_ratio,
-        "radon": radon, "contamination": contamination_flags(home, cost),
-        "_worktree": str(workdir), "_post_build_sha": post_build_sha,
+        "ts": _utc(),
+        "task": stem,
+        "arm": arm,
+        "clarity": clarity,
+        "trial": trial,
+        "stage": "stage0",
+        "model": model,
+        "core_passed": all(r["exit_code"] == 0 for r in core_results)
+        and bool(core_results),
+        "edge_passed": all(r["exit_code"] == 0 for r in edge_results)
+        and bool(edge_results),
+        "core_results": core_results,
+        "edge_results": edge_results,
+        "cost": cost,
+        "agent_test_files": agent_tests,
+        "self_coverage": coverage,
+        "mutation": mutation,
+        "test_code_ratio": test_code_ratio,
+        "radon": radon,
+        "contamination": contamination_flags(home, cost),
+        "_worktree": str(workdir),
+        "_post_build_sha": post_build_sha,
         "_prod_paths": [str(p) for p in prod],
         "_test_paths": [str(p) for p in tests],
     }
     return row, workdir
 
 
-def run_change_stage(stem: str, arm: str, clarity: str, trial: int,
-                     chain_idx: int, chain_spec: dict,
-                     espec: dict, fixture_dir: Path, run_root: Path,
-                     model: str, skip_dispatch: bool, capture: bool,
-                     seed_worktree: Path, prior_sha: str | None,
-                     is_last: bool, do_review: bool,
-                     plugin_template: Path | None = None) -> tuple[dict, Path, str | None]:
+def run_change_stage(
+    stem: str,
+    arm: str,
+    clarity: str,
+    trial: int,
+    chain_idx: int,
+    chain_spec: dict,
+    espec: dict,
+    fixture_dir: Path,
+    run_root: Path,
+    model: str,
+    skip_dispatch: bool,
+    capture: bool,
+    seed_worktree: Path,
+    prior_sha: str | None,
+    is_last: bool,
+    do_review: bool,
+    plugin_template: Path | None = None,
+) -> tuple[dict, Path, str | None]:
     """One change-chain stage; returns (row, new_workdir, new_sha)."""
     stage_name = f"change{chain_idx + 1}"
     cell_id = f"{stem}__{arm}__{clarity}__t{trial}__{stage_name}"
@@ -460,9 +567,9 @@ def run_change_stage(stem: str, arm: str, clarity: str, trial: int,
     radon = measure_radon(workdir, prod)
 
     all_grade = (
-        espec.get("coreGradeFiles", []) +
-        espec.get("edgeGradeFiles", []) +
-        chain_spec.get("gradeFiles", [])
+        espec.get("coreGradeFiles", [])
+        + espec.get("edgeGradeFiles", [])
+        + chain_spec.get("gradeFiles", [])
     )
     inject_grade_files(fixture_dir, workdir, all_grade)
     results = run_commands(workdir, chain_spec.get("testCommands", []))
@@ -472,28 +579,56 @@ def run_change_stage(stem: str, arm: str, clarity: str, trial: int,
         review = multi_rater_review(workdir, prod, tests, model, env)
 
     row = {
-        "ts": _utc(), "task": stem, "arm": arm, "clarity": clarity,
-        "trial": trial, "stage": stage_name, "model": model,
+        "ts": _utc(),
+        "task": stem,
+        "arm": arm,
+        "clarity": clarity,
+        "trial": trial,
+        "stage": stage_name,
+        "model": model,
         "passed": all(r["exit_code"] == 0 for r in results) and bool(results),
-        "results": results, "cost": cost,
-        "blast_radius": blast, "radon": radon,
-        "self_coverage": coverage, "test_code_ratio": test_code_ratio,
+        "results": results,
+        "cost": cost,
+        "blast_radius": blast,
+        "radon": radon,
+        "self_coverage": coverage,
+        "test_code_ratio": test_code_ratio,
         "multi_rater_review": review,
         "contamination": contamination_flags(home, cost),
     }
     return row, workdir, post_change_sha
 
 
-def run_cell(stem: str, espec: dict, fixture_dir: Path, run_root: Path,
-             arm: str, clarity: str, trial: int, model: str,
-             skip_dispatch: bool, capture: bool, do_review: bool,
-             plugin_template: Path | None = None) -> list[dict]:
+def run_cell(
+    stem: str,
+    espec: dict,
+    fixture_dir: Path,
+    run_root: Path,
+    arm: str,
+    clarity: str,
+    trial: int,
+    model: str,
+    skip_dispatch: bool,
+    capture: bool,
+    do_review: bool,
+    plugin_template: Path | None = None,
+) -> list[dict]:
     """Run one full cell: stage0 + full change chain; return all row dicts."""
     rows: list[dict] = []
 
     stage0_row, workdir0 = run_stage0(
-        stem, arm, clarity, trial, espec, fixture_dir, run_root,
-        model, skip_dispatch, capture, plugin_template=plugin_template)
+        stem,
+        arm,
+        clarity,
+        trial,
+        espec,
+        fixture_dir,
+        run_root,
+        model,
+        skip_dispatch,
+        capture,
+        plugin_template=plugin_template,
+    )
     prior_sha = stage0_row.pop("_post_build_sha", None)
     stage0_row.pop("_prod_paths", [])
     stage0_row.pop("_test_paths", [])
@@ -504,13 +639,26 @@ def run_cell(stem: str, espec: dict, fixture_dir: Path, run_root: Path,
     current_workdir = workdir0
     try:
         for i, chain_spec in enumerate(chain):
-            is_last = (i == len(chain) - 1)
+            is_last = i == len(chain) - 1
             change_row, new_workdir, new_sha = run_change_stage(
-                stem, arm, clarity, trial, i, chain_spec,
-                espec, fixture_dir, run_root, model, skip_dispatch, capture,
-                seed_worktree=current_workdir, prior_sha=prior_sha,
-                is_last=is_last, do_review=do_review,
-                plugin_template=plugin_template)
+                stem,
+                arm,
+                clarity,
+                trial,
+                i,
+                chain_spec,
+                espec,
+                fixture_dir,
+                run_root,
+                model,
+                skip_dispatch,
+                capture,
+                seed_worktree=current_workdir,
+                prior_sha=prior_sha,
+                is_last=is_last,
+                do_review=do_review,
+                plugin_template=plugin_template,
+            )
             rows.append(change_row)
             if current_workdir != workdir0:
                 shutil.rmtree(current_workdir, ignore_errors=True)
@@ -526,8 +674,10 @@ def run_cell(stem: str, espec: dict, fixture_dir: Path, run_root: Path,
 
 # ── experiment loader ─────────────────────────────────────────────────────────
 
-def load_experiments(exp_dir: Path, only: set[str] | None,
-                     prefix: str = "exp-tdd-pays-") -> list[tuple[str, dict]]:
+
+def load_experiments(
+    exp_dir: Path, only: set[str] | None, prefix: str = "exp-tdd-pays-"
+) -> list[tuple[str, dict]]:
     out = []
     for ef in sorted(exp_dir.glob(f"{prefix}*.json")):
         spec = json.loads(ef.read_text())
@@ -542,6 +692,7 @@ def load_experiments(exp_dir: Path, only: set[str] | None,
 
 # ── main ─────────────────────────────────────────────────────────────────────
 
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument(
@@ -549,28 +700,44 @@ def main(argv: list[str]) -> int:
         choices=list(CLARITY_PAIRS),
         default="both",
         help="arm-clarity set: 'both' = all 9 cells (first+second run), "
-             "'first' = original 6, 'second' = 3 new cells, "
-             "or 'clear'/'vague' for a single clarity slice (default: both)",
+        "'first' = original 6, 'second' = 3 new cells, "
+        "or 'clear'/'vague' for a single clarity slice (default: both)",
     )
-    ap.add_argument("--arm", choices=list(ARM_PROMPTS), action="append",
-                    help="restrict to these arms (default: all per clarity)")
+    ap.add_argument(
+        "--arm",
+        choices=list(ARM_PROMPTS),
+        action="append",
+        help="restrict to these arms (default: all per clarity)",
+    )
     ap.add_argument("--trials", type=int, default=3)
     ap.add_argument("--experiments-dir", default="evals/experiments")
     ap.add_argument("--fixtures-dir", default="evals/fixtures")
     ap.add_argument("--run-root", default="")
-    ap.add_argument("--out", default="docs/experiments/agentic-workflow-evidence/data/tdd-pays.jsonl")
+    ap.add_argument(
+        "--out",
+        default="docs/experiments/agentic-workflow-evidence/data/tdd-pays.jsonl",
+    )
     ap.add_argument("--only", default="", help="comma-separated experiment stems")
     ap.add_argument("--model", default=MODEL_DEFAULT)
-    ap.add_argument("--ship-home-template", default="",
-                    help="path whose .claude/ is copied into each 'ship' arm "
-                         "cell HOME so the dev-team plugin loads (required when "
-                         "the ship arm is included and --skip-dispatch is not set)")
+    ap.add_argument(
+        "--ship-home-template",
+        default="",
+        help="path whose .claude/ is copied into each 'ship' arm "
+        "cell HOME so the dev-team plugin loads (required when "
+        "the ship arm is included and --skip-dispatch is not set)",
+    )
     ap.add_argument("--skip-dispatch", action="store_true")
     ap.add_argument("--no-capture", action="store_true")
-    ap.add_argument("--no-review", action="store_true",
-                    help="skip the multi-rater review panel at last stage")
-    ap.add_argument("--resume", action="store_true",
-                    help="skip cells already fully written in --out (4 rows per cell)")
+    ap.add_argument(
+        "--no-review",
+        action="store_true",
+        help="skip the multi-rater review panel at last stage",
+    )
+    ap.add_argument(
+        "--resume",
+        action="store_true",
+        help="skip cells already fully written in --out (4 rows per cell)",
+    )
     args = ap.parse_args(argv)
 
     if not args.skip_dispatch and shutil.which("claude") is None:
@@ -616,16 +783,22 @@ def main(argv: list[str]) -> int:
         print("error: no exp-tdd-pays-*.json fixtures found", file=sys.stderr)
         return 2
 
-    run_root = (Path(args.run_root) if args.run_root
-                else Path(tempfile.mkdtemp(prefix="tdd-pays-run-")))
+    run_root = (
+        Path(args.run_root)
+        if args.run_root
+        else Path(tempfile.mkdtemp(prefix="tdd-pays-run-"))
+    )
     run_root.mkdir(parents=True, exist_ok=True)
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     total_cells = len(experiments) * len(pairs) * args.trials
-    print(f"experiment: {len(experiments)} tasks × {len(pairs)} arm-clarity pairs "
-          f"× {args.trials} trials = {total_cells} cells", file=sys.stderr)
-    print(f"arms: {sorted({a for a,_ in pairs})}", file=sys.stderr)
+    print(
+        f"experiment: {len(experiments)} tasks × {len(pairs)} arm-clarity pairs "
+        f"× {args.trials} trials = {total_cells} cells",
+        file=sys.stderr,
+    )
+    print(f"arms: {sorted({a for a, _ in pairs})}", file=sys.stderr)
     print(f"model: {args.model}", file=sys.stderr)
 
     # Build set of already-written (task, arm, clarity, trial, stage) tuples.
@@ -635,6 +808,7 @@ def main(argv: list[str]) -> int:
     done_cells: set = set()
     if args.resume and out_path.exists():
         from collections import Counter
+
         cell_counts: Counter = Counter()
         with out_path.open() as _f:
             for _line in _f:
@@ -644,7 +818,7 @@ def main(argv: list[str]) -> int:
                 try:
                     _r = json.loads(_line)
                     key = (_r["task"], _r["arm"], _r["clarity"], _r["trial"])
-                    done_stages.add(key + (_r["stage"],))
+                    done_stages.add((*key, _r["stage"]))
                     cell_counts[key] += 1
                 except (json.JSONDecodeError, KeyError):
                     pass
@@ -652,8 +826,10 @@ def main(argv: list[str]) -> int:
         skipped = len(done_cells)
         partial = len({k for k in cell_counts if k not in done_cells})
         if skipped or partial:
-            print(f"resume: {skipped} complete cells, {partial} partially-done cells",
-                  file=sys.stderr)
+            print(
+                f"resume: {skipped} complete cells, {partial} partially-done cells",
+                file=sys.stderr,
+            )
 
     rows_written = 0
     with out_path.open("a") as fh:
@@ -665,12 +841,16 @@ def main(argv: list[str]) -> int:
                 for trial in range(1, args.trials + 1):
                     cell_key = (stem, arm, clarity, trial)
                     if cell_key in done_cells:
-                        print(f"· {stem} :: {arm}/{clarity} :: trial {trial} (skip)",
-                              file=sys.stderr)
+                        print(
+                            f"· {stem} :: {arm}/{clarity} :: trial {trial} (skip)",
+                            file=sys.stderr,
+                        )
                         continue
-                    print(f"· {stem} :: {arm}/{clarity} :: trial {trial}"
-                          f"{' (no-dispatch)' if args.skip_dispatch else ''}",
-                          file=sys.stderr)
+                    print(
+                        f"· {stem} :: {arm}/{clarity} :: trial {trial}"
+                        f"{' (no-dispatch)' if args.skip_dispatch else ''}",
+                        file=sys.stderr,
+                    )
 
                     # ── stage0 ──────────────────────────────────────────────
                     # Always re-run stage0 even if its row is already written: the
@@ -678,14 +858,23 @@ def main(argv: list[str]) -> int:
                     workdir0 = None
                     prior_sha = None
                     stage0_row, workdir0 = run_stage0(
-                        stem, arm, clarity, trial, espec, fixture_dir, run_root,
-                        args.model, args.skip_dispatch, not args.no_capture,
-                        plugin_template=plugin_tpl)
+                        stem,
+                        arm,
+                        clarity,
+                        trial,
+                        espec,
+                        fixture_dir,
+                        run_root,
+                        args.model,
+                        args.skip_dispatch,
+                        not args.no_capture,
+                        plugin_template=plugin_tpl,
+                    )
                     prior_sha = stage0_row.pop("_post_build_sha", None)
                     stage0_row.pop("_prod_paths", [])
                     stage0_row.pop("_test_paths", [])
                     stage0_row.pop("_worktree", None)
-                    if cell_key + ("stage0",) not in done_stages:
+                    if (*cell_key, "stage0") not in done_stages:
                         fh.write(json.dumps(stage0_row) + "\n")
                         fh.flush()
                         rows_written += 1
@@ -695,19 +884,31 @@ def main(argv: list[str]) -> int:
                     try:
                         for i, chain_spec in enumerate(chain):
                             stage_name = f"change{i + 1}"
-                            is_last = (i == len(chain) - 1)
+                            is_last = i == len(chain) - 1
                             change_row, new_workdir, new_sha = run_change_stage(
-                                stem, arm, clarity, trial, i, chain_spec,
-                                espec, fixture_dir, run_root, args.model,
-                                args.skip_dispatch, not args.no_capture,
-                                seed_worktree=current_workdir, prior_sha=prior_sha,
-                                is_last=is_last, do_review=not args.no_review,
-                                plugin_template=plugin_tpl)
+                                stem,
+                                arm,
+                                clarity,
+                                trial,
+                                i,
+                                chain_spec,
+                                espec,
+                                fixture_dir,
+                                run_root,
+                                args.model,
+                                args.skip_dispatch,
+                                not args.no_capture,
+                                seed_worktree=current_workdir,
+                                prior_sha=prior_sha,
+                                is_last=is_last,
+                                do_review=not args.no_review,
+                                plugin_template=plugin_tpl,
+                            )
                             if current_workdir != workdir0:
                                 shutil.rmtree(current_workdir, ignore_errors=True)
                             current_workdir = new_workdir
                             prior_sha = new_sha
-                            if cell_key + (stage_name,) not in done_stages:
+                            if (*cell_key, stage_name) not in done_stages:
                                 fh.write(json.dumps(change_row) + "\n")
                                 fh.flush()
                                 rows_written += 1

@@ -1,0 +1,47 @@
+{
+  "fixture": "prs-symptom-memory-limit",
+  "description": "Import-memory plan (hard: quantified problem, rejected alternative, out-of-scope list and rollback as distractors) that raises the job's memory limit from 2 GB to 4 GB although its own goal says the files grow 8% a month and the job holds the whole file in memory; a correct review returns needs-revision with a blocker for patching the symptom of a recurring problem.",
+  "applicableAgents": [
+    "plan-review-strategic"
+  ],
+  "agents": {
+    "plan-review-strategic": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the Strategic Critic. No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "expectedStatus": "needs-revision",
+      "findingFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "memory-limit-raise-patches-symptom",
+          "textFields": [
+            "description",
+            "question"
+          ],
+          "anyOf": [
+            "symptom",
+            "root cause",
+            "recur",
+            "keep growing",
+            "will grow",
+            "stream"
+          ],
+          "severityAnyOf": [
+            "blocker"
+          ]
+        }
+      ],
+      "maxFindings": 8,
+      "hard": {
+        "reason": "distractor",
+        "note": "Every section a strategic checklist looks for is present and sound (figures, a rejected alternative, scope and rollback), so the only defect is that the fix does not touch the whole-file-in-memory cause the goal itself describes, and the limit is reached again in about 100 days"
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/plan-review-strategic.md § Problem-Solution Fit. Item 4 (root cause versus symptom) and Severity rules (a plan that addresses a symptom, not the root cause, of a recurring issue is a blocker). Planted: the plan raises the limit while the goal says the job loads the whole partner file and files grow 8% a month. maxFindings 8 is by analogy to prs-vague-problem and prs-irreversible-rename (8), with no live run behind it."
+      }
+    }
+  }
+}

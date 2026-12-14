@@ -39,7 +39,9 @@ def test_append_at_end_of_file_adds_new_tests(tmp_path: Path):
     existing = "def test_existing():\n    assert True\n"
     test_file.write_text(existing, encoding="utf-8")
 
-    insert.append_at_end_of_file(test_file, "def test_new():\n    assert 1 == 1\n", existing)
+    insert.append_at_end_of_file(
+        test_file, "def test_new():\n    assert 1 == 1\n", existing
+    )
 
     text = test_file.read_text(encoding="utf-8")
     assert "def test_existing():" in text
@@ -57,7 +59,9 @@ def test_append_refuses_when_no_existing_top_level_test_function(tmp_path: Path)
     test_file.write_text(class_based, encoding="utf-8")
 
     with pytest.raises(insert.InsertionRefused):
-        insert.append_at_end_of_file(test_file, "def test_new():\n    assert True\n", class_based)
+        insert.append_at_end_of_file(
+            test_file, "def test_new():\n    assert True\n", class_based
+        )
 
     # file must be left untouched on refusal
     assert "test_new" not in test_file.read_text(encoding="utf-8")
@@ -104,16 +108,14 @@ def test_apply_generated_tests_duplicate_check_uses_fresh_disk_content(tmp_path:
     # apply_generated_tests actually runs, even though an earlier read
     # (simulated by generate() in the real loop) would not have seen it yet.
     test_file.write_text(
-        "def test_existing():\n"
-        "    assert True\n"
-        "\n"
-        "def test_new():\n"
-        "    assert 2 == 2\n",
+        "def test_existing():\n    assert True\n\ndef test_new():\n    assert 2 == 2\n",
         encoding="utf-8",
     )
     before = test_file.read_text(encoding="utf-8")
 
-    outcome = insert.apply_generated_tests(test_file, "def test_new():\n    assert 2 == 2\n")
+    outcome = insert.apply_generated_tests(
+        test_file, "def test_new():\n    assert 2 == 2\n"
+    )
 
     assert outcome.inserted is False
     assert "duplicate" in outcome.reason
@@ -138,7 +140,9 @@ def test_append_at_end_of_file_operates_on_the_given_text_not_disk_content(
     )
 
     insert.append_at_end_of_file(
-        test_file, "def test_new():\n    assert True\n", "def test_existing():\n    assert True\n"
+        test_file,
+        "def test_new():\n    assert True\n",
+        "def test_existing():\n    assert True\n",
     )
 
     assert "test_new" in test_file.read_text(encoding="utf-8")
@@ -148,7 +152,9 @@ def test_apply_generated_tests_success_path_inserts(tmp_path: Path):
     test_file = tmp_path / "test_calc.py"
     test_file.write_text("def test_existing():\n    assert True\n", encoding="utf-8")
 
-    outcome = insert.apply_generated_tests(test_file, "def test_new():\n    assert 2 == 2\n")
+    outcome = insert.apply_generated_tests(
+        test_file, "def test_new():\n    assert 2 == 2\n"
+    )
 
     assert outcome.inserted is True
     assert "def test_new():" in test_file.read_text(encoding="utf-8")
@@ -245,6 +251,8 @@ def test_count_tests_counts_top_level_test_functions():
 # No repo-specific literal leaked into the module
 # =============================================================================
 def test_module_source_carries_no_repo_specific_literal():
-    source = (SCRIPTS_DIR / "mutation_kill_insert_python.py").read_text(encoding="utf-8")
+    source = (SCRIPTS_DIR / "mutation_kill_insert_python.py").read_text(
+        encoding="utf-8"
+    )
     present = [literal for literal in FORBIDDEN_LITERALS if literal in source]
     assert present == [], f"repo-specific literals leaked into module: {present}"

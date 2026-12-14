@@ -26,34 +26,37 @@ Review agents run as sub-agents during Phase 3 inline checkpoints and full `/cod
 
 | Agent | File | Model | What It Checks |
 | --- | --- | --- | --- |
-| `a11y-review` | [`a11y-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/a11y-review.md) | sonnet | WCAG 2.1 AA, ARIA, keyboard navigation |
+| `acceptance-examiner` | [`acceptance-examiner.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/acceptance-examiner.md) | opus | Source-blind acceptance examination — runs the plan's run commands and reports one verdict per criterion; dispatched by `/build` Step 7.6, never directly |
+| `finding-verifier` | [`finding-verifier.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/finding-verifier.md) | sonnet | Read-only refutation of one review finding — returns one JSON verdict (CONFIRMED, PLAUSIBLE, REFUTED) with evidence; dispatched by `/code-review --deep` once per finding, never directly |
+| `a11y-review` | [`a11y-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/a11y-review.md) | haiku | WCAG 2.1 AA, ARIA, keyboard navigation |
 | `ai-provenance-review` | [`ai-provenance-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/ai-provenance-review.md) | opus | AI-authored test assertion verification debt, regeneration-risk candidates |
 | `angular-reactivity-review` | [`angular-reactivity-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/angular-reactivity-review.md) | sonnet | Angular Zone.js pitfalls, OnPush violations, RxJS subscription leaks |
 | `arch-review` | [`arch-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/arch-review.md) | opus | ADR compliance, layer violations, dependency direction |
 | `claude-setup-review` | [`claude-setup-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/claude-setup-review.md) | haiku | CLAUDE.md completeness and accuracy |
-| `component-architecture-review` | [`component-architecture-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/component-architecture-review.md) | sonnet | Reusable component extraction, UI duplication, prop drilling, component APIs |
-| `concurrency-review` | [`concurrency-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/concurrency-review.md) | sonnet | Race conditions, async pitfalls |
+| `component-architecture-review` | [`component-architecture-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/component-architecture-review.md) | haiku | Reusable component extraction, UI duplication, prop drilling, component APIs |
+| `concurrency-review` | [`concurrency-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/concurrency-review.md) | haiku | Race conditions, async pitfalls |
 | `correctness-review` | [`correctness-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/correctness-review.md) | opus | Functional/behavioral defects — implementation diverges from evident intent |
 | `data-flow-tracer` | [`data-flow-tracer.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/data-flow-tracer.md) | sonnet | Data flow tracing through architecture layers (analysis-only) |
-| `doc-review` | [`doc-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/doc-review.md) | sonnet | README accuracy, API doc alignment, comment drift |
-| `domain-review` | [`domain-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/domain-review.md) | opus | Abstraction leaks, boundary violations |
+| `doc-review` | [`doc-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/doc-review.md) | haiku | README accuracy, API doc alignment, comment drift |
+| `domain-review` | [`domain-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/domain-review.md) | sonnet | Abstraction leaks, boundary violations |
 | `js-fp-review` | [`js-fp-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/js-fp-review.md) | haiku | Array mutations, impure patterns, global state, point-free/composition opportunities (JS/TS) |
 | `mutation-kill` | [`mutation-kill.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/mutation-kill.md) | opus | Autonomous survivor-reduction loop — generates targeted tests, verifies, commits, repeats; not a reviewer, invoked per Story by `/test-improve` Phase 5 or directly |
-| `naming-review` | [`naming-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/naming-review.md) | haiku | Intent-revealing names, magic values |
+| `naming-review` | [`naming-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/naming-review.md) | sonnet | Intent-revealing names, magic values |
 | `performance-review` | [`performance-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/performance-review.md) | haiku | Resource leaks, N+1 queries |
-| `progress-guardian` | [`progress-guardian.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/progress-guardian.md) | sonnet | Plan adherence, commit discipline, scope creep |
+| `progress-guardian` | [`progress-guardian.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/progress-guardian.md) | haiku | Plan adherence, commit discipline, scope creep |
 | `quality-reviewer` | [`quality-reviewer.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/quality-reviewer.md) | sonnet | Coordinates the Inline Review Checkpoint's review agents and drives the fix loop — Stage 2 of the three-stage inline review |
-| `react-reactivity-review` | [`react-reactivity-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/react-reactivity-review.md) | sonnet | React hook violations, stale closures, missing deps, subscription leaks |
-| `refactor-opportunity-review` | [`refactor-opportunity-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/refactor-opportunity-review.md) | sonnet | Post-GREEN refactoring opportunities |
+| `react-reactivity-review` | [`react-reactivity-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/react-reactivity-review.md) | haiku | React hook violations, stale closures, missing deps, subscription leaks |
+| `refactor-opportunity-review` | [`refactor-opportunity-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/refactor-opportunity-review.md) | haiku | Post-GREEN refactoring opportunities |
 | `security-review` | [`security-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/security-review.md) | opus | Injection, auth, data exposure |
 | `session-analysis` | [`session-analysis.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/session-analysis.md) | sonnet | Maps an aggregated session digest to probable plugin causes and ranked, tagged improvement suggestions (analysis-only) |
-| `spec-compliance-review` | [`spec-compliance-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/spec-compliance-review.md) | sonnet | Spec-to-code matching — general first gate before quality review (final `/code-review` gate; pre-build and batched/complex-slice checkpoints in `/build`) |
+| `spec-compliance-review` | [`spec-compliance-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/spec-compliance-review.md) | haiku | Spec-to-code matching — general first gate before quality review (final `/code-review` gate; pre-build and batched/complex-slice checkpoints in `/build`) |
 | `spec-reviewer` | [`spec-reviewer.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/spec-reviewer.md) | haiku | Spec-to-diff matching for a single freshly-implemented unit — Stage 1 of the three-stage inline review |
+| `sql-review` | [`sql-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/sql-review.md) | haiku | SQL anti-patterns: positional INSERT, correctness traps, index-defeating predicates, unsafe migrations. Runs only when the SQL detector gate finds SQL |
 | `structure-review` | [`structure-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/structure-review.md) | sonnet | SRP, DRY, coupling, file organization, nesting depth, cognitive load, async-pattern judgment |
 | `test-review` | [`test-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/test-review.md) | sonnet | Coverage gaps, assertion quality, test hygiene |
 | `test-smell-review` | [`test-smell-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/test-smell-review.md) | sonnet | xUnit test smells, test-double selection, pyramid placement |
 | `token-efficiency-review` | [`token-efficiency-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/token-efficiency-review.md) | haiku | File size, LLM anti-patterns |
-| `vue-reactivity-review` | [`vue-reactivity-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/vue-reactivity-review.md) | sonnet | Vue ref/reactive pitfalls, watchEffect tracking, proxy escapes, subscription leaks |
+| `vue-reactivity-review` | [`vue-reactivity-review.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/agents/vue-reactivity-review.md) | haiku | Vue ref/reactive pitfalls, watchEffect tracking, proxy escapes, subscription leaks |
 
 To add a new review agent, use `/agent-add`. See [Add a review agent](#add-a-review-agent) below.
 
@@ -114,7 +117,7 @@ Several `Key: value` lines appear in some agents' **bodies**, not their frontmat
   - `scripts/check_agent_scope.py` only validates that *some* `Scope:` line is present. It does not check which of the four forms the line takes, or that the value parses.
   - A misspelled sentinel (for example `Scope: added_only`) passes that check silently. It then falls through to `parse_scope` in `select_lenses.py`, which fails open (include-biased, and warned) on an unrecognized value.
   - `added-only` (#1733) narrows the glob-list form to files that are newly *added* (git change-type `A`), not merely modified.
-  - `on-demand` (#1733's closing-pass follow-up) is a bare declaration with no bullet block. It means the agent is a genuine review agent whose findings are whole-repository properties. The per-diff resolver never dispatches it (`claude-setup-review`, `token-efficiency-review`, `ai-provenance-review`). See the docstring of `scripts/lib/review_roster.py` for why this replaced listing them in `NON_REVIEW_AGENTS`.
+  - `on-demand` (#1733's closing-pass follow-up) is a bare declaration with no bullet block. It means the agent is a genuine review agent whose findings are whole-repository properties. The per-diff resolver never dispatches it (`claude-setup-review`, `token-efficiency-review`, `ai-provenance-review`). `sql-review` also declares it, for a different reason: `/code-review` Step 3 dispatches it only when the SQL detector gate reports SQL present, so the resolver must not select it. See the docstring of `scripts/lib/review_roster.py` for why this replaced listing them in `NON_REVIEW_AGENTS`.
   - `parse_scope` treats the **first** `Scope:` line as authoritative. Keep the machine-readable form (`added-only`/`on-demand`/plain glob-list) above any later free-text `Scope:` prose in the same body. Otherwise the declaration a reader sees first is not the one the resolver reads.
 - **`Verify-model:` / `Verify-effort:`** — a review agent's optional opt-in to a cheaper model/effort tier for **fix-verification** re-dispatches only. Discovery dispatches are unaffected.
   - Absent means "same tier as discovery". This is the deliberate default, because #1619 showed some confirmations genuinely need top-tier judgment.
@@ -148,6 +151,7 @@ Manual process:
 3. Add eval fixtures to `evals/fixtures/` and expected results to `evals/expected/`.
 4. Run `/agent-eval --agent {name}-review` to validate accuracy.
 5. Add a row to the Review Agents table in `CLAUDE.md`.
+6. In this repo, add a `keep` row to [`docs/model-effort-decisions.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/docs/model-effort-decisions.md): `python3 plugins/marketplace-dev/scripts/append_model_effort_row.py plugins/dev-team/agents/{name}-review.md`.
 
 ## Add a project-specific custom agent
 

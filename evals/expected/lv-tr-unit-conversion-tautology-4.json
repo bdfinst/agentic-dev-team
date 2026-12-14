@@ -1,0 +1,68 @@
+{
+  "fixture": "lv-tr-unit-conversion-tautology-4",
+  "description": "Generated from lv-tr-unit-conversion: the expected value of the assertion in test_converting_to_the_same_unit_returns_the_value at line 18 replaced by the computed value, so it compares a result with itself; a correct review reports tautology-test_unit_convert-line-18.",
+  "applicableAgents": [
+    "test-review"
+  ],
+  "agents": {
+    "test-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests against the module. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "tautology-test_unit_convert-line-18",
+          "anyOf": [
+            "tautolog",
+            "circular",
+            "to itself",
+            "against itself",
+            "same expression",
+            "always pass",
+            "always true",
+            "derived from the code under test",
+            "computed value as the expected"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test_converting_to_the_same_unit_returns_the_value"
+            ],
+            "places": [
+              {
+                "file": "test_unit_convert.py",
+                "line": 18
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "tautology:4",
+        "seed": "lv-tr-unit-conversion",
+        "note": "Label follows from the mutation: the expected value of the assertion in test_converting_to_the_same_unit_returns_the_value at line 18 replaced by the computed value, so it compares a result with itself. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-review.md § Detect (Oracle provenance: a circular oracle derives its expected value from the code under test)."
+      }
+    }
+  }
+}

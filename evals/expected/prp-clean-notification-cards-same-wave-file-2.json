@@ -1,0 +1,51 @@
+{
+  "fixture": "prp-clean-notification-cards-same-wave-file-2",
+  "description": "Generated from prp-clean-notification-cards: slices 1 and 2, both in wave 1, both declare `tests/prefs/conftest.py`; a correct review reports prefs-conftest-same-wave-collision.",
+  "applicableAgents": [
+    "plan-review-parallelization"
+  ],
+  "agents": {
+    "plan-review-parallelization": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the Parallelization Critic. The dispatcher already ran `scripts/plan_waves.py` on this plan; its JSON output (including `collisions`) is in `{fixture}/plan_waves.json`. No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "findingFields": [
+        "issues"
+      ],
+      "expectedStatus": "needs-revision",
+      "expectedFindingIds": [
+        {
+          "id": "prefs-conftest-same-wave-collision",
+          "anyOf": [
+            "conftest.py"
+          ],
+          "allOf": [
+            [
+              "same wave",
+              "wave 1",
+              "both",
+              "concurrent",
+              "parallel",
+              "collid",
+              "collision",
+              "clobber",
+              "conflict",
+              "overlap"
+            ]
+          ],
+          "severityAnyOf": [
+            "blocker"
+          ]
+        }
+      ],
+      "maxFindings": 4,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "same-wave-file:2",
+        "seed": "prp-clean-notification-cards",
+        "note": "Label follows from the mutation: slices 1 and 2, both in wave 1, both declare `tests/prefs/conftest.py`. maxFindings is the seed's cap of 2 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/plan-review-parallelization.md § Same-wave file overlap (the deterministic signal). Confirmed: 2026-12-06."
+      }
+    }
+  }
+}

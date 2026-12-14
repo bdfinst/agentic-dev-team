@@ -68,8 +68,8 @@ PLUGIN_ROOT = REPO_ROOT / "plugins" / "dev-team"
 _SHELL_LANGS = {"", "bash", "sh", "shell"}
 
 _FENCE_RE = re.compile(r"^\s*(`{3,})(\w*)\s*$")
-_EXPANSION_RE = re.compile(r'\$\{?CLAUDE_PLUGIN_ROOT\}?\b')
-_TRAILING_SHELL_SYNTAX_RE = re.compile(r'^[)`;&|<>]*$')
+_EXPANSION_RE = re.compile(r"\$\{?CLAUDE_PLUGIN_ROOT\}?\b")
+_TRAILING_SHELL_SYNTAX_RE = re.compile(r"^[)`;&|<>]*$")
 
 SCANNED_FILES = scanned_markdown_files(PLUGIN_ROOT, PLUGIN_MARKDOWN_SCAN_DIRS)
 assert len(SCANNED_FILES) > 100, (
@@ -133,7 +133,9 @@ def _unquoted_expansions(text: str):
     return hits
 
 
-@pytest.mark.parametrize("path", SCANNED_FILES, ids=lambda p: p.relative_to(PLUGIN_ROOT).as_posix())
+@pytest.mark.parametrize(
+    "path", SCANNED_FILES, ids=lambda p: p.relative_to(PLUGIN_ROOT).as_posix()
+)
 def test_claude_plugin_root_is_quoted_in_shell_fences(path):
     rel = path.relative_to(PLUGIN_ROOT).as_posix()
     offenders = _unquoted_expansions(path.read_text(encoding="utf-8"))
@@ -212,7 +214,9 @@ class TestFenceScopingBehavior:
         assert len(hits) == 1
         assert hits[0][0] == 2
 
-    def test_quoted_expansion_followed_by_command_substitution_close_is_not_flagged(self):
+    def test_quoted_expansion_followed_by_command_substitution_close_is_not_flagged(
+        self,
+    ):
         """A fully-quoted path token immediately followed by a command
         substitution's closing `)` — no space, no exposed path segment — is
         still safe and must not be misclassified as partial quoting."""

@@ -58,7 +58,11 @@ def _digest_record(recorded_at: str, rework_total: float) -> dict:
         "schema": "session-digest/v1",
         "recorded_at": recorded_at,
         "rework": {"failed_edits": rework_total},
-        "accuracy": {"tool_calls": 5, "tool_error_rate": 0.0, "user_correction_turns": 0},
+        "accuracy": {
+            "tool_calls": 5,
+            "tool_error_rate": 0.0,
+            "user_correction_turns": 0,
+        },
     }
 
 
@@ -99,7 +103,9 @@ def test_missing_evidence_field_is_invalid():
 
 
 def test_malformed_evidence_object_is_invalid():
-    entry = _lesson_entry("2026-06-01T00:00:00Z", {"metrics": ["rework"]})  # no direction/window
+    entry = _lesson_entry(
+        "2026-06-01T00:00:00Z", {"metrics": ["rework"]}
+    )  # no direction/window
     assert not lv.has_valid_evidence(entry)
 
 
@@ -239,7 +245,12 @@ def test_every_matured_structured_lesson_appears_in_report_verdicts():
     references = {v["result"]["references_timestamp"] for v in report["verdicts"]}
     assert references == {"2026-01-11T12:00:00Z", "2026-01-15T12:00:00Z"}
     for v in report["verdicts"]:
-        assert v["result"]["verdict"] in {"validated", "neutral", "harmful", lv.INSUFFICIENT_DATA}
+        assert v["result"]["verdict"] in {
+            "validated",
+            "neutral",
+            "harmful",
+            lv.INSUFFICIENT_DATA,
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -296,7 +307,9 @@ def test_append_jsonl_preserves_every_existing_byte(tmp_path):
     changelog.write_text("\n".join(original_lines) + "\n", encoding="utf-8")
     before_bytes = changelog.read_bytes()
 
-    lv.append_jsonl(changelog, [{"timestamp": "2026-01-03T00:00:00Z", "type": "validation"}])
+    lv.append_jsonl(
+        changelog, [{"timestamp": "2026-01-03T00:00:00Z", "type": "validation"}]
+    )
 
     after_bytes = changelog.read_bytes()
     assert after_bytes[: len(before_bytes)] == before_bytes
@@ -313,7 +326,9 @@ def test_main_apply_flag_only_appends_never_rewrites_existing_lines(tmp_path):
     )
     changelog.write_text(json.dumps(entry) + "\n", encoding="utf-8")
     digest_records = _digest_series(1, 10, [8]) + _digest_series(12, 10, [2])
-    digest.write_text("\n".join(json.dumps(r) for r in digest_records) + "\n", encoding="utf-8")
+    digest.write_text(
+        "\n".join(json.dumps(r) for r in digest_records) + "\n", encoding="utf-8"
+    )
 
     before_bytes = changelog.read_bytes()
     exit_code = lv.main(
@@ -323,7 +338,9 @@ def test_main_apply_flag_only_appends_never_rewrites_existing_lines(tmp_path):
 
     after_bytes = changelog.read_bytes()
     assert after_bytes[: len(before_bytes)] == before_bytes
-    assert b'"type": "validation"' in after_bytes or b'"type":"validation"' in after_bytes
+    assert (
+        b'"type": "validation"' in after_bytes or b'"type":"validation"' in after_bytes
+    )
 
 
 def test_apply_writes_a_new_validation_entry_referencing_original_timestamp(tmp_path):
@@ -336,7 +353,9 @@ def test_apply_writes_a_new_validation_entry_referencing_original_timestamp(tmp_
     )
     changelog.write_text(json.dumps(entry) + "\n", encoding="utf-8")
     digest_records = _digest_series(1, 10, [8]) + _digest_series(12, 10, [2])
-    digest.write_text("\n".join(json.dumps(r) for r in digest_records) + "\n", encoding="utf-8")
+    digest.write_text(
+        "\n".join(json.dumps(r) for r in digest_records) + "\n", encoding="utf-8"
+    )
 
     lv.main(["--changelog", str(changelog), "--digest", str(digest), "--apply"])
 

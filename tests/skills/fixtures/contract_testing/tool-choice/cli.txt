@@ -1,0 +1,18 @@
+given roles: provider
+stack: cli
+tool stack: cli
+
+$ command -v spectral -> not found
+$ command -v oasdiff -> not found
+$ command -v schemathesis -> not found
+
+| Test type | Tool | Pin | Mark |
+| --- | --- | --- | --- |
+| Spec lint | spectral | 6.17.1 | verified |
+| Breaking-change diff | oasdiff | 1.42.0 | verified |
+| Provider conformance | schemathesis | 4.35.3 | verified |
+| Provider fuzzing | schemathesis | 4.35.3 | verified |
+
+- spectral: `docker pull stoplight/spectral:6.17.1`
+- oasdiff: `docker pull tufin/oasdiff:v1.42.0`
+- schemathesis: `docker pull schemathesis/schemathesis:4.35.3`

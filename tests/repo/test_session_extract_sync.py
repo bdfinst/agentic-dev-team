@@ -53,7 +53,9 @@ def _sync(scratch: dict[str, Path]) -> subprocess.CompletedProcess:
     return subprocess.run(
         [
             sys.executable,
-            str(EXTRACT), "--profile", "maintainer",
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
             "--sync-out",
             str(scratch["out"]),
             "--watermark",
@@ -175,7 +177,9 @@ def test_sync_record_carries_correction_by_skill_and_by_agent(
     result = subprocess.run(
         [
             sys.executable,
-            str(EXTRACT), "--profile", "maintainer",
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
             "--sync-out",
             str(out),
             "--watermark",
@@ -262,7 +266,9 @@ def test_sync_two_sessions_under_different_versions_land_in_different_buckets(
     result = subprocess.run(
         [
             sys.executable,
-            str(EXTRACT), "--profile", "maintainer",
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
             "--sync-out",
             str(out),
             "--watermark",
@@ -291,7 +297,9 @@ def test_all_projects_non_sync_digest_aggregates_sessions_across_projects(
     result = subprocess.run(
         [
             sys.executable,
-            str(EXTRACT), "--profile", "maintainer",
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
             "--all-projects",
             "--projects-root",
             str(scratch["projects"]),

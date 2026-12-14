@@ -29,7 +29,12 @@ from _mutation_test_helpers import FORBIDDEN_LITERALS, SCRIPTS_DIR
 # =============================================================================
 def test_script_invocation_dispatches_to_headless_main():
     result = subprocess.run(
-        [sys.executable, str(SCRIPTS_DIR / "mutation_kill_loop.py"), "--file", "Foo.cs"],
+        [
+            sys.executable,
+            str(SCRIPTS_DIR / "mutation_kill_loop.py"),
+            "--file",
+            "Foo.cs",
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -54,4 +59,6 @@ def test_module_source_carries_no_repo_specific_literal():
     ):
         source = (SCRIPTS_DIR / filename).read_text(encoding="utf-8")
         present = [lit for lit in FORBIDDEN_LITERALS if lit in source]
-        assert present == [], f"repo-specific literals leaked into {mod.__name__}: {present}"
+        assert present == [], (
+            f"repo-specific literals leaked into {mod.__name__}: {present}"
+        )

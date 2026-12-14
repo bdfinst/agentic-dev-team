@@ -15,7 +15,9 @@ SCRIPT = ROOT / "scripts" / "authoring_digest.py"
 def _run(*files):
     return subprocess.run(
         [sys.executable, str(SCRIPT), "--files", *files],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
 
 

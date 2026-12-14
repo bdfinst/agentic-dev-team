@@ -21,12 +21,14 @@ Stdlib-only. See docs/python-hook-contract.md.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import tempfile
-import time
 import zlib
 from pathlib import Path
+
+import atomic_state  # type: ignore[import-not-found]
 
 _STATE_DIRNAME = "dev-team-verify-guard"
 
@@ -69,12 +71,25 @@ def state_file(key: str) -> Path:
     return state_dir() / f"{key}.json"
 
 
-def read_state(path: Path) -> dict:
+def _queue_state_unreadable() -> None:
+    try:
+        from hook_runner import queue_fail_open
+    except Exception:  # noqa: BLE001 - recording is optional
+        return
+    queue_fail_open("gate-state-unreadable")
+
+
+def read_state(path: Path, *, gate: bool = False) -> dict:
+    """Read a session's state. With `gate`, a file that exists but cannot be
+    read is recorded as a weakened gate: only a caller that decides on that
+    state passes it."""
     if not path.is_file():
         return {}
     try:
         data = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError, ValueError):
+        if gate:
+            _queue_state_unreadable()
         return {}
     return data if isinstance(data, dict) else {}
 
@@ -87,15 +102,7 @@ def purge_stale(directory: Path) -> None:
     keeps the shared state dir from accumulating one file per session
     forever (#732).
     """
-    if not directory.is_dir():
-        return
-    now = time.time()
-    for path in directory.glob("*.json"):
-        try:
-            if now - path.stat().st_mtime > _STATE_TTL_SECONDS:
-                path.unlink()
-        except OSError:
-            pass
+    atomic_state.purge_stale(directory, _STATE_TTL_SECONDS)
 
 
 def write_state(path: Path, data: dict) -> None:
@@ -104,7 +111,5 @@ def write_state(path: Path, data: dict) -> None:
     except OSError:
         return
     purge_stale(path.parent)
-    try:
+    with contextlib.suppress(OSError):
         path.write_text(json.dumps(data, separators=(",", ":")) + "\n")
-    except OSError:
-        pass

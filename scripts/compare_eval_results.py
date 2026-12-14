@@ -111,6 +111,9 @@ import json
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+from model_effort.pair_contract import pair_key
+
 KIND_DEFECT = "defect"
 KIND_CLEAN = "clean"
 KIND_UNCLASSIFIED = "unclassified"
@@ -160,7 +163,9 @@ def _classify_kind(expected_spec: dict) -> str:
     return KIND_DEFECT if issue_count_range.get("min", 0) > 0 else KIND_CLEAN
 
 
-def compute_fixture_diffs(before: dict, after: dict, expected: dict) -> tuple[list[dict], dict]:
+def compute_fixture_diffs(
+    before: dict, after: dict, expected: dict
+) -> tuple[list[dict], dict]:
     """`(rows, scope)` for every `(fixture stem, agent)` pair declared in
     `expected`.
 
@@ -198,7 +203,9 @@ def compute_fixture_diffs(before: dict, after: dict, expected: dict) -> tuple[li
 
             before_n = _issue_count(before, stem, agent)
             if before_n is None:
-                skipped_not_comparable += 1  # absent from `before` -- new coverage, not comparable
+                skipped_not_comparable += (
+                    1  # absent from `before` -- new coverage, not comparable
+                )
                 continue
 
             after_n = _issue_count(after, stem, agent)
@@ -236,7 +243,7 @@ def compute_fixture_diffs(before: dict, after: dict, expected: dict) -> tuple[li
 
 
 def _format_row(row: dict) -> str:
-    pair = f"{row['fixture']}::{row['agent']}"
+    pair = pair_key(row["fixture"], row["agent"])
     label = "TP-proxy" if row["kind"] == KIND_DEFECT else "FP-proxy"
     after_display = row["issuesAfter"] if row["issuesAfter"] is not None else "MISSING"
     detail = f"{label}: {row['issuesBefore']} -> {after_display}"
@@ -246,16 +253,24 @@ def _format_row(row: dict) -> str:
     return f"{pair}  [{row['kind']}]  {detail}  {verdict}"
 
 
-def _validate_inputs(before_path: Path, after_path: Path, expected_dir: Path) -> int | None:
+def _validate_inputs(
+    before_path: Path, after_path: Path, expected_dir: Path
+) -> int | None:
     """`None` when `before_path`/`after_path`/`expected_dir` are all usable;
     otherwise the exit code `main` should return (having already printed the
     reason to stderr)."""
     for label, path in (("before", before_path), ("after", after_path)):
         if not path.is_file():
-            print(f"compare_eval_results.py: cannot read {label} file {path}", file=sys.stderr)
+            print(
+                f"compare_eval_results.py: cannot read {label} file {path}",
+                file=sys.stderr,
+            )
             return 2
     if not expected_dir.is_dir():
-        print(f"compare_eval_results.py: expected dir not found: {expected_dir}", file=sys.stderr)
+        print(
+            f"compare_eval_results.py: expected dir not found: {expected_dir}",
+            file=sys.stderr,
+        )
         return 2
     return None
 
@@ -294,7 +309,10 @@ def main(argv: list[str] | None = None) -> int:
 
     expected = _load_expected(expected_dir)
     if not expected:
-        print(f"compare_eval_results.py: no usable expected/*.json found in {expected_dir}", file=sys.stderr)
+        print(
+            f"compare_eval_results.py: no usable expected/*.json found in {expected_dir}",
+            file=sys.stderr,
+        )
         return 2
 
     rows, scope = compute_fixture_diffs(before, after, expected)

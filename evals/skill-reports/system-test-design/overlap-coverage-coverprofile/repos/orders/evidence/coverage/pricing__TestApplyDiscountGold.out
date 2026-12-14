@@ -1,0 +1,4 @@
+mode: set
+example.com/orders/pricing/pricing.go:4.2,4.20 1 1
+example.com/orders/pricing/pricing.go:5.3,6.1 1 1
+example.com/orders/pricing/pricing.go:7.2,7.14 1 0

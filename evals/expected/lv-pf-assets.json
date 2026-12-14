@@ -1,0 +1,25 @@
+{
+  "fixture": "lv-pf-assets",
+  "description": "Clean seed for performance-review: an asset fetcher with timeouts and a bounded cache; every query, file, socket and collection is batched, closed or bounded, so a correct review reports nothing. Mutated by scripts/eval_fixture_gen.py into labelled derivatives.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "requiredFields": [
+        "issues"
+      ],
+      "findingFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Hand-written clean seed, not generated: no live run behind it. Any finding on it is a false positive; the derivatives mutated from it inherit this cap of 0."
+      }
+    }
+  }
+}

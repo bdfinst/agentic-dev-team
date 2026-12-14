@@ -14,6 +14,8 @@ that keeps it from duplicating `plan-review-acceptance`.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from skill_doc_helpers import PLUGIN_ROOT, collapsed, grep
 
@@ -56,15 +58,22 @@ def test_sweep_appears_before_the_gate_in_the_document():
     )
 
 
-def test_checklist_is_loaded_on_demand(skill_text):
-    assert "references/completeness-checklist.md" in SKILL.read_text()
+def test_skill_links_the_checklist_and_every_linked_reference_exists(skill_text):
+    linked = set(re.findall(r"references/[\w-]+\.md", SKILL.read_text()))
+    assert "references/completeness-checklist.md" in linked
+    for reference in linked:
+        assert (SKILL.parent / reference).is_file(), reference
 
 
 def test_skill_does_not_inline_the_checklist_body(skill_text):
     """Progressive disclosure: the step and its routing live here, the
-    checklist's own cells live in the reference (epic #2159 constraint)."""
-    raw = SKILL.read_text()
-    assert "How does one come into existence?" not in raw
+    checklist's own cells live in the reference."""
+    cells = re.findall(
+        r"^\| \*\*\w+\*\* \| (.+) \|$", CHECKLIST.read_text(), re.MULTILINE
+    )
+    assert cells, "the checklist has no operation rows"
+    for cell in cells:
+        assert cell not in skill_text, cell
 
 
 # --- the checklist's fixed content -----------------------------------------

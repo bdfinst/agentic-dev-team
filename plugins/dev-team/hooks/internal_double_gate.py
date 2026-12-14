@@ -32,8 +32,9 @@ message says so rather than implying it is the only guarantee.
 On any setup failure — base-ref resolution fails, the branch-diff git call
 itself fails independently of that, or the detector module cannot be
 imported at all — this hook ALWAYS fails open to no-block (an ADVISORY
-line, exit 0). It never falls back to evaluating the unfiltered/unscoped
-findings as grounds to block: that would block on files the current PR
+line as hook JSON with exit 0, shown to the model and the developer). It never falls
+back to evaluating the unfiltered/unscoped findings as grounds to block:
+that would block on files the current PR
 never touched, inverting the whole point of scoping. (Contrast this with
 `internal_double_detector.py`'s own `--changed-since --strict` CLI flag,
 which deliberately makes the OPPOSITE choice on a git failure — falling
@@ -48,17 +49,20 @@ established shared-stream convention, not a new audit file per gate.
 
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin
-    Exit 0: allow the tool call (silent-pass, or an ADVISORY line)
-    Exit 2: block the tool call (feedback returned to Claude on stdout,
-            mirrored to stderr)
+    Exit 0: allow the tool call (silent-pass, or an ADVISORY line in hook JSON
+            for the model and the developer)
+    Exit 2: block the tool call (feedback returned to Claude on stderr,
+            repeated on stdout)
 
 Stdlib-only.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -68,14 +72,33 @@ _PLUGIN_DIR = _HOOK_DIR.parent
 _LIB_DIR = _HOOK_DIR / "lib"
 
 sys.path.insert(0, str(_LIB_DIR))
+
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
 try:
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - fallback keeps the hook self-contained
-
-    def read_stdin_json() -> dict | None:  # type: ignore[misc]
+    # Still enforces, so the import itself is not recorded. This stand-in drops
+    # a payload it cannot read, as the real helper does.
+    def read_stdin_json(gate: bool = False) -> dict | None:  # type: ignore[misc]
         try:
             return json.loads(sys.stdin.read() or "{}")
         except (ValueError, OSError):
+            queue_fail_open("payload-unreadable")
             return None
 
 
@@ -83,16 +106,27 @@ try:
     from gh_pr_create_detect import (  # type: ignore[import-not-found]
         is_gh_pr_create_command,
     )
+    from hook_output import (  # type: ignore[import-not-found]
+        BLOCK_EXIT_CODE,
+        advise,
+        block,
+        emit_advice,
+    )
 except ImportError:  # pragma: no cover - degraded fallback: never trigger
+    BLOCK_EXIT_CODE = 2
 
-    def is_gh_pr_create_command(_command: str) -> bool:  # type: ignore[misc]
+    def is_gh_pr_create_command(command: str) -> bool:  # type: ignore[misc]
+        # Never triggers, so a PR creation passes ungated. Record that case
+        # only: any other command was never going to be gated.
+        if re.search(r"\bgh\s+pr\s+create\b", command):
+            queue_fail_open("import-fallback")
         return False
 
 
 try:
     from review_gate_hash import default_base_ref  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded fallback: always advisory
-
+    # `_evaluate` records the unresolved base ref as a failed probe.
     def default_base_ref(_cwd=None):  # type: ignore[misc]
         return None
 
@@ -110,10 +144,9 @@ except ImportError:  # pragma: no cover
 def emit_boundary_event(*args, **kwargs) -> None:
     """Local safety net (#859): even a misbehaving helper must never affect
     this hook's exit code, stdout, or stderr."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
 
 
 try:
@@ -147,6 +180,10 @@ _DETECTOR_DIR = _PLUGIN_DIR / "skills" / "test-design" / "scripts"
 if str(_DETECTOR_DIR) not in sys.path:
     sys.path.insert(0, str(_DETECTOR_DIR))
 
+# The reason the detector stand-in returns. The stand-in already recorded that
+# failure, so `_evaluate` does not record it again as a probe.
+_DETECTOR_UNAVAILABLE = "internal_double_detector unavailable"
+
 try:
     from internal_double_detector import (  # type: ignore[import-not-found]
         _RECALL_BOUNDS_STATEMENT,
@@ -155,7 +192,10 @@ try:
 except ImportError:  # pragma: no cover - degraded fallback, skill tree unreachable
 
     def analyze_since(_root, _ref):  # type: ignore[misc]
-        return [], "internal_double_detector unavailable"
+        # Reached only for a PR creation with a resolved base ref: the gate
+        # would have run and cannot.
+        queue_fail_open("import-fallback")
+        return [], _DETECTOR_UNAVAILABLE
 
     _RECALL_BOUNDS_STATEMENT = ""  # type: ignore[misc]
 
@@ -182,12 +222,9 @@ def _record_bypass_audit(reason: str, cwd: str) -> None:
             fail_open=False,
         )
     except OSError as exc:
-        sys.stderr.write(f"[internal_double_gate] failed to record bypass audit: {exc}\n")
-
-
-def _emit_block(message: str) -> None:
-    sys.stdout.write(message)
-    sys.stderr.write(message)
+        sys.stderr.write(
+            f"[internal_double_gate] failed to record bypass audit: {exc}\n"
+        )
 
 
 def _block_message(high_findings: list[dict]) -> str:
@@ -198,7 +235,7 @@ def _block_message(high_findings: list[dict]) -> str:
         f"{lines}\n\n"
         f"{_RECALL_BOUNDS_STATEMENT}\n\n"
         "This hook only flags findings among files changed in this diff; "
-        "the required \"Plugin content & hooks\" CI check re-scans the "
+        'the required "Plugin content & hooks" CI check re-scans the '
         "whole repo unfiltered on every PR and is the actual completeness "
         "guarantee, not this hook. Fix the double, or add an inline "
         "`double-waiver: B<n> — <reason>` comment naming one of the three "
@@ -212,9 +249,10 @@ def _block_message(high_findings: list[dict]) -> str:
 def _evaluate(cwd: str, base_ref: str | None) -> tuple[int, str]:
     """Core evaluation, callable directly (no stdin/exit) so it's testable
     without going through `main()`. Returns (exit_code, message) — message
-    may be empty (true silent-pass), an ADVISORY line (exit 0, printed),
-    or a [BLOCK] body (exit 2, printed to stdout+stderr by the caller)."""
+    may be empty (true silent-pass), an ADVISORY line (exit 0, delivered),
+    or a [BLOCK] body (exit 2, written to stderr and stdout by the caller)."""
     if base_ref is None:
+        queue_fail_open("probe-failed")
         message = (
             "ADVISORY: internal-double-gate: could not resolve the "
             "branch's base ref — gate not enforced this run"
@@ -226,15 +264,18 @@ def _evaluate(cwd: str, base_ref: str | None) -> tuple[int, str]:
     except Exception as exc:  # noqa: BLE001 - fail-open: a detector bug must
         # always surface as ADVISORY, never as silence AND never as a block.
         # Without this boundary, any exception other than the three named
-        # setup failures above would propagate to main()'s own top-level
-        # `except Exception: sys.exit(0)` — still non-blocking, but with NO
+        # setup failures above would propagate to the entry point's
+        # fail-open guard (`on_error=0`) — still non-blocking, but with NO
         # stdout at all, leaving no signal that the gate didn't run.
+        queue_fail_open("probe-failed")
         message = (
             f"ADVISORY: internal-double-gate: detector raised {exc!r} — "
             "gate not enforced this run"
         )
         return 0, message
     if reason is not None:
+        if reason != _DETECTOR_UNAVAILABLE:
+            queue_fail_open("probe-failed")
         message = (
             f"ADVISORY: internal-double-gate: {reason} — gate not "
             "enforced this run (never falls back to blocking on the "
@@ -246,11 +287,25 @@ def _evaluate(cwd: str, base_ref: str | None) -> tuple[int, str]:
     if not high:
         return 0, ""
 
-    return 2, _block_message(high)
+    return BLOCK_EXIT_CODE, _block_message(high)
+
+
+def _evaluate_branch(cwd: str) -> tuple[int, str]:
+    """Resolve the base ref and evaluate the diff. A raise on the way becomes
+    the same advisory as any other setup failure, so the gate never goes
+    silent."""
+    try:
+        return _evaluate(cwd, default_base_ref(cwd))
+    except Exception as exc:  # noqa: BLE001 - fail-open: advise, never block
+        queue_fail_open("probe-failed")
+        return 0, (
+            f"ADVISORY: internal-double-gate: could not evaluate the diff: {exc!r} "
+            "\u2014 gate not enforced this run"
+        )
 
 
 def main() -> int:
-    payload = read_stdin_json()
+    payload = read_stdin_json(gate=True)
     if payload is None:
         return 0
 
@@ -269,28 +324,33 @@ def main() -> int:
     if reason:
         _record_bypass_audit(reason, cwd)
         emit_boundary_event(
-            cwd, "internal_double_gate", "Bash", "bypass",
-            "INTERNAL_DOUBLE_GATE_BYPASS_REASON", session_id,
+            cwd,
+            "internal_double_gate",
+            "Bash",
+            "bypass",
+            "INTERNAL_DOUBLE_GATE_BYPASS_REASON",
+            session_id,
         )
         return 0
 
-    base_ref = default_base_ref(cwd)
-    exit_code, message = _evaluate(cwd, base_ref)
+    exit_code, message = _evaluate_branch(cwd)
 
-    if exit_code == 2:
-        _emit_block(message)
+    if exit_code == BLOCK_EXIT_CODE:
+        block(message, user_remedy=True)
         emit_boundary_event(
-            cwd, "internal_double_gate", "Bash", "block",
-            "unwaived-high-finding", session_id,
+            cwd,
+            "internal_double_gate",
+            "Bash",
+            "block",
+            "unwaived-high-finding",
+            session_id,
         )
     elif message:
-        print(message)
+        advise("PreToolUse", [message], notify_user=True)
+        emit_advice()
 
     return exit_code
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception:  # noqa: BLE001 - fail-open: a hook bug must never block a PR
-        sys.exit(0)
+    sys.exit(guarded(main, "internal_double_gate", on_error=0))

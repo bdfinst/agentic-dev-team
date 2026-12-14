@@ -22,12 +22,8 @@ from skill_doc_helpers import PLUGIN_ROOT, grep, grep_multiline, section
 BUILD = PLUGIN_ROOT / "skills" / "build" / "SKILL.md"
 HARNESS_AUDIT = PLUGIN_ROOT / "skills" / "harness-audit" / "SKILL.md"
 TELEMETRY = PLUGIN_ROOT / "knowledge" / "telemetry-schema.md"
-PHASE_5 = (
-    PLUGIN_ROOT / "skills" / "test-improve" / "references" / "phase-5-improve.md"
-)
-PHASE_7 = (
-    PLUGIN_ROOT / "skills" / "test-improve" / "references" / "phase-7-refactor.md"
-)
+PHASE_5 = PLUGIN_ROOT / "skills" / "test-improve" / "references" / "phase-5-improve.md"
+PHASE_7 = PLUGIN_ROOT / "skills" / "test-improve" / "references" / "phase-7-refactor.md"
 
 
 @pytest.fixture(scope="module")
@@ -64,7 +60,9 @@ class TestBackstopInstrumentation:
 
 class TestSuppressionFlag:
     def test_flag_is_declared_in_the_argument_hint(self, build):
-        assert grep(r"--backstop-review=skip", section(build, r"^argument-hint:") or build)
+        assert grep(
+            r"--backstop-review=skip", section(build, r"^argument-hint:") or build
+        )
 
     def test_flag_defaults_off(self, build):
         args = section(build, r"^## Parse Arguments")
@@ -91,7 +89,9 @@ class TestSuppressionFlag:
     ):
         args = section(build, r"^## Parse Arguments")
         assert grep(r"enclosing reviewer", args)
-        assert grep_multiline(r"never infers it|not a shortcut this skill may take", step_6)
+        assert grep_multiline(
+            r"never infers it|not a shortcut this skill may take", step_6
+        )
 
 
 class TestMeasureThenFlipOrderingIsHeld:

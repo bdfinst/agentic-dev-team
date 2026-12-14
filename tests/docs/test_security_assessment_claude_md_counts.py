@@ -104,4 +104,6 @@ def test_knowledge_count_matches_disk_top_level_files_only() -> None:
 
 def test_every_stated_agent_count_is_a_positive_integer() -> None:
     for label, value in _stated_counts().items():
-        assert value > 0, f"{label} count parsed as {value}, expected a positive integer"
+        assert value > 0, (
+            f"{label} count parsed as {value}, expected a positive integer"
+        )

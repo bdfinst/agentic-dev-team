@@ -54,7 +54,10 @@ def unprovisioned_worktree(tmp_path: Path, hermetic_env: dict[str, str]) -> Path
     """A fresh git repo whose `core.hooksPath` points at an EMPTY
     `.husky/_` — the exact #1899-reported state (`npm ci` never completed)."""
     subprocess.run(
-        ["git", "init", "-q", "-b", "main"], cwd=str(tmp_path), env=hermetic_env, check=True
+        ["git", "init", "-q", "-b", "main"],
+        cwd=str(tmp_path),
+        env=hermetic_env,
+        check=True,
     )
     subprocess.run(
         ["git", "config", "user.email", "t@t.dev"],
@@ -76,9 +79,14 @@ def unprovisioned_worktree(tmp_path: Path, hermetic_env: dict[str, str]) -> Path
         check=True,
     )
     (tmp_path / "base.txt").write_text("base\n")
-    subprocess.run(["git", "add", "base.txt"], cwd=str(tmp_path), env=hermetic_env, check=True)
     subprocess.run(
-        ["git", "commit", "-q", "-m", "initial"], cwd=str(tmp_path), env=hermetic_env, check=True
+        ["git", "add", "base.txt"], cwd=str(tmp_path), env=hermetic_env, check=True
+    )
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "initial"],
+        cwd=str(tmp_path),
+        env=hermetic_env,
+        check=True,
     )
     subprocess.run(
         ["git", "checkout", "-q", "-b", "feature"],
@@ -87,7 +95,9 @@ def unprovisioned_worktree(tmp_path: Path, hermetic_env: dict[str, str]) -> Path
         check=True,
     )
     (tmp_path / "a.ts").write_text("v1\n")
-    subprocess.run(["git", "add", "a.ts"], cwd=str(tmp_path), env=hermetic_env, check=True)
+    subprocess.run(
+        ["git", "add", "a.ts"], cwd=str(tmp_path), env=hermetic_env, check=True
+    )
     subprocess.run(
         ["git", "commit", "-q", "-m", "feature work"],
         cwd=str(tmp_path),
@@ -147,13 +157,22 @@ def test_gate_still_fires_when_husky_hooks_path_points_at_a_missing_directory(
     own hook dispatch mechanism in any way, this would be the most extreme
     version of that failure. It still blocks."""
     subprocess.run(
-        ["git", "init", "-q", "-b", "main"], cwd=str(tmp_path), env=hermetic_env, check=True
+        ["git", "init", "-q", "-b", "main"],
+        cwd=str(tmp_path),
+        env=hermetic_env,
+        check=True,
     )
     subprocess.run(
-        ["git", "config", "user.email", "t@t.dev"], cwd=str(tmp_path), env=hermetic_env, check=True
+        ["git", "config", "user.email", "t@t.dev"],
+        cwd=str(tmp_path),
+        env=hermetic_env,
+        check=True,
     )
     subprocess.run(
-        ["git", "config", "user.name", "tester"], cwd=str(tmp_path), env=hermetic_env, check=True
+        ["git", "config", "user.name", "tester"],
+        cwd=str(tmp_path),
+        env=hermetic_env,
+        check=True,
     )
     subprocess.run(
         ["git", "config", "core.hooksPath", ".husky/does-not-exist"],
@@ -162,20 +181,35 @@ def test_gate_still_fires_when_husky_hooks_path_points_at_a_missing_directory(
         check=True,
     )
     (tmp_path / "base.txt").write_text("base\n")
-    subprocess.run(["git", "add", "base.txt"], cwd=str(tmp_path), env=hermetic_env, check=True)
     subprocess.run(
-        ["git", "commit", "-q", "-m", "initial"], cwd=str(tmp_path), env=hermetic_env, check=True
+        ["git", "add", "base.txt"], cwd=str(tmp_path), env=hermetic_env, check=True
     )
     subprocess.run(
-        ["git", "checkout", "-q", "-b", "feature"], cwd=str(tmp_path), env=hermetic_env, check=True
+        ["git", "commit", "-q", "-m", "initial"],
+        cwd=str(tmp_path),
+        env=hermetic_env,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "checkout", "-q", "-b", "feature"],
+        cwd=str(tmp_path),
+        env=hermetic_env,
+        check=True,
     )
     (tmp_path / "a.ts").write_text("v1\n")
-    subprocess.run(["git", "add", "a.ts"], cwd=str(tmp_path), env=hermetic_env, check=True)
     subprocess.run(
-        ["git", "commit", "-q", "-m", "feature work"], cwd=str(tmp_path), env=hermetic_env, check=True
+        ["git", "add", "a.ts"], cwd=str(tmp_path), env=hermetic_env, check=True
+    )
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "feature work"],
+        cwd=str(tmp_path),
+        env=hermetic_env,
+        check=True,
     )
 
-    payload = json.dumps({"tool_input": {"command": "gh pr create"}, "cwd": str(tmp_path)})
+    payload = json.dumps(
+        {"tool_input": {"command": "gh pr create"}, "cwd": str(tmp_path)}
+    )
     result = subprocess.run(
         [sys.executable, str(PR_HOOK)],
         cwd=str(tmp_path),

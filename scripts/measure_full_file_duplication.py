@@ -355,9 +355,9 @@ def _dispatches_from_inline_sidechain(transcript_path: Path) -> list[dict]:
                 per_agent_attribution.setdefault(agent_id, candidate)
         usage = session_log_records.usage_of(rec)
         if isinstance(agent_id, str) and usage is not None:
-            per_agent_spend[agent_id] = per_agent_spend.get(agent_id, 0) + _input_side_spend(
-                usage
-            )
+            per_agent_spend[agent_id] = per_agent_spend.get(
+                agent_id, 0
+            ) + _input_side_spend(usage)
 
     dispatches: list[dict] = []
     for agent_id, first_ts in per_agent_first_ts.items():
@@ -609,14 +609,13 @@ def cmd_report(args) -> int:
         for f in args.target_files
     }
 
-    rows = [
-        _round_report_row(r, per_file) for r in rounds if len(r) >= args.min_agents
-    ]
+    rows = [_round_report_row(r, per_file) for r in rounds if len(r) >= args.min_agents]
     percentages = [
         row["avoidable_pct_of_round_total_estimate"]
         for row in rows
         if row["avoidable_pct_of_round_total_estimate"] is not None
-        and max((f["n_full_file_agents_dispatched"] for f in row["files"]), default=0) >= 2
+        and max((f["n_full_file_agents_dispatched"] for f in row["files"]), default=0)
+        >= 2
     ]
 
     print(
@@ -646,14 +645,17 @@ def main(argv=None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_theoretical = sub.add_parser(
-        "theoretical", help="Theoretical full-file-agent count per file, no transcript needed"
+        "theoretical",
+        help="Theoretical full-file-agent count per file, no transcript needed",
     )
     p_theoretical.add_argument("--files", nargs="+", required=True)
     p_theoretical.add_argument(
         "--agents-dir", type=Path, default=_PLUGIN_ROOT / "agents"
     )
     p_theoretical.add_argument(
-        "--registry", type=Path, default=_PLUGIN_ROOT / "knowledge" / "agent-registry.md"
+        "--registry",
+        type=Path,
+        default=_PLUGIN_ROOT / "knowledge" / "agent-registry.md",
     )
     p_theoretical.set_defaults(func=cmd_theoretical)
 
@@ -661,7 +663,9 @@ def main(argv=None) -> int:
         "rounds", help="Detect same-round agent dispatches from a real transcript"
     )
     p_rounds.add_argument("--transcript", type=Path, required=True)
-    p_rounds.add_argument("--gap-seconds", type=float, default=DEFAULT_ROUND_GAP_SECONDS)
+    p_rounds.add_argument(
+        "--gap-seconds", type=float, default=DEFAULT_ROUND_GAP_SECONDS
+    )
     p_rounds.add_argument("--min-agents", type=int, default=DEFAULT_MIN_AGENTS)
     p_rounds.add_argument(
         "--since", default=None, help="ISO8601 timestamp; drop earlier dispatches"
@@ -674,16 +678,18 @@ def main(argv=None) -> int:
     )
     p_report.add_argument("--transcript", type=Path, required=True)
     p_report.add_argument("--target-files", type=Path, nargs="+", required=True)
-    p_report.add_argument("--gap-seconds", type=float, default=DEFAULT_ROUND_GAP_SECONDS)
+    p_report.add_argument(
+        "--gap-seconds", type=float, default=DEFAULT_ROUND_GAP_SECONDS
+    )
     p_report.add_argument("--min-agents", type=int, default=DEFAULT_MIN_AGENTS)
     p_report.add_argument(
         "--since", default=None, help="ISO8601 timestamp; drop earlier dispatches"
     )
+    p_report.add_argument("--agents-dir", type=Path, default=_PLUGIN_ROOT / "agents")
     p_report.add_argument(
-        "--agents-dir", type=Path, default=_PLUGIN_ROOT / "agents"
-    )
-    p_report.add_argument(
-        "--registry", type=Path, default=_PLUGIN_ROOT / "knowledge" / "agent-registry.md"
+        "--registry",
+        type=Path,
+        default=_PLUGIN_ROOT / "knowledge" / "agent-registry.md",
     )
     p_report.set_defaults(func=cmd_report)
 

@@ -58,24 +58,16 @@ def _resolve_paths(plugin_dir: Path) -> tuple[Path, Path, Path]:
     Env vars are lower-level overrides, applied after --plugin-dir so the
     SKILLS_INDEX_* test seam keeps working without modification.
     """
-    skills_dir = Path(
-        os.environ.get(
-            "SKILLS_INDEX_SKILLS_DIR", plugin_dir / "skills"
-        )
-    )
+    skills_dir = Path(os.environ.get("SKILLS_INDEX_SKILLS_DIR", plugin_dir / "skills"))
     output = Path(
-        os.environ.get(
-            "SKILLS_INDEX_OUTPUT", plugin_dir / "docs" / "skills.md"
-        )
+        os.environ.get("SKILLS_INDEX_OUTPUT", plugin_dir / "docs" / "skills.md")
     )
     # For categories: env var wins, else <plugin>/hooks/lib/skill_categories.yaml,
     # falling back to the dev-team one when the plugin has none (only when the
     # env var is absent and the plugin-specific file does not exist the caller
     # should let it be missing — _load_categories handles that gracefully).
     cats_default = plugin_dir / "hooks" / "lib" / "skill_categories.yaml"
-    categories_file = Path(
-        os.environ.get("SKILLS_INDEX_CATEGORIES", cats_default)
-    )
+    categories_file = Path(os.environ.get("SKILLS_INDEX_CATEGORIES", cats_default))
     return skills_dir, output, categories_file
 
 
@@ -86,7 +78,11 @@ def _make_header(plugin_dir: Path) -> str:
     without --plugin-dir.  For any other plugin the header includes the
     relative plugin path so readers know how to regenerate the file.
     """
-    rel = str(plugin_dir.relative_to(Path.cwd())) if plugin_dir != _DEFAULT_PLUGIN_DIR else None
+    rel = (
+        str(plugin_dir.relative_to(Path.cwd()))
+        if plugin_dir != _DEFAULT_PLUGIN_DIR
+        else None
+    )
     if rel:
         return (
             "# Skills\n\n"

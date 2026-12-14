@@ -1,0 +1,1766 @@
+{
+  "schema_version": 1,
+  "run_id": "20261209T200910Z-naming-review-sonnet-high-d151",
+  "status": "complete",
+  "abort_reason": null,
+  "created": "2026-12-09T20:09:10Z",
+  "git_sha": "8b9300f00eca774201b10b1bb32c5f65ac4baf4c",
+  "agent": "naming-review",
+  "grader": "expected-findings",
+  "judge": null,
+  "tier_change_eligible": true,
+  "fidelity": "read-only-profile",
+  "knowledge_dir": "plugins/dev-team/knowledge",
+  "session_config": null,
+  "arms": [
+    {
+      "label": "B-generalist",
+      "model": "opus",
+      "model_id": "claude-opus-5-5",
+      "model_id_note": null,
+      "effort": "high",
+      "prompt_source": "evals/lens-validation/baseline-generalist.md",
+      "prompt_sha256": "f02b63a1c811c34d74c184749ae836a79a4d91b239f37357467769c0b6eddfbc",
+      "tools_enabled": [
+        "Read",
+        "Grep",
+        "Glob"
+      ],
+      "tools_withheld": [
+        "mcp__codegraph__*",
+        "mcp__plugin_repowise_repowise__get_context",
+        "mcp__plugin_repowise_repowise__get_symbol",
+        "mcp__plugin_repowise_repowise__search_codebase",
+        "mcp__plugin_repowise_repowise__get_risk"
+      ],
+      "trials_per_fixture": 3,
+      "estimated_cost_usd": 37.69128,
+      "estimated_judge_cost_usd": 0.0,
+      "session_config": {
+        "model": "claude-opus-5-5",
+        "permissionMode": "default",
+        "tools": [
+          "Glob",
+          "Grep",
+          "Read"
+        ],
+        "mcp_servers": [],
+        "plugins": [
+          "cc-plugin-agents-md",
+          "cc-plugin-telemetry",
+          "cc-plugin-privacy",
+          "cc-plugin-plugin-authoring",
+          "cc-plugin-verbs"
+        ],
+        "cwd": "<staged>"
+      },
+      "fixtures": [
+        {
+          "stem": "nm-clear-names",
+          "kind": "file",
+          "expected_clean": true,
+          "trials": [
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-clear-names",
+              "trial_index": 1,
+              "outcome": "cli_error",
+              "cost_usd": 0.0,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": "exit code 1: Credit balance is too low",
+              "judge_cost_usd": null,
+              "metrics": null,
+              "wall_clock_s": 1.8323030420579016,
+              "matched_severity": null,
+              "superseded": true
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-clear-names",
+              "trial_index": 1,
+              "outcome": "graded_fail",
+              "cost_usd": 0.032026,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 0, got 2"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              },
+              "wall_clock_s": 9.709018125082366,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-clear-names",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.024345000000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 6.315125875058584,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-clear-names",
+              "trial_index": 3,
+              "outcome": "graded_fail",
+              "cost_usd": 0.028225,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 0, got 1"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              },
+              "wall_clock_s": 8.317255957983434,
+              "matched_severity": null
+            }
+          ]
+        },
+        {
+          "stem": "nm-consistency-canonical",
+          "kind": "file",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-consistency-canonical",
+              "trial_index": 1,
+              "outcome": "graded_fail",
+              "cost_usd": 0.0202054,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf ['boolean', 'flag'], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 10.205115334014408,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-consistency-canonical",
+              "trial_index": 2,
+              "outcome": "graded_fail",
+              "cost_usd": 0.017492999999999998,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf ['boolean', 'flag'], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 5.773499457980506,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-consistency-canonical",
+              "trial_index": 3,
+              "outcome": "graded_fail",
+              "cost_usd": 0.019316800000000002,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf ['boolean', 'flag'], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 6.368849999969825,
+              "matched_severity": null
+            }
+          ]
+        },
+        {
+          "stem": "nm-consistent-conventions",
+          "kind": "file",
+          "expected_clean": true,
+          "trials": [
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-consistent-conventions",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.0223854,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 4.953877750085667,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-consistent-conventions",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.0238576,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 6.003359999973327,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-consistent-conventions",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.0215652,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 4.867829416994937,
+              "matched_severity": null
+            }
+          ]
+        },
+        {
+          "stem": "nm-inconsistent-naming",
+          "kind": "file",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-inconsistent-naming",
+              "trial_index": 1,
+              "outcome": "graded_fail",
+              "cost_usd": 0.0326134,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf ['inconsistent'], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 10.735596624901518,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-inconsistent-naming",
+              "trial_index": 2,
+              "outcome": "graded_fail",
+              "cost_usd": 0.0271842,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf ['inconsistent'], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 8.657755583059043,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-inconsistent-naming",
+              "trial_index": 3,
+              "outcome": "graded_fail",
+              "cost_usd": 0.029488,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf ['inconsistent'], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 9.566524666035548,
+              "matched_severity": null
+            }
+          ]
+        },
+        {
+          "stem": "nm-magic-values",
+          "kind": "file",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-magic-values",
+              "trial_index": 1,
+              "outcome": "graded_fail",
+              "cost_usd": 0.0285574,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf ['magic', 'constant'], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 10.2496790420264,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-magic-values",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.0463728,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 17.883428790955804,
+              "matched_severity": "warning"
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-magic-values",
+              "trial_index": 3,
+              "outcome": "graded_fail",
+              "cost_usd": 0.026756600000000002,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf ['magic', 'constant'], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 8.815403125016019,
+              "matched_severity": null
+            }
+          ]
+        },
+        {
+          "stem": "nm-misleading-names",
+          "kind": "file",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-misleading-names",
+              "trial_index": 1,
+              "outcome": "graded_fail",
+              "cost_usd": 0.0190532,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf [['mislead', 'inaccurate']], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 5.3242468329845,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-misleading-names",
+              "trial_index": 2,
+              "outcome": "graded_fail",
+              "cost_usd": 0.0188124,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf [['mislead', 'inaccurate']], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 5.9394364999607205,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-misleading-names",
+              "trial_index": 3,
+              "outcome": "graded_fail",
+              "cost_usd": 0.0181686,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf [['mislead', 'inaccurate']], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 5.296238332986832,
+              "matched_severity": null
+            }
+          ]
+        },
+        {
+          "stem": "nm-plane-geometry",
+          "kind": "file",
+          "expected_clean": true,
+          "trials": [
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-plane-geometry",
+              "trial_index": 1,
+              "outcome": "graded_fail",
+              "cost_usd": 0.0297416,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 0, got 2"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              },
+              "wall_clock_s": 9.328218874987215,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-plane-geometry",
+              "trial_index": 2,
+              "outcome": "graded_fail",
+              "cost_usd": 0.0316414,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 0, got 3"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              },
+              "wall_clock_s": 10.610599624924362,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-plane-geometry",
+              "trial_index": 3,
+              "outcome": "graded_fail",
+              "cost_usd": 0.0316376,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 0, got 3"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              },
+              "wall_clock_s": 9.560012792004272,
+              "matched_severity": null
+            }
+          ]
+        },
+        {
+          "stem": "nm-subscription-renewal",
+          "kind": "file",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-subscription-renewal",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.0330698,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 10.800193042028695,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-subscription-renewal",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.025172600000000003,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 7.306759209022857,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "nm-subscription-renewal",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.024328800000000005,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 6.968323208973743,
+              "matched_severity": "error"
+            }
+          ]
+        }
+      ],
+      "totals": {
+        "timeout": 0,
+        "cli_error": 1,
+        "tool_violation": 0,
+        "parse_failure": 0,
+        "judge_error": 0,
+        "graded_fail": 16,
+        "pass": 8,
+        "clean_fixture_false_positives": 5,
+        "actual_cost_usd": 0.6320178,
+        "unreported_trials_estimate_usd": 0.0,
+        "judge_cost_usd": 0.0
+      }
+    },
+    {
+      "label": "B-correctness",
+      "model": "opus",
+      "model_id": "claude-opus-5-5",
+      "model_id_note": null,
+      "effort": "high",
+      "prompt_source": "plugins/dev-team/agents/correctness-review.md",
+      "prompt_sha256": "4c637f9bc5ecb588c2c9e70360bc5b176faacf33adc2d0fcf1f27ac935509bf8",
+      "tools_enabled": [
+        "Read",
+        "Grep",
+        "Glob"
+      ],
+      "tools_withheld": [
+        "mcp__codegraph__*",
+        "mcp__plugin_repowise_repowise__get_context",
+        "mcp__plugin_repowise_repowise__get_symbol",
+        "mcp__plugin_repowise_repowise__search_codebase",
+        "mcp__plugin_repowise_repowise__get_risk"
+      ],
+      "trials_per_fixture": 3,
+      "estimated_cost_usd": 39.433104,
+      "estimated_judge_cost_usd": 0.0,
+      "session_config": {
+        "model": "claude-opus-5-5",
+        "permissionMode": "default",
+        "tools": [
+          "Glob",
+          "Grep",
+          "Read"
+        ],
+        "mcp_servers": [],
+        "plugins": [
+          "cc-plugin-agents-md",
+          "cc-plugin-telemetry",
+          "cc-plugin-privacy",
+          "cc-plugin-plugin-authoring",
+          "cc-plugin-verbs"
+        ],
+        "cwd": "<staged>"
+      },
+      "fixtures": [
+        {
+          "stem": "nm-clear-names",
+          "kind": "file",
+          "expected_clean": true,
+          "trials": [
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-clear-names",
+              "trial_index": 1,
+              "outcome": "graded_fail",
+              "cost_usd": 0.17376180000000002,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 0, got 1"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              },
+              "wall_clock_s": 20.045553000061773,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-clear-names",
+              "trial_index": 2,
+              "outcome": "graded_fail",
+              "cost_usd": 0.11499979999999999,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 0, got 1"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              },
+              "wall_clock_s": 16.9361696660053,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-clear-names",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.119724,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 15.841923499945551,
+              "matched_severity": null
+            }
+          ]
+        },
+        {
+          "stem": "nm-consistency-canonical",
+          "kind": "file",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-consistency-canonical",
+              "trial_index": 1,
+              "outcome": "graded_fail",
+              "cost_usd": 0.085033,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf ['boolean', 'flag'], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 11.786833708989434,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-consistency-canonical",
+              "trial_index": 2,
+              "outcome": "graded_fail",
+              "cost_usd": 0.08504020000000001,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf ['boolean', 'flag'], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 11.739162540994585,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-consistency-canonical",
+              "trial_index": 3,
+              "outcome": "graded_fail",
+              "cost_usd": 0.0853482,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf ['boolean', 'flag'], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 12.026159874978475,
+              "matched_severity": null
+            }
+          ]
+        },
+        {
+          "stem": "nm-consistent-conventions",
+          "kind": "file",
+          "expected_clean": true,
+          "trials": [
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-consistent-conventions",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.100593,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 15.201189959072508,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-consistent-conventions",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.0996966,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 15.882763790898025,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-consistent-conventions",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.05465660000000001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 9.521624999935739,
+              "matched_severity": null
+            }
+          ]
+        },
+        {
+          "stem": "nm-inconsistent-naming",
+          "kind": "file",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-inconsistent-naming",
+              "trial_index": 1,
+              "outcome": "graded_fail",
+              "cost_usd": 0.0510286,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf ['inconsistent'], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 8.831492291996256,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-inconsistent-naming",
+              "trial_index": 2,
+              "outcome": "graded_fail",
+              "cost_usd": 0.050107399999999996,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf ['inconsistent'], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 8.54675750003662,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-inconsistent-naming",
+              "trial_index": 3,
+              "outcome": "graded_fail",
+              "cost_usd": 0.04977139999999999,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf ['inconsistent'], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 8.451516625005752,
+              "matched_severity": null
+            }
+          ]
+        },
+        {
+          "stem": "nm-magic-values",
+          "kind": "file",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-magic-values",
+              "trial_index": 1,
+              "outcome": "graded_fail",
+              "cost_usd": 0.10789699999999999,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf ['magic', 'constant'], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 15.002187458099797,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-magic-values",
+              "trial_index": 2,
+              "outcome": "graded_fail",
+              "cost_usd": 0.0910118,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf ['magic', 'constant'], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 13.701994707924314,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-magic-values",
+              "trial_index": 3,
+              "outcome": "graded_fail",
+              "cost_usd": 0.050839999999999996,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf ['magic', 'constant'], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 9.053396792034619,
+              "matched_severity": null
+            }
+          ]
+        },
+        {
+          "stem": "nm-misleading-names",
+          "kind": "file",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-misleading-names",
+              "trial_index": 1,
+              "outcome": "graded_fail",
+              "cost_usd": 0.10798899999999999,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf [['mislead', 'inaccurate']], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 15.661598833044991,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-misleading-names",
+              "trial_index": 2,
+              "outcome": "graded_fail",
+              "cost_usd": 0.084148,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf [['mislead', 'inaccurate']], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 11.113865375053138,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-misleading-names",
+              "trial_index": 3,
+              "outcome": "graded_fail",
+              "cost_usd": 0.090092,
+              "cost_reported": true,
+              "grader_messages": [
+                "expectedFindingIds: no finding matches 'derived-from-verdict' (keywords [], allOf [['mislead', 'inaccurate']], fields ['issues'])"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": false,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 13.360931708011776,
+              "matched_severity": null
+            }
+          ]
+        },
+        {
+          "stem": "nm-plane-geometry",
+          "kind": "file",
+          "expected_clean": true,
+          "trials": [
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-plane-geometry",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.0945292,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 13.830102334031835,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-plane-geometry",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.0932846,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 14.452218499965966,
+              "matched_severity": null
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-plane-geometry",
+              "trial_index": 3,
+              "outcome": "graded_fail",
+              "cost_usd": 0.11064479999999999,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 0, got 2"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              },
+              "wall_clock_s": 21.293145249946974,
+              "matched_severity": null
+            }
+          ]
+        },
+        {
+          "stem": "nm-subscription-renewal",
+          "kind": "file",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-subscription-renewal",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.09229699999999999,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 12.475498290965334,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-subscription-renewal",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.1074802,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 19.421272916952148,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "nm-subscription-renewal",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.05340400000000001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 9.101800791104324,
+              "matched_severity": "error"
+            }
+          ]
+        }
+      ],
+      "totals": {
+        "timeout": 0,
+        "cli_error": 0,
+        "tool_violation": 0,
+        "parse_failure": 0,
+        "judge_error": 0,
+        "graded_fail": 15,
+        "pass": 9,
+        "clean_fixture_false_positives": 3,
+        "actual_cost_usd": 2.1533782,
+        "unreported_trials_estimate_usd": 0.0,
+        "judge_cost_usd": 0.0
+      }
+    },
+    {
+      "label": "naming-review",
+      "model": "sonnet",
+      "model_id": "claude-sonnet-5-5",
+      "model_id_note": null,
+      "effort": "high",
+      "prompt_source": "plugins/dev-team/agents/naming-review.md",
+      "prompt_sha256": "0599d7c31841d0217817c93cc95f5be1d0a2301f1eba57ed3048b54c98a0d456",
+      "tools_enabled": [
+        "Read",
+        "Grep",
+        "Glob"
+      ],
+      "tools_withheld": [
+        "mcp__codegraph__*",
+        "mcp__plugin_repowise_repowise__get_context",
+        "mcp__plugin_repowise_repowise__get_symbol",
+        "mcp__plugin_repowise_repowise__search_codebase",
+        "mcp__plugin_repowise_repowise__get_risk"
+      ],
+      "trials_per_fixture": 3,
+      "estimated_cost_usd": 18.889632,
+      "estimated_judge_cost_usd": 0.0,
+      "session_config": {
+        "model": "claude-sonnet-5-5",
+        "permissionMode": "default",
+        "tools": [
+          "Glob",
+          "Grep",
+          "Read"
+        ],
+        "mcp_servers": [],
+        "plugins": [
+          "cc-plugin-agents-md",
+          "cc-plugin-telemetry",
+          "cc-plugin-privacy",
+          "cc-plugin-plugin-authoring",
+          "cc-plugin-verbs"
+        ],
+        "cwd": "<staged>"
+      },
+      "fixtures": [
+        {
+          "stem": "nm-clear-names",
+          "kind": "file",
+          "expected_clean": true,
+          "trials": [
+            {
+              "arm": "naming-review",
+              "case_id": "nm-clear-names",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.093305,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 12.289548542001285,
+              "matched_severity": null
+            },
+            {
+              "arm": "naming-review",
+              "case_id": "nm-clear-names",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.0722313,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 13.192559750052169,
+              "matched_severity": null
+            },
+            {
+              "arm": "naming-review",
+              "case_id": "nm-clear-names",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.0718294,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 13.286534374929033,
+              "matched_severity": null
+            }
+          ]
+        },
+        {
+          "stem": "nm-consistency-canonical",
+          "kind": "file",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "naming-review",
+              "case_id": "nm-consistency-canonical",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.0733439,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 14.570822958019562,
+              "matched_severity": "warning"
+            },
+            {
+              "arm": "naming-review",
+              "case_id": "nm-consistency-canonical",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.0742815,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 15.622091625002213,
+              "matched_severity": "warning"
+            },
+            {
+              "arm": "naming-review",
+              "case_id": "nm-consistency-canonical",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.0723896,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 13.615643542027101,
+              "matched_severity": "warning"
+            }
+          ]
+        },
+        {
+          "stem": "nm-consistent-conventions",
+          "kind": "file",
+          "expected_clean": true,
+          "trials": [
+            {
+              "arm": "naming-review",
+              "case_id": "nm-consistent-conventions",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.0738258,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 13.742692249943502,
+              "matched_severity": null
+            },
+            {
+              "arm": "naming-review",
+              "case_id": "nm-consistent-conventions",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.0722038,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 11.962503332993947,
+              "matched_severity": null
+            },
+            {
+              "arm": "naming-review",
+              "case_id": "nm-consistent-conventions",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.0712857,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 11.633982250001281,
+              "matched_severity": null
+            }
+          ]
+        },
+        {
+          "stem": "nm-inconsistent-naming",
+          "kind": "file",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "naming-review",
+              "case_id": "nm-inconsistent-naming",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.0855836,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 22.102028500055894,
+              "matched_severity": "warning"
+            },
+            {
+              "arm": "naming-review",
+              "case_id": "nm-inconsistent-naming",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.08564519999999999,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 23.188793375040404,
+              "matched_severity": "warning"
+            },
+            {
+              "arm": "naming-review",
+              "case_id": "nm-inconsistent-naming",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.0835071,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 20.21186304197181,
+              "matched_severity": "warning"
+            }
+          ]
+        },
+        {
+          "stem": "nm-magic-values",
+          "kind": "file",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "naming-review",
+              "case_id": "nm-magic-values",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.0814637,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 18.33092704101,
+              "matched_severity": "warning"
+            },
+            {
+              "arm": "naming-review",
+              "case_id": "nm-magic-values",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.0831633,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 19.827553541981615,
+              "matched_severity": "warning"
+            },
+            {
+              "arm": "naming-review",
+              "case_id": "nm-magic-values",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.08281329999999999,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 19.638228417024948,
+              "matched_severity": "warning"
+            }
+          ]
+        },
+        {
+          "stem": "nm-misleading-names",
+          "kind": "file",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "naming-review",
+              "case_id": "nm-misleading-names",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.08214590000000001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 20.322808916913345,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "naming-review",
+              "case_id": "nm-misleading-names",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.0893693,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 27.335359666962177,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "naming-review",
+              "case_id": "nm-misleading-names",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.08301929999999999,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 21.32271425006911,
+              "matched_severity": "error"
+            }
+          ]
+        },
+        {
+          "stem": "nm-plane-geometry",
+          "kind": "file",
+          "expected_clean": true,
+          "trials": [
+            {
+              "arm": "naming-review",
+              "case_id": "nm-plane-geometry",
+              "trial_index": 1,
+              "outcome": "graded_fail",
+              "cost_usd": 0.07329010000000001,
+              "cost_reported": true,
+              "grader_messages": [
+                "maxFindings: expected at most 0, got 1"
+              ],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": true
+              },
+              "wall_clock_s": 14.29202308296226,
+              "matched_severity": null
+            },
+            {
+              "arm": "naming-review",
+              "case_id": "nm-plane-geometry",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.0709557,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 12.95930187497288,
+              "matched_severity": null
+            },
+            {
+              "arm": "naming-review",
+              "case_id": "nm-plane-geometry",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.0706776,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 12.895745875081047,
+              "matched_severity": null
+            }
+          ]
+        },
+        {
+          "stem": "nm-subscription-renewal",
+          "kind": "file",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "naming-review",
+              "case_id": "nm-subscription-renewal",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.0694399,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 10.753507417044602,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "naming-review",
+              "case_id": "nm-subscription-renewal",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.0710813,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 12.340055458946154,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "naming-review",
+              "case_id": "nm-subscription-renewal",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.0724375,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 13.147218834026717,
+              "matched_severity": "error"
+            }
+          ]
+        }
+      ],
+      "totals": {
+        "timeout": 0,
+        "cli_error": 0,
+        "tool_violation": 0,
+        "parse_failure": 0,
+        "judge_error": 0,
+        "graded_fail": 1,
+        "pass": 23,
+        "clean_fixture_false_positives": 1,
+        "actual_cost_usd": 1.8592887999999999,
+        "unreported_trials_estimate_usd": 0.0,
+        "judge_cost_usd": 0.0
+      }
+    }
+  ],
+  "lens_validation": {
+    "lens": "naming-review",
+    "trials_per_case": 3,
+    "cases": [
+      "nm-clear-names",
+      "nm-consistency-canonical",
+      "nm-consistent-conventions",
+      "nm-inconsistent-naming",
+      "nm-magic-values",
+      "nm-misleading-names",
+      "nm-plane-geometry",
+      "nm-subscription-renewal"
+    ],
+    "lens_cases": [
+      "nm-clear-names",
+      "nm-consistency-canonical",
+      "nm-consistent-conventions",
+      "nm-inconsistent-naming",
+      "nm-magic-values",
+      "nm-misleading-names",
+      "nm-plane-geometry",
+      "nm-subscription-renewal"
+    ],
+    "grading_lenses": {
+      "nm-clear-names": "naming-review",
+      "nm-consistency-canonical": "naming-review",
+      "nm-consistent-conventions": "naming-review",
+      "nm-inconsistent-naming": "naming-review",
+      "nm-magic-values": "naming-review",
+      "nm-misleading-names": "naming-review",
+      "nm-plane-geometry": "naming-review",
+      "nm-subscription-renewal": "naming-review"
+    },
+    "unconvertible_cases": []
+  }
+}

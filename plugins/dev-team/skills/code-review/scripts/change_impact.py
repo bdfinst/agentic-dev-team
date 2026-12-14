@@ -64,6 +64,12 @@ import re
 import sys
 from pathlib import Path
 
+_HOOKS_LIB_DIR = Path(__file__).resolve().parents[3] / "hooks" / "lib"
+if str(_HOOKS_LIB_DIR) not in sys.path:
+    sys.path.append(str(_HOOKS_LIB_DIR))
+
+from stdin_guard import read_stdin_or_exit  # type: ignore[import-not-found]
+
 #: Lens -> the impact signals that justify dispatching it. A lens is dropped
 #: only when NONE of its signals are present. Grow this map from #1624's
 #: measured per-agent data, not from intuition (see module docstring).
@@ -97,12 +103,29 @@ _ARCHITECTURAL_SIGNALS = frozenset(
 #: without touching a single source line.
 _MANIFEST_NAMES = frozenset(
     {
-        "package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
-        "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt",
-        "requirements-dev.txt", "poetry.lock", "pipfile",
-        "go.mod", "go.sum", "cargo.toml", "cargo.lock",
-        "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle",
-        "gemfile", "gemfile.lock", "composer.json", "composer.lock",
+        "package.json",
+        "package-lock.json",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+        "pyproject.toml",
+        "setup.py",
+        "setup.cfg",
+        "requirements.txt",
+        "requirements-dev.txt",
+        "poetry.lock",
+        "pipfile",
+        "go.mod",
+        "go.sum",
+        "cargo.toml",
+        "cargo.lock",
+        "pom.xml",
+        "build.gradle",
+        "build.gradle.kts",
+        "settings.gradle",
+        "gemfile",
+        "gemfile.lock",
+        "composer.json",
+        "composer.lock",
     }
 )
 
@@ -244,7 +267,15 @@ def analyze_diff(diff_text: str) -> dict:
             parsed = True
             current = None
             continue
-        if raw.startswith(("new file mode", "deleted file mode", "rename from", "rename to", "copy from")):
+        if raw.startswith(
+            (
+                "new file mode",
+                "deleted file mode",
+                "rename from",
+                "rename to",
+                "copy from",
+            )
+        ):
             signals.add("structure")
             saw_structure_marker = True
             continue
@@ -342,7 +373,7 @@ def main(argv=None) -> int:
 
     try:
         diff_text = (
-            sys.stdin.read()
+            read_stdin_or_exit("--diff-from")
             if args.diff_from == "-"
             else Path(args.diff_from).read_text(encoding="utf-8")
         )

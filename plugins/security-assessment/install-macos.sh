@@ -34,7 +34,8 @@ install-macos.sh — install security-assessment tool dependencies on macOS.
 
 Groups:
   tier-1 (default): python3, jq, semgrep, gitleaks, trivy, hadolint, actionlint
-  --all adds:       checkov, bandit, gosec, bearer, osv-scanner, grype,
+  --all adds:       (osv-scanner, deptry, govulncheck: no adapter ships)
+                    checkov, bandit, gosec, bearer, osv-scanner, grype,
                     kube-linter, trufflehog, detect-secrets, deptry,
                     kube-score, govulncheck, pandoc, weasyprint
 

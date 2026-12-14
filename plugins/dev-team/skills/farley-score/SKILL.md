@@ -1,6 +1,6 @@
 ---
 name: farley-score
-description: Evaluate test quality using Dave Farley's 8 properties with a weighted Farley Score. Use when reviewing test suites, after writing tests, or when the user says "score my tests", "test quality", "Farley score", or "how good are my tests".
+description: "Evaluate test quality using Dave Farley's 8 properties with a weighted Farley Score. Use when: \"score my tests\", \"test quality\", \"Farley score\"."
 role: worker
 user-invocable: true
 ---

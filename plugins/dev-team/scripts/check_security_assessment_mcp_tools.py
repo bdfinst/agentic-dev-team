@@ -85,7 +85,8 @@ def _agents_dir_default() -> Path:
 
 def _targets(agents_dir: Path) -> dict[str, tuple[Path, list[str]]]:
     return {
-        name: (agents_dir / f"{name}.md", BASE_MCP_TOOLS) for name in CODE_READING_AGENTS
+        name: (agents_dir / f"{name}.md", BASE_MCP_TOOLS)
+        for name in CODE_READING_AGENTS
     }
 
 
@@ -105,14 +106,18 @@ def unclassified_agents(agents_dir: Path) -> list[str]:
 
 def apply_fixes(agents_dir: Path) -> dict[str, list[str]]:
     """Append missing BASE_MCP_TOOLS to each under-granted code-reading agent."""
-    _offenders, fixed, _unfixable = run_grants_check(_targets(agents_dir), apply_fix=True)
+    _offenders, fixed, _unfixable = run_grants_check(
+        _targets(agents_dir), apply_fix=True
+    )
     return fixed
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--agents-dir", type=Path, default=None)
-    parser.add_argument("--fix", action="store_true", help="append missing MCP tool names")
+    parser.add_argument(
+        "--fix", action="store_true", help="append missing MCP tool names"
+    )
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args(argv)
 
@@ -121,7 +126,9 @@ def main(argv=None) -> int:
         print(f"ERROR: agents directory not found: {agents_dir}", file=sys.stderr)
         return 1
 
-    offenders, fixed, unfixable = run_grants_check(_targets(agents_dir), apply_fix=args.fix)
+    offenders, fixed, unfixable = run_grants_check(
+        _targets(agents_dir), apply_fix=args.fix
+    )
     unclassified = unclassified_agents(agents_dir)
     rc = 1 if (offenders or unclassified) else 0
 
@@ -143,21 +150,31 @@ def main(argv=None) -> int:
             for name, added in fixed.items():
                 print(f"FIXED: {name} — added {', '.join(added)}")
         else:
-            print("OK: all security-assessment code-reading agents already grant the MCP tools.")
+            print(
+                "OK: all security-assessment code-reading agents already grant the MCP tools."
+            )
 
     if offenders:
-        print("FAIL: security-assessment code-reading agents missing code-intelligence MCP tools:")
+        print(
+            "FAIL: security-assessment code-reading agents missing code-intelligence MCP tools:"
+        )
         for name, missing in offenders.items():
             print(f"  - {name}: missing {', '.join(missing)}")
-        print("\nRun: python3 plugins/dev-team/scripts/check_security_assessment_mcp_tools.py --fix")
+        print(
+            "\nRun: python3 plugins/dev-team/scripts/check_security_assessment_mcp_tools.py --fix"
+        )
     if unclassified:
-        print("FAIL: security-assessment agents in neither CODE_READING_AGENTS nor "
-              "NON_CODE_READING_AGENTS (classify each):")
+        print(
+            "FAIL: security-assessment agents in neither CODE_READING_AGENTS nor "
+            "NON_CODE_READING_AGENTS (classify each):"
+        )
         for name in unclassified:
             print(f"  - {name}")
     if rc == 0:
-        print(f"OK: all {len(CODE_READING_AGENTS)} security-assessment code-reading agents "
-              "grant the five MCP tools.")
+        print(
+            f"OK: all {len(CODE_READING_AGENTS)} security-assessment code-reading agents "
+            "grant the five MCP tools."
+        )
     return rc
 
 

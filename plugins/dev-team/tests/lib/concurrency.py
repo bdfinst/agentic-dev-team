@@ -112,7 +112,7 @@ def run_concurrently(cmds, timeout=30):
         for argv, _stdin_text, env in cmds
     ]
     outputs = []
-    for proc, (_argv, stdin_text, _env) in zip(procs, cmds):
+    for proc, (_argv, stdin_text, _env) in zip(procs, cmds, strict=False):
         try:
             out, err = proc.communicate(stdin_text, timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -124,7 +124,9 @@ def run_concurrently(cmds, timeout=30):
     return outputs
 
 
-def assert_concurrent_appends_produce_one_line_per_marker(argv_env_pairs, log_path, markers):
+def assert_concurrent_appends_produce_one_line_per_marker(
+    argv_env_pairs, log_path, markers
+):
     """Run `argv_env_pairs` concurrently, then assert the resulting JSONL
     file has exactly one valid, unambiguous line per marker.
 
@@ -144,7 +146,9 @@ def assert_concurrent_appends_produce_one_line_per_marker(argv_env_pairs, log_pa
         assert rc == 0, f"cli failed (rc={rc}): {err}"
 
     lines = [ln for ln in log_path.read_text(encoding="utf-8").splitlines() if ln]
-    assert len(lines) == len(markers), f"expected {len(markers)} lines, got {len(lines)}"
+    assert len(lines) == len(markers), (
+        f"expected {len(markers)} lines, got {len(lines)}"
+    )
     for line in lines:
         json.loads(line)  # raises if a line is torn/interleaved
 

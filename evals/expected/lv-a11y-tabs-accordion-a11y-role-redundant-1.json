@@ -1,0 +1,55 @@
+{
+  "fixture": "lv-a11y-tabs-accordion-a11y-role-redundant-1",
+  "description": "Generated from lv-a11y-tabs-accordion: role added that the element already has at components.html line 45; a correct review reports a11y-role-redundant-components-line-45.",
+  "applicableAgents": [
+    "a11y-review"
+  ],
+  "agents": {
+    "a11y-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "a11y-role-redundant-components-line-45",
+          "anyOf": [
+            "redundant",
+            "implicit",
+            "unnecessary",
+            "already",
+            "duplicate"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "components.html",
+                "line": 45
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "a11y-role-redundant:1",
+        "seed": "lv-a11y-tabs-accordion",
+        "note": "Label follows from the mutation: role added that the element already has at components.html line 45. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/a11y-review.md § Detect."
+      }
+    }
+  }
+}

@@ -15,9 +15,14 @@ import re
 from skill_doc_helpers import PLUGIN_ROOT
 
 _FILES = {
-    "artifact-lifecycle/SKILL.md": PLUGIN_ROOT / "skills" / "artifact-lifecycle" / "SKILL.md",
+    "artifact-lifecycle/SKILL.md": PLUGIN_ROOT
+    / "skills"
+    / "artifact-lifecycle"
+    / "SKILL.md",
     "harness-audit/SKILL.md": PLUGIN_ROOT / "skills" / "harness-audit" / "SKILL.md",
-    "knowledge/artifact-lifecycle.md": PLUGIN_ROOT / "knowledge" / "artifact-lifecycle.md",
+    "knowledge/artifact-lifecycle.md": PLUGIN_ROOT
+    / "knowledge"
+    / "artifact-lifecycle.md",
     "docs/workflows.md": PLUGIN_ROOT / "docs" / "workflows.md",
     "docs/skills.md": PLUGIN_ROOT / "docs" / "skills.md",
 }
@@ -42,7 +47,10 @@ def test_no_stale_project_scoped_references_remain():
     assert not offenders, f"stale artifact-usage.json references found: {offenders}"
 
 
-def test_every_file_references_the_home_scoped_path():
+def test_every_reader_names_the_home_scoped_path_telemetry_writes():
+    telemetry = (PLUGIN_ROOT / "hooks" / "telemetry.py").read_text(encoding="utf-8")
+    assert "~/.claude/metrics/" in telemetry
+    assert "artifact-usage.json" in telemetry
     for label, path in _FILES.items():
         text = path.read_text(encoding="utf-8")
         assert "~/.claude/metrics/artifact-usage.json" in text, (

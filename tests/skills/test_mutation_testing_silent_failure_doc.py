@@ -24,6 +24,9 @@ scripts. Splitting them out lets PR1 land without PR2's content.
 
 from __future__ import annotations
 
+import json
+import re
+
 from skill_doc_helpers import (
     PLUGIN_ROOT,
     first_line_outside_code,
@@ -85,12 +88,6 @@ def test_skill_step_1c_warns_against_parsing_stdout_ansi_progress_reporter():
     # The whole point of the gate is deterministic parsing — must call out
     # that stdout / ANSI progress reporter is NOT the source.
     assert grep(r"(stdout|progress reporter|ANSI)", _step_1c_section())
-
-
-def test_skill_step_1c_halt_message_references_554_and_557():
-    s = _step_1c_section()
-    assert "#554" in s
-    assert "#557" in s
 
 
 def test_skill_step_1c_halt_message_enumerates_diagnostic_checklist():
@@ -164,6 +161,7 @@ def test_skill_long_run_inspection_names_portable_bash_wrapper_as_an_example():
     assert grep(r"wrapper", _longrun_section())
 
 
+# contract-pin: command: Monitor tool that long-run inspection names as the in-session alternative
 def test_skill_long_run_inspection_names_in_session_monitor_as_an_alternative():
     assert "Monitor" in _longrun_section()
 
@@ -190,16 +188,19 @@ def test_csharp_stryker_net_solutionpath_warning_enumerates_three_remediation_pa
     assert grep(r"(downgrade|xunit\.?v2)", s, ignore_case=True)
 
 
-def test_csharp_stryker_net_xunit_v3_section_links_to_step_1c():
+def test_csharp_stryker_net_xunit_v3_section_links_to_an_existing_step_1c_heading():
     # The xunit.v3 section must point at SKILL.md's Step 1c rather than
     # duplicate the smoke procedure. Existing section heading is
     # "## xunit.v3 detection" (case-sensitive; the reference already uses
     # it).
     s = section_outside_code(_csharp_text(), r"^## xunit\.v3")
     assert "Step 1c" in s
+    assert first_line_outside_code(_text(), r"^## Step 1c") is not None
 
 
-def test_csharp_stryker_net_reporters_guidance_names_dots():
-    # The reporters recommendation must include "dots" — that's the
+def test_csharp_stryker_net_recommended_reporters_config_includes_dots():
+    # The recommended Stryker config must list "dots" — the
     # survives-redirection reporter the status loop parses.
-    assert '"dots"' in _csharp_text()
+    match = re.search(r'"reporters":\s*(\[[^\]]*\])', _csharp_text())
+    assert match, "csharp-stryker-net.md no longer shows a reporters config"
+    assert "dots" in json.loads(match.group(1))

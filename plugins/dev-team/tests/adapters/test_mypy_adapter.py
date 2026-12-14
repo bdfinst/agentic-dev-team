@@ -17,7 +17,11 @@ from pathlib import Path
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 ADAPTER = (
-    PLUGIN_ROOT / "skills" / "static-analysis-integration" / "adapters" / "mypy-adapter.py"
+    PLUGIN_ROOT
+    / "skills"
+    / "static-analysis-integration"
+    / "adapters"
+    / "mypy-adapter.py"
 )
 SCHEMA = PLUGIN_ROOT / "knowledge" / "schemas" / "unified-finding-v1.json"
 

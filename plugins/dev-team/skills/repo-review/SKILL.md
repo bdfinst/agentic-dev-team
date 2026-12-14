@@ -1,18 +1,10 @@
 ---
 name: repo-review
-description: >-
-  Whole-repository drift review for the review agents that a per-diff
-  /code-review pass cannot meaningfully evaluate — accumulated file/CLAUDE.md
-  size drift, AI-provenance verification debt, harness-config completeness,
-  and cross-file frontend component duplication. Use when the user asks for a
-  "repo review", "drift review", "whole-tree review", wants to check
-  accumulated size/token drift, verification debt, or duplicated frontend
-  components across the WHOLE codebase rather than a single diff, or
-  periodically (e.g. every N merged PRs) to catch drift no single diff-scoped
-  review would surface. Report-only — never gates a commit.
+description: "Whole-repository drift review a per-diff /code-review cannot do: size drift, verification debt, harness-config completeness, frontend duplication. Report-only, never gates a commit."
 argument-hint: "[--path <dir>] [--json] [--pdf]"
 user-invocable: true
 allowed-tools: Read, Write, Grep, Glob, AskUserQuestion, Agent, Bash(git rev-list *), Bash(git rev-parse *), Bash(sh *)
+disable-model-invocation: true
 ---
 
 # Repo Review

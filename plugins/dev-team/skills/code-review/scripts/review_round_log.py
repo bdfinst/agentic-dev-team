@@ -54,6 +54,8 @@ _HOOKS_LIB_DIR = _PLUGIN_ROOT / "hooks" / "lib"
 if str(_HOOKS_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_HOOKS_LIB_DIR))
 
+from stdin_guard import read_stdin_or_exit  # type: ignore[import-not-found]
+
 try:
     import artifact_paths  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded fallback, hooks/lib unreachable
@@ -123,10 +125,7 @@ def changed_line_intervals(diff_text: str) -> dict:
             flush()
             target = raw[4:].strip()
             # Strip git's `b/` prefix; tolerate `--src-prefix`-less diffs.
-            if target == "/dev/null":
-                path = None
-            else:
-                path = target.removeprefix("b/")
+            path = None if target == "/dev/null" else target.removeprefix("b/")
             new_line = 0
             continue
         if raw.startswith(("--- ", "diff --git ")):
@@ -196,7 +195,11 @@ def finding_has_fix_provenance(finding: dict, intervals: dict) -> bool:
 
 def count_fix_provenance(findings, intervals: dict) -> int:
     """How many of `findings` land inside the previous round's fix delta."""
-    return sum(1 for f in findings if isinstance(f, dict) and finding_has_fix_provenance(f, intervals))
+    return sum(
+        1
+        for f in findings
+        if isinstance(f, dict) and finding_has_fix_provenance(f, intervals)
+    )
 
 
 def severity_breakdown(findings) -> dict:
@@ -271,7 +274,9 @@ def append_round(entry: dict, cwd=None) -> Path | None:
         )
         log.parent.mkdir(parents=True, exist_ok=True)
         with open(log, "a", encoding="utf-8") as handle:
-            handle.write(json.dumps(entry, separators=(",", ":"), sort_keys=True) + "\n")
+            handle.write(
+                json.dumps(entry, separators=(",", ":"), sort_keys=True) + "\n"
+            )
         return log
     except Exception:  # noqa: BLE001 - fail-open: telemetry never blocks a review
         return None
@@ -280,7 +285,11 @@ def append_round(entry: dict, cwd=None) -> Path | None:
 def _load_findings(path: str | None):
     if not path:
         return []
-    text = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
+    text = (
+        read_stdin_or_exit("--findings")
+        if path == "-"
+        else Path(path).read_text(encoding="utf-8")
+    )
     if not text.strip():
         return []
     data = json.loads(text)
@@ -290,7 +299,9 @@ def _load_findings(path: str | None):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Append one /code-review round to review-value.jsonl")
+    parser = argparse.ArgumentParser(
+        description="Append one /code-review round to review-value.jsonl"
+    )
     parser.add_argument("--round", type=int, required=True, dest="round_number")
     parser.add_argument(
         "--agents", default="", help="Comma-separated agent names dispatched this round"
@@ -321,7 +332,7 @@ def main(argv=None) -> int:
     fix_diff = ""
     if args.fix_diff:
         fix_diff = (
-            sys.stdin.read()
+            read_stdin_or_exit("--fix-diff")
             if args.fix_diff == "-"
             else Path(args.fix_diff).read_text(encoding="utf-8")
         )

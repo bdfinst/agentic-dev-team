@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-sql-session-maintenance-sql-select-star-1",
+  "description": "Generated from lv-sql-session-maintenance: view defined by SELECT *, so it changes when a table column changes at maintenance.sql line 76; a correct review reports sql-select-star-maintenance-line-76.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sql-select-star-maintenance-line-76",
+          "anyOf": [
+            "select *",
+            "select star",
+            "wildcard",
+            "explicit column",
+            "named column",
+            "column list",
+            "schema change",
+            "sql.schema.select-star"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "maintenance.sql",
+                "line": 76
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-select-star:1",
+        "seed": "lv-sql-session-maintenance",
+        "note": "Label follows from the mutation: view defined by SELECT *, so it changes when a table column changes at maintenance.sql line 76. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/sql-review.md § Detect."
+      }
+    }
+  }
+}

@@ -26,8 +26,11 @@ cost for checks unrelated to doubling detection).
 from __future__ import annotations
 
 import json
+import re
 import sys
 from typing import ClassVar
+
+import pytest
 
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
@@ -70,13 +73,13 @@ class TestNoAssertion:
     def test_test_with_no_assertion_is_error_and_gates(self, tmp_path):
         test_file = _tests_dir(tmp_path) / "widget.test.js"
         test_file.write_text(
-            "it('renders without crashing', () => {\n"
-            "  render(Component);\n"
-            "});\n",
+            "it('renders without crashing', () => {\n  render(Component);\n});\n",
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "no-assertion")
         assert len(hits) == 1
@@ -99,7 +102,9 @@ class TestNoAssertion:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "no-assertion")
         assert len(hits) == 1
@@ -119,7 +124,9 @@ class TestNoAssertion:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "no-assertion")
         assert len(hits) == 1
@@ -135,11 +142,49 @@ class TestNoAssertion:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "no-assertion")
         assert len(hits) == 1
         assert result["mechanicalFail"] is True
+
+    def test_python_pytest_raises_counts_as_an_assertion(self, tmp_path):
+        """`with pytest.raises(...)` asserts that the call raises, so a test
+        whose only check is that block is not a no-assertion test."""
+        test_file = _tests_dir(tmp_path) / "test_widget.py"
+        test_file.write_text(
+            "import pytest\n"
+            "\n"
+            "def test_rejects_bad_input():\n"
+            "    with pytest.raises(ValueError, match='bad'):\n"
+            "        parse('bad')\n"
+            "\n"
+            "def test_warns_on_old_input():\n"
+            "    with pytest.warns(DeprecationWarning):\n"
+            "        parse('old')\n",
+            encoding="utf-8",
+        )
+
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
+
+        assert _findings_by_category(result, "no-assertion") == []
+        assert result["mechanicalFail"] is False
+
+    def test_a_call_named_raises_is_not_an_assertion(self, tmp_path):
+        test_file = _tests_dir(tmp_path) / "test_widget.py"
+        test_file.write_text(
+            "def test_renders():\n    widget.raises()\n", encoding="utf-8"
+        )
+
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
+
+        assert len(_findings_by_category(result, "no-assertion")) == 1
 
     def test_python_multiline_signature_with_assertion_is_not_flagged(self, tmp_path):
         """Regression (backstop review, #2169): a black-formatted
@@ -158,12 +203,16 @@ class TestNoAssertion:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         assert _findings_by_category(result, "no-assertion") == []
         assert result["mechanicalFail"] is False
 
-    def test_python_multiline_signature_with_no_assertion_is_still_flagged(self, tmp_path):
+    def test_python_multiline_signature_with_no_assertion_is_still_flagged(
+        self, tmp_path
+    ):
         """The multi-line-signature fix must not swallow a genuine
         no-assertion defect — only the body boundary changes, not the
         assertion search itself."""
@@ -177,10 +226,70 @@ class TestNoAssertion:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         assert len(_findings_by_category(result, "no-assertion")) == 1
         assert result["mechanicalFail"] is True
+
+    @pytest.mark.parametrize(
+        ("filename", "source"),
+        [
+            pytest.param(
+                "test_widget.py",
+                "def test_renders(\n"
+                "    widget,  # the caller's widget\n"
+                "):\n"
+                "    assert widget.render()\n"
+                "\n"
+                "\n"
+                "def helper():\n"
+                "    return split(')')\n",
+                id="python-comment-quote-is-inert",
+            ),
+            pytest.param(
+                "test_widget.py",
+                "def test_renders(widget, n=4 // 2):\n"
+                "    assert widget.render(n)\n"
+                "\n"
+                "\n"
+                "def helper():\n"
+                "    return split(')')\n",
+                id="python-floor-division-is-not-a-comment",
+            ),
+            pytest.param(
+                "test_widget.py",
+                'def test_renders(widget, sep="#\'"):\n'
+                "    assert widget.render(sep)\n"
+                "\n"
+                "\n"
+                "def helper():\n"
+                '    return split("\')")\n',
+                id="python-hash-in-string-is-string-content",
+            ),
+            pytest.param(
+                "widget.test.js",
+                "it('reads', () => { expect(this.#v.get(')')).toBe(1); });\n",
+                id="js-private-field-hash-is-not-a-comment",
+            ),
+        ],
+    )
+    def test_comment_syntax_follows_the_file_language(self, tmp_path, filename, source):
+        """Comment masking follows the file's language: Python masks `#`
+        to end of line and leaves `//` alone; JS/TS masks `//` and leaves
+        `#` alone. A wrong rule blanks a real `)` or opens a fake string,
+        moving the test's body boundary and firing a false no-assertion or
+        parse-failure."""
+        test_file = _tests_dir(tmp_path) / filename
+        test_file.write_text(source, encoding="utf-8")
+
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
+
+        assert result["findings"] == []
+        assert result["mechanicalFail"] is False
 
 
 class TestJsTestCallMemberAccessRegression:
@@ -190,7 +299,9 @@ class TestJsTestCallMemberAccessRegression:
     because `\\b` sits at a word boundary between `.` and `t` regardless of
     what precedes the `.`. The fixed `(?<![.\\w$])` lookbehind excludes it."""
 
-    def test_regexp_test_call_inside_a_real_test_is_not_treated_as_a_test_region(self, tmp_path):
+    def test_regexp_test_call_inside_a_real_test_is_not_treated_as_a_test_region(
+        self, tmp_path
+    ):
         test_file = _tests_dir(tmp_path) / "widget.test.js"
         test_file.write_text(
             "it('validates the pattern', () => {\n"
@@ -199,12 +310,16 @@ class TestJsTestCallMemberAccessRegression:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         assert _findings_by_category(result, "no-assertion") == []
         assert result["mechanicalFail"] is False
 
-    def test_dotted_test_call_on_a_custom_object_is_not_treated_as_a_test_region(self, tmp_path):
+    def test_dotted_test_call_on_a_custom_object_is_not_treated_as_a_test_region(
+        self, tmp_path
+    ):
         """A bare method call named `.test(` on any receiver — not just a
         RegExp — must not be mistaken for an `it(`/`test(` declaration."""
         test_file = _tests_dir(tmp_path) / "widget.test.js"
@@ -215,7 +330,9 @@ class TestJsTestCallMemberAccessRegression:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         assert _findings_by_category(result, "no-assertion") == []
         assert result["mechanicalFail"] is False
@@ -225,13 +342,13 @@ class TestJsTestCallMemberAccessRegression:
         — a genuine top-level `test(` call is unaffected."""
         test_file = _tests_dir(tmp_path) / "widget.test.js"
         test_file.write_text(
-            "test('renders without crashing', () => {\n"
-            "    widget.render();\n"
-            "});\n",
+            "test('renders without crashing', () => {\n    widget.render();\n});\n",
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         assert len(_findings_by_category(result, "no-assertion")) == 1
         assert result["mechanicalFail"] is True
@@ -244,7 +361,9 @@ class TestContentSliceRegression:
     string/comment-aware so a stray `)`/`{` inside a title/comment/string
     can't early-close or overrun a region."""
 
-    def test_title_containing_should_does_not_mask_a_real_no_assertion_test(self, tmp_path):
+    def test_title_containing_should_does_not_mask_a_real_no_assertion_test(
+        self, tmp_path
+    ):
         """The core regression: `it('should render', ...)` matches
         `should` in the TITLE under the pre-fix bug, silently suppressing
         the no-assertion finding for a test with zero real assertions."""
@@ -254,7 +373,9 @@ class TestContentSliceRegression:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "no-assertion")
         assert len(hits) == 1
@@ -267,37 +388,47 @@ class TestContentSliceRegression:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "missing-await")
         assert len(hits) == 1
 
-    def test_stray_close_paren_in_title_does_not_cause_spurious_no_assertion(self, tmp_path):
+    def test_stray_close_paren_in_title_does_not_cause_spurious_no_assertion(
+        self, tmp_path
+    ):
         test_file = _tests_dir(tmp_path) / "widget.test.js"
         test_file.write_text(
             "it('handles a lone ) gracefully', () => { expect(x).toBe(1); });\n",
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         assert _findings_by_category(result, "no-assertion") == []
         assert _findings_by_category(result, "parse-failure") == []
 
-    def test_stray_brace_in_csharp_string_literal_does_not_cause_parse_failure(self, tmp_path):
+    def test_stray_brace_in_csharp_string_literal_does_not_cause_parse_failure(
+        self, tmp_path
+    ):
         test_file = _tests_dir(tmp_path) / "WidgetTests.cs"
         test_file.write_text(
             "public class WidgetTests {\n"
             "    [Test]\n"
             "    public void HandlesBraceInString() {\n"
-            "        var s = \"{\";\n"
-            "        Assert.AreEqual(\"{\", s);\n"
+            '        var s = "{";\n'
+            '        Assert.AreEqual("{", s);\n'
             "    }\n"
             "}\n",
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         assert _findings_by_category(result, "parse-failure") == []
         assert _findings_by_category(result, "no-assertion") == []
@@ -314,7 +445,9 @@ class TestMissingAwait:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "missing-await")
         assert len(hits) == 1
@@ -336,7 +469,9 @@ class TestMissingAwait:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "missing-await")
         assert len(hits) == 1
@@ -358,7 +493,9 @@ class TestMissingAwait:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "missing-await")
         assert len(hits) == 1
@@ -378,7 +515,9 @@ class TestMockNotReset:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "mock-not-reset")
         assert len(hits) == 1
@@ -403,7 +542,9 @@ class TestMockNotReset:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         assert _findings_by_category(result, "mock-not-reset") == []
 
@@ -425,7 +566,9 @@ class TestMockNotReset:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         assert _findings_by_category(result, "mock-not-reset") == []
 
@@ -447,7 +590,9 @@ class TestMockNotReset:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         assert len(_findings_by_category(result, "mock-not-reset")) == 1
 
@@ -469,7 +614,9 @@ class TestMockNotReset:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "mock-not-reset")
         assert len(hits) == 1
@@ -487,7 +634,9 @@ class TestUnstubbedClockRngTimer:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "unstubbed-clock-rng-timer")
         assert len(hits) == 1
@@ -505,7 +654,9 @@ class TestUnstubbedClockRngTimer:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         assert _findings_by_category(result, "unstubbed-clock-rng-timer") == []
 
@@ -524,7 +675,9 @@ class TestUnstubbedClockRngTimer:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "unstubbed-clock-rng-timer")
         assert len(hits) == 1
@@ -545,7 +698,9 @@ class TestUnstubbedClockRngTimer:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "unstubbed-clock-rng-timer")
         assert len(hits) == 1
@@ -563,7 +718,9 @@ class TestReflectionPrimaryStrategy:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "reflection-primary-strategy")
         assert len(hits) == 1
@@ -580,7 +737,9 @@ class TestReflectionPrimaryStrategy:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "reflection-primary-strategy")
         assert len(hits) == 1
@@ -594,14 +753,16 @@ class TestReflectionPrimaryStrategy:
             "public class WidgetTest {\n"
             "    @Test\n"
             "    public void accessesPrivateField() throws Exception {\n"
-            "        Field field = Widget.class.getDeclaredField(\"internalState\");\n"
+            '        Field field = Widget.class.getDeclaredField("internalState");\n'
             "        assertNotNull(field);\n"
             "    }\n"
             "}\n",
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "reflection-primary-strategy")
         assert len(hits) == 1
@@ -615,7 +776,7 @@ class TestReflectionPrimaryStrategy:
             "public class WidgetTests {\n"
             "    [Test]\n"
             "    public void AccessesPrivateMethod() {\n"
-            "        var method = typeof(Widget).GetMethod(\"DoInternal\", "
+            '        var method = typeof(Widget).GetMethod("DoInternal", '
             "BindingFlags.NonPublic | BindingFlags.Instance);\n"
             "        Assert.IsNotNull(method);\n"
             "    }\n"
@@ -623,7 +784,9 @@ class TestReflectionPrimaryStrategy:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "reflection-primary-strategy")
         assert len(hits) == 1
@@ -646,7 +809,9 @@ class TestAdditionalTestDeclarationForms:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         assert len(_findings_by_category(result, "no-assertion")) == 1
 
@@ -662,7 +827,9 @@ class TestAdditionalTestDeclarationForms:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         assert len(_findings_by_category(result, "no-assertion")) == 1
 
@@ -678,7 +845,9 @@ class TestAdditionalTestDeclarationForms:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         assert len(_findings_by_category(result, "no-assertion")) == 1
 
@@ -694,19 +863,22 @@ class TestAdditionalTestDeclarationForms:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         assert len(_findings_by_category(result, "no-assertion")) == 1
 
     def test_python_async_def_test_is_recognized(self, tmp_path):
         test_file = _tests_dir(tmp_path) / "test_math.py"
         test_file.write_text(
-            "async def test_adds_numbers():\n"
-            "    await add_numbers(1, 2)\n",
+            "async def test_adds_numbers():\n    await add_numbers(1, 2)\n",
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         assert len(_findings_by_category(result, "no-assertion")) == 1
 
@@ -715,7 +887,9 @@ class TestInternalDoubleDetectorTranslation:
     def test_high_verdict_double_translates_to_error_and_gates(self, tmp_path):
         src = tmp_path / "src"
         src.mkdir()
-        (src / "SmtpGateway.js").write_text("export class SmtpGateway {}\n", encoding="utf-8")
+        (src / "SmtpGateway.js").write_text(
+            "export class SmtpGateway {}\n", encoding="utf-8"
+        )
 
         tests_dir = tmp_path / "tests"
         tests_dir.mkdir()
@@ -761,14 +935,20 @@ class TestDoubleDetectorDisclosure:
         def _raising_runner(*_args, **_kwargs):
             raise OSError("no such executable")
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_raising_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_raising_runner
+        )
 
-        hits = _findings_by_category(result, "internal-collaborator-doubling-unavailable")
+        hits = _findings_by_category(
+            result, "internal-collaborator-doubling-unavailable"
+        )
         assert len(hits) == 1
         assert hits[0]["severity"] == "warning"
         assert result["doublingCheckRan"] is False
 
-    def test_runner_invalid_json_is_warning_severity_and_check_did_not_run(self, tmp_path):
+    def test_runner_invalid_json_is_warning_severity_and_check_did_not_run(
+        self, tmp_path
+    ):
         test_file = _tests_dir(tmp_path) / "widget.test.js"
         test_file.write_text(
             "it('adds', () => { expect(1 + 1).toBe(2); });\n",
@@ -781,9 +961,13 @@ class TestDoubleDetectorDisclosure:
         def _garbage_runner(*_args, **_kwargs):
             return _StubCompleted("not json", returncode=1, stderr="boom")
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_garbage_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_garbage_runner
+        )
 
-        hits = _findings_by_category(result, "internal-collaborator-doubling-unavailable")
+        hits = _findings_by_category(
+            result, "internal-collaborator-doubling-unavailable"
+        )
         assert len(hits) == 1
         assert hits[0]["severity"] == "warning"
         assert result["doublingCheckRan"] is False
@@ -801,9 +985,18 @@ class TestDoubleDetectorDisclosure:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
-        assert len(_findings_by_category(result, "internal-collaborator-doubling-out-of-scope")) == 1
+        assert (
+            len(
+                _findings_by_category(
+                    result, "internal-collaborator-doubling-out-of-scope"
+                )
+            )
+            == 1
+        )
         assert result["doublingCheckRan"] is False
         # The out-of-scope doubling gap doesn't touch the no-assertion gate.
         assert len(_findings_by_category(result, "no-assertion")) == 1
@@ -821,7 +1014,9 @@ class TestCleanFile:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         assert result["findings"] == []
         assert result["mechanicalFail"] is False
@@ -834,7 +1029,9 @@ class TestParseFailure:
         test_file = _tests_dir(tmp_path) / "binary.test.js"
         test_file.write_bytes(b"\xff\xfe\x00\x01\x02binary-not-utf8\x00\xd8")
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "parse-failure")
         assert len(hits) == 1
@@ -856,7 +1053,9 @@ class TestToleratedDeviationConsolidation:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         hits = _findings_by_category(result, "tolerated-deviation-consolidation")
         assert len(hits) == 1
@@ -873,7 +1072,9 @@ class TestToleratedDeviationConsolidation:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         assert _findings_by_category(result, "tolerated-deviation-consolidation") == []
 
@@ -892,7 +1093,9 @@ class TestToleratedDeviationConsolidation:
             encoding="utf-8",
         )
 
-        result = trm.analyze_file(tmp_path, test_file, double_detector_runner=_no_op_runner)
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
 
         # The TODO(#123) is qualified and excluded; only 2 unqualified
         # markers (FIXME, HACK) remain — below the threshold.
@@ -940,4 +1143,10 @@ class TestGatingCategoryDriftGuard:
 
     def test_test_review_md_references_this_script_by_path(self):
         text = AGENT_MD.read_text(encoding="utf-8")
-        assert "scripts/test_review_mechanics.py" in text
+        refs = re.findall(
+            r"\$\{CLAUDE_PLUGIN_ROOT\}/(scripts/[\w./-]*test_review_mechanics\.py)\b",
+            text,
+        )
+        assert refs
+        for ref in refs:
+            assert (_REPO_ROOT / "plugins" / "dev-team" / ref).is_file(), ref

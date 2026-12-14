@@ -199,7 +199,14 @@ _ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 # boolean true — matching git's own arg parser, not just the `name=value`
 # case a fixed regex atom previously required).
 _VALUE_TAKING_OPTS = frozenset(
-    {"-c", "--namespace", "--super-prefix", "--exec-path", "--attr-source", "--config-env"}
+    {
+        "-c",
+        "--namespace",
+        "--super-prefix",
+        "--exec-path",
+        "--attr-source",
+        "--config-env",
+    }
 )
 
 # Defensive backstop for `<shell> -c`-wrapping nesting depth
@@ -365,7 +372,9 @@ def _extract_shell_dash_c_bodies(tokens: list[str]) -> list[str]:
         j = i + 1
         while j < len(tokens) and tokens[j].startswith("-"):
             flag = tokens[j]
-            if flag == "-c" or (len(flag) > 2 and flag[-1] == "c" and flag[1:-1].isalpha()):
+            if flag == "-c" or (
+                len(flag) > 2 and flag[-1] == "c" and flag[1:-1].isalpha()
+            ):
                 if j + 1 < len(tokens):
                     bodies.append(tokens[j + 1])
                 break

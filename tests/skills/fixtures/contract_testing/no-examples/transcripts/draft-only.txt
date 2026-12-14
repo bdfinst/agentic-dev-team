@@ -1,0 +1,11 @@
+$ /contract-testing "<tmp>" --component "widgets" --yes --unattended
+[1 component] detected: widgets; matched --component widgets
+[2 preflight] stack spring-boot (pom.xml); container-runtime: present; cli: present; io.github.microcks:microcks-testcontainers: present
+[3 roles] consumer (WidgetClient); --yes approved without asking
+[4 artifact] openapi.yaml parses; reused unchanged; examples in any artifact: False
+[4 artifact] drafted examples artifact src/test/resources/contract/widgets-examples.yaml (unapproved); the run is unattended, so no human can approve it
+
+The skill wrote the drafts and no test. Drafts: src/test/resources/contract/widgets-examples.yaml (unapproved).
+Next: /contract-testing "<tmp>" --component "widgets"
+  git status --porcelain: ?? .claude/metrics/config-changelog.jsonl ?? src/test/resources/contract/widgets-examples.yaml
+contract-testing-result: draft-only

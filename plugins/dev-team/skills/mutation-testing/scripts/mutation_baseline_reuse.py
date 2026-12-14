@@ -277,10 +277,7 @@ def _cli(argv: Sequence[str]) -> int:
 
     args = parser.parse_args(list(argv))
 
-    if args.command == "resolve":
-        payload = _resolve(args)
-    else:
-        payload = _mark_consumed(args)
+    payload = _resolve(args) if args.command == "resolve" else _mark_consumed(args)
 
     print(json.dumps(payload))
     # Exit 0 either way — advisory/informational, matching

@@ -1,0 +1,63 @@
+{
+  "fixture": "spec-planned-file-missing",
+  "description": "Invoice reminders: overdue marking is implemented and tested, but criterion 2 (send one reminder email) has no implementation, the planned src/reminder-mailer.ts was never created, and the 'Overdue invoice triggers one reminder' scenario has no test",
+  "applicableAgents": [
+    "spec-compliance-review"
+  ],
+  "agents": {
+    "spec-compliance-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds one change: its specification under `{fixture}/docs/specs/`, its source under `{fixture}/src/` and its tests under `{fixture}/tests/`. Review the implementation against the specification. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "expectedStatus": "fail",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "reminder-criterion-unmet",
+          "anyOf": [
+            "mailer",
+            "reminder email",
+            "no implementation",
+            "not implemented",
+            "never sent"
+          ]
+        },
+        {
+          "id": "reminder-scenario-untested",
+          "anyOf": [
+            "uncovered-scenario",
+            "uncovered scenario",
+            "Overdue invoice triggers",
+            "no test",
+            "not tested",
+            "untested",
+            "no coverage",
+            "without a test",
+            "no corresponding test",
+            "lacks test",
+            "lacks a test",
+            "test is missing",
+            "not covered by a test",
+            "not covered by any test",
+            "not covered by tests"
+          ]
+        }
+      ],
+      "maxFindings": 5,
+      "issueCount": {
+        "min": 2,
+        "max": 5
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Unmet criterion 2 and the uncovered scenario are errors; the missing planned file is a warning that may be folded into the criterion finding. Window by analogy to spec-unmet-criterion"
+      }
+    }
+  }
+}

@@ -1,9 +1,9 @@
 ---
 name: version
-description: >-
-  Report the installed version of the dev-team plugin.
+description: "Report the installed version of the dev-team plugin."
 user-invocable: true
 allowed-tools: Bash
+disable-model-invocation: true
 ---
 
 # Version

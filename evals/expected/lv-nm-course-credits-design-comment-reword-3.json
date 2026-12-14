@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-nm-course-credits-design-comment-reword-3",
+  "description": "Generated from lv-nm-course-credits: the wording of course_credits.py line 60 changes, the code does not; a correct review reports nothing.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "design-comment-reword:3",
+        "seed": "lv-nm-course-credits",
+        "note": "Label follows from the mutation: the wording of course_credits.py line 60 changes, the code does not. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

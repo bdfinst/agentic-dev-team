@@ -292,7 +292,12 @@ def test_each_section_reasserts_its_gate_first() -> None:
     csharp = section(_text(), r"^#### C# / .NET", boundary_pattern=r"^#### ")
     python = section(_text(), r"^#### Python", boundary_pattern=r"^#### ")
 
-    for body, key in ((js, "js"), (java, "java"), (csharp, "csharp"), (python, "python")):
+    for body, key in (
+        (js, "js"),
+        (java, "java"),
+        (csharp, "csharp"),
+        (python, "python"),
+    ):
         assert grep(r"Stack gate \(first step", body), f"{key} missing gate header"
         assert grep(rf"`{key}` is not in", body), f"{key} gate missing membership check"
         assert grep(r"return immediately", body), f"{key} gate missing early-return"

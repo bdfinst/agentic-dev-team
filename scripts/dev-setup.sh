@@ -244,6 +244,42 @@ else
   fi
 fi
 
+# --- Node + npm dependencies ----------------------------------------------
+# chk_eslint_templates runs the ESLint template's `node --test` suite under
+# ESLint 10 (repo root install) and ESLint 9 (pinned in the template's dev
+# tree). Node is verified, not installed: a package manager's node rarely
+# matches .nvmrc. `npm ci` deletes node_modules first, so it runs only when
+# any locked package, transitive ones included, is missing or at another
+# version than package-lock.json (scripts/npm_lock_current.py).
+section "Node + npm dependencies (ESLint 10 at the root, ESLint 9 in templates/eslint/dev)"
+if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
+  ok "node ($(node --version 2>&1)); .nvmrc pins $(cat .nvmrc 2>/dev/null || echo unknown)"
+  for npm_dir in . plugins/dev-team/templates/eslint/dev; do
+    # No locked package has an install script, so dependency scripts never need
+    # to run. The root keeps them only because its own `prepare` (husky) is
+    # what installs the git hooks; --ignore-scripts would skip that too.
+    npm_ci_flags=(--no-audit --no-fund)
+    [ "$npm_dir" = "." ] || npm_ci_flags+=(--ignore-scripts)
+    if python3 scripts/npm_lock_current.py "$npm_dir"; then
+      ok "$npm_dir: node_modules already match the lockfile"
+    elif (cd "$npm_dir" && npm ci "${npm_ci_flags[@]}" >/dev/null 2>&1); then
+      ok "$npm_dir: npm ci"
+    else
+      err "$npm_dir: npm ci failed — run it by hand to see why"
+      note_failure
+    fi
+  done
+else
+  warn "node or npm not found — chk_eslint_templates will skip locally until you install Node (see .nvmrc), then run: bash scripts/dev-setup.sh"
+fi
+
+# --- bash 4+ (Bash regulator differential test) ----------------------------
+# The test needs `command_not_found_handle`, new in bash 4. macOS ships 3.2.
+if ! { command -v bash >/dev/null 2>&1 && bash -c '(( BASH_VERSINFO[0] >= 4 ))'; } \
+  && ! [ -x /opt/homebrew/bin/bash ]; then
+  warn "bash 4 or later not found — the Bash regulator differential test will skip locally until you install it (brew install bash)"
+fi
+
 # --- Graphify (code knowledge graph) ---------------------------------------
 # Graphify turns the repo into a queryable multi-modal knowledge graph. We use
 # its native Claude integration: `graphify install --project` writes the
@@ -327,6 +363,16 @@ if command -v graphify >/dev/null 2>&1; then
   else
     warn "graphify hook install failed (optional)"
   fi
+fi
+
+# --- impact map (optional) -------------------------------------------------
+# The pre-push hook narrows pytest to the tests a push reaches with this map;
+# without it the hook runs the full suite. Re-run this script to refresh it.
+section "Impact map for pre-push test selection"
+if python3 scripts/fetch_impact_map.py; then
+  ok "impact map fetched"
+else
+  warn "no impact map — pre-push runs the full pytest suite (needs gh auth; optional)"
 fi
 
 # --- verification ----------------------------------------------------------

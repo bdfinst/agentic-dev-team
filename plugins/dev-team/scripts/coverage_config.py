@@ -236,7 +236,7 @@ def load_or_bootstrap(
             f"'{lock_path}' is held by a concurrent load_or_bootstrap call, "
             f"but '{config_path}' has not been written yet; refusing to "
             f"overwrite it. Re-run once the concurrent call completes."
-        )
+        ) from None
 
     try:
         os.close(lock_fd)
@@ -295,20 +295,20 @@ def _validate_config_shape(config: dict) -> None:
 
     if "included" in config and not isinstance(config["included"], list):
         raise ValueError(
-            "coverage-config.json \"included\" must be a list of path "
+            'coverage-config.json "included" must be a list of path '
             f"strings; got {type(config['included']).__name__} instead."
         )
     if "excluded" in config and not isinstance(config["excluded"], list):
         raise ValueError(
-            "coverage-config.json \"excluded\" must be a list of "
-            "{\"path\": ..., \"reason\": ...} entries; got "
+            'coverage-config.json "excluded" must be a list of '
+            '{"path": ..., "reason": ...} entries; got '
             f"{type(config['excluded']).__name__} instead."
         )
 
     for entry in included_list:
         if not isinstance(entry, str):
             raise ValueError(  # noqa: TRY004 — ValueError is the documented, tested contract for malformed config (see docstring; test_coverage_config.py asserts ValueError)
-                "coverage-config.json \"included\" entries must all be "
+                'coverage-config.json "included" entries must all be '
                 f"path strings; got {entry!r} instead."
             )
     for entry in excluded_entries:
@@ -316,9 +316,9 @@ def _validate_config_shape(config: dict) -> None:
             not isinstance(entry, dict) or "path" not in entry
         ):
             raise ValueError(
-                "coverage-config.json \"excluded\" entries must all be a "
-                "path string or a {\"path\": ..., \"reason\": ...} entry "
-                f"carrying a \"path\" key; got {entry!r} instead."
+                'coverage-config.json "excluded" entries must all be a '
+                'path string or a {"path": ..., "reason": ...} entry '
+                f'carrying a "path" key; got {entry!r} instead.'
             )
 
 
@@ -418,8 +418,8 @@ def _format_hard_failure_message(
         sentences.append(
             f"Coverage capture stopped: {len(unaccounted)} discovered "
             f"project(s) are not accounted for in coverage-config.json: "
-            f"{', '.join(unaccounted)}. Add each to \"included\", or to "
-            f"\"excluded\" with a \"reason\", then re-run."
+            f'{", ".join(unaccounted)}. Add each to "included", or to '
+            f'"excluded" with a "reason", then re-run.'
         )
     if unaccounted_ambiguous:
         sentences.append(
@@ -430,7 +430,7 @@ def _format_hard_failure_message(
     if conflicts:
         conflict_sentence = (
             f"{len(conflicts)} project(s) are listed in both "
-            f"\"included\" and \"excluded\": {', '.join(conflicts)}. "
+            f'"included" and "excluded": {", ".join(conflicts)}. '
             f"Remove each from one list, then re-run."
         )
         if sentences:
@@ -540,9 +540,7 @@ def weighted_merge(project_reports: list) -> dict:
         (report.get("covered_branches") or 0) for report in project_reports
     )
 
-    line_pct = (
-        covered_statements / total_statements * 100 if total_statements else None
-    )
+    line_pct = covered_statements / total_statements * 100 if total_statements else None
     branch_pct = covered_branches / total_branches * 100 if total_branches else None
 
     return {"line_pct": line_pct, "branch_pct": branch_pct}

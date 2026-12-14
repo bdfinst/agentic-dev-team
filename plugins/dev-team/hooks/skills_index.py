@@ -11,15 +11,17 @@ Sibling of `knowledge_index.py` (rebuilds `knowledge/index.json`); kept
 separate so each index has its own trigger, builder, and test seam.
 
 Posture: fail-open. Any internal error (missing builder, malformed stdin,
-builder non-zero exit) → exit 0 with a single `[skills-index]`-tagged stderr
-line. The hook MUST never block an Edit.
+builder non-zero exit) → exit 0, with the failure delivered as one
+`[skills-index]`-tagged finding in hook JSON on stdout. The hook MUST never
+block an Edit.
 
-Feedback: `[skills-index] rebuilt` on success, `[skills-index] rebuild
-failed: <reason>` on failure. Silent when the touched file is not a SKILL.md.
+Feedback: `[skills-index] rebuild failed: <reason>` on failure, as hook JSON
+on stdout every time. A clean rebuild is silent, as is a touched file that is
+not a SKILL.md.
 
 Input : JSON on stdin (PostToolUse contract: `tool_name`,
         `tool_input.file_path`).
-Output: stderr feedback when a SKILL.md is touched; otherwise silent. Exit 0.
+Output: the failure feedback above; otherwise silent. Exit 0.
 
 Env (TEST-ONLY injection seams):
   SKILLS_INDEX_BUILDER — override the builder path. Production callers MUST
@@ -29,6 +31,7 @@ Env (TEST-ONLY injection seams):
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -36,6 +39,34 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+_LIB_DIR = Path(__file__).resolve().parent / "lib"
+if str(_LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(_LIB_DIR))
+
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
+try:
+    from hook_output import advise, emit_advice  # type: ignore[import-not-found]
+except ImportError:  # pragma: no cover
+    # Fail-open: without the shared lib the hook only loses its failure notice.
+    def advise(*_args, **_kwargs) -> bool:  # type: ignore[misc]
+        return False
+
+    def emit_advice() -> None:  # type: ignore[misc]
+        return None
+
 
 _SKILL_PATH_RE = re.compile(r"/?plugins/dev-team/skills/[^/]+/SKILL\.md$")
 
@@ -101,26 +132,24 @@ def main() -> int:
                     check=False,
                 )
         except (FileNotFoundError, OSError) as exc:
-            print(f"[skills-index] rebuild failed: {exc}", file=sys.stderr)
+            advise("PostToolUse", [f"[skills-index] rebuild failed: {exc}"])
+            emit_advice()
             return 0
 
-        if completed.returncode == 0:
-            print("[skills-index] rebuilt", file=sys.stderr)
-        else:
+        if completed.returncode != 0:
             try:
                 with open(stderr_path) as fh:
                     first_line = fh.readline().rstrip("\n") or "unknown"
             except OSError:
                 first_line = "unknown"
-            print(f"[skills-index] rebuild failed: {first_line}", file=sys.stderr)
+            advise("PostToolUse", [f"[skills-index] rebuild failed: {first_line}"])
+            emit_advice()
     finally:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(stderr_path)
-        except OSError:
-            pass
 
     return 0
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "skills_index"))

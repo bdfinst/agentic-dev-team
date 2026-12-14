@@ -29,6 +29,11 @@ if str(_LIB_DIR) not in sys.path:
 
 from atomic_state import locked_state
 
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+
+from validate_review_output import validate_escalations
+
 LEDGER_SCHEMA = "code-review-ledger/v1"
 SECTION_SCHEMA = "code-review-section/v1"
 
@@ -190,6 +195,7 @@ def write_section(
     panel: list[str],
     root: str,
     dispatch_failures: list | None = None,
+    escalations: list | None = None,
 ) -> Path:
     """Persist a reviewed slice's findings and mark it done in the ledger.
 
@@ -198,7 +204,9 @@ def write_section(
     reduced-panel slice from a full one). ``dispatch_failures`` is an optional
     list of unrecovered per-slice dispatch failures (empty when omitted) —
     ``pending_slices`` treats a non-empty list as still-pending on
-    ``--resume``. Returns the artifact path.
+    ``--resume``. ``escalations`` is the slice's tier escalations (empty when
+    omitted); it is a cost record and never marks the slice pending. Returns
+    the artifact path.
     """
     artifact = {
         "schema": SECTION_SCHEMA,
@@ -208,6 +216,7 @@ def write_section(
         "panel": list(panel),
         "findings": list(findings),
         "dispatchFailures": list(dispatch_failures or []),
+        "escalations": list(escalations or []),
     }
     path = section_path(root, slice_record["id"])
     _atomic_write_json(path, artifact)
@@ -235,36 +244,71 @@ def main(argv: list[str] | None = None) -> int:
 
     p_ws = sub.add_parser("write-section", help="persist a slice's findings")
     p_ws.add_argument("--root", default=".")
-    p_ws.add_argument("--slice", required=True, help="slice record JSON (file or inline)")
-    p_ws.add_argument("--findings", required=True, help="findings JSON (file or inline)")
+    p_ws.add_argument(
+        "--slice", required=True, help="slice record JSON (file or inline)"
+    )
+    p_ws.add_argument(
+        "--findings", required=True, help="findings JSON (file or inline)"
+    )
     p_ws.add_argument("--panel", required=True, help="comma-separated agent names")
     p_ws.add_argument(
         "--dispatch-failures",
         default=None,
         help="dispatch failures JSON list (file or inline); omit for none",
     )
+    p_ws.add_argument(
+        "--escalations",
+        default=None,
+        help="tier escalations JSON list (file or inline); omit for none",
+    )
 
     p_pending = sub.add_parser("pending", help="list slices still needing review")
     p_pending.add_argument("--root", default=".")
-    p_pending.add_argument("--slices", required=True, help="slices JSON (file or inline)")
-    p_pending.add_argument("--cap", type=int, default=None, help="resume cap to validate")
+    p_pending.add_argument(
+        "--slices", required=True, help="slices JSON (file or inline)"
+    )
+    p_pending.add_argument(
+        "--cap", type=int, default=None, help="resume cap to validate"
+    )
 
     args = parser.parse_args(argv)
 
     if args.cmd == "init":
         ledger = init_ledger(_load_json_arg(args.slices), args.cap, args.root)
-        print(f"Ledger initialized: {len(ledger['slices'])} slices at {ledger_path(args.root)}")
+        print(
+            f"Ledger initialized: {len(ledger['slices'])} slices at {ledger_path(args.root)}"
+        )
         return 0
 
     if args.cmd == "write-section":
+        escalations = None
+        if args.escalations:
+            escalations = _load_json_arg(args.escalations)
+            if not isinstance(escalations, list):
+                print(
+                    "--escalations must be a JSON list, "
+                    f"got {type(escalations).__name__}",
+                    file=sys.stderr,
+                )
+                return 2
+            problems = validate_escalations({"escalations": escalations})
+            if problems:
+                print(
+                    "--escalations is invalid: " + "; ".join(problems),
+                    file=sys.stderr,
+                )
+                return 2
         path = write_section(
             _load_json_arg(args.slice),
             _load_json_arg(args.findings),
             [a.strip() for a in args.panel.split(",") if a.strip()],
             args.root,
             dispatch_failures=(
-                _load_json_arg(args.dispatch_failures) if args.dispatch_failures else None
+                _load_json_arg(args.dispatch_failures)
+                if args.dispatch_failures
+                else None
             ),
+            escalations=escalations,
         )
         print(f"Section written: {path}")
         return 0

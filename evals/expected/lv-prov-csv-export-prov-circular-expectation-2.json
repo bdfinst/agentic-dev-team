@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-prov-csv-export-prov-circular-expectation-2",
+  "description": "Generated from lv-prov-csv-export: expected value of a test said to be copied from the implementation's output at test_export.py line 48; a correct review reports prov-circular-expectation-test_export-line-48.",
+  "applicableAgents": [
+    "ai-provenance-review"
+  ],
+  "agents": {
+    "ai-provenance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "prov-circular-expectation-test_export-line-48",
+          "anyOf": [
+            "circular",
+            "implementation output",
+            "output of the implementation",
+            "running the implementation",
+            "copied from"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test_exports_are_paged_at_fifty_thousand_rows"
+            ],
+            "places": [
+              {
+                "file": "test_export.py",
+                "line": 48
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "prov-circular-expectation:2",
+        "seed": "lv-prov-csv-export",
+        "note": "Label follows from the mutation: expected value of a test said to be copied from the implementation's output at test_export.py line 48. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Verification debt."
+      }
+    }
+  }
+}

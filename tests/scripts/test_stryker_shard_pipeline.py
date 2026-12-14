@@ -33,7 +33,9 @@ TS_RE = re.compile(r"\d{2}:\d{2}:\d{2}")
 # =============================================================================
 # Fixture helpers
 # =============================================================================
-def _write_shard_config(repo_root: Path, shard: str, *, test_projects=("test/W.Tests/W.Tests.csproj",)) -> Path:
+def _write_shard_config(
+    repo_root: Path, shard: str, *, test_projects=("test/W.Tests/W.Tests.csproj",)
+) -> Path:
     path = pipeline.shard_config_path(repo_root, shard)
     path.write_text(
         json.dumps(
@@ -93,9 +95,7 @@ class _Recorder:
     def run(self, cmd, cwd=None):
         self.launches.append(list(cmd))
         rc = (
-            self.run_returncodes.pop(0)
-            if self.run_returncodes
-            else self.run_returncode
+            self.run_returncodes.pop(0) if self.run_returncodes else self.run_returncode
         )
         return subprocess.CompletedProcess(cmd, rc)
 
@@ -155,7 +155,11 @@ def _run_main_with_fake_run_all(
         pipeline,
         "run_all",
         lambda *a, **kw: pipeline.ShardRunResult(
-            list(failed), list(exhausted), list(unresolved), list(no_report), list(skipped)
+            list(failed),
+            list(exhausted),
+            list(unresolved),
+            list(no_report),
+            list(skipped),
         ),
     )
     return pipeline.main(["--repo-root", str(tmp_path)])
@@ -171,7 +175,9 @@ def test_main_returns_one_on_shard_failure(tmp_path, monkeypatch):
     assert rc == 1
 
 
-def test_main_returns_exit_generation_exhausted_for_exhaustion_only_run(tmp_path, monkeypatch):
+def test_main_returns_exit_generation_exhausted_for_exhaustion_only_run(
+    tmp_path, monkeypatch
+):
     rc = _run_main_with_fake_run_all(
         tmp_path, monkeypatch, failed=[], exhausted=["a/src/W.a/Foo.cs"]
     )
@@ -190,14 +196,18 @@ def test_main_prioritizes_failure_over_exhaustion(tmp_path, monkeypatch):
 # outcomes that previously read identically to a fully clean run —
 # unresolved test files and shards with no Stryker report.
 # =============================================================================
-def test_main_returns_exit_generation_exhausted_for_unresolved_only_run(tmp_path, monkeypatch):
+def test_main_returns_exit_generation_exhausted_for_unresolved_only_run(
+    tmp_path, monkeypatch
+):
     rc = _run_main_with_fake_run_all(
         tmp_path, monkeypatch, failed=[], exhausted=[], unresolved=["a/src/W.a/Foo.cs"]
     )
     assert rc == pipeline.EXIT_GENERATION_EXHAUSTED
 
 
-def test_main_returns_exit_generation_exhausted_for_no_report_only_run(tmp_path, monkeypatch):
+def test_main_returns_exit_generation_exhausted_for_no_report_only_run(
+    tmp_path, monkeypatch
+):
     rc = _run_main_with_fake_run_all(
         tmp_path, monkeypatch, failed=[], exhausted=[], no_report=["a"]
     )
@@ -222,7 +232,9 @@ def test_worktrees_are_created_from_head_and_shards_compound(tmp_path):
     out_base = tmp_path / "out"
     for shard in ("a", "b"):
         _write_shard_config(tmp_path, shard)
-        _write_report(out_base / shard, {"src/W.a/Foo.cs": {"mutants": [_mutant("Survived")]}})
+        _write_report(
+            out_base / shard, {"src/W.a/Foo.cs": {"mutants": [_mutant("Survived")]}}
+        )
 
     events = []
     result = pipeline.run_all(
@@ -294,7 +306,9 @@ def test_survivor_fix_launch_forces_headless(tmp_path):
 # distinguishable from a clean run — previously this returned True/no signal,
 # indistinguishable from zero fix attempts made.
 # =============================================================================
-def test_survivor_fix_records_unresolved_when_no_survivor_resolves_a_test_file(tmp_path):
+def test_survivor_fix_records_unresolved_when_no_survivor_resolves_a_test_file(
+    tmp_path,
+):
     rec = _Recorder()
     out_dir = tmp_path / "out" / "a"
     config = _write_shard_config(tmp_path, "a")
@@ -382,7 +396,9 @@ def test_survivor_fix_stops_launching_further_files_after_a_nonzero_exit(tmp_pat
         model=None,
         max_rounds=2,
         run=rec.run,
-        resolve_test_file=lambda source, *a: Path(f"test/W.Tests/{Path(source).stem}Tests.cs"),
+        resolve_test_file=lambda source, *a: Path(
+            f"test/W.Tests/{Path(source).stem}Tests.cs"
+        ),
         log=rec.log,
     )
 
@@ -420,7 +436,9 @@ def test_survivor_fix_stops_on_an_arbitrary_nonzero_exit_not_just_4(tmp_path):
         model=None,
         max_rounds=2,
         run=rec.run,
-        resolve_test_file=lambda source, *a: Path(f"test/W.Tests/{Path(source).stem}Tests.cs"),
+        resolve_test_file=lambda source, *a: Path(
+            f"test/W.Tests/{Path(source).stem}Tests.cs"
+        ),
         log=rec.log,
     )
 
@@ -461,7 +479,9 @@ def test_survivor_fix_continues_past_a_generation_exhausted_exit(tmp_path):
         model=None,
         max_rounds=2,
         run=rec.run,
-        resolve_test_file=lambda source, *a: Path(f"test/W.Tests/{Path(source).stem}Tests.cs"),
+        resolve_test_file=lambda source, *a: Path(
+            f"test/W.Tests/{Path(source).stem}Tests.cs"
+        ),
         log=rec.log,
     )
 
@@ -473,7 +493,9 @@ def test_survivor_fix_continues_past_a_generation_exhausted_exit(tmp_path):
     # other clean generation/infrastructure failure since #1939, so a line
     # that only said "retry-then-downgrade budget spent" would misreport
     # the cause for the latter case.
-    assert any("UNFIXED (headless, clean)" in line and "exit 5" in line for line in rec.logs)
+    assert any(
+        "UNFIXED (headless, clean)" in line and "exit 5" in line for line in rec.logs
+    )
 
 
 # =============================================================================
@@ -494,7 +516,9 @@ def test_survivor_fix_records_exhausted_file_in_accumulator(tmp_path):
         model=None,
         max_rounds=2,
         run=rec.run,
-        resolve_test_file=lambda source, *a: Path(f"test/W.Tests/{Path(source).stem}Tests.cs"),
+        resolve_test_file=lambda source, *a: Path(
+            f"test/W.Tests/{Path(source).stem}Tests.cs"
+        ),
         log=rec.log,
     )
 
@@ -532,7 +556,9 @@ def test_survivor_fix_exhausted_then_fatal_failure_stops_after_second_file(tmp_p
         model=None,
         max_rounds=2,
         run=rec.run,
-        resolve_test_file=lambda source, *a: Path(f"test/W.Tests/{Path(source).stem}Tests.cs"),
+        resolve_test_file=lambda source, *a: Path(
+            f"test/W.Tests/{Path(source).stem}Tests.cs"
+        ),
         log=rec.log,
     )
 
@@ -563,7 +589,9 @@ def test_survivor_fix_returns_fix_outcome_with_populated_exhausted_list(tmp_path
         model=None,
         max_rounds=2,
         run=rec.run,
-        resolve_test_file=lambda source, *a: Path(f"test/W.Tests/{Path(source).stem}Tests.cs"),
+        resolve_test_file=lambda source, *a: Path(
+            f"test/W.Tests/{Path(source).stem}Tests.cs"
+        ),
         log=rec.log,
     )
 
@@ -593,7 +621,9 @@ def test_survivor_fix_all_files_launched_when_every_exit_is_zero(tmp_path):
         model=None,
         max_rounds=2,
         run=rec.run,
-        resolve_test_file=lambda source, *a: Path(f"test/W.Tests/{Path(source).stem}Tests.cs"),
+        resolve_test_file=lambda source, *a: Path(
+            f"test/W.Tests/{Path(source).stem}Tests.cs"
+        ),
         log=rec.log,
     )
 
@@ -605,7 +635,9 @@ def test_process_shard_marks_failed_when_a_survivor_fix_exits_nonzero(tmp_path):
     rec = _Recorder()
     rec.run_returncode = 4
     _write_shard_config(tmp_path, "a")
-    _write_report(tmp_path / "out" / "a", {"src/W.a/Foo.cs": {"mutants": [_mutant("Survived")]}})
+    _write_report(
+        tmp_path / "out" / "a", {"src/W.a/Foo.cs": {"mutants": [_mutant("Survived")]}}
+    )
 
     result = pipeline.process_shard(
         "a",
@@ -636,7 +668,9 @@ def test_process_shard_populates_exhausted_and_still_reports_ok(tmp_path):
     rec = _Recorder()
     rec.run_returncode = 5  # GenerationExhausted's dedicated exit code
     _write_shard_config(tmp_path, "a")
-    _write_report(tmp_path / "out" / "a", {"src/W.a/Foo.cs": {"mutants": [_mutant("Survived")]}})
+    _write_report(
+        tmp_path / "out" / "a", {"src/W.a/Foo.cs": {"mutants": [_mutant("Survived")]}}
+    )
 
     result = pipeline.process_shard(
         "a",
@@ -668,7 +702,9 @@ def test_process_shard_populates_exhausted_and_still_reports_ok(tmp_path):
 def test_process_shard_propagates_unresolved_from_fix_outcome(tmp_path):
     rec = _Recorder()
     _write_shard_config(tmp_path, "a")
-    _write_report(tmp_path / "out" / "a", {"src/W.a/Foo.cs": {"mutants": [_mutant("Survived")]}})
+    _write_report(
+        tmp_path / "out" / "a", {"src/W.a/Foo.cs": {"mutants": [_mutant("Survived")]}}
+    )
 
     result = pipeline.process_shard(
         "a",
@@ -809,7 +845,9 @@ def test_run_all_returns_shard_run_result_with_failed_and_exhausted(tmp_path):
 
     # Shard "a" exhausts one file (headless loop exits 5); shard "b" fails
     # outright (Stryker itself reports non-zero).
-    _write_report(out_base / "a", {"src/W.a/Foo.cs": {"mutants": [_mutant("Survived")]}})
+    _write_report(
+        out_base / "a", {"src/W.a/Foo.cs": {"mutants": [_mutant("Survived")]}}
+    )
 
     def fake_run_stryker(**kw):
         # "a" succeeds (its report was pre-seeded above); "b" fails.
@@ -910,7 +948,11 @@ def test_max_age_applies_only_when_skip_existing_unset(tmp_path):
     # Fresh report (just written) with a generous window → skipped by age.
     assert (
         pipeline.should_skip(
-            out_dir, skip_existing=False, max_age_hours=24, shard="a", log=lambda _l: None
+            out_dir,
+            skip_existing=False,
+            max_age_hours=24,
+            shard="a",
+            log=lambda _l: None,
         )
         is True
     )
@@ -959,7 +1001,9 @@ def test_per_shard_start_and_done_lines_are_timestamped(tmp_path):
 # =============================================================================
 # Scenario: The summary uses the honest score
 # =============================================================================
-def test_summary_uses_honest_score_with_timeout_and_nocoverage_separate(tmp_path, capsys):
+def test_summary_uses_honest_score_with_timeout_and_nocoverage_separate(
+    tmp_path, capsys
+):
     out_base = tmp_path / "out"
     mutants = (
         [_mutant("Killed")] * 2
@@ -1063,8 +1107,12 @@ def test_timeout_retry_scopes_to_timed_out_files_with_increased_timeout(tmp_path
         json.dumps(
             {
                 "files": {
-                    "src/W/Slow.cs": {"mutants": [_mutant("Timeout"), _mutant("Timeout")]},
-                    "src/W/Fast.cs": {"mutants": [_mutant("Killed"), _mutant("Survived")]},
+                    "src/W/Slow.cs": {
+                        "mutants": [_mutant("Timeout"), _mutant("Timeout")]
+                    },
+                    "src/W/Fast.cs": {
+                        "mutants": [_mutant("Killed"), _mutant("Survived")]
+                    },
                 }
             }
         ),
@@ -1099,9 +1147,7 @@ def test_timeout_retry_main_writes_scoped_config(tmp_path, capsys):
         encoding="utf-8",
     )
     out = tmp_path / "retry.json"
-    rc = retry.main(
-        [str(report), "--base-config", str(base), "--out", str(out)]
-    )
+    rc = retry.main([str(report), "--base-config", str(base), "--out", str(out)])
     assert rc == 0
     written = json.loads(out.read_text())["stryker-config"]
     assert written["mutate"] == ["**/Slow.cs"]
@@ -1160,7 +1206,9 @@ def test_worktree_add_runs_with_the_default_git_runner(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     repo.mkdir()
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@e.st"], check=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "config", "user.email", "t@e.st"], check=True
+    )
     subprocess.run(["git", "-C", str(repo), "config", "user.name", "t"], check=True)
     (repo / "f.txt").write_text("x", encoding="utf-8")
     subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)

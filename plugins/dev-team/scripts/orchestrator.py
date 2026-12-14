@@ -13,6 +13,11 @@ Flags:
   --fail-wave         Simulate a wave barrier failure (for testing).
   --dispatch-personas Dispatch plan-review personas (for testing).
 
+Request:
+  Read from stdin only when stdin is a pipe or a file. Otherwise (terminal,
+  open socket, closed stream) the request is "default request", and every
+  case but a terminal says so on stderr.
+
 Exit codes:
   0 = success
   1 = error (no prior state with --resume, wave barrier failure, etc.)
@@ -42,6 +47,11 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 from lib.slug import derive_slug
+
+_HOOKS_LIB_DIR = SCRIPTS.parent / "hooks" / "lib"
+if str(_HOOKS_LIB_DIR) not in sys.path:
+    sys.path.append(str(_HOOKS_LIB_DIR))
+from stdin_guard import stream_can_reach_eof  # type: ignore[import-not-found]
 
 # Default personas for plan review — the five plan-review-* critics.
 DEFAULT_PERSONAS = [
@@ -147,7 +157,9 @@ CLASSIFY_TIMEOUT_S = 30
 PERSONA_DISPATCH_TIMEOUT_S = 60
 
 
-def _warn_on_failed_personas(phase_label: str, results: list, fatal: bool = False) -> None:
+def _warn_on_failed_personas(
+    phase_label: str, results: list, fatal: bool = False
+) -> None:
     """Print a single stderr WARNING naming every failed persona in results,
     or nothing at all if none failed.
 
@@ -231,6 +243,7 @@ async def classify(request: str, skip_llm: bool = False) -> dict:
                         f"Reply with only one word. Task: {request}"
                     ),
                 ],
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 timeout=CLASSIFY_TIMEOUT_S,
@@ -275,7 +288,9 @@ def _recon_artifact_path(root: Path) -> Path:
     return root / ".claude" / "memory" / f"recon-{derive_slug(root)}.json"
 
 
-async def _resolve_recon_artifact(personas: list, results: list, cwd: Path) -> str | None:
+async def _resolve_recon_artifact(
+    personas: list, results: list, cwd: Path
+) -> str | None:
     """Link codebase-recon's own artifact (agents/codebase-recon.md's
     Contract — .claude/memory/recon-<slug>.json) into Research state, so a
     Plan-phase consumer doesn't need to independently know that naming
@@ -290,7 +305,9 @@ async def _resolve_recon_artifact(personas: list, results: list, cwd: Path) -> s
     """
     if "codebase-recon" not in personas:
         return None
-    recon_result = next((r for r in results if r.get("persona") == "codebase-recon"), None)
+    recon_result = next(
+        (r for r in results if r.get("persona") == "codebase-recon"), None
+    )
     if recon_result is None or recon_result.get("status") != "success":
         return None
     candidate = _recon_artifact_path(cwd)
@@ -443,13 +460,15 @@ async def _dispatch_implement_wave(
         plan={"task": task, "request": request, "plan_state": plan_state},
         skip_llm=skip_llm,
     )
-    for slice_name, result in zip(IMPLEMENT_WAVE_SLICES, results):
+    for slice_name, result in zip(IMPLEMENT_WAVE_SLICES, results, strict=False):
         result["slice"] = slice_name
     # fatal=True: this failure is about to raise WaveError uncaught (state
     # never persisted, exit code 1) — the opposite of the "recorded,
     # non-fatal" wording _warn_on_failed_personas defaults to.
     _warn_on_failed_personas("Implement", results, fatal=True)
-    await reconcile(results, list(IMPLEMENT_WAVE_SLICES))  # raises WaveError; propagates uncaught
+    await reconcile(
+        results, list(IMPLEMENT_WAVE_SLICES)
+    )  # raises WaveError; propagates uncaught
     return results
 
 
@@ -480,7 +499,7 @@ async def _dispatch_implement_verification(
         plan=verification_payload,
         skip_llm=skip_llm,
     )
-    _warn_on_failed_personas("Implement review", review_results + [tech_writer_result])
+    _warn_on_failed_personas("Implement review", [*review_results, tech_writer_result])
     return review_results, tech_writer_result
 
 
@@ -640,6 +659,7 @@ async def dispatch_persona(persona: str, plan: dict, skip_llm: bool = False) -> 
                     "json",
                     task_prompt,
                 ],
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 timeout=PERSONA_DISPATCH_TIMEOUT_S,
@@ -674,8 +694,10 @@ async def dispatch_personas(personas: list, plan: dict, skip_llm: bool = False) 
         # cancellation or an unforeseen bug — which is not evidence the LLM
         # was unreachable, and the persisted research state must keep the
         # two distinguishable.
-        _failed_result(p, error="dispatch_exception") if isinstance(r, BaseException) else r
-        for p, r in zip(personas, results)
+        _failed_result(p, error="dispatch_exception")
+        if isinstance(r, BaseException)
+        else r
+        for p, r in zip(personas, results, strict=False)
     ]
 
 
@@ -698,7 +720,9 @@ def _print_wave_failure(failing_slice: str) -> None:
     two print() calls.
     """
     print(f"ERROR: wave barrier failed on slice '{failing_slice}'", file=sys.stderr)
-    print(f"Resume with: python3 {SCRIPTS / 'orchestrator.py'} --resume", file=sys.stderr)
+    print(
+        f"Resume with: python3 {SCRIPTS / 'orchestrator.py'} --resume", file=sys.stderr
+    )
 
 
 def _resolve_default(fn, default_fn):
@@ -797,13 +821,27 @@ async def run_pipeline(
 
     # Phase 2: Plan
     plan_state = await _run_phase(
-        "plan", phase_plan_fn, memory_dir, resume, request, task, research_state, skip_llm
+        "plan",
+        phase_plan_fn,
+        memory_dir,
+        resume,
+        request,
+        task,
+        research_state,
+        skip_llm,
     )
 
     # Phase 3: Implement
     try:
         await _run_phase(
-            "implement", phase_implement_fn, memory_dir, resume, request, task, plan_state, skip_llm
+            "implement",
+            phase_implement_fn,
+            memory_dir,
+            resume,
+            request,
+            task,
+            plan_state,
+            skip_llm,
         )
     except WaveError as exc:
         _print_wave_failure(exc.failing_slice)
@@ -817,16 +855,31 @@ async def run_pipeline(
 # ---------------------------------------------------------------------------
 
 
+DEFAULT_REQUEST = "default request"
+
+
 def _resolve_request_from_stdin() -> str:
-    """Return the piped stdin request, or "default request" as fallback.
+    """Return the piped stdin request, or DEFAULT_REQUEST as fallback.
 
     Tests stdin CONTENT, not just whether it's a tty: a piped-but-empty
     stdin (e.g. `< /dev/null` in a hook/CI invocation) must still resolve
     to "default request" — an empty request now drives live persona
     dispatch (the Research phase), not just classify().
+
+    A terminal is silent. Any other stdin that never reaches EOF (an open
+    socket, a closed descriptor) is not read, so the run cannot hang; it
+    uses the default request and says so on stderr.
     """
-    piped_text = sys.stdin.read().strip() if not sys.stdin.isatty() else ""
-    return piped_text or "default request"
+    stream = sys.stdin
+    if stream is not None and not stream.closed and stream.isatty():
+        return DEFAULT_REQUEST
+    if not stream_can_reach_eof(stream):
+        sys.stderr.write(
+            "orchestrator.py: stdin never reaches EOF here (open socket or closed "
+            f"stream); using the {DEFAULT_REQUEST}.\n"
+        )
+        return DEFAULT_REQUEST
+    return stream.read().strip() or DEFAULT_REQUEST
 
 
 def main(argv=None) -> int:

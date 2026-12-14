@@ -22,6 +22,7 @@ Usage:
         --audit-log-out memory/suppression-log-<slug>.jsonl
     [--skip-if-missing-risks]   # exit 0 with no work if ACCEPTED-RISKS.md absent
 """
+
 from __future__ import annotations
 
 import argparse
@@ -36,6 +37,7 @@ from typing import Any
 
 # ── YAML frontmatter parsing ─────────────────────────────────────────────────
 # Lightweight YAML parser for the narrow shape we accept. Avoids pyyaml dep.
+
 
 def _parse_yaml_frontmatter(path: Path) -> dict:
     """Extract YAML frontmatter from the ACCEPTED-RISKS.md file."""
@@ -52,6 +54,7 @@ def _parse_yaml_frontmatter(path: Path) -> dict:
     # Try pyyaml first (cleaner); fall back to a tiny hand-rolled parser
     try:
         import yaml  # type: ignore
+
         data = yaml.safe_load(yaml_block)
         if not isinstance(data, dict):
             raise TypeError(f"{path}: frontmatter is not a mapping")
@@ -92,11 +95,15 @@ def _iso_to_date(s: Any) -> date:
     try:
         return date.fromisoformat(s.strip())
     except ValueError as e:
-        raise ValueError(f"expires not ISO-8601: {s!r} ({e})")
+        raise ValueError(f"expires not ISO-8601: {s!r} ({e})") from e
 
 
 def _validate_rule(raw: dict, index: int) -> Rule:
-    missing = [k for k in ("id", "rule_id", "files", "rationale", "expires", "owner") if k not in raw]
+    missing = [
+        k
+        for k in ("id", "rule_id", "files", "rationale", "expires", "owner")
+        if k not in raw
+    ]
     if missing:
         raise ValueError(f"rule[{index}] missing required field(s): {missing}")
 
@@ -117,14 +124,18 @@ def _validate_rule(raw: dict, index: int) -> Rule:
     owner = str(raw["owner"]).strip()
     scope = str(raw.get("scope", "finding")).strip()
     if scope not in ("finding", "file"):
-        raise ValueError(f"rule {id_}: scope must be 'finding' or 'file', got {scope!r}")
+        raise ValueError(
+            f"rule {id_}: scope must be 'finding' or 'file', got {scope!r}"
+        )
 
     broad = bool(raw.get("broad", False))
 
     # Wildcard rule_id requires broad: true
     has_wildcard = "*" in rule_id or "?" in rule_id
     if has_wildcard and not broad:
-        raise ValueError(f"rule {id_}: wildcard rule_id {rule_id!r} requires broad: true")
+        raise ValueError(
+            f"rule {id_}: wildcard rule_id {rule_id!r} requires broad: true"
+        )
 
     # scope=file requires broad: true (suppresses all findings on a file)
     if scope == "file" and not broad:
@@ -146,7 +157,9 @@ def load_rules(path: Path) -> list[Rule]:
     fm = _parse_yaml_frontmatter(path)
     raw_rules = fm.get("rules") or []
     if not isinstance(raw_rules, list):
-        raise TypeError(f"{path}: 'rules' must be a list (got {type(raw_rules).__name__})")
+        raise TypeError(
+            f"{path}: 'rules' must be a list (got {type(raw_rules).__name__})"
+        )
     return [_validate_rule(r, i) for i, r in enumerate(raw_rules)]
 
 
@@ -173,18 +186,20 @@ def _normalize_finding_path(finding_file: str, target_root: str | None) -> str:
         return finding_file
     target_root = target_root.rstrip("/")
     if finding_file.startswith(target_root + "/"):
-        return finding_file[len(target_root) + 1:]
+        return finding_file[len(target_root) + 1 :]
     basename = target_root.split("/")[-1]
     # Look for /<basename>/ embedded in the finding path
     idx = finding_file.find(f"/{basename}/")
     if idx >= 0:
-        return finding_file[idx + len(basename) + 2:]
+        return finding_file[idx + len(basename) + 2 :]
     if finding_file.startswith(f"{basename}/"):
-        return finding_file[len(basename) + 1:]
+        return finding_file[len(basename) + 1 :]
     return finding_file
 
 
-def _file_matches(rule_globs: list[str], finding_file: str, target_root: str | None = None) -> bool:
+def _file_matches(
+    rule_globs: list[str], finding_file: str, target_root: str | None = None
+) -> bool:
     """Any-match across the rule's file globs. finding_file is normalized to be
     relative to target_root before glob matching; unnormalized match also
     tried as a fallback."""
@@ -201,16 +216,21 @@ def _is_expired(rule: Rule, today: date) -> bool:
     return rule.expires < today
 
 
-def match_finding(finding: dict, rules: list[Rule], today: date,
-                  target_root: str | None = None) -> tuple[Rule | None, list[str]]:
+def match_finding(
+    finding: dict, rules: list[Rule], today: date, target_root: str | None = None
+) -> tuple[Rule | None, list[str]]:
     """Return (matched rule or None, warnings). First-match-wins."""
     warnings: list[str] = []
     for rule in rules:
         if _is_expired(rule, today):
-            warnings.append(f"EXPIRED: rule {rule.id!r} past {rule.expires.isoformat()} (owner: {rule.owner}); stopped suppressing")
+            warnings.append(
+                f"EXPIRED: rule {rule.id!r} past {rule.expires.isoformat()} (owner: {rule.owner}); stopped suppressing"
+            )
             continue
         # rule_id match
-        if rule.scope == "finding" and not _rule_id_matches(rule.rule_id, finding.get("rule_id", "")):
+        if rule.scope == "finding" and not _rule_id_matches(
+            rule.rule_id, finding.get("rule_id", "")
+        ):
             continue
         # file match
         if not _file_matches(rule.files, finding.get("file", ""), target_root):
@@ -244,21 +264,48 @@ def write_jsonl(path: Path, entries: list[dict]) -> None:
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("--findings", type=Path, required=True,
-                   help="Input findings JSONL (also rewritten in place with suppressed entries removed)")
-    p.add_argument("--accepted-risks", type=Path, required=True,
-                   help="Path to ACCEPTED-RISKS.md (YAML frontmatter + markdown body)")
-    p.add_argument("--suppressed-out", type=Path, required=True,
-                   help="Output path for suppressed-<slug>.jsonl")
-    p.add_argument("--audit-log-out", type=Path, required=True,
-                   help="Output path for suppression-log-<slug>.jsonl")
-    p.add_argument("--skip-if-missing-risks", action="store_true",
-                   help="Exit 0 with no work if ACCEPTED-RISKS.md is absent")
-    p.add_argument("--dry-run", action="store_true",
-                   help="Parse + print what would be suppressed, but do not write files")
-    p.add_argument("--target-root", type=Path,
-                   help="Target directory root; finding paths are normalized relative to this so rule globs match. Defaults to the directory containing the ACCEPTED-RISKS.md.")
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
+    p.add_argument(
+        "--findings",
+        type=Path,
+        required=True,
+        help="Input findings JSONL (also rewritten in place with suppressed entries removed)",
+    )
+    p.add_argument(
+        "--accepted-risks",
+        type=Path,
+        required=True,
+        help="Path to ACCEPTED-RISKS.md (YAML frontmatter + markdown body)",
+    )
+    p.add_argument(
+        "--suppressed-out",
+        type=Path,
+        required=True,
+        help="Output path for suppressed-<slug>.jsonl",
+    )
+    p.add_argument(
+        "--audit-log-out",
+        type=Path,
+        required=True,
+        help="Output path for suppression-log-<slug>.jsonl",
+    )
+    p.add_argument(
+        "--skip-if-missing-risks",
+        action="store_true",
+        help="Exit 0 with no work if ACCEPTED-RISKS.md is absent",
+    )
+    p.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Parse + print what would be suppressed, but do not write files",
+    )
+    p.add_argument(
+        "--target-root",
+        type=Path,
+        help="Target directory root; finding paths are normalized relative to this so rule globs match. Defaults to the directory containing the ACCEPTED-RISKS.md.",
+    )
     args = p.parse_args()
 
     if not args.findings.exists():
@@ -267,9 +314,14 @@ def main() -> int:
 
     if not args.accepted_risks.exists():
         if args.skip_if_missing_risks:
-            print(f"note: no ACCEPTED-RISKS.md at {args.accepted_risks}; skipping Phase 1c")
+            print(
+                f"note: no ACCEPTED-RISKS.md at {args.accepted_risks}; skipping Phase 1c"
+            )
             return 0
-        print(f"error: ACCEPTED-RISKS.md not found: {args.accepted_risks}", file=sys.stderr)
+        print(
+            f"error: ACCEPTED-RISKS.md not found: {args.accepted_risks}",
+            file=sys.stderr,
+        )
         return 3
 
     try:
@@ -282,11 +334,15 @@ def main() -> int:
     expired_rules = [r for r in rules if _is_expired(r, today)]
     active_rules = [r for r in rules if not _is_expired(r, today)]
 
-    print(f"Loaded {len(rules)} rule(s): {len(active_rules)} active, {len(expired_rules)} expired")
+    print(
+        f"Loaded {len(rules)} rule(s): {len(active_rules)} active, {len(expired_rules)} expired"
+    )
     broad_rules = [r for r in active_rules if r.broad]
     if broad_rules:
-        print(f"  {len(broad_rules)} broad rule(s) — reviewer attention: "
-              + ", ".join(f"{r.id!r}" for r in broad_rules))
+        print(
+            f"  {len(broad_rules)} broad rule(s) — reviewer attention: "
+            + ", ".join(f"{r.id!r}" for r in broad_rules)
+        )
 
     findings = load_findings_jsonl(args.findings)
     print(f"Loaded {len(findings)} finding(s) from {args.findings}")
@@ -312,7 +368,8 @@ def main() -> int:
                 "rule_rule_id": matched.rule_id,
                 "owner": matched.owner,
                 "expires": matched.expires.isoformat(),
-                "rationale": matched.rationale[:100] + ("..." if len(matched.rationale) > 100 else ""),
+                "rationale": matched.rationale[:100]
+                + ("..." if len(matched.rationale) > 100 else ""),
             }
             suppressed.append(entry)
             audit_line = {
@@ -330,7 +387,13 @@ def main() -> int:
 
     # Also log expiry warnings to the audit so they persist
     for w in sorted(all_warnings):
-        audit.append({"ts": datetime.now(tz=None).astimezone().isoformat(), "event": "WARN", "message": w})
+        audit.append(
+            {
+                "ts": datetime.now(tz=None).astimezone().isoformat(),
+                "event": "WARN",
+                "message": w,
+            }
+        )
 
     print(f"Suppressed: {len(suppressed)} finding(s)")
     print(f"Surviving:  {len(surviving)} finding(s)")

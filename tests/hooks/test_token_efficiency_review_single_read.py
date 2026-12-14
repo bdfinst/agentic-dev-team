@@ -31,7 +31,7 @@ def test_long_source_file_still_warns(tmp_path: Path) -> None:
     long_js = tmp_path / "long.js"
     long_js.write_text("\n".join(f"// line {i}" for i in range(600)))
     warnings = tef._check_source_file(long_js)
-    assert any("File is 600 lines" in w for w in warnings)
+    assert any("File is 600 lines" in text for _, text in warnings)
 
 
 def test_long_function_still_detected(tmp_path: Path) -> None:
@@ -39,8 +39,8 @@ def test_long_function_still_detected(tmp_path: Path) -> None:
     body = "\n".join(f"  console.log({i});" for i in range(60))
     src.write_text(f"function bigOne() {{\n{body}\n}}\n")
     warnings = tef._check_source_file(src)
-    assert any("Long functions detected" in w for w in warnings)
-    assert any("bigOne" in w for w in warnings)
+    assert any("Long functions detected" in text for _, text in warnings)
+    assert any("bigOne" in text for _, text in warnings)
 
 
 def test_check_source_file_reads_the_file_from_disk_only_once(

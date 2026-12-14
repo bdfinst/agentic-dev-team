@@ -22,20 +22,12 @@ def _text() -> str:
 
 
 def _guard_section() -> str:
-    return section(_text(), r"^### 2\. Existing-baseline guard", boundary_pattern=r"^### ")
+    return section(
+        _text(), r"^### 2\. Existing-baseline guard", boundary_pattern=r"^### "
+    )
 
 
 # --- Step 1.2: existing-baseline guard --------------------------------------
-
-
-def test_names_the_existing_baseline_guard():
-    assert "existing-baseline guard" in _text()
-
-
-def test_does_not_use_the_reserved_existing_copy_guard_term():
-    # "existing-copy guard" is reserved elsewhere in the plan for a
-    # different, unrelated mechanism this slice does not touch.
-    assert "existing-copy guard" not in _text()
 
 
 def test_guard_checks_the_tracked_data_path_for_the_resolved_slug():

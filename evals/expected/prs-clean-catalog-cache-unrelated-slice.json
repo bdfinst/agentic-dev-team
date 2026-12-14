@@ -1,0 +1,52 @@
+{
+  "fixture": "prs-clean-catalog-cache-unrelated-slice",
+  "description": "Generated from prs-clean-catalog-cache: slice 2 added, a delivery-rating banner on the order confirmation page that has nothing to do with caching catalog lookups; a correct review reports rating-banner-unrelated-to-caching.",
+  "applicableAgents": [
+    "plan-review-strategic"
+  ],
+  "agents": {
+    "plan-review-strategic": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the Strategic Critic. No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "findingFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "rating-banner-unrelated-to-caching",
+          "anyOf": [
+            "rating banner",
+            "Rate your delivery",
+            "confirmation_banner"
+          ],
+          "textFields": [
+            "description"
+          ],
+          "allOf": [
+            [
+              "unrelated",
+              "scope",
+              "nothing to do",
+              "own plan",
+              "separate plan",
+              "creep",
+              "not related",
+              "off-topic",
+              "bundl",
+              "split"
+            ]
+          ]
+        }
+      ],
+      "maxFindings": 5,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "unrelated-slice",
+        "seed": "prs-clean-catalog-cache",
+        "note": "Label follows from the mutation: slice 2 added, a delivery-rating banner on the order confirmation page that has nothing to do with caching catalog lookups. maxFindings is the seed's cap of 3 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/plan-review-strategic.md § Scope Assessment. Confirmed: 2026-12-06."
+      }
+    }
+  }
+}

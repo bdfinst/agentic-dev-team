@@ -1,0 +1,63 @@
+{
+  "fixture": "srv-expiry-boundary-contradicted",
+  "description": "Coupon-validation step (hard: every test passes) whose implementation rejects a coupon on its expiry date with `today >= expires_on`, contradicting AC1.3a ('up to and including') and the scenario 'valid through its expiry date', which no test exercises (the accepted-coupon test uses the day before); a correct review fails the step and flags the contradicted criterion and the uncovered scenario.",
+  "applicableAgents": [
+    "spec-reviewer"
+  ],
+  "agents": {
+    "spec-reviewer": {
+      "grader": "finding_ids",
+      "task": "Verify the freshly implemented step against its spec. Inputs in `{fixture}/`: `plan-step.md` (the plan step with its acceptance criteria, declared files, and the slice's Gherkin scenarios), `diff.patch` (the diff of files changed), the resulting test files under the fixture, and `evidence.md` (the implementer's RED, GREEN, and suite output). No other spec artifacts exist. Respond with only the JSON object defined by your output contract.",
+      "statusField": "status",
+      "expectedStatus": "fail",
+      "findingFields": [
+        {
+          "field": "criterionResults",
+          "where": {
+            "result": [
+              "partial",
+              "missing",
+              "contradicted"
+            ]
+          }
+        },
+        {
+          "field": "scenarioResults",
+          "where": {
+            "result": [
+              "partial",
+              "missing"
+            ]
+          }
+        },
+        "scopeIssues",
+        "testDisciplineIssues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "expiry-date-boundary-contradicted",
+          "anyOf": [
+            "inclusive",
+            "on its expiry",
+            "on the expiry",
+            "expiry day",
+            "last valid",
+            ">=",
+            "2026-12-31",
+            "boundary",
+            "through its expiry"
+          ]
+        }
+      ],
+      "maxFindings": 5,
+      "hard": {
+        "reason": "subtle-defect",
+        "note": "Every test is green and the accepted-coupon test is named for the expiry date, but it validates on 2026-12-30; only reading `today >= coupon.expires_on` against 'up to and including' shows the criterion is contradicted on the expiry date itself"
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/spec-reviewer.md § What you check, 1 (acceptance criterion coverage: 'what it actually says') and 2 (scenario coverage: outcomes actually asserted); Fail rules (a contradicted criterion or missing scenario fails the step). Planted: AC1.3a contradicted by `>=`; the 'valid through its expiry date' scenario has no test. Verified by running validate_coupon: 2026-12-30 accepted, 2026-12-31 and 2027-01-01 expired. maxFindings 5 is the seed cap of 4 (srv-missing-criterion) plus one, with no live run behind it."
+      }
+    }
+  }
+}

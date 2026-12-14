@@ -1,0 +1,65 @@
+{
+  "fixture": "lv-ro-log-digest-ro-reinvented-sum-1",
+  "description": "Generated from lv-ro-log-digest: a hand-written accumulator loop computes what sum() computes at digest.py line 49; a correct review reports ro-reinvented-sum-digest-line-49.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ro-reinvented-sum-digest-line-49",
+          "anyOf": [
+            "sum()",
+            "accumulat",
+            "built-in",
+            "builtin",
+            "reinvent",
+            "hand-rolled",
+            "hand-written",
+            "running total"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "total_duration_ms"
+            ],
+            "places": [
+              {
+                "file": "digest.py",
+                "line": 49
+              },
+              {
+                "file": "digest.py",
+                "line": 52
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-reinvented-sum:1",
+        "seed": "lv-ro-log-digest",
+        "note": "Label follows from the mutation: a hand-written accumulator loop computes what sum() computes at digest.py line 49. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § Use the platform (suggestion)."
+      }
+    }
+  }
+}

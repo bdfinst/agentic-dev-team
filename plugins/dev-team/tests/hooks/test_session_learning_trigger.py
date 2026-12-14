@@ -126,7 +126,9 @@ def test_main_dispatches_and_resets_counter_at_threshold(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(slt.telemetry_consent, "is_enabled", lambda: True)
     (tmp_path / ".claude" / "metrics").mkdir(parents=True)
-    (tmp_path / ".claude" / "metrics" / "learning-loop-state.json").write_text('{"counter":1}')
+    (tmp_path / ".claude" / "metrics" / "learning-loop-state.json").write_text(
+        '{"counter":1}'
+    )
 
     dispatched = []
 
@@ -181,7 +183,9 @@ class TestTelemetryConsent:
         )
         _feed_stdin(monkeypatch, '{"cwd":"' + str(tmp_path) + '"}')
         assert slt.main() == 0
-        assert not (tmp_path / ".claude" / "metrics" / "learning-loop-state.json").exists()
+        assert not (
+            tmp_path / ".claude" / "metrics" / "learning-loop-state.json"
+        ).exists()
         assert not dispatched
 
     def test_consent_enabled_but_per_writer_opt_out_still_suppresses(
@@ -192,7 +196,9 @@ class TestTelemetryConsent:
         monkeypatch.setattr(slt.telemetry_consent, "is_enabled", lambda: True)
         _feed_stdin(monkeypatch, '{"cwd":"' + str(tmp_path) + '"}')
         assert slt.main() == 0
-        assert not (tmp_path / ".claude" / "metrics" / "learning-loop-state.json").exists()
+        assert not (
+            tmp_path / ".claude" / "metrics" / "learning-loop-state.json"
+        ).exists()
 
     def test_consent_enabled_and_opted_in_writes_state(self, monkeypatch, tmp_path):
         monkeypatch.setenv("DEV_TEAM_AUTO_REVIEW", "on")
@@ -217,9 +223,12 @@ def test_resolve_session_report_targets_shipped_plugin_scripts_dir():
     three levels (hooks -> dev-team -> plugins -> repo root)."""
     hook_dir = _REPO_ROOT / "plugins" / "dev-team" / "hooks"
     resolved = slt._resolve_session_report(hook_dir)
-    assert resolved == (
-        _REPO_ROOT / "plugins" / "dev-team" / "scripts" / "session_report.py"
-    ).resolve()
+    assert (
+        resolved
+        == (
+            _REPO_ROOT / "plugins" / "dev-team" / "scripts" / "session_report.py"
+        ).resolve()
+    )
 
 
 def test_resolve_session_report_finds_the_real_file_in_this_checkout():
@@ -268,7 +277,9 @@ def test_dispatch_skips_entirely_when_session_report_is_absent(monkeypatch, tmp_
         slt.subprocess, "Popen", lambda *a, **k: popen_calls.append((a, k))
     )
     slt._dispatch_background_analysis(tmp_path, "sess-1", fake_hook_dir)
-    assert popen_calls == [], "no subprocess should be spawned when the target script is absent"
+    assert popen_calls == [], (
+        "no subprocess should be spawned when the target script is absent"
+    )
 
 
 def test_dispatch_spawns_when_session_report_is_present(monkeypatch, tmp_path):

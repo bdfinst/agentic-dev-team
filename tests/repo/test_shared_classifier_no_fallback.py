@@ -83,7 +83,9 @@ def _import_handlers(tree: ast.AST, shared: tuple[str, ...]) -> list[ast.ExceptH
     return found
 
 
-@pytest.mark.parametrize("path,shared", CONSUMERS.items(), ids=lambda v: getattr(v, "name", v))
+@pytest.mark.parametrize(
+    "path,shared", CONSUMERS.items(), ids=lambda v: getattr(v, "name", v)
+)
 def test_shared_import_has_no_fallback_body(path, shared):
     """The handler may only re-raise — never define a stand-in."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -99,7 +101,9 @@ def test_shared_import_has_no_fallback_body(path, shared):
             )
 
 
-@pytest.mark.parametrize("path,shared", CONSUMERS.items(), ids=lambda v: getattr(v, "name", v))
+@pytest.mark.parametrize(
+    "path,shared", CONSUMERS.items(), ids=lambda v: getattr(v, "name", v)
+)
 def test_no_local_reimplementation_of_shared_classifiers(path, shared):
     src = path.read_text(encoding="utf-8")
     for name in FORBIDDEN_FALLBACK_NAMES:
@@ -109,7 +113,9 @@ def test_no_local_reimplementation_of_shared_classifiers(path, shared):
         )
 
 
-@pytest.mark.parametrize("path,shared", CONSUMERS.items(), ids=lambda v: getattr(v, "name", v))
+@pytest.mark.parametrize(
+    "path,shared", CONSUMERS.items(), ids=lambda v: getattr(v, "name", v)
+)
 def test_import_failure_is_loud_and_names_the_searched_path(path, shared, tmp_path):
     """Run the module in a subprocess with hooks/lib unreachable and assert it
     dies with a diagnostic — not a bare ModuleNotFoundError, and never a

@@ -22,6 +22,7 @@ from check_agent_scope import (
 # declares_scope / strip_frontmatter unit tests
 # ---------------------------------------------------------------------------
 
+
 def test_declares_scope_scalar():
     text = textwrap.dedent("""\
         ---
@@ -69,6 +70,7 @@ def test_declares_scope_false_when_missing():
 # main() integration tests using tmp directories
 # ---------------------------------------------------------------------------
 
+
 def _write_agent(directory: Path, name: str, content: str) -> None:
     (directory / f"{name}.md").write_text(content)
 
@@ -76,7 +78,10 @@ def _write_agent(directory: Path, name: str, content: str) -> None:
 def test_main_all_agents_have_scope(tmp_path, capsys):
     agents_dir = tmp_path / "agents"
     agents_dir.mkdir()
-    _write_agent(agents_dir, "doc-review", textwrap.dedent("""\
+    _write_agent(
+        agents_dir,
+        "doc-review",
+        textwrap.dedent("""\
         ---
         name: doc-review
         description: Docs
@@ -84,8 +89,12 @@ def test_main_all_agents_have_scope(tmp_path, capsys):
         ---
         # Doc Review
         Scope: always
-    """))
-    _write_agent(agents_dir, "svelte-review", textwrap.dedent("""\
+    """),
+    )
+    _write_agent(
+        agents_dir,
+        "svelte-review",
+        textwrap.dedent("""\
         ---
         name: svelte-review
         description: Svelte
@@ -94,7 +103,8 @@ def test_main_all_agents_have_scope(tmp_path, capsys):
         # Svelte Review
         Scope:
         - **/*.svelte
-    """))
+    """),
+    )
     rc = _call_main(agents_dir)
     assert rc == 0
 
@@ -102,14 +112,18 @@ def test_main_all_agents_have_scope(tmp_path, capsys):
 def test_main_missing_scope_fails(tmp_path, capsys):
     agents_dir = tmp_path / "agents"
     agents_dir.mkdir()
-    _write_agent(agents_dir, "missing-scope-review", textwrap.dedent("""\
+    _write_agent(
+        agents_dir,
+        "missing-scope-review",
+        textwrap.dedent("""\
         ---
         name: missing-scope-review
         description: Something
         effort: medium
         ---
         # Review
-    """))
+    """),
+    )
     rc = _call_main(agents_dir)
     assert rc == 1
     captured = capsys.readouterr()
@@ -121,14 +135,18 @@ def test_main_non_review_agent_skipped(tmp_path, capsys):
     agents_dir = tmp_path / "agents"
     agents_dir.mkdir()
     # orchestrator has no Scope: declaration — should be skipped
-    _write_agent(agents_dir, "orchestrator", textwrap.dedent("""\
+    _write_agent(
+        agents_dir,
+        "orchestrator",
+        textwrap.dedent("""\
         ---
         name: orchestrator
         description: Routes tasks
         effort: high
         ---
         # Orchestrator
-    """))
+    """),
+    )
     rc = _call_main(agents_dir)
     assert rc == 0
 

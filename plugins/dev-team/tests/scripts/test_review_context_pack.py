@@ -20,7 +20,9 @@ import pytest
 
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
-_SCRIPTS_DIR = _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
+_SCRIPTS_DIR = (
+    _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
+)
 sys.path.insert(0, str(_SCRIPTS_DIR))
 
 import review_context_pack as rcp
@@ -87,7 +89,10 @@ class TestBudgetNeverTruncatesAFileSilently:
         know which behavior it got, since both report 'omitted'."""
         (repo / "huge.py").write_text("x = 1\n" * 5000, encoding="utf-8")
         included, _ = rcp.select_bodies(
-            ["huge.py", "src/a.py", "src/b.py"], repo, max_bytes=10_000, max_file_bytes=1_000
+            ["huge.py", "src/a.py", "src/b.py"],
+            repo,
+            max_bytes=10_000,
+            max_file_bytes=1_000,
         )
         assert [e["file"] for e in included] == ["src/a.py", "src/b.py"]
 
@@ -109,8 +114,12 @@ class TestRenderedPackIsHonest:
     def test_omitted_files_are_listed_in_the_body_not_only_the_manifest(self, repo):
         (repo / "huge.py").write_text("x = 1\n" * 5000, encoding="utf-8")
         manifest = rcp.build(
-            files=["huge.py", "src/a.py"], cwd=repo, base_ref="HEAD",
-            max_bytes=10_000, max_file_bytes=1_000, diff_text="",
+            files=["huge.py", "src/a.py"],
+            cwd=repo,
+            base_ref="HEAD",
+            max_bytes=10_000,
+            max_file_bytes=1_000,
+            diff_text="",
         )
         body = (repo / ".claude" / "review-context").glob("pack-*.md")
         text = next(body).read_text(encoding="utf-8")
@@ -121,8 +130,12 @@ class TestRenderedPackIsHonest:
 
     def test_a_complete_pack_has_no_omission_section(self, repo):
         manifest = rcp.build(
-            files=["src/a.py"], cwd=repo, base_ref="HEAD",
-            max_bytes=10_000, max_file_bytes=10_000, diff_text="",
+            files=["src/a.py"],
+            cwd=repo,
+            base_ref="HEAD",
+            max_bytes=10_000,
+            max_file_bytes=10_000,
+            diff_text="",
         )
         text = Path(manifest["path"]).read_text(encoding="utf-8")
         assert "## NOT included" not in text
@@ -134,8 +147,12 @@ class TestRenderedPackIsHonest:
         there was no diff when there was one. Absence of a *status* is not
         absence of a *change*."""
         manifest = rcp.build(
-            files=["src/a.py"], cwd=repo, base_ref="HEAD",
-            max_bytes=10_000, max_file_bytes=10_000, diff_text="",
+            files=["src/a.py"],
+            cwd=repo,
+            base_ref="HEAD",
+            max_bytes=10_000,
+            max_file_bytes=10_000,
+            diff_text="",
         )
         text = Path(manifest["path"]).read_text(encoding="utf-8")
         section = text.split("## Changed files")[1].split("## Diff")[0]
@@ -144,8 +161,13 @@ class TestRenderedPackIsHonest:
 
     def test_statuses_are_rendered_when_supplied(self, repo):
         manifest = rcp.build(
-            files=["src/a.py"], cwd=repo, base_ref="HEAD", changed=[("src/a.py", "A")],
-            max_bytes=10_000, max_file_bytes=10_000, diff_text="",
+            files=["src/a.py"],
+            cwd=repo,
+            base_ref="HEAD",
+            changed=[("src/a.py", "A")],
+            max_bytes=10_000,
+            max_file_bytes=10_000,
+            diff_text="",
         )
         text = Path(manifest["path"]).read_text(encoding="utf-8")
         assert "`A` src/a.py" in text
@@ -154,8 +176,12 @@ class TestRenderedPackIsHonest:
         """The pack narrows repeated reads, not the review. A lens that reads
         it as a closed world stops tracing callers into unchanged files."""
         manifest = rcp.build(
-            files=["src/a.py"], cwd=repo, base_ref="HEAD",
-            max_bytes=10_000, max_file_bytes=10_000, diff_text="",
+            files=["src/a.py"],
+            cwd=repo,
+            base_ref="HEAD",
+            max_bytes=10_000,
+            max_file_bytes=10_000,
+            diff_text="",
         )
         text = Path(manifest["path"]).read_text(encoding="utf-8")
         assert "NOT listed here" in text
@@ -164,7 +190,8 @@ class TestRenderedPackIsHonest:
 class TestNameStatusParsing:
     def test_plain_rows(self):
         assert rcp.parse_name_status(["M\tsrc/a.py", "A\tsrc/b.py"]) == [
-            ("src/a.py", "M"), ("src/b.py", "A")
+            ("src/a.py", "M"),
+            ("src/b.py", "A"),
         ]
 
     def test_rename_keeps_the_new_path(self):
@@ -183,24 +210,51 @@ class TestNameStatusParsing:
 
 class TestDeterminism:
     def test_same_input_yields_the_same_pack_path(self, repo):
-        a = rcp.build(files=["src/b.py", "src/a.py"], cwd=repo, base_ref="HEAD",
-                      max_bytes=10_000, max_file_bytes=10_000, diff_text="")
-        b = rcp.build(files=["src/a.py", "src/b.py"], cwd=repo, base_ref="HEAD",
-                      max_bytes=10_000, max_file_bytes=10_000, diff_text="")
+        a = rcp.build(
+            files=["src/b.py", "src/a.py"],
+            cwd=repo,
+            base_ref="HEAD",
+            max_bytes=10_000,
+            max_file_bytes=10_000,
+            diff_text="",
+        )
+        b = rcp.build(
+            files=["src/a.py", "src/b.py"],
+            cwd=repo,
+            base_ref="HEAD",
+            max_bytes=10_000,
+            max_file_bytes=10_000,
+            diff_text="",
+        )
         assert a["path"] == b["path"], "input order must not change the pack"
 
     def test_duplicate_paths_are_collapsed(self, repo):
-        m = rcp.build(files=["src/a.py", "src/a.py"], cwd=repo, base_ref="HEAD",
-                      max_bytes=10_000, max_file_bytes=10_000, diff_text="")
+        m = rcp.build(
+            files=["src/a.py", "src/a.py"],
+            cwd=repo,
+            base_ref="HEAD",
+            max_bytes=10_000,
+            max_file_bytes=10_000,
+            diff_text="",
+        )
         assert m["files_requested"] == 1
 
 
 class TestCli:
     def _run(self, cwd, *args, stdin=""):
         return subprocess.run(
-            [sys.executable, str(_SCRIPTS_DIR / "review_context_pack.py"),
-             "--cwd", str(cwd), *args],
-            capture_output=True, text=True, timeout=60, check=False, input=stdin,
+            [
+                sys.executable,
+                str(_SCRIPTS_DIR / "review_context_pack.py"),
+                "--cwd",
+                str(cwd),
+                *args,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+            input=stdin,
         )
 
     def test_no_files_exits_nonzero_rather_than_writing_an_empty_pack(self, repo):

@@ -239,11 +239,7 @@ def test_nested_aggregator_with_empty_modules_is_a_discovery_error(tmp_path):
 
 
 def _pom_with(body: str) -> str:
-    return (
-        '<project xmlns="http://maven.apache.org/POM/4.0.0">\n'
-        f"{body}"
-        "</project>\n"
-    )
+    return f'<project xmlns="http://maven.apache.org/POM/4.0.0">\n{body}</project>\n'
 
 
 @pytest.mark.parametrize(
@@ -371,9 +367,7 @@ def test_gradle_module_with_no_test_source_dir_is_not_test(tmp_path):
 
     result = cdjava.discover_java_modules(tmp_path)
 
-    assert result == [
-        {"path": "helper", "classification": TestClassification.NOT_TEST}
-    ]
+    assert result == [{"path": "helper", "classification": TestClassification.NOT_TEST}]
 
 
 def test_gradle_build_file_declaration_is_used_when_the_pom_does_not_declare(tmp_path):
@@ -432,11 +426,17 @@ def test_settings_file_with_no_recognizable_include_is_a_discovery_error(tmp_pat
 def test_gradle_classification_reads_the_modules_own_build_file(tmp_path):
     write(tmp_path / "settings.gradle.kts", 'include(":tested", ":inherited")\n')
     make_module(
-        tmp_path, "tested", test_dir="src/test/kotlin", test_dep=True,
+        tmp_path,
+        "tested",
+        test_dir="src/test/kotlin",
+        test_dep=True,
         build_file="build.gradle.kts",
     )
     make_module(
-        tmp_path, "inherited", test_dir="src/test/java", test_dep=False,
+        tmp_path,
+        "inherited",
+        test_dir="src/test/java",
+        test_dep=False,
         build_file="build.gradle.kts",
     )
 
@@ -745,9 +745,7 @@ def test_module_pom_with_entity_declaration_is_refused(tmp_path):
     mod = tmp_path / "mod"
     write(
         mod / "pom.xml",
-        '<?xml version="1.0"?>\n'
-        '<!DOCTYPE project [<!ENTITY a "boom">]>\n'
-        "<project/>\n",
+        '<?xml version="1.0"?>\n<!DOCTYPE project [<!ENTITY a "boom">]>\n<project/>\n',
     )
     (mod / "src" / "test" / "java").mkdir(parents=True)
 

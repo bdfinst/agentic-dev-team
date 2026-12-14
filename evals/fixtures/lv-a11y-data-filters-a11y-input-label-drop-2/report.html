@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Order search</title>
+    <style>
+      body { background: #ffffff; color: #1a1a1a; font-family: system-ui, sans-serif; }
+      :focus-visible { outline: 3px solid #005fcc; outline-offset: 2px; }
+      .result-count { color: #595959; }
+      .empty-note { color: #4d4d4d; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Order search</h1>
+
+      <form action="/orders" method="get" role="search">
+        <p>
+          <label for="orderQuery">Search orders</label>
+          <input id="orderQuery" name="q" type="search" />
+        </p>
+        <p>
+          <label for="orderStatus">Status</label>
+          <select id="orderStatus" name="status">
+            <option value="">Any</option>
+            <option value="open">Open</option>
+            <option value="shipped">Shipped</option>
+          </select>
+        </p>
+        <p>
+          <span>Ordered after</span>
+          <input id="orderFrom" name="from" type="date" />
+        </p>
+        <button type="submit">Search</button>
+        <button type="button" id="exportBtn" aria-label="Export results as CSV">
+          <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16"><path d="M8 1v9M4 7l4 4 4-4M2 14h12" stroke="currentColor" fill="none" /></svg>
+        </button>
+      </form>
+
+      <p id="resultCount" class="result-count" role="status" aria-live="polite">3 orders found</p>
+
+      <table>
+        <caption>Matching orders</caption>
+        <thead>
+          <tr>
+            <th scope="col">Order</th>
+            <th scope="col">
+              Date
+              <button type="button" class="sort-btn" aria-label="Sort by date">
+                <svg aria-hidden="true" focusable="false" width="12" height="12" viewBox="0 0 12 12"><path d="M2 8l4-4 4 4" stroke="currentColor" fill="none" /></svg>
+              </button>
+            </th>
+            <th scope="col">
+              Total
+              <button type="button" class="sort-btn" aria-label="Sort by total">
+                <svg aria-hidden="true" focusable="false" width="12" height="12" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" stroke="currentColor" fill="none" /></svg>
+              </button>
+            </th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">#4821</th><td>2026-03-02</td><td>$58.00</td>
+            <td><svg role="img" aria-label="Check mark" width="14" height="14" viewBox="0 0 14 14"><path d="M2 7l3 3 7-7" stroke="currentColor" fill="none" /></svg> Shipped</td>
+          </tr>
+          <tr>
+            <th scope="row">#4822</th><td>2026-03-03</td><td>$12.50</td>
+            <td><svg role="img" aria-label="Warning mark" width="14" height="14" viewBox="0 0 14 14"><path d="M7 2v6M7 11v1" stroke="currentColor" fill="none" /></svg> Delayed</td>
+          </tr>
+          <tr>
+            <th scope="row">#4823</th><td>2026-03-05</td><td>$240.00</td>
+            <td>Open</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <p class="empty-note">Orders older than two years are archived.</p>
+      <p><button type="button" id="saveSearch" class="link-btn" onclick="saveSearch()">Save this search</button></p>
+    </main>
+
+    <script>
+      function saveSearch() {
+        document.getElementById("resultCount").textContent = "Search saved";
+      }
+    </script>
+  </body>
+</html>

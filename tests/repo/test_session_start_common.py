@@ -19,7 +19,9 @@ MODULE_PATH = REPO_ROOT / ".claude" / "lib" / "session_start_common.py"
 
 
 def _load_module():
-    spec = importlib.util.spec_from_file_location("session_start_common_mod", MODULE_PATH)
+    spec = importlib.util.spec_from_file_location(
+        "session_start_common_mod", MODULE_PATH
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -55,7 +57,9 @@ def test_resolve_project_root_falls_back_to_claude_marker(monkeypatch) -> None:
     assert module.resolve_project_root() == REPO_ROOT
 
 
-def test_resolve_project_root_fallback_survives_relocation(tmp_path: Path, monkeypatch) -> None:
+def test_resolve_project_root_fallback_survives_relocation(
+    tmp_path: Path, monkeypatch
+) -> None:
     # If the module is copied somewhere else under a differently-named
     # .claude/, the marker-based walk must still find that .claude's parent,
     # not silently miscount a fixed number of .parent hops.
@@ -97,7 +101,9 @@ def test_run_logged_writes_combined_output_to_log_file(tmp_path: Path) -> None:
     module = _load_module()
     log_path = tmp_path / "out.log"
 
-    module.run_logged(["sh", "-c", "echo stdout-line; echo stderr-line >&2"], tmp_path, log_path, 5)
+    module.run_logged(
+        ["sh", "-c", "echo stdout-line; echo stderr-line >&2"], tmp_path, log_path, 5
+    )
 
     contents = log_path.read_text()
     assert "stdout-line" in contents

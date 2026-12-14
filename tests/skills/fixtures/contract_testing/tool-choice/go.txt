@@ -1,0 +1,21 @@
+given roles: consumer, provider
+stack: go
+tool stack: cli
+
+$ command -v spectral -> not found
+$ command -v oasdiff -> /usr/local/bin/oasdiff
+$ command -v schemathesis -> not found
+$ command -v prism-docker -> not found
+
+| Test type | Tool | Pin | Mark |
+| --- | --- | --- | --- |
+| Spec lint | spectral | 6.17.1 | verified |
+| Breaking-change diff | oasdiff | 1.42.0 | verified |
+| Provider conformance | schemathesis | 4.35.3 | verified |
+| Provider fuzzing | schemathesis | 4.35.3 | verified |
+| Consumer request validation | prism-docker | 5.15.10 | verified |
+| Consumer tolerance | prism-docker | 5.15.10 | verified |
+
+- spectral: `docker pull stoplight/spectral:6.17.1`
+- schemathesis: `docker pull schemathesis/schemathesis:4.35.3`
+- prism-docker: `docker pull stoplight/prism:5.15.10`

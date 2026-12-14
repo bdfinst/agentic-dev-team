@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-sec-user-profile-sec-reword-docstring",
+  "description": "Generated from lv-sec-user-profile: wording of profiles.py line 1 changed, meaning kept; a correct review reports nothing.",
+  "applicableAgents": [
+    "security-review"
+  ],
+  "agents": {
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sec-reword-docstring",
+        "seed": "lv-sec-user-profile",
+        "note": "Label follows from the mutation: wording of profiles.py line 1 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

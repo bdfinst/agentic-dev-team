@@ -20,6 +20,7 @@ this Python port at the source), #572 (bash → Python migration epic).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import re
 import signal
@@ -348,12 +349,10 @@ def check_red_flags(
         except (OSError, ValueError):
             drift = 0
     drift = 0 if recognized else drift + 1
-    try:
+    # If we can't write the counter, the drift check degrades to
+    # per-tick — better than crashing the loop.
+    with contextlib.suppress(OSError):
         counter_file.write_text(f"{drift}\n")
-    except OSError:
-        # If we can't write the counter, the drift check degrades to
-        # per-tick — better than crashing the loop.
-        pass
 
     if drift >= drift_threshold:
         lines.append(
@@ -439,10 +438,8 @@ def status_loop_start(
         # Restore prior signal handlers so callers aren't left with our
         # _stop_handler installed process-wide.
         for sig, handler in previous_handlers:
-            try:
+            with contextlib.suppress(ValueError, OSError, TypeError):
                 signal.signal(sig, handler)
-            except (ValueError, OSError, TypeError):
-                pass
 
 
 # =============================================================================

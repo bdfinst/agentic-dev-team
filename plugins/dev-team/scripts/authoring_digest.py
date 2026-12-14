@@ -71,7 +71,11 @@ def build_digest(files, agents_dir: Path, registry: Path):
             sections.append(f"### {name}\n" + "\n".join(bullets))
     if not sections:
         return "", used, warnings
-    return "## Authoring checklist (write-time)\n\n" + "\n\n".join(sections) + "\n", used, warnings
+    return (
+        "## Authoring checklist (write-time)\n\n" + "\n\n".join(sections) + "\n",
+        used,
+        warnings,
+    )
 
 
 def main(argv=None) -> int:
@@ -79,7 +83,9 @@ def main(argv=None) -> int:
     p.add_argument("--files", nargs="*", default=[], help="Files the step will touch")
     p.add_argument("--agents-dir", type=Path, default=_HERE.parent / "agents")
     p.add_argument(
-        "--registry", type=Path, default=_HERE.parent / "knowledge" / "agent-registry.md"
+        "--registry",
+        type=Path,
+        default=_HERE.parent / "knowledge" / "agent-registry.md",
     )
     args = p.parse_args(argv)
     digest, _used, warnings = build_digest(args.files, args.agents_dir, args.registry)

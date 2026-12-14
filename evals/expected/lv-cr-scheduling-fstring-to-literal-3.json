@@ -1,0 +1,63 @@
+{
+  "fixture": "lv-cr-scheduling-fstring-to-literal-3",
+  "description": "Generated from lv-cr-scheduling: the `f` prefix is removed from a string in `describe` (scheduling.py line 58); a correct review reports fstring-to-literal-scheduling-line-58.",
+  "applicableAgents": [
+    "correctness-review"
+  ],
+  "agents": {
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fstring-to-literal-scheduling-line-58",
+          "anyOf": [
+            "f-string",
+            "fstring",
+            "interpolat",
+            "placeholder",
+            "braces",
+            "f prefix",
+            "not substituted",
+            "unsubstituted"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`describe`",
+              "describe(",
+              ".describe"
+            ],
+            "places": [
+              {
+                "file": "scheduling.py",
+                "line": 58
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fstring-to-literal:3",
+        "seed": "lv-cr-scheduling",
+        "note": "Label follows from the mutation: the `f` prefix is removed from a string in `describe` (scheduling.py line 58). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/correctness-review.md § Detect. Category 2, literal-vs-interpolation errors."
+      }
+    }
+  }
+}

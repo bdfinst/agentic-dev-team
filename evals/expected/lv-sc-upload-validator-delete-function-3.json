@@ -1,0 +1,83 @@
+{
+  "fixture": "lv-sc-upload-validator-delete-function-3",
+  "description": "Generated from lv-sc-upload-validator: the function describe_size removed, so criterion 7 is no longer met; a correct review reports delete-function-upload_validator-line-30.",
+  "applicableAgents": [
+    "spec-compliance-review"
+  ],
+  "agents": {
+    "spec-compliance-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds one change: its specification under `{fixture}/docs/specs/`, its source under `{fixture}/src/` and its tests under `{fixture}/tests/`. Review the implementation against the specification. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedStatus": "fail",
+      "expectedFindingIds": [
+        {
+          "id": "delete-function-upload_validator-line-30",
+          "anyOf": [
+            "criteri",
+            "unmet",
+            "not met",
+            "no longer met",
+            "no longer satisfied",
+            "no longer enforced",
+            "acceptance",
+            "specification",
+            "requirement",
+            "does not meet",
+            "not implemented",
+            "no implementation",
+            "is missing",
+            "removed",
+            "no longer exists"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "describe_size",
+              "criterion 7",
+              "criterion #7",
+              "AC7",
+              "AC-7"
+            ],
+            "places": [
+              {
+                "file": "src/upload_validator.py",
+                "line": 27
+              },
+              {
+                "file": "docs/specs/upload-validator.md",
+                "line": 11,
+                "within": 0
+              }
+            ],
+            "within": 0
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "delete-function:3",
+        "seed": "lv-sc-upload-validator",
+        "note": "Label follows from the mutation: the function describe_size removed, so criterion 7 is no longer met. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/spec-compliance-review.md § Detection Patterns (Unmet acceptance criteria) and Severity Rules (an unmet criterion is always an error)."
+      }
+    }
+  }
+}

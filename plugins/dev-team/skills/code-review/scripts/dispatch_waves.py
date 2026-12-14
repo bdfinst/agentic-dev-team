@@ -123,7 +123,9 @@ def form_dispatch_waves(agents: list[str], max_parallel: int) -> list[list[str]]
     returns an invalid value, but this function guards its own contract too.
     """
     if not _is_valid_max_parallel(max_parallel):
-        raise ValueError(f"max_parallel must be a positive integer, got {max_parallel!r}")
+        raise ValueError(
+            f"max_parallel must be a positive integer, got {max_parallel!r}"
+        )
     if not agents:
         return []
     return [
@@ -135,11 +137,14 @@ def form_dispatch_waves(agents: list[str], max_parallel: int) -> list[list[str]]
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--agents", required=True,
+        "--agents",
+        required=True,
         help="comma-separated agent names to dispatch, in roster order",
     )
     parser.add_argument(
-        "--max-parallel", type=int, default=None,
+        "--max-parallel",
+        type=int,
+        default=None,
         help=f"override the resolved max (default: env {MAX_PARALLEL_ENV_VAR} or {DEFAULT_MAX_PARALLEL})",
     )
     args = parser.parse_args(argv)

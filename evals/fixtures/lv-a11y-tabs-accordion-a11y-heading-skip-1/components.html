@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Help center</title>
+    <style>
+      body { background: #ffffff; color: #1a1a1a; font-family: system-ui, sans-serif; }
+      :focus-visible { outline: 3px solid #005fcc; outline-offset: 2px; }
+      .tab[aria-selected="true"] { border-bottom: 3px solid #005fcc; }
+      .answer-note { color: #595959; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Help center</h1>
+
+      <div role="tablist" aria-label="Help topics">
+        <div id="tabBilling" class="tab" role="tab" aria-selected="true" aria-controls="panelBilling" tabindex="0" onclick="selectTab(this)" onkeydown="onTabKey(event, this)">Billing</div>
+        <div id="tabAccount" class="tab" role="tab" aria-selected="false" aria-controls="panelAccount" tabindex="0" onclick="selectTab(this)" onkeydown="onTabKey(event, this)">Account</div>
+        <div id="tabPrivacy" class="tab" role="tab" aria-selected="false" aria-controls="panelPrivacy" tabindex="0" onclick="selectTab(this)" onkeydown="onTabKey(event, this)">Privacy</div>
+        <div id="tabSecurity" class="tab" role="tab" aria-selected="false" aria-controls="panelSecurity" tabindex="0" onclick="selectTab(this)" onkeydown="onTabKey(event, this)">Security</div>
+      </div>
+      <div id="panelBilling" role="tabpanel" aria-labelledby="tabBilling"><p>Invoices are sent on the first of each month.</p></div>
+      <div id="panelAccount" role="tabpanel" aria-labelledby="tabAccount" hidden><p>Change your email under Profile.</p></div>
+      <div id="panelPrivacy" role="tabpanel" aria-labelledby="tabPrivacy" hidden><p>Download your data from the privacy page.</p></div>
+      <div id="panelSecurity" role="tabpanel" aria-labelledby="tabSecurity" hidden><p>Turn on two-step sign-in under Security.</p></div>
+
+      <h4>Frequently asked questions</h4>
+      <h3>
+        <button type="button" id="faqTrigger1" aria-expanded="false" aria-controls="faq1" onclick="toggleFaq('faq1', this)">How do I cancel?</button>
+      </h3>
+      <p id="faq1" hidden>Open Billing and choose Cancel plan.</p>
+      <h3>
+        <button type="button" id="faqTrigger2" aria-expanded="false" aria-controls="faq2" onclick="toggleFaq('faq2', this)">Can I get a refund?</button>
+      </h3>
+      <p id="faq2" hidden>Refunds are available for 30 days after purchase.</p>
+      <h3>
+        <button type="button" id="faqTrigger3" aria-expanded="false" aria-controls="faq3" onclick="toggleFaq('faq3', this)">Where are invoices?</button>
+      </h3>
+      <p id="faq3" hidden>Invoices are listed under Billing history.</p>
+
+      <p class="answer-note">Still stuck? Write to support.</p>
+      <p>
+        <button type="button" class="chip" id="chipRefund">Refund policy</button>
+        <button type="button" class="chip" id="chipPrivacy">Privacy policy</button>
+        <button type="button" id="closeHelp" aria-label="Close help center">
+          <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" fill="none" /></svg>
+        </button>
+        <a href="/contact" class="contact-link">Contact support</a>
+      </p>
+    </main>
+
+    <script>
+      function selectTab(tab) {
+        document.querySelectorAll("[role=tab]").forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
+        document.querySelectorAll("[role=tabpanel]").forEach((p) => (p.hidden = p.id !== tab.getAttribute("aria-controls")));
+      }
+      function onTabKey(event, tab) {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          selectTab(tab);
+        }
+        const tabs = Array.from(document.querySelectorAll("[role=tab]"));
+        const moves = { ArrowRight: 1, ArrowLeft: -1 };
+        let next = null;
+        if (event.key in moves) next = (tabs.indexOf(tab) + moves[event.key] + tabs.length) % tabs.length;
+        if (event.key === "Home") next = 0;
+        if (event.key === "End") next = tabs.length - 1;
+        if (next !== null) {
+          event.preventDefault();
+          tabs[next].focus();
+          selectTab(tabs[next]);
+        }
+      }
+      function toggleFaq(id, trigger) {
+        const open = trigger.getAttribute("aria-expanded") === "true";
+        trigger.setAttribute("aria-expanded", String(!open));
+        document.getElementById(id).hidden = open;
+      }
+    </script>
+  </body>
+</html>

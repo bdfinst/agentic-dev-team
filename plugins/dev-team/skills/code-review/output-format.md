@@ -58,6 +58,9 @@
   "dispatchFailures": [
     {"agentName": "arch-review", "attempts": 2, "error": "Tool result missing due to internal error", "shape": null, "extraction": null}
   ],
+  "escalations": [
+    {"agentName": "arch-review", "signals": ["gate-failed-twice"], "startTier": "haiku", "dispatchTier": "sonnet"}
+  ],
   "ledgerSkipped": [
     {"lens": "doc-review", "file": "src/api/handler.ts", "verdict": {"lens": "doc-review", "file_path": "src/api/handler.ts", "ts": "2026-03-01T11:58:00Z", "file_content_hash": "9f2c...", "outcome": "pass", "plugin_version": "1.42.0"}}
   ],
@@ -84,12 +87,35 @@ distinct `file:line`, so a finding surfaced by several agents appears once:
 
 `dispatchFailures` (issue #1752, always present, empty array when none):
 agents whose `Agent` tool dispatch failed and then failed a single individual
-retry — the lens never actually ran. Distinct from an `agents[]` entry with
+retry — the lens never actually ran. `attempts: 0` marks a lens whose pre-dispatch gate failed before any dispatch (the SQL detector gate for `sql-review`, #2283). Distinct from an `agents[]` entry with
 `status: "skip"` (agent had nothing to review this run — see
 [`knowledge/review-agent-output-contract.md`](../../knowledge/review-agent-output-contract.md#status-values))
 and from `status: "fail"` (agent ran and found error-severity issues). A
 non-empty `dispatchFailures` list is never omitted because the rest of the
 panel returned cleanly.
+
+`escalations` (always present, empty array when no tier signal fired): one entry
+per dispatch that ran above its frontmatter tier, kept from step 6 of
+[`knowledge/tier-dispatch-protocol.md`](../../knowledge/tier-dispatch-protocol.md).
+`agentName` names the dispatched agent. `signals` lists the ids of the signals
+`decide` printed. `startTier` is the frontmatter tier and `dispatchTier` is the
+tier the dispatch ran at; the two always differ. A dispatch that ran at its
+frontmatter tier has no entry. An escalation is a cost fact, not a finding: it
+never changes `overall`.
+
+Two `decide` exits (same file, "Exit codes of `decide`") add a report note
+instead of an `escalations` entry:
+
+- **Exit 2** (an input is unreadable or malformed): the dispatch ran at the
+  frontmatter tier. Append the sentence `tier-decision-unavailable: <agent>
+  dispatched at its frontmatter tier.` to `summary`, one sentence per agent.
+  There is no separate field, the same as the focus-list note below.
+- **Exit 3** (the input exceeds the usable context window): the agent was never dispatched,
+  so it is a coverage gap. Add a `dispatchFailures` entry with
+  `"attempts": 0`, `"error": "context-window-exceeded: input size <N>"`,
+  `"shape": null`, and `"extraction": null`, where `<N>` is the size from the
+  `stop:` line `decide` printed. The non-empty
+  `dispatchFailures` forces `overall: "fail"`, so the gap never reads as a pass.
 
 `ledgerSkipped` (issue #2167, always present, empty array when none): one
 `{"lens", "file", "verdict"}` entry per `(lens, file)` pair
@@ -110,6 +136,10 @@ files contribute no new findings to `topFindings`/`totals`, so `overall`
 reflects exactly the same aggregate a from-scratch full-panel run over this
 content would reach — a fully ledger-skipped panel is never `fail`/`warn` on
 that basis alone.
+
+When the opt-in focus list (`DEV_TEAM_REVIEW_FOCUS=on`, SKILL.md step 4) failed
+with `reason: "error"`, append the sentence `Focus list unavailable: <detail>;
+correctness-review ran without it.` to `summary`. There is no separate field.
 
 `shape`/`extraction` (issue #1998, both `null` when the dispatch never
 returned at all — a transport failure, not a contract failure): when the
@@ -145,11 +175,67 @@ alone and a `--json` caller (e.g. `/pr`'s internal `/code-review --since
 <base> --json` call) would see a passing-looking `"warn"` and proceed —
 silently missing the escalation, exactly the gap the `dispatchFailures` rule
 above already closed for dispatch coverage. A **clean** `converged` exit
-(zero actionable issues, or the round ledger reporting `converged`) is
+(zero actionable issues, or the round ledger reporting `converged` with no
+actionable issue persisting) is
 **not** an escalation and does not trigger this rule. Apply both override
 rules — `dispatchFailures` and fix-loop escalation — after the totals-based
 `overall` computation, so either one always wins regardless of the per-agent
 severity mix.
+
+**`--deep` fields.** The refute pass (`references/refute-pass.md`) adds three
+fields. The gap sweep (`references/gap-sweep.md`) adds `gapSweep` and `source`,
+described after them. Each appears in the `--json` object, and each is present only under
+`--deep`: a run without `--deep` writes none of them.
+
+- `verdict` (only under `--deep`): `CONFIRMED`, `PLAUSIBLE`, `REFUTED`, or
+  `UNVERIFIED`. It is set on
+  each `error` and `warning` issue in `agents[].issues` and on the matching
+  `topFindings` entry (the highest-severity surviving issue's verdict).
+  Suggestions never carry one.
+- `refuted` (only under `--deep`): a list of `{agentName, file, line, severity, message, evidence,
+  key: {signature, line}}`, one per REFUTED issue. `evidence` is the verifier's
+  text, verbatim, with the quoted line that refutes the issue; it is not capped
+  in length. `key` is the issue's cross-round identity, read by the next
+  fix-loop round. The list accumulates across rounds.
+- `deep` (only under `--deep`): `{verified, refuted, unverified, carried}`. `summary` ends with
+  ` Deep: <v> verified, <r> refuted, <u> unverified.`
+  - `verified`: selected issues with a valid verdict (CONFIRMED, PLAUSIBLE, or REFUTED).
+  - `refuted`: new REFUTED issues plus carried ones.
+  - `unverified`: selected issues left UNVERIFIED.
+  - `carried`: issues refuted again from an earlier round without a new dispatch.
+
+  The counters overlap (a carried issue is also counted in `refuted`) and do not
+  sum to the issue count: suggestions, review-manipulation issues, and earlier
+  entries that no current issue matches are in none of them. The issue `verdict`
+  field above is the verifier's judgment of one issue. It is not a row of the
+  review-verdicts ledger (`.claude/metrics/review-verdicts.jsonl`) whose `verdict`
+  `ledgerSkipped` carries.
+
+The gap sweep adds two more fields, each present only under `--deep`:
+
+- `gapSweep` (only under `--deep`): `{status, findings, dropped}`, plus `reason`
+  when `status` is `failed`. `status` is `ok`, `empty`, or `failed`. `findings`
+  is the number of issues kept, at most 8. `dropped` counts every reply issue
+  not kept. When the sweep was skipped because an input could not be trusted,
+  step 7 writes `{status: "skipped", reason}` with no counts. `summary` carries
+  one sentence for the status: `Gap sweep: <k> new findings.`,
+  `Gap sweep: no new findings.`,
+  `Gap sweep failed: <reason>; the panel result stands.`, or
+  `Gap sweep skipped: <reason>; the panel result stands.` Step 7 appends it to
+  the final `summary` when a fix loop rebuilt `summary` without it.
+- `source` (only under `--deep`): `"gap-sweep"`. It marks an issue the gap
+  sweep found, on the issue in `agents[].issues` (under `correctness-review`),
+  on its `topFindings` entry, and on its `refuted[]` entry. It marks round-1
+  issues only: a fix-loop round rebuilds its issues from re-dispatched lenses,
+  which carry no `source`. `gapSweep` always comes from round 1.
+
+Under `--deep`, `totals` excludes REFUTED issues that `agents[]` still lists, so
+`overall` and the `.pr-review-passed` gate never count them
+([ADR 0048](../../../../docs/adr/0048-refuted-findings-leave-the-review-score.md)).
+`agents[].status` stays as the lens returned it, before refutation. A
+`topFindings` entry whose every `error` and `warning` issue is REFUTED, and that
+has no `suggestion` issue, is removed; otherwise it stays, rebuilt from the
+surviving issues.
 
 **`--json` output contract.** When `--json` is set, the object above is the
 run's *only* output: printed to stdout, and no `corrections/*.json` files or
@@ -175,7 +261,8 @@ reads these back for the final report.
   "findings": [
     {"severity": "warning", "confidence": "medium", "agent": "structure-review", "file": "src/auth/login.ts", "line": 42, "message": "..."}
   ],
-  "dispatchFailures": []
+  "dispatchFailures": [],
+  "escalations": []
 }
 ```
 
@@ -184,6 +271,10 @@ reads these back for the final report.
   slice's own unrecovered dispatch failures — same shape as the legacy path's
   field (below). `scripts/consolidate.py` concatenates every slice's list into
   the consolidated aggregate's own `dispatchFailures` field (see below).
+- `escalations` (always present, empty array when none): this slice's own tier
+  escalations, same shape as the legacy path's field (above).
+  `scripts/consolidate.py` concatenates every slice's list into the
+  consolidated aggregate's own `escalations` field.
 - `panel` lists the agents that **actually ran** for this slice — a reduced-panel
   (declarative) slice lists only `correctness-review` and `structure-review`, so
   a reader can tell "fewer findings" from "fewer reviewers ran".
@@ -259,6 +350,9 @@ severity = the single highest enum).
   "dispatchFailures": [
     {"agentName": "arch-review", "attempts": 2, "error": "Tool result missing due to internal error", "shape": null, "extraction": null}
   ],
+  "escalations": [
+    {"agentName": "arch-review", "signals": ["gate-failed-twice"], "startTier": "haiku", "dispatchTier": "sonnet"}
+  ],
   "summary": "WARN across 24 slices — 0 errors, 5 warnings, 3 suggestions; 1 recurring theme(s)."
 }
 ```
@@ -282,6 +376,11 @@ severity = the single highest enum).
   aggregate's `dispatchFailures` above; consolidation only concatenates, it
   does not re-shape. A non-empty list is never omitted because the rest of
   the run returned cleanly.
+- `escalations` (always present, empty array when none): the concatenation of
+  every slice's own `escalations` entries (per-slice schema above). Same shape
+  and same `agentName`/`signals`/`startTier`/`dispatchTier` fields as the legacy
+  aggregate's `escalations` above; consolidation only concatenates, it does not
+  re-shape.
 - **A non-empty `dispatchFailures` forces `overall: "fail"`**, unconditionally,
   after the totals-based `overall` computation above — the same
   unconditional-override rule as the legacy aggregate, so a lens that never
@@ -316,15 +415,9 @@ Correction prompts are only generated for issues with `confidence: high` or `con
 none of the four values above apply. See the `dispatchFailures` field
 description above.
 
-## Model tier values
+## Model and effort
 
-Each agent declares a `Model tier` field that controls which model runs it:
-
-| Tier | Model | Use for |
-| ------ | ------- | --------- |
-| `small` | Haiku | Pattern matching, thresholds, naming checks |
-| `mid` | Sonnet | Structural analysis, test quality, mutation detection |
-| `frontier` | Opus | Security analysis, domain modeling, semantic reasoning |
+Agents declare native `model:` and `effort:` frontmatter ([ADR 0026](../../../../docs/adr/0026-adopt-native-model-effort-agent-frontmatter-retire-the-band-resolver.md)). The retired `Model tier` body field is neither required nor checked.
 
 ## Context needs values
 
@@ -387,15 +480,16 @@ Loop stopped after 5 iterations. 2 issues remain:
 ```text
 # Code Review Summary
 
-| Agent              | Status | Issues | Fixed | Model Tier |
-|--------------------|--------|--------|-------|------------|
-| test-review        | PASS   | 0      | —     | mid        |
-| structure-review   | PASS   | 2      | 2     | mid        |
-| security-review    | WARN   | 1      | 0     | frontier   |
-| ...                | ...    | ...    | ...   | ...        |
+| Agent              | Status | Issues | Fixed |
+|--------------------|--------|--------|-------|
+| test-review        | PASS   | 0      | —     |
+| structure-review   | PASS   | 2      | 2     |
+| security-review    | WARN   | 1      | 0     |
+| ...                | ...    | ...    | ...   |
 
 Overall: WARN after 2 fix iterations (N agents passed, N warned, N failed)
 Total issues found: N | Auto-fixed: N | Human review required: N
+Escalations: arch-review (gate-failed-twice) haiku -> sonnet; security-review (large-change, prior-failure) sonnet -> opus
 
 ## Dispatch Failures
 
@@ -407,16 +501,62 @@ Gate NOT written: 1 lens never ran and its retry also failed. Re-run
 /code-review to retry the missing lens(es).
 ```
 
+The `Escalations:` line is present only when `escalations` is non-empty. It
+lists each entry as `<agentName> (<signals, comma-separated>) <startTier> ->
+<dispatchTier>`, separated by `;`. Omit it on a run with no escalation. A `decide`
+exit 2 prints one `Note: tier-decision-unavailable: <agent> dispatched at its
+frontmatter tier.` line per agent below it. A `decide` exit 3 prints as a row in
+the **Dispatch Failures** table, whose `Error` cell reads `context-window-exceeded:
+input size <N>`.
+
 The **Dispatch Failures** section is present only when `dispatchFailures` is
 non-empty (issue #1752) — omit it entirely on a clean run, but never omit it
 when there is at least one entry, regardless of how the rest of the panel
 scored.
 
+A `## Gap sweep` section (only under `--deep`) comes before `## Refuted`. It
+lists the issues with `source: "gap-sweep"` and their verdicts. When `gapSweep`
+has status `empty`, it reads `No new findings.` When the status is `failed` or
+`skipped`, it holds the failure or skip sentence from `summary`.
+
+```text
+## Gap sweep
+
+- correctness-review src/cart.py:42 [warning] [PLAUSIBLE] Lock released before the write completes
+```
+
+Under `--deep`, each `error` and `warning` line carries its verdict tag
+(`[CONFIRMED]`, `[PLAUSIBLE]`, or `[UNVERIFIED]`), and one line after the
+`Overall:` line prints the `Deep:` sentence from `summary`. The report ends with
+a `## Refuted` section (omit it when `refuted` is empty):
+
+```text
+## Refuted
+
+| Agent | File:line | Message | Evidence |
+|-------|-----------|---------|----------|
+| correctness-review | src/cart.py:42 | Division by zero when items is empty | `if not items: return 0` guards the division |
+
+These issues do not count toward the status or the gate. Re-run without --deep to score them.
+```
+
+In the table, write each `|` in `Message` and `Evidence` as `\|` so the cell
+keeps its columns.
+
+The word "refuted" names this removal only. An issue that
+`ACCEPTED-RISKS.md` removes stays "suppressed".
+
+When the opt-in focus list failed with `reason: "error"`, print one line after
+the `Overall:` line: `Focus list unavailable: <detail>; correctness-review ran
+without it.` Omit it on every other `reason`.
+
 After the summary, render remaining issues (those not auto-fixed — no
 confidence, auto-fix failed, or suggestion-only) with
 `scripts/render_tiered_findings.py` (#2170) against this round's aggregated
 finding list — the same in-memory list already assembled for the `--json`
-branch and for step 8, no re-dispatch, no I/O beyond that list. By default
+branch and for step 8, no re-dispatch. Its only write is one fail-open
+`tiered-renders` metrics row per non-empty render; stdout and the exit code
+are unaffected by it. By default
 this renders **Tier-1 only**: one line per finding (file, line, agent,
 severity/confidence, first sentence of the message, finding-id), followed by
 a trailing expansion hint. This is the canonical example for this template,

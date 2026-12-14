@@ -22,10 +22,12 @@ it just declares "never per-diff").
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 
 import pytest
+from skill_doc_helpers import frontmatter_fields
 
 from _repo_root import REPO_ROOT
 
@@ -95,24 +97,28 @@ class TestItIsNotACodeReviewLens:
         # when explaining the move, and a bare substring check would flag that
         # explanation as the declaration it warns about.
         declarations = [
-            line for line in text.splitlines() if line.strip().startswith("Scope: always")
+            line
+            for line in text.splitlines()
+            if line.strip().startswith("Scope: always")
         ]
         assert not declarations, declarations
 
 
 class TestItIsStillReachable:
     def test_the_skill_exists_and_is_user_invocable(self):
-        assert SKILL.is_file(), "removing it from the panel must not remove the capability"
+        assert SKILL.is_file(), (
+            "removing it from the panel must not remove the capability"
+        )
         frontmatter = SKILL.read_text(encoding="utf-8").split("---", 2)[1]
         assert "user-invocable: true" in frontmatter
 
-    def test_the_skill_dispatches_the_agent(self):
+    def test_the_skill_grants_agent_and_dispatches_the_claude_setup_review_agent(self):
         text = SKILL.read_text(encoding="utf-8")
-        assert "claude-setup-review` agent" in text
-        assert "Agent" in text.split("---", 2)[1], "needs the Agent tool to dispatch"
-
-    def test_the_skill_explains_the_separation(self):
-        """Whoever next wonders why this is not in the panel should find the
-        answer where they are looking, not in a commit message."""
-        text = SKILL.read_text(encoding="utf-8")
-        assert "does **not** dispatch this agent" in text
+        tools = [
+            t.strip() for t in frontmatter_fields(text)["allowed-tools"].split(",")
+        ]
+        assert "Agent" in tools, "needs the Agent tool to dispatch"
+        dispatched = set(re.findall(r"`([a-z][a-z-]*)` agent", text))
+        assert "claude-setup-review" in dispatched, "the skill must name its own agent"
+        for name in dispatched:
+            assert (PLUGIN_ROOT / "agents" / f"{name}.md").is_file(), name

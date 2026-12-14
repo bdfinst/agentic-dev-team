@@ -1,0 +1,28 @@
+{
+  "fixture": "prs-clean-catalog-cache",
+  "description": "Catalog-cache plan with a quantified problem, a considered and rejected alternative, an explicit out-of-scope list, a flag-guarded rollout, and flag-off rollback; a correct review approves with no blockers.",
+  "applicableAgents": [
+    "plan-review-strategic"
+  ],
+  "agents": {
+    "plan-review-strategic": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the Strategic Critic. No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "expectedStatus": "approve",
+      "findingFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 3,
+      "maxBySeverity": {
+        "blocker": 0
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/plan-review-strategic.md § Problem-Solution Fit. Planted: none; the problem has figures, the CDN alternative is rejected with a reason, scope boundaries and rollback are stated. maxFindings 3 is by analogy to prs-clean-webhook-retry (3), with no live run behind it."
+      }
+    }
+  }
+}

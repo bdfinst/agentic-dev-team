@@ -128,9 +128,13 @@ def main(argv: list[str] | None = None) -> int:
         # gherkin-derive from a probe of the target repo, not always typed
         # by a human, so a gate that scanned nothing must say so distinctly.
         dirs_display = ", ".join(str(d) for d in args.dirs)
-        message = f"no step-definition files found under {dirs_display} — gate did not run"
+        message = (
+            f"no step-definition files found under {dirs_display} — gate did not run"
+        )
         if args.json:
-            print(json.dumps({"scanned": [], "pending": [], "warning": message}, indent=2))
+            print(
+                json.dumps({"scanned": [], "pending": [], "warning": message}, indent=2)
+            )
         else:
             # --dir is composed by gherkin-derive from a probe of the target
             # repo, not always typed by a human — the same untrusted-path
@@ -144,11 +148,17 @@ def main(argv: list[str] | None = None) -> int:
     pending = find_pending_stubs(files)
 
     if args.json:
-        print(json.dumps({"scanned": [str(f) for f in files], "pending": pending}, indent=2))
+        print(
+            json.dumps(
+                {"scanned": [str(f) for f in files], "pending": pending}, indent=2
+            )
+        )
         return 1 if pending else 0
 
     if pending:
-        print(f"FAIL: {len(pending)} pending step definition(s) — bdd-runner mode is not done:")
+        print(
+            f"FAIL: {len(pending)} pending step definition(s) — bdd-runner mode is not done:"
+        )
         for entry in pending:
             path = _safe_for_terminal(entry["file"])
             text = _safe_for_terminal(entry["text"])

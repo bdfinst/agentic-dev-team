@@ -13,6 +13,8 @@ class AbortReason(StrEnum):
     """Why a run ended before every planned trial ran. Values are the artifact's JSON strings."""
 
     MAX_COST = "max-cost"
+    # A trial was not dispatched because it could pass the approved amount's ceiling.
+    SPEND_CEILING = "spend-ceiling"
     INFRA_FAILURE = "infra-failure"
     INTERRUPT = "interrupt"
     HARNESS_ERROR = "harness-error"

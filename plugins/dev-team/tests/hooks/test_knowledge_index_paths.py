@@ -23,12 +23,6 @@ import knowledge_index_paths as paths  # type: ignore[import-not-found]
 # --- module surface --------------------------------------------------------
 
 
-def test_module_exposes_corpus_regex_and_is_corpus_path() -> None:
-    assert isinstance(paths.CORPUS_REGEX, str)
-    assert paths.CORPUS_REGEX
-    assert callable(paths.is_corpus_path)
-
-
 def test_corpus_regex_is_valid_python_regex() -> None:
     re.compile(paths.CORPUS_REGEX)
 

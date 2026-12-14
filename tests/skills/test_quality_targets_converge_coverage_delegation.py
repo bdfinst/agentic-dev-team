@@ -127,11 +127,18 @@ def test_coverage_bullet_has_no_independent_frozen_list_logic():
         assert forbidden not in bullet
 
 
+# contract-pin: command: /coverage-delta's `--story`/`--story-files` flags, which start its Story-scoped mutation pass; /quality-targets-converge must pass neither
 def test_extracted_invocation_has_no_independent_story_flag():
     invocation = _extract_coverage_delta_invocation(_text())
     assert "--story" not in invocation
     assert "--workflow" in invocation
-    assert "<repo>" in invocation
+
+
+def test_extracted_invocation_passes_a_workflow_flag_that_coverage_delta_accepts():
+    used_flags = _flags_in(_extract_coverage_delta_invocation(_text()))
+    accepted_flags = _flags_in(_extract_coverage_delta_argument_hint())
+    assert "--workflow" in used_flags
+    assert "--workflow" in accepted_flags
 
 
 # ---------------------------------------------------------------------------
@@ -196,7 +203,11 @@ def test_coverage_delta_flow_matches_weighted_merge_directly(tmp_path):
         f'{{"included": ["{project_a}", "{project_b}"], "excluded": []}}',
         encoding="utf-8",
     )
-    baseline = {"captured_at": "2026-08-04T12:00:00Z", "line_pct": 41.2, "branch_pct": 28.7}
+    baseline = {
+        "captured_at": "2026-08-04T12:00:00Z",
+        "line_pct": 41.2,
+        "branch_pct": 28.7,
+    }
     reports = {
         project_a: {
             "covered_statements": 10,
@@ -247,7 +258,11 @@ def test_extracted_invocation_surfaces_hard_failure_not_zero_percent(tmp_path):
     config_path.write_text(
         f'{{"included": ["{project_a}"], "excluded": []}}', encoding="utf-8"
     )
-    baseline = {"captured_at": "2026-08-04T12:00:00Z", "line_pct": 41.2, "branch_pct": 28.7}
+    baseline = {
+        "captured_at": "2026-08-04T12:00:00Z",
+        "line_pct": 41.2,
+        "branch_pct": 28.7,
+    }
 
     with stub_dotnet([project_a, project_c]):
         discovered = cdd.discover_dotnet_projects(tmp_path)

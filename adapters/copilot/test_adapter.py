@@ -718,14 +718,16 @@ class AdapterTests(unittest.TestCase):
             "*** Update File: old.ts\r\n*** Move to: moved file.ts\r\n"
             "*** Delete File: gone.ts\r\n*** End Patch"
         )
-        for payload in [
+        for index, payload in enumerate([
             {"toolName": "apply_patch", "toolArgs": patch_text},
             {"toolName": "apply_patch", "toolArgs": {"input": patch_text}},
             {"tool_name": "apply_patch", "tool_input": {"patchText": patch_text}},
-        ]:
+        ]):
             with self.subTest(payload=payload):
                 output, _ = adapter.run_hook("PostToolUse", {
-                    "cwd": str(self.root), **payload,
+                    "cwd": str(self.root),
+                    "sessionId": f"patch-destinations-{index}",
+                    **payload,
                 }, plugin)
                 warnings = output.get("additionalContext", "")
                 for content in ["first.push(1)", "second.pop()", "moved.sort()"]:

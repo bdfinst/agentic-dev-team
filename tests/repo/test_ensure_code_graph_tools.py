@@ -27,7 +27,9 @@ def _write_stub(path: Path, body: str) -> None:
     path.chmod(path.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
 
 
-def _run(project_root: Path, path_dirs: list, home: Path | None = None) -> subprocess.CompletedProcess:
+def _run(
+    project_root: Path, path_dirs: list, home: Path | None = None
+) -> subprocess.CompletedProcess:
     env = dict(os.environ)
     env["CLAUDE_PROJECT_DIR"] = str(project_root)
     env["HOME"] = str(home if home is not None else project_root)
@@ -208,9 +210,7 @@ def test_index_timeout_is_fail_open(tmp_path: Path, monkeypatch) -> None:
     # auto-restores after this test.
     import importlib.util
 
-    spec = importlib.util.spec_from_file_location(
-        "ensure_code_graph_tools_mod", SCRIPT
-    )
+    spec = importlib.util.spec_from_file_location("ensure_code_graph_tools_mod", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
@@ -218,7 +218,9 @@ def test_index_timeout_is_fail_open(tmp_path: Path, monkeypatch) -> None:
     project_root.mkdir()
 
     monkeypatch.setattr(module.shutil, "which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr(module, "run_logged", lambda cmd, cwd, log_path, timeout_seconds: False)
+    monkeypatch.setattr(
+        module, "run_logged", lambda cmd, cwd, log_path, timeout_seconds: False
+    )
     monkeypatch.setattr(module, "resolve_project_root", lambda: project_root)
 
     exit_code = module.main()

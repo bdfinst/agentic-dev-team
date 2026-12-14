@@ -19,7 +19,9 @@ silently to code review or CI.
 
 Contract (docs/python-hook-contract.md):
     Input : PostToolUse JSON on stdin (matcher "*" — any tool_name)
-    Output: exit 0 = clean; exit 2 = block (message on stdout AND stderr)
+    Output: exit 0 = clean; exit 2 = block (message on stdout AND stderr).
+            A clean run whose scan was cut short delivers a note as hook JSON
+            on stdout, once per session.
 
 Stdlib-only. See ADR 0014/0015.
 """
@@ -35,6 +37,22 @@ _LIB_DIR = _SCRIPT_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
 from artifact_paths import project_root
 from banned_scripts_policy import (
     ALLOWED_RELATIVE_PATHS,
@@ -42,6 +60,7 @@ from banned_scripts_policy import (
     SCOPED_PREFIX,
     looks_like_monorepo_checkout,
 )
+from hook_output import advise, block, emit_advice
 from stdin_json import read_stdin_json
 
 _GIT_TIMEOUT_S = 10
@@ -88,8 +107,10 @@ def _porcelain_paths(root: Path) -> list[str]:
             timeout=_GIT_TIMEOUT_S,
         )
     except (FileNotFoundError, OSError, subprocess.TimeoutExpired):
+        queue_fail_open("probe-failed")
         return []
     if result.returncode != 0:
+        queue_fail_open("probe-failed")
         return []
 
     paths = []
@@ -150,6 +171,7 @@ def _files_in_untracked_dir(root: Path, rel_dir: str) -> tuple[list[str], bool]:
                 continue
             hits.append(rel)
     except OSError:
+        queue_fail_open("probe-failed")
         return hits, truncated
     return hits, truncated
 
@@ -184,6 +206,8 @@ def find_banned_files(root: Path) -> tuple[list[str], list[str]]:
 
 
 def main() -> int:
+    # It runs after the tool call, and without a payload it scans the same
+    # tree, so input it cannot read weakens nothing and is not recorded.
     payload = read_stdin_json() or {}
     cwd = Path(payload.get("cwd") or ".")
 
@@ -215,8 +239,13 @@ def main() -> int:
         # exist" — surface the note even though this path still fails open
         # (exit 0), matching this hook's fail-open contract.
         if truncation_note:
-            sys.stdout.write(truncation_note + "\n")
-            sys.stderr.write(truncation_note + "\n")
+            advise(
+                "PostToolUse",
+                [truncation_note],
+                once_key="truncated-scan:" + ",".join(truncated_dirs),
+                payload=payload,
+            )
+            emit_advice()
         return 0
 
     message = (
@@ -229,10 +258,8 @@ def main() -> int:
     )
     if truncation_note:
         message += " " + truncation_note
-    sys.stdout.write(message + "\n")
-    sys.stderr.write(message + "\n")
-    return 2
+    return block([message], user_remedy=True)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(guarded(main, "scan_worktree_for_banned_scripts"))

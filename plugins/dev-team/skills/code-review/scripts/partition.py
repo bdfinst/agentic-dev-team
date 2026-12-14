@@ -29,8 +29,19 @@ _ID_WIDTH = 4
 # Path/name tokens that positively signal a declarative artifact (interface,
 # type, DTO, constant, model, schema, enum definitions).
 _DECLARATIVE_TOKENS = {
-    "model", "models", "dto", "dtos", "type", "types", "interface",
-    "interfaces", "constant", "constants", "schema", "schemas", "enum",
+    "model",
+    "models",
+    "dto",
+    "dtos",
+    "type",
+    "types",
+    "interface",
+    "interfaces",
+    "constant",
+    "constants",
+    "schema",
+    "schemas",
+    "enum",
     "enums",
 }
 
@@ -39,10 +50,27 @@ _DECLARATIVE_TOKENS = {
 # the classifier conservative (a mislabel can only ever add a heavier panel,
 # never drop below the safe full panel).
 _BEHAVIORAL_TOKENS = {
-    "service", "services", "controller", "controllers", "handler", "handlers",
-    "component", "components", "hook", "hooks", "util", "utils", "helper",
-    "helpers", "middleware", "reducer", "reducers", "saga", "sagas",
-    "resolver", "resolvers",
+    "service",
+    "services",
+    "controller",
+    "controllers",
+    "handler",
+    "handlers",
+    "component",
+    "components",
+    "hook",
+    "hooks",
+    "util",
+    "utils",
+    "helper",
+    "helpers",
+    "middleware",
+    "reducer",
+    "reducers",
+    "saga",
+    "sagas",
+    "resolver",
+    "resolvers",
 }
 
 

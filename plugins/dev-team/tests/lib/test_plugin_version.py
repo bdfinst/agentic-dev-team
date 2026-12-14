@@ -14,9 +14,7 @@ from pathlib import Path
 
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
-sys.path.insert(
-    0, str(_REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib")
-)
+sys.path.insert(0, str(_REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib"))
 
 import plugin_version
 
@@ -58,7 +56,9 @@ def test_project_scope_matches_nested_cwd(tmp_path):
     proj = tmp_path / "work"
     nested = proj / "src" / "deep"
     nested.mkdir(parents=True)
-    _seed(tmp_path, {"plugins": {"dev-team@bfinster": [_project(proj, "9.9.9"), _user()]}})
+    _seed(
+        tmp_path, {"plugins": {"dev-team@bfinster": [_project(proj, "9.9.9"), _user()]}}
+    )
     line, code = plugin_version.resolve(str(tmp_path), str(nested))
     assert code == 0 and "scope: project" in line
 

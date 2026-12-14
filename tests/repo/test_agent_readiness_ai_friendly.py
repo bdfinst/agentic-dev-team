@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -141,8 +142,7 @@ def test_d5_failing_evidence_names_gap_and_fix(tmp_path: Path) -> None:
     assert "412 lines" in res["evidence"] and "200" in res["evidence"]
     assert "to fix:" in res["evidence"]
     assert (
-        "ai-friendly-repo-guidelines.md#layered-context-architecture"
-        in res["evidence"]
+        "ai-friendly-repo-guidelines.md#layered-context-architecture" in res["evidence"]
     )
 
 
@@ -176,7 +176,9 @@ def test_d5_uses_same_discovery_as_d2(tmp_path: Path) -> None:
     (tmp_path / "AGENTS.md").write_text("rule\n" * 250)
     assert afa.find_instructions_file(tmp_path) == "AGENTS.md"
     assert "AGENTS.md" in scanner.d2_ai_instructions(tmp_path, _cfg())["evidence"]
-    assert "AGENTS.md is 250 lines" in afa.d5_claude_md_size(tmp_path, _cfg())["evidence"]
+    assert (
+        "AGENTS.md is 250 lines" in afa.d5_claude_md_size(tmp_path, _cfg())["evidence"]
+    )
 
 
 def test_d2_and_d5_agree_on_precedence(tmp_path: Path) -> None:
@@ -184,11 +186,18 @@ def test_d2_and_d5_agree_on_precedence(tmp_path: Path) -> None:
     (tmp_path / ".claude").mkdir()
     (tmp_path / ".claude" / "CLAUDE.md").write_text("rule\n" * 10)
     assert afa.find_instructions_file(tmp_path) == ".claude/CLAUDE.md"
-    assert ".claude/CLAUDE.md" in scanner.d2_ai_instructions(tmp_path, _cfg())["evidence"]
-    assert ".claude/CLAUDE.md is 10 lines" in afa.d5_claude_md_size(tmp_path, _cfg())["evidence"]
+    assert (
+        ".claude/CLAUDE.md" in scanner.d2_ai_instructions(tmp_path, _cfg())["evidence"]
+    )
+    assert (
+        ".claude/CLAUDE.md is 10 lines"
+        in afa.d5_claude_md_size(tmp_path, _cfg())["evidence"]
+    )
     (tmp_path / "CLAUDE.md").write_text("rule\n" * 5)
     assert afa.find_instructions_file(tmp_path) == "CLAUDE.md"
-    assert scanner.d2_ai_instructions(tmp_path, _cfg())["evidence"].startswith("CLAUDE.md")
+    assert scanner.d2_ai_instructions(tmp_path, _cfg())["evidence"].startswith(
+        "CLAUDE.md"
+    )
 
 
 def test_d6_nested_claude_md_passes(tmp_path: Path) -> None:
@@ -346,7 +355,9 @@ def test_b5_lookalike_words_do_not_count(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "files",
     [
-        {"pyproject.toml": '[project.optional-dependencies]\nall = ["pytest>=7", "ruff"]\n'},
+        {
+            "pyproject.toml": '[project.optional-dependencies]\nall = ["pytest>=7", "ruff"]\n'
+        },
         {"pyproject.toml": '[dependency-groups]\nci = ["pytest", "mypy"]\n'},
         {"Makefile": "check:\n\truff check src tests\n"},
         {"Makefile": "check:\n\tnode x.js -p tsconfig.json && jest\n"},
@@ -415,7 +426,9 @@ def test_repo_minimal_stays_agent_hostile() -> None:
 
 
 def test_t4_stays_deferred() -> None:
-    assert _cfg()["criteria"]["test_infrastructure"]["T4_single_command"]["mvp"] is False
+    assert (
+        _cfg()["criteria"]["test_infrastructure"]["T4_single_command"]["mvp"] is False
+    )
 
 
 # --------------------------------------------------------------------------
@@ -500,7 +513,13 @@ def test_new_evidence_strings_follow_contract() -> None:
 def test_cli_contract_unchanged(tmp_path: Path) -> None:
     out = tmp_path / "r.json"
     res = subprocess.run(
-        [sys.executable, str(SCANNER), str(FIX / "repo_ai_conforming"), "--json", str(out)],
+        [
+            sys.executable,
+            str(SCANNER),
+            str(FIX / "repo_ai_conforming"),
+            "--json",
+            str(out),
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -527,7 +546,9 @@ def test_cli_contract_unchanged(tmp_path: Path) -> None:
 # Docs contract: knowledge doc + SKILL.md
 # --------------------------------------------------------------------------
 
-DOC = REPO_ROOT / "plugins" / "dev-team" / "knowledge" / "ai-friendly-repo-guidelines.md"
+DOC = (
+    REPO_ROOT / "plugins" / "dev-team" / "knowledge" / "ai-friendly-repo-guidelines.md"
+)
 CATEGORY_HEADINGS = (
     "## Layered Context Architecture",
     "## Deterministic Verification & Fast Feedback Loops",
@@ -577,10 +598,34 @@ def test_evidence_anchors_resolve_to_doc_headings() -> None:
 
 def test_skill_md_has_row_per_scored_criterion() -> None:
     text = (SKILL / "SKILL.md").read_text()
-    for crit in scanner.ANALYZERS:
-        assert f"| {crit} |" in text, crit
-    assert "D7_reference_implementation" in text
-    assert "knowledge/ai-friendly-repo-guidelines.md" in text
+    rows = {
+        line.split("|")[1].strip() for line in text.splitlines() if line.startswith("|")
+    }
+    assert scanner.ANALYZERS
+    assert not set(scanner.ANALYZERS) - rows, sorted(set(scanner.ANALYZERS) - rows)
+    guideline_links = re.findall(r"\]\(([^)#]*ai-friendly-repo-guidelines\.md)\)", text)
+    assert guideline_links, "SKILL.md must link the AI-friendly guidelines"
+    for link in guideline_links:
+        assert (SKILL / link).resolve().is_file(), link
+
+
+def test_skill_md_manual_review_line_names_every_manual_review_criterion() -> None:
+    manual = {
+        crit
+        for crits in _cfg()["criteria"].values()
+        for crit, meta in crits.items()
+        if meta.get("manual_review")
+    }
+    assert manual, "scorecard.yaml declares no manual_review criteria"
+    lines = [
+        ln
+        for ln in (SKILL / "SKILL.md").read_text().splitlines()
+        if ln.startswith("Manual review only")
+    ]
+    assert len(lines) == 1, lines
+    named = set(re.findall(r"[A-Z]\d+", lines[0]))
+    missing = {crit for crit in manual if crit.split("_")[0] not in named}
+    assert not missing, sorted(missing)
 
 
 def test_skill_md_allowed_tools_stay_read_only() -> None:

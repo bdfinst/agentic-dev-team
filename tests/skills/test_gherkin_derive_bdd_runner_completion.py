@@ -71,8 +71,16 @@ def test_zero_pending_stubs_states_completion_with_no_recommendation():
 
 def test_never_fills_in_an_already_pending_stub_distinct_from_new_scaffolding():
     s = _bdd_runner_completion_section()
-    assert grep(r"never fills in an already-pending stub|never.*modif.*step-definition file", s, ignore_case=True)
-    assert grep(r"distinct from.*never blocks.*Step 4|newly-discovered scenarios", s, ignore_case=True)
+    assert grep(
+        r"never fills in an already-pending stub|never.*modif.*step-definition file",
+        s,
+        ignore_case=True,
+    )
+    assert grep(
+        r"distinct from.*never blocks.*Step 4|newly-discovered scenarios",
+        s,
+        ignore_case=True,
+    )
 
 
 def test_step_6_documents_the_step_definition_merge_error_sentence_template():
@@ -82,11 +90,13 @@ def test_step_6_documents_the_step_definition_merge_error_sentence_template():
         start_pattern=r"^\*\*Call out step-definition merge structural errors",
         boundary_pattern=_BDD_RUNNER_START,
     )
-    assert section, "step-definition merge structural-error callout not found in gherkin-derive/SKILL.md"
+    assert section, (
+        "step-definition merge structural-error callout not found in gherkin-derive/SKILL.md"
+    )
     s = collapsed(section)
     assert "gherkin_stub_merge.py merge" in s
     assert grep(
-        r'Could not merge step-definition stubs into <path>: <language> structure not recognized \(<sentinel>\)\. '
+        r"Could not merge step-definition stubs into <path>: <language> structure not recognized \(<sentinel>\)\. "
         r"No changes were made — fix the file's syntax and re-run, or report the file:line if the structure looks valid\.",
         s,
     )
@@ -106,11 +116,15 @@ def test_step_6_calls_out_skipped_duplicate_step_patterns():
         start_pattern=r"^\*\*Call out `gherkin_stub_merge\.py`'s skipped duplicate steps",
         boundary_pattern=r"^\*\*Call out step-definition merge structural errors",
     )
-    assert section, "skipped_duplicate_patterns callout not found in gherkin-derive/SKILL.md"
+    assert section, (
+        "skipped_duplicate_patterns callout not found in gherkin-derive/SKILL.md"
+    )
     s = collapsed(section)
     assert "skipped_duplicate_patterns" in s
     assert grep(r"skipped duplicate step:", s)
-    assert grep(r"do not.*fold|not.*fold into the surface-count summary", s, ignore_case=True)
+    assert grep(
+        r"do not.*fold|not.*fold into the surface-count summary", s, ignore_case=True
+    )
 
 
 def test_step_6_maps_all_four_merge_sentinels_not_just_the_two_structural_ones():
@@ -126,7 +140,9 @@ def test_step_6_maps_all_four_merge_sentinels_not_just_the_two_structural_ones()
         start_pattern=r"^\*\*Call out step-definition merge structural errors",
         boundary_pattern=_BDD_RUNNER_START,
     )
-    assert section, "step-definition merge structural-error callout not found in gherkin-derive/SKILL.md"
+    assert section, (
+        "step-definition merge structural-error callout not found in gherkin-derive/SKILL.md"
+    )
     s = collapsed(section)
     assert "unsafe-path" in s
     assert "malformed-candidates" in s
@@ -141,9 +157,13 @@ def test_consistency_with_phase_5_gate_names_same_remediation():
         start_pattern=r"^\*\*Consistency with `/test-improve` Phase 5",
         boundary_pattern=_EVERY_MODE_START,
     )
-    assert section, "Consistency-with-Phase-5 section not found in gherkin-derive/SKILL.md"
+    assert section, (
+        "Consistency-with-Phase-5 section not found in gherkin-derive/SKILL.md"
+    )
     assert "/build" in section
-    assert grep(r"same.*pending-stub state|two different checkpoints", section, ignore_case=True)
+    assert grep(
+        r"same.*pending-stub state|two different checkpoints", section, ignore_case=True
+    )
 
 
 def _step_4_section() -> str:

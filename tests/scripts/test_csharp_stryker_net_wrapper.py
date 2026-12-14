@@ -1029,7 +1029,10 @@ class TestRunStrykerLineCallback:
         self._patch_popen(monkeypatch, proc)
         seen = []
         rc = wrapper.run_stryker(
-            "fake-bin", [], tmp_path / "w.log", line_callback=lambda ln: seen.append(ln) or False
+            "fake-bin",
+            [],
+            tmp_path / "w.log",
+            line_callback=lambda ln: seen.append(ln) or False,
         )
         assert rc == 0
         assert seen == ["one\n", "two\n", "three\n"]
@@ -1079,7 +1082,11 @@ class TestRunStrykerLineCallback:
         proc = _FakeStreamPopen(["done\n"])
         captured = self._patch_popen(monkeypatch, proc)
         wrapper.run_stryker(
-            "fake-bin", [], tmp_path / "w.log", line_callback=lambda ln: False, cwd=tmp_path
+            "fake-bin",
+            [],
+            tmp_path / "w.log",
+            line_callback=lambda ln: False,
+            cwd=tmp_path,
         )
         assert captured["cwd"] == str(tmp_path)
 

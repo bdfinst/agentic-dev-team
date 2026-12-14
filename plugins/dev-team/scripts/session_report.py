@@ -144,9 +144,7 @@ from session_report_shared import (  # noqa: F401 -- re-exported for tests/exter
 # scripts/ module on its path, so the dependency direction is scripts/ ->
 # hooks/lib/, never the reverse. This script lives at plugins/dev-team/
 # scripts/, so parent.parent is plugins/dev-team/, then hooks/lib.
-sys.path.insert(
-    0, str(Path(__file__).resolve().parent.parent / "hooks" / "lib")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks" / "lib"))
 from pricing import load_pricing as _load_pricing
 
 
@@ -189,7 +187,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "--project-dir", help="[maintainer] a directory of *.jsonl transcripts"
     )
     ap.add_argument("--cwd", help="[maintainer] project cwd to match (default: $PWD)")
-    ap.add_argument("--pricing", help="[maintainer] model-pricing.json for cost (optional)")
+    ap.add_argument(
+        "--pricing", help="[maintainer] model-pricing.json for cost (optional)"
+    )
     ap.add_argument(
         "--plugin-root", help="[maintainer] dev-team plugin root for the registry"
     )
@@ -294,7 +294,9 @@ def _build_parser() -> argparse.ArgumentParser:
         help="aggregate/extract across ALL projects, not just the current cwd's",
     )
     ap.add_argument(
-        "-o", "--out", help="output file path (meaning is profile-specific; see docstring)"
+        "-o",
+        "--out",
+        help="output file path (meaning is profile-specific; see docstring)",
     )
     return ap
 
@@ -303,7 +305,9 @@ def _main_maintainer(args) -> int:
     pricing_path = (
         Path(args.pricing)
         if args.pricing
-        else (Path(__file__).resolve().parent.parent / "knowledge" / "model-pricing.json")
+        else (
+            Path(__file__).resolve().parent.parent / "knowledge" / "model-pricing.json"
+        )
     )
     pricing = _load_pricing(pricing_path)
     plugin_root = Path(args.plugin_root) if args.plugin_root else None
@@ -416,7 +420,9 @@ def _main_downstream(args) -> int:
         target = args.project or os.getcwd()
         label, cwd, paths = resolve_single_project(projects_root, target)
         if not paths:
-            print(f"no session transcripts found for project matching {target!r} under {projects_root}")
+            print(
+                f"no session transcripts found for project matching {target!r} under {projects_root}"
+            )
             return 1
         allowed = _allowed_sessions(cwd)
         digests[label] = extract_downstream(
@@ -470,8 +476,12 @@ def _main_downstream(args) -> int:
         args.out
         or f"session-report-{scope}-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.json"
     )
-    out_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print(f"wrote {out_path} ({len(digests)} project(s), {report['combined']['sessions']} session(s))")
+    out_path.write_text(
+        json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    print(
+        f"wrote {out_path} ({len(digests)} project(s), {report['combined']['sessions']} session(s))"
+    )
     return 0
 
 

@@ -57,8 +57,10 @@ def test_split_test_first_path_rejects_unhonored_batch_value():
     # (batch=big) protocol; a per-class batch value must fail loud, not
     # silently mislabel rows with a protocol it never actually ran.
     exp.ARMS["_test_bogus_split_arm"] = {
-        "granularity": "one-shot", "authorship": "split",
-        "ordering": "test-first", "batch": exp.BATCH_PER_CLASS,
+        "granularity": "one-shot",
+        "authorship": "split",
+        "ordering": "test-first",
+        "batch": exp.BATCH_PER_CLASS,
     }
     try:
         import tempfile
@@ -66,9 +68,19 @@ def test_split_test_first_path_rejects_unhonored_batch_value():
 
         workdir = Path(tempfile.mkdtemp())
         run_root = Path(tempfile.mkdtemp())
-        with pytest.raises(ValueError, match="not honored on the split test-first path"):
-            exp._do_stage(workdir, "_test_bogus_split_arm", "spec_clear.md", "model",
-                           {}, run_root, "cell", False)
+        with pytest.raises(
+            ValueError, match="not honored on the split test-first path"
+        ):
+            exp._do_stage(
+                workdir,
+                "_test_bogus_split_arm",
+                "spec_clear.md",
+                "model",
+                {},
+                run_root,
+                "cell",
+                False,
+            )
     finally:
         del exp.ARMS["_test_bogus_split_arm"]
 
@@ -90,7 +102,10 @@ def test_batch_red_per_class_build_prompt_sequences_per_unit():
     prompt = exp.write_prompt_single("batch-red-per-class-single", "spec_clear.md")
     assert "distinct classes/units" in prompt
     assert "Only move to the next unit once the current one is green" in prompt
-    assert "Do NOT write tests for more than one unit before implementing any of them" in prompt
+    assert (
+        "Do NOT write tests for more than one unit before implementing any of them"
+        in prompt
+    )
     assert "Do NOT refactor yet" in prompt
     # distinct from the whole-task batching protocol it sits beside in ARMS
     assert "in one batch" not in prompt
@@ -108,8 +123,10 @@ def test_unrecognized_batch_value_raises_instead_of_silently_falling_through():
     (which would then double up refactoring: inline REFACTOR_RULE *and* the
     separate one-shot dispatch enforce_refactor() issues for one-shot arms)."""
     exp.ARMS["_test_bogus_arm"] = {
-        "granularity": "one-shot", "authorship": "single",
-        "ordering": "test-first", "batch": "not-a-real-batch-value",
+        "granularity": "one-shot",
+        "authorship": "single",
+        "ordering": "test-first",
+        "batch": "not-a-real-batch-value",
     }
     try:
         with pytest.raises(ValueError, match="unrecognized batch"):

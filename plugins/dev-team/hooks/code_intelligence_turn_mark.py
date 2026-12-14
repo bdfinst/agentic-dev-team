@@ -77,6 +77,20 @@ _HOOK_DIR = Path(__file__).resolve().parent
 _LIB_DIR = _HOOK_DIR / "lib"
 
 sys.path.insert(0, str(_LIB_DIR))
+
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
 try:
     from turn_identity import (  # type: ignore[import-not-found]
         SENTINEL_RELATIVE_PATH,
@@ -85,7 +99,6 @@ try:
         transcript_id,
     )
 except ImportError:  # pragma: no cover
-
     SENTINEL_RELATIVE_PATH = Path(".claude") / "code-intelligence-turn-state.json"  # type: ignore[misc]
 
     def transcript_id(path: str) -> str:  # type: ignore[misc]
@@ -154,7 +167,7 @@ def _merge_tools_used(existing: list, family: str) -> list:
     """Append `family` to `existing`, deduped, preserving first-seen order."""
     if family in existing:
         return list(existing)
-    return list(existing) + [family]
+    return [*existing, family]
 
 
 def _test_delay() -> None:
@@ -167,10 +180,8 @@ def _test_delay() -> None:
     delay_ms = os.environ.get("CODE_INTELLIGENCE_TURN_MARK_TEST_DELAY_MS")
     if not delay_ms:
         return
-    try:
+    with contextlib.suppress(ValueError, OSError):
         time.sleep(int(delay_ms) / 1000)
-    except (ValueError, OSError):
-        pass
 
 
 @contextlib.contextmanager
@@ -268,10 +279,8 @@ def _write_sentinel_atomic(sentinel: Path, payload: dict) -> None:
             fh.write("\n")
         os.replace(tmp, sentinel)
     except OSError:
-        try:
+        with contextlib.suppress(OSError):
             tmp.unlink()
-        except OSError:
-            pass
 
 
 def main() -> int:
@@ -308,10 +317,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception:  # noqa: BLE001 - fail-open by design; this hook is a
-        # nudge, never a gate. Matches the module docstring's posture
-        # ("Any internal error -> exit 0") and the sibling nudge hook's
-        # identical guard.
-        sys.exit(0)
+    sys.exit(guarded(main, "code_intelligence_turn_mark", on_error=0))

@@ -26,7 +26,13 @@ import pytest
 
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
-_HOOK = _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "scan_bash_command_for_banned_scripts.py"
+_HOOK = (
+    _REPO_ROOT
+    / "plugins"
+    / "dev-team"
+    / "hooks"
+    / "scan_bash_command_for_banned_scripts.py"
+)
 
 
 @pytest.fixture(autouse=True)
@@ -185,7 +191,9 @@ def test_mv_rename_banned_to_python_not_blocked(tmp_path: Path) -> None:
     """Renaming a banned file to a legit extension is the correct
     remediation — must not be flagged just because the source had a
     banned extension."""
-    result = _run("mv plugins/dev-team/hooks/foo.sh plugins/dev-team/hooks/foo.py", tmp_path)
+    result = _run(
+        "mv plugins/dev-team/hooks/foo.sh plugins/dev-team/hooks/foo.py", tmp_path
+    )
     assert result.returncode == 0
 
 
@@ -246,14 +254,20 @@ def test_multiline_command_does_not_evade_cp_destination_check(tmp_path: Path) -
     """Security-review regression: a multi-line command must not collapse
     into one shlex call, which would make positionals[-1] read the wrong
     (last, unrelated) command's last token instead of the cp destination."""
-    result = _run("cp plugins/dev-team/hooks/evil.sh plugins/dev-team/hooks/dest.sh\necho done", tmp_path)
+    result = _run(
+        "cp plugins/dev-team/hooks/evil.sh plugins/dev-team/hooks/dest.sh\necho done",
+        tmp_path,
+    )
     assert result.returncode == 2
 
 
 def test_single_ampersand_background_job_does_not_evade_cp_destination_check(
     tmp_path: Path,
 ) -> None:
-    result = _run("cp plugins/dev-team/hooks/evil.sh plugins/dev-team/hooks/dest.sh & echo done", tmp_path)
+    result = _run(
+        "cp plugins/dev-team/hooks/evil.sh plugins/dev-team/hooks/dest.sh & echo done",
+        tmp_path,
+    )
     assert result.returncode == 2
 
 
@@ -269,7 +283,9 @@ def test_trailing_redirect_not_mistaken_for_cp_destination(tmp_path: Path) -> No
     assert "plugins/dev-team/hooks/x.sh" in result.stdout
 
 
-def test_trailing_spaced_redirect_not_mistaken_for_cp_destination(tmp_path: Path) -> None:
+def test_trailing_spaced_redirect_not_mistaken_for_cp_destination(
+    tmp_path: Path,
+) -> None:
     """(#1904 item 12a) Same as above, but with the redirect operator
     space-separated from its target (`> /dev/null`) rather than glued to
     it."""
@@ -288,7 +304,9 @@ def test_trailing_redirect_alone_does_not_evade_legit_rename(tmp_path: Path) -> 
     assert result.returncode == 0
 
 
-def test_quoted_ampersand_in_cp_destination_does_not_desync_scan(tmp_path: Path) -> None:
+def test_quoted_ampersand_in_cp_destination_does_not_desync_scan(
+    tmp_path: Path,
+) -> None:
     """(#1904 item 12b) A quoted `&` inside the destination filename must
     not desync a separator-based split — the previous raw-string
     `re.split` would break the quoted segment apart mid-token and silently
@@ -301,7 +319,9 @@ def test_quoted_ampersand_in_cp_destination_does_not_desync_scan(tmp_path: Path)
     assert "a&b.sh" in result.stdout
 
 
-def test_quoted_semicolon_in_cp_destination_does_not_desync_scan(tmp_path: Path) -> None:
+def test_quoted_semicolon_in_cp_destination_does_not_desync_scan(
+    tmp_path: Path,
+) -> None:
     """(#1904 item 12b) Same as above, for a quoted `;`."""
     result = _run(
         'mv evil.sh "plugins/dev-team/hooks/a;b.sh"',
@@ -322,7 +342,9 @@ def test_cp_attached_short_target_directory_blocks_source(tmp_path: Path) -> Non
     assert "src1.sh" in result.stdout
 
 
-def test_cp_attached_clustered_short_target_directory_blocks_source(tmp_path: Path) -> None:
+def test_cp_attached_clustered_short_target_directory_blocks_source(
+    tmp_path: Path,
+) -> None:
     """(#1904 item 13) The attached form also works with other clustered
     flags in front of the `t` (`-rtDIR`)."""
     result = _run("cp -rtplugins/dev-team/hooks/ src1.sh", tmp_path)
@@ -330,7 +352,9 @@ def test_cp_attached_clustered_short_target_directory_blocks_source(tmp_path: Pa
     assert "src1.sh" in result.stdout
 
 
-def test_cp_attached_short_target_directory_allows_python_source(tmp_path: Path) -> None:
+def test_cp_attached_short_target_directory_allows_python_source(
+    tmp_path: Path,
+) -> None:
     result = _run("cp -tplugins/dev-team/hooks/ src1.py", tmp_path)
     assert result.returncode == 0
 
@@ -344,7 +368,9 @@ def test_cp_abbreviated_long_target_directory_blocks_source(tmp_path: Path) -> N
     assert "src1.sh" in result.stdout
 
 
-def test_cp_abbreviated_long_target_directory_allows_python_source(tmp_path: Path) -> None:
+def test_cp_abbreviated_long_target_directory_allows_python_source(
+    tmp_path: Path,
+) -> None:
     result = _run("cp --target-dir=plugins/dev-team/hooks src1.py", tmp_path)
     assert result.returncode == 0
 
@@ -426,7 +452,9 @@ def test_quoted_semicolon_argument_known_limitation_evades_scan(tmp_path: Path) 
     assert result.returncode == 0
 
 
-def test_missing_plugin_scope_dir_skips_scan(tmp_path_factory: pytest.TempPathFactory) -> None:
+def test_missing_plugin_scope_dir_skips_scan(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
     """A downstream install with no plugins/dev-team/ tree on disk must not
     be scanned at all — even a command that would otherwise match a banned
     write pattern is allowed through. Uses its own directory (not the

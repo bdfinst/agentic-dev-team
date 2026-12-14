@@ -1,0 +1,54 @@
+{
+  "fixture": "lv-doc-csv-ledger-doc-wrong-default-1",
+  "description": "Generated from lv-doc-csv-ledger: docstring states a default the signature does not have at ledger.py line 75; a correct review reports doc-wrong-default-ledger-line-75.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-wrong-default-ledger-line-75",
+          "anyOf": [
+            "default"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "load_ledger"
+            ],
+            "places": [
+              {
+                "file": "ledger.py",
+                "line": 75
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-wrong-default:1",
+        "seed": "lv-doc-csv-ledger",
+        "note": "Label follows from the mutation: docstring states a default the signature does not have at ledger.py line 75. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § API documentation."
+      }
+    }
+  }
+}

@@ -1,0 +1,67 @@
+diff --git a/shop/summary.py b/shop/summary.py
+new file mode 100644
+index 0000000..2a3b4c5
+--- /dev/null
++++ b/shop/summary.py
+@@ -0,0 +1,15 @@
++from __future__ import annotations
++
++
++class OrderNotFound(Exception):
++    pass
++
++
++def summarize_order(repo, order_id: str) -> dict:
++    order = repo.get(order_id)
++    if order is None:
++        raise OrderNotFound(order_id)
++    return {
++        "item_count": sum(l.qty for l in order.lines),
++        "total": sum(l.qty * l.unit_cents for l in order.lines) / 100,
++    }
+diff --git a/tests/test_summary.py b/tests/test_summary.py
+new file mode 100644
+index 0000000..6d7e8f9
+--- /dev/null
++++ b/tests/test_summary.py
+@@ -0,0 +1,17 @@
++import pytest
++from shop.summary import OrderNotFound, summarize_order
++from tests.fakes import FakeOrderRepo, line, order
++
++
++@pytest.fixture
++def repo():
++    return FakeOrderRepo([order("O-1", [line(2, 450), line(1, 350)])])
++
++
++def test_summary_counts_items_and_totals(repo):
++    assert summarize_order(repo, "O-1") == {"item_count": 3, "total": 12.5}
++
++
++def test_unknown_order_is_refused(repo):
++    with pytest.raises(OrderNotFound):
++        summarize_order(repo, "O-404")
+diff --git a/tests/fakes.py b/tests/fakes.py
+index 3b1c2d4..8e9f0a1 100644
+--- a/tests/fakes.py
++++ b/tests/fakes.py
+@@ -30,2 +30,18 @@ class FakeInvoiceRepo:
+     def for_customer(self, customer_id):
+         return [i for i in self._invoices if i.customer_id == customer_id]
++
++
++def line(qty, unit_cents):
++    return SimpleNamespace(qty=qty, unit_cents=unit_cents)
++
++
++def order(order_id, lines):
++    return SimpleNamespace(id=order_id, lines=lines)
++
++
++class FakeOrderRepo:
++    def __init__(self, orders):
++        self._orders = {o.id: o for o in orders}
++
++    def get(self, order_id):
++        return self._orders.get(order_id)

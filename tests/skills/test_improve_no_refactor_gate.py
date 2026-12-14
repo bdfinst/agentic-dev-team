@@ -44,7 +44,7 @@ def _no_refactor_block() -> str:
 
 def _refactor_allowed_block() -> str:
     s = _phase_6_section()
-    return s[s.index("refactor-mode: refactor-allowed"):]
+    return s[s.index("refactor-mode: refactor-allowed") :]
 
 
 # --- Phase 6: no-refactor mode removes [y] enter Phase 7 --------------------
@@ -130,7 +130,9 @@ def test_phase_4_threads_refactor_mode_into_issues_from_assessment():
 def test_phase_1_plan_labels_refactor_items_skipped_in_no_refactor():
     s = _phase_1_section()
     assert grep(r"skipped-in-no-refactor", s)
-    assert grep(r"never presented as ordinary next steps|out of scope", s, ignore_case=True)
+    assert grep(
+        r"never presented as ordinary next steps|out of scope", s, ignore_case=True
+    )
 
 
 # --- issues-from-assessment honors --refactor-mode ---------------------------
@@ -146,4 +148,8 @@ def test_issues_from_assessment_no_refactor_marks_refactor_work_out_of_scope():
     t = IFA_SKILL.read_text()
     assert grep(r"out-of-scope|out of scope", t, ignore_case=True)
     assert grep(r"skipped-in-no-refactor", t)
-    assert grep(r"never.*actionable Stories|not created as actionable Stories", t, ignore_case=True)
+    assert grep(
+        r"never.*actionable Stories|not created as actionable Stories",
+        t,
+        ignore_case=True,
+    )

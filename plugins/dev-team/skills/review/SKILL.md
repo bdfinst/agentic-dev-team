@@ -1,10 +1,6 @@
 ---
 name: review
-description: >-
-  Alias for /code-review. Run all enabled review agents against target files.
-  Use this whenever the user asks for a code review, wants feedback on their
-  code, says "review my code", "check this before I PR", "what's wrong with
-  this", "run the agents", or has just finished implementing a feature.
+description: "Alias for /code-review. Use when: \"review my code\", \"check this before I PR\", \"what's wrong with this\", \"run the agents\"."
 argument-hint: >-
   [--agent <name>] [--since <ref>] [--path <dir>] [--all] [--json]
   [--internal] [--force --reason "<text>"]
@@ -16,6 +12,7 @@ allowed-tools: >-
   Bash(pnpm *), Bash(yarn *), Bash(tsc *), Bash(eslint *),
   Bash(git log *), Bash(gh run *), Bash(semgrep *),
   Bash(ruff *), Bash(mypy *), Skill(review-agent *)
+disable-model-invocation: true
 ---
 
 # Review (alias)

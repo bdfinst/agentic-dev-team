@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-sql-billing-migration-sql-reword-comment",
+  "description": "Generated from lv-sql-billing-migration: wording of migrations/002_billing_expand.sql line 45 changed, meaning kept; a correct review reports nothing.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-reword-comment",
+        "seed": "lv-sql-billing-migration",
+        "note": "Label follows from the mutation: wording of migrations/002_billing_expand.sql line 45 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

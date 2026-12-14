@@ -6,7 +6,7 @@
 # agent-eval is NOT here — it is opt-in and lives in scripts/eval-changed.sh.
 #
 # Usage:
-#   bash scripts/ci-local.sh [--changed-only] [BASE HEAD]
+#   bash scripts/ci-local.sh [--changed-only] [--impact-select] [BASE HEAD]
 #
 # BASE/HEAD (optional) enable the eval-corpus semver-contract check, which needs
 # a commit range (the pre-push hook passes the push range). Without them that one
@@ -17,6 +17,16 @@
 # default and the pre-push hook does not pass it. The changed-file set is the
 # BASE..HEAD range when supplied, otherwise the working tree vs HEAD plus
 # untracked files. If `git diff` fails or the set is empty, all suites run.
+#
+# --impact-select (passed by the pre-push hook only) narrows chk_hook_units to
+# the test files that scripts/impact_tests.py maps to BASE..HEAD, the files
+# changed since the map's build commit, and uncommitted edits. Any refusal, a
+# missing map, a missing range, or CI_LOCAL_FULL=1 runs the full directory
+# list. The output names the mode and the reason. CI never passes it, so CI
+# still runs every test. Map lookup (impact_tests.py locate-map):
+# CI_LOCAL_IMPACT_MAP, else .cache/impact-map.json, else the copy dev-setup.sh
+# fetches. The map misses tests that reach a file only through a subprocess or
+# by reading it as text; CI's full run is the backstop for those.
 #
 # Parallelism: the independent gates run concurrently in a bounded pool capped at
 # the core count (portable across Linux + macOS, no bash-4 features). Output is
@@ -58,6 +68,7 @@ cd "$(git rev-parse --show-toplevel)" || exit 2
 # keep their existing meaning so the pre-push hook's `ci-local.sh BASE HEAD`
 # invocation is unaffected.
 CHANGED_ONLY=0
+IMPACT_SELECT=0
 # --only=fn[,fn...] runs just the named checks. CI calls it so each gate job
 # invokes the same definitions this script owns (single source of truth),
 # keeping the required-status-check job names stable. The per-job tool installs
@@ -67,6 +78,7 @@ positional=()
 for arg in "$@"; do
   case "$arg" in
     --changed-only) CHANGED_ONLY=1 ;;
+    --impact-select) IMPACT_SELECT=1 ;;
     --only=*) ONLY="${arg#--only=}" ;;
     *) positional+=("$arg") ;;
   esac
@@ -291,6 +303,7 @@ chk_sa_shell_suite()     { bash tests/security-assessment/scripts/run-all.sh; }
 # chk_hook_units below).
 chk_cost_regression() { bash scripts/cost-regression-check.sh; }
 chk_eval_corpus()     { python3 scripts/eval_grade.py --check-corpus; }
+chk_lens_validation() { python3 scripts/eval_fixture_coverage.py --lens-validation; }
 chk_oe_staleness()    { python3 scripts/oe_scoring_staleness.py --warn-only; }
 chk_citation_lint()   { python3 scripts/citation_lint.py --all; }  # advisory (#312)
 chk_md_references()   { python3 scripts/check_md_references.py; }
@@ -311,6 +324,12 @@ chk_python_only() {
   else
     python3 scripts/check-python-only.py  # defaults to origin/main, blocking
   fi
+}
+# Blocks tests a diff adds or changes that only pin prose in a markdown file
+# or only assert callable/isinstance/is-not-None. Compares against origin/main
+# and fails when that ref is missing, so it needs full history (fetch-depth: 0).
+chk_test_shape() {
+  python3 scripts/test_audit.py --gate
 }
 # ADR 0014 puts shipped plugin code on Python, stdlib only; ADR 0031 pins the
 # floor at 3.10. This check proves that floor by
@@ -363,6 +382,189 @@ _resolve_python_ceiling() {
   return 1
 }
 
+# Interpreters BELOW the floor that /doctor must still run on: its modules keep
+# a top level that parses and runs there, so a too-old interpreter reports its
+# version (--probe) and the python-floor row names the floor in the full report,
+# instead of a SyntaxError or traceback. Parse-only tests cannot show either RUNS
+# there, so run both.
+PROBE_BELOW_FLOOR_PYTHONS="3.8 3.9"
+
+_resolve_below_floor_python() {
+  if command -v uv >/dev/null 2>&1; then
+    uv python find "$1" 2>/dev/null && return 0
+    uv python install "$1" >/dev/null 2>&1 && uv python find "$1" 2>/dev/null && return 0
+  fi
+  return 1
+}
+
+# Reads doctor.py --json on stdin. Passes when the report is valid JSON, its
+# python-floor row is a fail (the old interpreter was seen and named), and no
+# check ended as an internal error.
+DOCTOR_FLOOR_REPORT_CHECK='
+import json, sys
+checks = json.load(sys.stdin)["checks"]
+floor = [c for c in checks if c["id"] == "python-floor"]
+internal = [c["id"] for c in checks if c["summary"].startswith("internal error")]
+sys.exit(0 if floor and floor[0]["status"] == "fail" and not internal else 1)
+'
+
+# The full report under `$2` (version `$1`), judged by `$3`. Exit 0 or 1 is
+# judged as a report (the JSON check rejects a traceback that exits 1); exit 2
+# or higher, or a signal, is a crash. DEV_TEAM_PYTHON makes py.sh hand the probe
+# the same old interpreter, so the python-floor row sees it. CLAUDE_PLUGIN_ROOT
+# pins the run to this checkout, and CLAUDE_CONFIG_DIR points at a config
+# directory that does not exist under the scratch project, so the run never
+# reads the installed plugin cache or the real ~/.claude. GIT_CEILING_DIRECTORIES
+# stops git's upward search at the scratch project, so the run never finds the
+# checkout's own repository.
+_check_doctor_report_below_floor() {
+  local version="$1" interpreter="$2" validator="$3" project report code
+  project="$(mktemp -d "${RUNDIR:-${TMPDIR:-/tmp}}/doctor-floor-XXXXXX")" || return 1
+  # This function owns the RETURN trap for its lifetime and clears it on exit
+  # (a RETURN trap outlives the function that set it). A caller that sets its
+  # own RETURN trap must save and restore it around this call.
+  trap 'rm -rf "$project"; trap - RETURN' RETURN
+  report="$(CLAUDE_PLUGIN_ROOT="$PWD/plugins/dev-team" CLAUDE_CONFIG_DIR="$project/config" \
+    GIT_CEILING_DIRECTORIES="$project" \
+    DEV_TEAM_PYTHON="$interpreter" "$interpreter" plugins/dev-team/scripts/doctor.py --json --project "$project")"
+  code=$?
+  if [ "$code" -gt 1 ]; then
+    printf 'doctor.py --json exited %s under Python %s (%s).\n' "$code" "$version" "$interpreter" >&2
+    return 1
+  fi
+  if ! printf '%s\n' "$report" | "$validator" -c "$DOCTOR_FLOOR_REPORT_CHECK"; then
+    printf 'doctor.py --json under Python %s: no python-floor fail row, or an internal error:\n%s\n' \
+      "$version" "$report" >&2
+    return 1
+  fi
+}
+
+# Unlike the floor interpreter, a below-floor one is not required locally: a
+# machine that cannot resolve it prints a visible note and the rest of the gate
+# runs. In CI (`CI` or `GITHUB_ACTIONS` set) it is required, so a runner that
+# cannot resolve one fails instead of passing on nothing. `$1` is the
+# interpreter that judges the JSON report (the old one need not be trusted to).
+_check_doctor_probe_below_floor() {
+  local validator="$1" version interpreter output
+  for version in $PROBE_BELOW_FLOOR_PYTHONS; do
+    if ! interpreter="$(_resolve_below_floor_python "$version")" || [ -z "$interpreter" ]; then
+      if [ -n "${CI:-}${GITHUB_ACTIONS:-}" ]; then
+        printf 'No Python %s available in CI, and this gate does not skip there.\n' "$version" >&2
+        return 1
+      fi
+      printf 'note: no Python %s available; not checking doctor.py under it.\n' "$version" >&2
+      continue
+    fi
+    if ! output="$("$interpreter" plugins/dev-team/scripts/doctor.py --probe)"; then
+      printf 'doctor.py --probe exited non-zero under Python %s (%s).\n' "$version" "$interpreter" >&2
+      return 1
+    fi
+    if [ "${output//$'\n'/}" != "$output" ] ||
+      ! printf '%s\n' "$output" | grep -Eqx ".+ ${version//./\\.}\\.[0-9]+"; then
+      printf 'doctor.py --probe under Python %s printed %s, not one "<path> %s.<micro>" line.\n' \
+        "$version" "$output" "$version" >&2
+      return 1
+    fi
+    printf 'doctor.py --probe under Python %s: %s\n' "$version" "$output"
+    _check_doctor_report_below_floor "$version" "$interpreter" "$validator" || return 1
+    printf 'doctor.py --json under Python %s: python-floor fails, no internal error\n' "$version"
+  done
+}
+
+# The pytest directory list every full run uses, and the test files it
+# excludes (the csharp stryker wrapper suites are timing/signal sensitive and
+# run on wrapper-windows.yml). Defined once: the --ignore flags, the shard
+# list, the impact-map build, and the impact selection all derive from it.
+PYTEST_DIRS=(
+  plugins/dev-team/tests tests/repo tests/agents tests/commands
+  tests/docs tests/knowledge tests/stack_aware tests/skills tests/scripts tests/hooks
+)
+PYTEST_EXCLUDES=(
+  tests/scripts/test_csharp_stryker_net_wrapper.py
+  tests/scripts/test_csharp_stryker_net_status_loop.py
+)
+
+# Prints "<flag>=<path>" (or "<flag> <path>" with a second arg) per exclude.
+_pytest_exclude_flags() {
+  local path
+  for path in "${PYTEST_EXCLUDES[@]}"; do
+    if [ -n "${2:-}" ]; then printf '%s\n%s\n' "$1" "$path"; else printf '%s=%s\n' "$1" "$path"; fi
+  done
+}
+
+# CI_LOCAL_SHARD=i/N (CI matrix jobs) runs one slice of the full pytest
+# directory list, chosen by scripts/pytest_shard.py; unset runs every test.
+# Fills the global PYTEST_TARGETS array. A shard that cannot be resolved fails
+# the check: running zero files and exiting 0 would be a silent green.
+_pytest_targets() {
+  local listed line flags=()
+  while IFS= read -r line; do flags+=("$line"); done <<EOT
+$(_pytest_exclude_flags --ignore)
+EOT
+  PYTEST_TARGETS=("${PYTEST_DIRS[@]}" "${flags[@]}")
+  [ -n "${CI_LOCAL_SHARD:-}" ] || return 0
+  flags=()
+  while IFS= read -r line; do flags+=("$line"); done <<EOT
+$(_pytest_exclude_flags --ignore separate)
+EOT
+  listed="$(python3 scripts/pytest_shard.py --shard "$CI_LOCAL_SHARD" \
+    "${PYTEST_DIRS[@]}" "${flags[@]}")" || return 1
+  PYTEST_TARGETS=()
+  while IFS= read -r line; do PYTEST_TARGETS+=("$line"); done <<EOT
+$listed
+EOT
+}
+
+# Why the impact selection cannot run, or nothing when it can.
+_impact_precondition() {
+  if [ "${CI_LOCAL_FULL:-0}" = "1" ]; then
+    echo "CI_LOCAL_FULL=1"
+  elif [ -n "${CI_LOCAL_SHARD:-}" ]; then
+    echo "CI_LOCAL_SHARD is set"
+  elif [ -z "$BASE" ] || [ -z "$HEAD" ]; then
+    echo "no push range supplied"
+  fi
+}
+
+# Narrow PYTEST_TARGETS to the impact-selected test files and set
+# IMPACT_NARROWED=1, or keep the full list and print why. impact_tests.py owns
+# every refusal; this only reads its exit code and output.
+_impact_select_targets() {
+  local reason map selected errfile line rc
+  local excludes=() files=()
+  IMPACT_NARROWED=0
+  reason="$(_impact_precondition)"
+  if [ -z "$reason" ] && ! map="$(python3 scripts/impact_tests.py locate-map \
+    ${CI_LOCAL_IMPACT_MAP:+--prefer "$CI_LOCAL_IMPACT_MAP"})"; then
+    reason="no impact map (run: bash scripts/dev-setup.sh)"
+  fi
+  if [ -n "$reason" ]; then
+    printf 'pytest: full suite — %s\n' "$reason"
+    return 0
+  fi
+  while IFS= read -r line; do excludes+=("$line"); done <<EOT
+$(_pytest_exclude_flags --exclude separate)
+EOT
+  errfile="$RUNDIR/impact-select.err"
+  selected="$(python3 scripts/impact_tests.py select --map "$map" \
+    --changed-from-range "$BASE" "$HEAD" --changed-since-map --changed-from-git \
+    "${excludes[@]}" 2>"$errfile")"
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    reason="$(tail -n 1 "$errfile")"
+    reason="${reason#impact_tests: }"
+    printf 'pytest: full suite — %s\n' "${reason:-impact_tests.py exited $rc}"
+    return 0
+  fi
+  while IFS= read -r line; do [ -n "$line" ] && files+=("$line"); done <<EOT
+$selected
+EOT
+  PYTEST_TARGETS=("${files[@]}")
+  IMPACT_NARROWED=1
+  printf 'pytest: impact-selected %d test file(s) from %s (CI_LOCAL_FULL=1 runs all)\n' \
+    "${#files[@]}" "$map"
+}
+
 chk_python_floor() {
   local py310
   if ! py310="$(_resolve_python310)" || [ -z "$py310" ]; then
@@ -379,6 +581,8 @@ chk_python_floor() {
     -print0 | xargs -0 -n1 "$py310" -m py_compile || return 1
 
   "$py310" scripts/import_probe_shipped.py || return 1
+
+  _check_doctor_probe_below_floor "$py310" || return 1
 
   # Byte-compile + import prove the shipped tree PARSES and LOADS on the floor
   # interpreter, but neither executes a function BODY — a runtime-only API used
@@ -400,8 +604,13 @@ chk_python_floor() {
   #     coverage_config's parse_iso8601 carries an explicit 3.10-vs-3.11
   #     compatibility shim (`datetime.fromisoformat` rejects a trailing `Z`
   #     before 3.11) — the #1650 shape exactly, one paragraph up;
-  #   - autoship_reclaim.py, which strips a trailing `Z` before
-  #     `datetime.fromisoformat` for the identical reason (#1829).
+  #   - examination_gate.py, whose parse_timestamp reads a trailing `Z` as
+  #     `+00:00` for the same 3.10 reason;
+  #   - doctor.py, whose `--probe` mode and 3.8-parseable top level are the one
+  #     property of that script that is floor-sensitive by design: the test module
+  #     runs `doctor.py --probe` under the interpreter that runs pytest. The
+  #     below-floor half of that claim is run above, by
+  #     `_check_doctor_probe_below_floor` (--probe and the full --json report).
   #
   # Every OTHER shipped, tested plugins/dev-team/scripts/*.py module is
   # accounted for in tests/repo/test_python_floor.py's SLICE_EXCLUSIONS, with
@@ -458,7 +667,12 @@ chk_python_floor() {
     plugins/dev-team/tests/scripts/test_coverage_config.py \
     plugins/dev-team/tests/scripts/test_coverage_discovery_dotnet.py \
     plugins/dev-team/tests/scripts/test_coverage_discovery_js.py \
-    plugins/dev-team/tests/scripts/test_autoship_reclaim.py \
+    tests/scripts/test_examination_gate.py \
+    tests/scripts/test_doctor.py \
+    plugins/dev-team/tests/scripts/test_sql_detector_core.py \
+    plugins/dev-team/tests/scripts/test_sql_rules_correctness.py \
+    plugins/dev-team/tests/scripts/test_sql_extract.py \
+    plugins/dev-team/tests/scripts/test_sql_rules_ddl.py \
     -q || return 1
 }
 
@@ -515,14 +729,12 @@ chk_python_ceiling() {
   # #1832 class of regression and is `exempt` (advisory-only) in
   # .github/required-status-checks.json, so nothing else catches a silently
   # neutralized run of it (#1876).
+  _pytest_targets || return 1
   PYTEST_ADDOPTS= PYTEST_DISABLE_PLUGIN_AUTOLOAD= uv run --python "$pyceil" \
     --with 'pytest>=7.0' --with 'pytest-asyncio>=0.23' --with 'pytest-xdist>=3.0' \
     --with 'jsonschema>=4.0' --with 'PyYAML>=6.0' --with 'hypothesis>=6.0' \
     -m pytest \
-    plugins/dev-team/tests tests/repo tests/agents tests/commands \
-    tests/docs tests/knowledge tests/stack_aware tests/skills tests/scripts tests/hooks \
-    --ignore=tests/scripts/test_csharp_stryker_net_wrapper.py \
-    --ignore=tests/scripts/test_csharp_stryker_net_status_loop.py \
+    "${PYTEST_TARGETS[@]}" \
     -q -n auto --dist loadgroup
 }
 
@@ -551,6 +763,77 @@ chk_eslint() {
     printf '%s∼ skipped (npx not found)%s\n' "$yellow" "$reset"
   fi
 }
+# Node tests for the ESLint template that /setup scaffolds into user projects
+# (plugins/dev-team/templates/eslint), run under ESLint 10 (the repo-root
+# install, pinned by package-lock.json) and ESLint 9 (pinned in
+# templates/eslint/dev/package.json). Then the post-edit hook's real-ESLint
+# pytest tests, and the test that proves this gate fails on a broken fixture;
+# DEVTEAM_REQUIRE_REAL_ESLINT=1 makes both fail instead of skip when ESLint is
+# missing, and this gate fails when that nested run skips or passes nothing.
+# Covers Node on the host OS only (ubuntu in CI, macOS locally), not Windows.
+# Locally a missing node/npm skips; under CI it fails.
+#
+# This gate never runs `npm ci`: it deletes node_modules, and chk_hook_units
+# reads templates/eslint/dev/node_modules concurrently in the same pool. It
+# verifies both installs instead and tells you to run `npm ci` there.
+# scripts/dev-setup.sh and the `eslint-templates` CI job provision them.
+#
+# DEVTEAM_ESLINT_TEMPLATES_DIR points the gate at another copy of the template
+# tree (the broken-fixture test does this). DEVTEAM_ESLINT_GATE_NESTED=1 skips
+# the pytest stage, so that test's inner gate run cannot recurse into itself.
+chk_eslint_templates() {
+  local tpl="${DEVTEAM_ESLINT_TEMPLATES_DIR:-plugins/dev-team/templates/eslint}"
+  # DEVTEAM_ESLINT_REPO_DIR replaces the repo root for the ESLint 10 install
+  # check and the ESLint 10 test run; the gate's own tests use it so they need
+  # no host install.
+  local root="${DEVTEAM_ESLINT_REPO_DIR:-$PWD}" rc=0 dev version expected target out
+  if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
+    if [ -n "${CI:-}" ]; then
+      printf '%s✗ node and npm are required in CI%s\n' "$red" "$reset"
+      return 1
+    fi
+    printf '%s∼ skipped (node or npm not found; install Node, then: npm ci)%s\n' "$yellow" "$reset"
+    return 0
+  fi
+  dev="$(cd "$tpl/dev" && pwd)" || return 1
+  # Preflight both installs before any slow test runs.
+  for expected in 10 9; do
+    if [ "$expected" = "10" ]; then target="$root"; else target="$dev"; fi
+    version="$(node -p 'require(process.argv[1]).version' "$target/node_modules/eslint/package.json" 2>/dev/null)" || {
+      printf '%s✗ ESLint is not installed under %s; run npm ci in %s%s\n' "$red" "$target" "$target" "$reset"
+      return 1
+    }
+    if [ "${version%%.*}" != "$expected" ]; then
+      printf '%s✗ ESLint %s found under %s; this gate needs ESLint %s (run npm ci in %s)%s\n' \
+        "$red" "$version" "$target" "$expected" "$target" "$reset"
+      return 1
+    fi
+    if ! python3 scripts/npm_lock_current.py "$target"; then
+      printf '%s✗ node_modules under %s differ from its package-lock.json; run npm ci in %s%s\n' \
+        "$red" "$target" "$target" "$reset"
+      return 1
+    fi
+  done
+  for expected in 10 9; do
+    if [ "$expected" = "10" ]; then target="$root"; else target="$dev"; fi
+    version="$(node -p 'require(process.argv[1]).version' "$target/node_modules/eslint/package.json")"
+    printf 'ESLint major %s (%s): node --test in %s\n' "$expected" "$version" "${dev#"$root"/}"
+    (cd "$dev" && DEVTEAM_ESLINT_ROOT="$target" node --test "tests/**/*.test.js") || rc=1
+  done
+  if [ -z "${DEVTEAM_ESLINT_GATE_NESTED:-}" ]; then
+    out="$(mktemp "${TMPDIR:-/tmp}/eslint-templates-XXXXXX")"
+    env -u DEVTEAM_ESLINT_ROOT DEVTEAM_REQUIRE_REAL_ESLINT=1 \
+      python3 -m pytest -q -rs plugins/dev-team/tests/hooks/test_post_lint.py \
+      tests/scripts/test_ci_eslint_templates_gate.py >"$out" 2>&1 || rc=1
+    cat "$out"
+    if ! python3 scripts/pytest_ran_all.py "$out"; then
+      printf '%s✗ the real-ESLint pytest stage skipped tests or passed none; it must run them all%s\n' "$red" "$reset"
+      rc=1
+    fi
+    rm -f "$out"
+  fi
+  return "$rc"
+}
 # Python lint (ruff.toml at repo root excludes fixture/eval-corpus snippet
 # dirs — see that file's header comment for why). Same tool /code-review and
 # /build's self-heal dispatch on Python files (plugins/dev-team/skills/
@@ -563,7 +846,9 @@ chk_eslint() {
 # reported 21 findings the binary called clean. The module form resolves to
 # the version this repo PINS, so the gate means the same thing here, in CI,
 # and on every contributor machine.
-chk_ruff() { python3 -m ruff check .; }
+# `ruff format --check` runs here too, so formatter drift fails the same gate
+# as a lint finding.
+chk_ruff() { python3 -m ruff check . && python3 -m ruff format --check .; }
 # plugins/dev-team/tests/hooks/parity/ (the .sh↔.py parity harness) was retired
 # in #618 (epic #572) once every shipped hook + script became Python-only. The
 # going-forward coverage lives in plugins/dev-team/tests/hooks/test_*.py and
@@ -589,7 +874,7 @@ chk_hook_units() {
   # runs the suite rather than skipping it.
   #
   # Opt out with CI_LOCAL_NO_TREE_CACHE=1.
-  if [ "${CI_LOCAL_NO_TREE_CACHE:-0}" != "1" ] \
+  if [ "${CI_LOCAL_NO_TREE_CACHE:-0}" != "1" ] && [ -z "${CI_LOCAL_SHARD:-}" ] \
     && python3 scripts/ci_tree_cache.py is-fresh chk_hook_units >/dev/null 2>&1; then
     printf '%s∼ skipped (tree unchanged since this suite last passed; CI_LOCAL_NO_TREE_CACHE=1 to force)%s\n' \
       "$yellow" "$reset"
@@ -655,15 +940,18 @@ chk_hook_units() {
     # it when scheduled to different workers concurrently.
     parallel=(-n "$workers" --dist loadgroup)
   fi
-  python3 -m pytest plugins/dev-team/tests tests/repo tests/agents tests/commands \
-    tests/docs tests/knowledge tests/stack_aware tests/skills tests/scripts tests/hooks \
-    --ignore=tests/scripts/test_csharp_stryker_net_wrapper.py \
-    --ignore=tests/scripts/test_csharp_stryker_net_status_loop.py \
+  _pytest_targets || return 1
+  IMPACT_NARROWED=0
+  [ "$IMPACT_SELECT" = "1" ] && _impact_select_targets
+  python3 -m pytest "${PYTEST_TARGETS[@]}" \
     ${parallel[@]+"${parallel[@]}"}
   local rc=$?
   # Record ONLY on green (#2002): a red run must never poison the cache into
   # skipping the very failure it just found.
-  if [ "$rc" -eq 0 ] && [ "${CI_LOCAL_NO_TREE_CACHE:-0}" != "1" ]; then
+  # A passing shard or impact-selected subset says nothing about the rest of
+  # the suite, so neither records.
+  if [ "$rc" -eq 0 ] && [ "${CI_LOCAL_NO_TREE_CACHE:-0}" != "1" ] && [ -z "${CI_LOCAL_SHARD:-}" ] \
+    && [ "$IMPACT_NARROWED" != "1" ]; then
     python3 scripts/ci_tree_cache.py record chk_hook_units >/dev/null 2>&1 || true
   fi
   return "$rc"
@@ -681,13 +969,23 @@ chk_coverage_report() {
     printf '%s∼ skipped (pytest-cov not installed — see requirements-dev.txt)%s\n' "$yellow" "$reset"
     return 0
   fi
-  python3 -m pytest plugins/dev-team/tests tests/repo tests/agents tests/commands \
-    tests/docs tests/knowledge tests/stack_aware tests/skills tests/scripts tests/hooks \
-    --ignore=tests/scripts/test_csharp_stryker_net_wrapper.py \
-    --ignore=tests/scripts/test_csharp_stryker_net_status_loop.py \
+  _pytest_targets || return 1
+  python3 -m pytest "${PYTEST_TARGETS[@]}" \
     --cov=plugins/dev-team/hooks --cov=scripts --cov-report=term -q \
     || printf '%s∼ coverage-instrumented run reported test failures — informational only, not gating%s\n' "$yellow" "$reset"
   return 0
+}
+
+# Builds the impact map (.cache/impact-map.json) that --impact-select reads, over
+# the same targets chk_hook_units runs. The impact-map workflow calls this on
+# main, so the map and the gate cannot disagree about which tests exist.
+chk_impact_map() {
+  local line ignores=()
+  while IFS= read -r line; do ignores+=("$line"); done <<EOT
+$(_pytest_exclude_flags --ignore)
+EOT
+  python3 scripts/impact_tests.py build --out .cache/impact-map.json -- \
+    "${PYTEST_DIRS[@]}" "${ignores[@]}" -n auto --dist loadgroup
 }
 
 # Ordered list of "label::function". Order defines both the replay order and the
@@ -702,7 +1000,9 @@ CHECKS=(
   "red-team harness scope enforcement (scope_enforcement_test.py)::chk_harness_scope"
   "rules-vs-prompts audit (audit-rules-vs-prompts.sh)::chk_rules_vs_prompts"
   "prefer-Python-over-bash audit (check-python-only.py)::chk_python_only"
+  "test-shape gate: no new prose-pin or trivial-assert tests (test_audit.py --gate)::chk_test_shape"
   "eval corpus integrity (eval_grade.py --check-corpus)::chk_eval_corpus"
+  "lens-validation corpus minimums (eval_fixture_coverage.py --lens-validation)::chk_lens_validation"
   "OE scoring staleness (advisory; oe_scoring_staleness.py)::chk_oe_staleness"
   "citation drift lint (citation_lint.py, advisory)::chk_citation_lint"
   "markdown reference integrity (check_md_references.py)::chk_md_references"
@@ -725,6 +1025,7 @@ CHECKS=(
   # adding an entry: an always-run check that no CI job names is a gate only
   # a correctly-configured contributor machine enforces.
   "eslint::chk_eslint"
+  "ESLint template tests under ESLint 9 and 10 (node --test)::chk_eslint_templates"
   "ruff check (Python lint)::chk_ruff"
   "shipped Python 3.10 floor (compile + import + test slice on a real 3.10)::chk_python_floor"
   "plugin hook + script unit tests (pytest plugins/dev-team/tests)::chk_hook_units"
@@ -738,6 +1039,7 @@ CHECKS=(
 # for an informational report most invocations don't need. Run it on demand:
 # `bash scripts/ci-local.sh --only=chk_coverage_report`.
 OPTIONAL_CHECKS=(
+  "impact map build (impact_tests.py build; .cache/impact-map.json)::chk_impact_map"
   "coverage report (informational; pytest --cov)::chk_coverage_report"
   "Python ceiling (full suite on a real $PYTHON_CEILING)::chk_python_ceiling"
 )

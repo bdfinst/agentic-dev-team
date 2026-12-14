@@ -1,18 +1,6 @@
 ---
 name: setup
-description: >-
-  Provision a repo for the dev-team plugin end to end — install the plugin's
-  own prerequisites (jq, python3, per-language mutation tooling — Stryker,
-  pitest, Stryker.NET), then generate dev-team-specific project
-  configuration — project-level CLAUDE.md, the PostToolUse formatting hook,
-  language-specific agent template activation, and a generated `/pr`
-  command — from the stack signal `/dev-team:project-init` establishes. This
-  is NOT where toolchain detection/installation itself lives (that's
-  `/project-init`); `/setup` only consumes it. Use this when onboarding a
-  new project to the dev-team plugin, when the mutation gate reports a
-  missing tool, or when the user says "setup", "bootstrap", "configure this
-  project for dev-team", "install required tools for the dev-team plugin",
-  or "activate agent templates".
+description: "Provision a repo for the dev-team plugin: install prerequisites, generate project CLAUDE.md, hook, agent templates, /pr command. Use when: \"setup\", \"bootstrap\", \"install required tools for the dev-team plugin\"."
 argument-hint: "[--yes] [--dry-run] [--autocompact-pct N] [--no-autocompact]"
 user-invocable: true
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash
@@ -693,53 +681,34 @@ required for mutmut. Install it from <https://www.python.org> and re-run
 **Check if mutmut is already installed:**
 
 ```bash
-mutmut version 2>/dev/null || python3 -m mutmut version 2>/dev/null
+mutmut --version 2>/dev/null || python3 -m mutmut --version 2>/dev/null
 ```
 
-Use the `version` **subcommand**, not `--version`. mutmut 2.x — the range this
-step pins — has no `--version` flag and exits 2 on it, so a `--version` probe
-reports "not installed" for a perfectly good install and this step reinstalls
-on every run.
+A version below 3.9 counts as not installed. mutmut 3 loads its configuration
+before it reads arguments, so in a project with no `src/` or `lib/` and no
+mutmut configuration this probe fails: check `uv tool list` before reinstalling.
 
 **If not installed, install it — isolated, never `--user` or system-wide** (that
 puts mutmut in a location whose `PATH` presence depends on shell config, the
-silent-failure trap this step exists to avoid). **Pin `mutmut<3`** — mutmut 3.x
-ships an incompatible config/CLI contract (`source_paths` in a `[mutmut]`
-setup.cfg section, no `--paths-to-mutate` flag) that the shipped adapter
-(`hooks/mutation_adapters/mutmut.py`) does not speak.
-
-**Prefer `uv`, because `pip` cannot build this pin on a current toolchain.**
-mutmut 2.x depends on `glob2` 0.7, whose `setup.py` uses `install_layout` and
-fails against setuptools >= 60 with `AttributeError: install_layout`, ending in
-`Could not build wheels for mutmut, glob2`. That is not an edge case — it is
-every machine with a modern setuptools. uv supplies a compatible setuptools
-inside its own build isolation and succeeds where pip cannot:
+silent-failure trap this step exists to avoid):
 
 ```bash
-uv tool install "mutmut<3"
+uv tool install "mutmut>=3.9"    # --force replaces a 2.x tool install
 ```
 
-uv installs the console script into an isolated environment and puts `mutmut`
-on `PATH`, which is exactly what the adapter looks for: `_mutmut_argv()` in
-`hooks/mutation_adapters/mutmut.py` resolves `shutil.which("mutmut")` first and
-only falls back to `python3 -m mutmut`.
+mutmut runs pytest in its own process. If the project declares dev dependencies
+in `pyproject.toml`, add `mutmut>=3.9` there and install through the project's
+own dev-dependency flow instead, so the tests' imports resolve. Without `uv`,
+use `python3 -m pip install "mutmut>=3.9"` inside an activated virtualenv.
 
-If `uv` is unavailable, fall back to pip **inside an activated virtualenv**
-(never `--user`), accepting that it only succeeds on setuptools < 60:
-
-```bash
-python3 -m pip install "mutmut<3"
-```
-
-If the project declares dev dependencies in `pyproject.toml`
-(`[project.optional-dependencies]` / `[tool.poetry.group.dev.dependencies]`),
-prefer adding `mutmut<3` there and installing via the project's existing
-dev-dependency flow instead of a bare `pip install`.
+**Configure:** see
+[`python-mutmut.md` → Configure](../mutation-testing/references/languages/python-mutmut.md#configure),
+and add `mutants/` to `.gitignore`.
 
 **Verify:**
 
 ```bash
-mutmut version 2>/dev/null || python3 -m mutmut version
+mutmut --version 2>/dev/null || python3 -m mutmut --version
 ```
 
 ---
@@ -764,6 +733,34 @@ Based on detected stack, select applicable templates from `templates/agents/`:
 Present the list to the user and ask for confirmation before scaffolding.
 **Under `--yes`, activate the selected templates without prompting** and list
 them in the Step 12 report.
+
+### 7b. Scaffold the dev-team lint config (JavaScript/TypeScript only)
+
+Run only when Step 5 recorded a JavaScript or TypeScript stack in
+`.claude/project-stack.json` (`javascript`, `typescript`, or `node`). Otherwise
+skip the step silently. The script decides whether the project qualifies: it
+needs `package.json`, JavaScript or TypeScript source files, ESLint 9 or 10
+installed in `node_modules`, and a flat `eslint.config.*` in the project root.
+When any is missing it writes nothing and prints one reason and one action.
+Run it from the repository root: in a subdirectory of a repository it writes
+nothing, because the post-edit hook looks for the config at the repository root.
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold_lint_config.py" --project "$PWD"
+```
+
+The script writes `eslint.devteam.config.js` beside your `eslint.config.*`
+and never edits `eslint.config.js` or `tsconfig.json`. It never overwrites an
+existing file, so a re-run is safe and needs no confirmation, also under
+`--yes`. Under `--dry-run`, skip the script and report
+`Lint config: would run scaffold_lint_config.py`.
+
+Print the script's output. It lists the files written, the files skipped
+because they exist, the mode (typed rules expected, or untyped with the
+reason; untyped mode also lists the array mutations it cannot report), and the next steps: import the config first
+in your own `eslint.config.js`, and optionally set `DEVTEAM_POST_LINT=1` in the
+project's `.claude/settings.json`. The config does nothing until it is wired.
+Do not set `DEVTEAM_POST_LINT` for the user.
 
 ### 8. Generate project-level CLAUDE.md
 
@@ -976,7 +973,7 @@ memory/
 reports/
 metrics/
 plans/
-.pr-review-passed" >> .gitignore
+.pr-review-*" >> .gitignore
   echo "gitignore-updated"
 else
   echo "gitignore-already-covered"
@@ -1092,6 +1089,10 @@ Repowise's own install/decline state for that run.
 - `.claude/settings.json` — PostToolUse formatting hook (prettier + eslint); `env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` (Step 9b)
 - `.gitignore` — dev-team runtime artifacts (.claude/memory/, .claude/metrics/, .claude/plans/, .dev-team-reports/, memory/, reports/, metrics/, plans/, .pr-review-passed)   [downstream only; omit if already covered] plus `.mcp.json` machine-specific-path hygiene (#1376, #1416)   [runs in-repo too, via project-init's Repowise standing check; omit if already covered]
 - Activated templates: ts-enforcer, esm-enforcer, react-testing
+- `eslint.devteam.config.js` — dev-team lint rules, inert until imported (Step 7b)   [JS/TS only; omit when skipped]
+
+Add one `Lint config:` line from Step 7b: `written`, `kept (exists)`, or
+`skipped — <reason from the script>`. Omit it for a non-JS/TS stack.
 
 ### Recommendations
 - Add `"type": "module"` to package.json

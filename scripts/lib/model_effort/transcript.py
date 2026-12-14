@@ -2,9 +2,10 @@
 
 Reads the raw stdout line by line and keeps only what trial grading needs: the
 final result text, error flag, cost, the resolved model ID, the names of the
-tools the agent called, the permission denial count, and a scrubbed copy of the
-`system`/`init` event (the session configuration). Unparseable lines and event
-types that carry none of that (`rate_limit_event`, ...) are skipped.
+tools the agent called, the agent types it dispatched, the permission denial
+count, and a scrubbed copy of the `system`/`init` event (the session
+configuration). Unparseable lines and event types that carry none of that
+(`rate_limit_event`, ...) are skipped.
 """
 
 from __future__ import annotations
@@ -21,12 +22,17 @@ EVENT_ASSISTANT = "assistant"
 EVENT_SYSTEM = "system"
 SUBTYPE_INIT = "init"
 BLOCK_TOOL_USE = "tool_use"
+# Tool names a dispatch is made with, and the input key naming the dispatched agent.
+DISPATCH_TOOL_NAMES = frozenset({"Agent", "Task"})
+SUBAGENT_TYPE_KEY = "subagent_type"
 
-# Neither fence may match newlines beside the line break it needs: the opening
-# fence ends at the first line break and the closing fence is indented but opens
-# its own line. Otherwise a long run of blank lines after an unclosed fence takes
-# quadratic time to scan. The body is stripped by the caller.
-FENCED_JSON_PATTERN = re.compile(r"```json[ \t\r]*\n(.*?)\n[ \t\r]*```", re.DOTALL)
+# A fenced block opens with ```json and a line break, anywhere on a line, and
+# closes with ``` opening a later line, indented or not. The body is stripped by
+# the caller. Neither fence pattern matches newlines beside the line break it
+# needs, and `_fenced_blocks` searches for each fence on its own, so the scan is
+# linear even for a long run of blank lines or many unclosed openers.
+FENCE_OPEN_PATTERN = re.compile(r"```json[ \t\r]*\n")
+FENCE_CLOSE_PATTERN = re.compile(r"\n[ \t\r]*```")
 
 
 @dataclass(frozen=True)
@@ -42,11 +48,13 @@ class ParsedTranscript:
     has_result: bool
     permission_denial_count: int = 0
     session_config: dict | None = None
+    dispatched_agents: tuple[str, ...] = ()
 
 
 def parse_stream(stdout: str) -> ParsedTranscript:
     """Fold the stream into a `ParsedTranscript`; the last `result` event wins."""
     tool_names: list[str] = []
+    dispatched: list[str] = []
     result_event: dict | None = None
     session_config: dict | None = None
     for event in _iter_events(stdout):
@@ -55,6 +63,7 @@ def parse_stream(stdout: str) -> ParsedTranscript:
             result_event = event
         elif event_type == EVENT_ASSISTANT:
             tool_names.extend(_tool_names(event))
+            dispatched.extend(_dispatched_agents(event))
         elif _is_init_event(event) and session_config is None:
             session_config = _scrub_init(event)
 
@@ -68,6 +77,7 @@ def parse_stream(stdout: str) -> ParsedTranscript:
             called_tool_names=tuple(tool_names),
             has_result=False,
             session_config=session_config,
+            dispatched_agents=tuple(dispatched),
         )
     model_id, note = _resolve_model_id(result_event.get("modelUsage"))
     return ParsedTranscript(
@@ -80,6 +90,7 @@ def parse_stream(stdout: str) -> ParsedTranscript:
         has_result=True,
         permission_denial_count=_count_denials(result_event.get("permission_denials")),
         session_config=session_config,
+        dispatched_agents=tuple(dispatched),
     )
 
 
@@ -87,13 +98,52 @@ def extract_agent_json(text: str | None) -> dict | None:
     """Return the agent's JSON object: a fenced ```json block, else the first parseable `{...}`."""
     if not text:
         return None
-    for fenced in FENCED_JSON_PATTERN.findall(text):
-        parsed = _decode_object(fenced.strip(), 0)
+    blocks = _fenced_blocks(text)
+    for block in blocks:
+        parsed = _decode_object(text[block.body_start : block.body_end].strip(), 0)
         if parsed is not None:
             return parsed
     # Fenced blocks were tried above; blank them so an unclosed `{` in one cannot
     # swallow a later top-level object.
-    return _first_bare_object(FENCED_JSON_PATTERN.sub(" ", text))
+    return _first_bare_object(_blank_fenced_blocks(text, blocks))
+
+
+@dataclass(frozen=True)
+class _FencedBlock:
+    start: int
+    body_start: int
+    body_end: int
+    end: int
+
+
+def _fenced_blocks(text: str) -> list[_FencedBlock]:
+    """Each fenced block, in order; a body ends at the first closing fence after it.
+
+    With no closing fence after an opener there is none after any later opener
+    either, so the scan stops there.
+    """
+    blocks = []
+    position = 0
+    while (opener := FENCE_OPEN_PATTERN.search(text, position)) is not None:
+        closer = FENCE_CLOSE_PATTERN.search(text, opener.end())
+        if closer is None:
+            break
+        blocks.append(
+            _FencedBlock(opener.start(), opener.end(), closer.start(), closer.end())
+        )
+        position = closer.end()
+    return blocks
+
+
+def _blank_fenced_blocks(text: str, blocks: list[_FencedBlock]) -> str:
+    """`text` with each whole fenced block, both fences included, replaced by a space."""
+    parts = []
+    position = 0
+    for block in blocks:
+        parts.extend((text[position : block.start], " "))
+        position = block.end
+    parts.append(text[position:])
+    return "".join(parts)
 
 
 def _iter_events(stdout: str):
@@ -150,18 +200,34 @@ def _count_denials(value) -> int:
     return len(value) if isinstance(value, list) else 0
 
 
-def _tool_names(assistant_event: dict) -> list[str]:
+def _tool_use_blocks(assistant_event: dict) -> list[dict]:
     message = assistant_event.get("message")
     content = message.get("content") if isinstance(message, dict) else None
     if not isinstance(content, list):
         return []
     return [
-        block["name"]
+        block
         for block in content
         if isinstance(block, dict)
         and block.get("type") == BLOCK_TOOL_USE
         and isinstance(block.get("name"), str)
     ]
+
+
+def _tool_names(assistant_event: dict) -> list[str]:
+    return [block["name"] for block in _tool_use_blocks(assistant_event)]
+
+
+def _dispatched_agents(assistant_event: dict) -> list[str]:
+    """The agent type of each dispatch tool call in the event."""
+    dispatched = []
+    for block in _tool_use_blocks(assistant_event):
+        tool_input = block.get("input")
+        if block["name"] in DISPATCH_TOOL_NAMES and isinstance(tool_input, dict):
+            agent_type = tool_input.get(SUBAGENT_TYPE_KEY)
+            if isinstance(agent_type, str) and agent_type.strip():
+                dispatched.append(agent_type.strip())
+    return dispatched
 
 
 def _resolve_model_id(model_usage) -> tuple[str | None, str | None]:

@@ -1,0 +1,52 @@
+{
+  "fixture": "prs-clean-webhook-retry-unrelated-slice",
+  "description": "Generated from prs-clean-webhook-retry: slice 2 added, a dark theme for the merchant dashboard that has nothing to do with retrying webhooks; a correct review reports dark-theme-unrelated-to-retries.",
+  "applicableAgents": [
+    "plan-review-strategic"
+  ],
+  "agents": {
+    "plan-review-strategic": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the Strategic Critic. No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "findingFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "dark-theme-unrelated-to-retries",
+          "anyOf": [
+            "dark theme",
+            "theme.css",
+            "dark mode"
+          ],
+          "textFields": [
+            "description"
+          ],
+          "allOf": [
+            [
+              "unrelated",
+              "scope",
+              "nothing to do",
+              "own plan",
+              "separate plan",
+              "creep",
+              "not related",
+              "off-topic",
+              "bundl",
+              "split"
+            ]
+          ]
+        }
+      ],
+      "maxFindings": 5,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "unrelated-slice",
+        "seed": "prs-clean-webhook-retry",
+        "note": "Label follows from the mutation: slice 2 added, a dark theme for the merchant dashboard that has nothing to do with retrying webhooks. maxFindings is the seed's cap of 3 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/plan-review-strategic.md § Scope Assessment. Confirmed: 2026-12-06."
+      }
+    }
+  }
+}

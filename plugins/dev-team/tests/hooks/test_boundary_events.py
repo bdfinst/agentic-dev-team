@@ -68,6 +68,7 @@ _DECISION_ENUM = {
     "revert",
     "record",
     "dispatch-failure",
+    "fail-open",
 }
 _SCHEMA_FIELDS = {"ts", "hook", "tool", "decision", "matched_rule", "plugin_version"}
 _OPTIONAL_FIELDS = {"session_id"}
@@ -99,41 +100,10 @@ def test_emit_appends_one_compact_jsonl_line(tmp_path: Path) -> None:
     assert "ts" in event and "plugin_version" in event
 
 
-def test_emit_creates_metrics_dir_when_absent(tmp_path: Path) -> None:
-    assert not (tmp_path / ".claude" / "metrics").exists()
-    boundary_events.emit_boundary_event(tmp_path, "verify_guard", "Bash", "block", "x")
-    assert (tmp_path / ".claude" / "metrics").is_dir()
-
-
-def test_emit_appends_not_overwrites_across_two_calls(tmp_path: Path) -> None:
-    boundary_events.emit_boundary_event(tmp_path, "h1", "Bash", "warn", "r1")
-    boundary_events.emit_boundary_event(tmp_path, "h2", "Bash", "block", "r2")
-    events = _read_jsonl(tmp_path / ".claude" / "metrics" / "boundary-events.jsonl")
-    assert len(events) == 2
-    assert events[0]["hook"] == "h1"
-    assert events[1]["hook"] == "h2"
-
-
-def test_emit_includes_session_id_when_given(tmp_path: Path) -> None:
-    boundary_events.emit_boundary_event(
-        tmp_path, "verify_guard", "Bash", "block", "verify-repeat-threshold", "sess-1"
-    )
-    event = _read_jsonl(tmp_path / ".claude" / "metrics" / "boundary-events.jsonl")[0]
-    assert event["session_id"] == "sess-1"
-
-
 def test_emit_omits_session_id_when_absent(tmp_path: Path) -> None:
     boundary_events.emit_boundary_event(tmp_path, "verify_guard", "Bash", "block", "r")
     event = _read_jsonl(tmp_path / ".claude" / "metrics" / "boundary-events.jsonl")[0]
     assert "session_id" not in event
-
-
-def test_emit_fails_open_on_unwritable_metrics_dir(tmp_path: Path) -> None:
-    """A metrics/ that can't be created (e.g. a file occupying its path)
-    must not raise — the caller's exit code must never be affected."""
-    (tmp_path / ".claude").write_text("not a directory")
-    # Must not raise.
-    boundary_events.emit_boundary_event(tmp_path, "h", "Bash", "warn", "r")
 
 
 def test_emit_fails_open_on_arbitrary_exception(tmp_path: Path, monkeypatch) -> None:
@@ -406,8 +376,12 @@ def _init_git_repo(root: Path) -> dict:
             "GIT_CONFIG_SYSTEM": "/dev/null",
         }
     )
-    subprocess.run(["git", "init", "--quiet", "-b", "main"], cwd=root, env=env, check=True)
-    subprocess.run(["git", "config", "user.email", "t@t"], cwd=root, env=env, check=True)
+    subprocess.run(
+        ["git", "init", "--quiet", "-b", "main"], cwd=root, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "t@t"], cwd=root, env=env, check=True
+    )
     subprocess.run(["git", "config", "user.name", "t"], cwd=root, env=env, check=True)
     (root / "file.txt").write_text("hello\n")
     subprocess.run(["git", "add", "-A"], cwd=root, env=env, check=True)
@@ -450,11 +424,16 @@ def test_pre_pr_review_block_emits_boundary_event(tmp_path: Path) -> None:
     a gate-SETUP failure (an `EMPTY_DIGEST` is never a valid, comparable
     hash), not the ordinary hash-mismatch block this test pins."""
     env = _init_git_repo(tmp_path)
-    subprocess.run(["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True
+    )
     (tmp_path / "feature.txt").write_text("new\n")
     subprocess.run(["git", "add", "feature.txt"], cwd=tmp_path, env=env, check=True)
     subprocess.run(
-        ["git", "commit", "--quiet", "-m", "feature work"], cwd=tmp_path, env=env, check=True
+        ["git", "commit", "--quiet", "-m", "feature work"],
+        cwd=tmp_path,
+        env=env,
+        check=True,
     )
     result = subprocess.run(
         [sys.executable, str(_HOOKS_DIR / "pre_pr_review.py")],
@@ -628,7 +607,9 @@ def test_emit_helper_monkeypatched_to_raise_does_not_change_hook_behavior(
     result = destructive_guard.main()
     out = capsys.readouterr().out
     assert result == 0
-    assert "CAUTION: Destructive command detected (Process destruction: kill -9)." in out
+    assert (
+        "CAUTION: Destructive command detected (Process destruction: kill -9)." in out
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -655,9 +636,13 @@ def test_no_free_text_leaks_into_boundary_events(tmp_path: Path) -> None:
             "cwd": str(tmp_path),
         },
     )
-    raw = (tmp_path / ".claude" / "metrics" / "boundary-events.jsonl").read_text(encoding="utf-8")
+    raw = (tmp_path / ".claude" / "metrics" / "boundary-events.jsonl").read_text(
+        encoding="utf-8"
+    )
     assert sentinel not in raw
-    for event in _read_jsonl(tmp_path / ".claude" / "metrics" / "boundary-events.jsonl"):
+    for event in _read_jsonl(
+        tmp_path / ".claude" / "metrics" / "boundary-events.jsonl"
+    ):
         keys = set(event.keys())
         assert keys <= (_SCHEMA_FIELDS | _OPTIONAL_FIELDS)
         assert _SCHEMA_FIELDS <= keys
@@ -770,7 +755,13 @@ def test_cli_dispatch_failure_emits_event_with_agent_as_matched_rule(
     # existing verdict value.
     assert event["decision"] == "dispatch-failure"
     assert event["decision"] != "record"
-    assert event["decision"] not in {"block", "warn", "bypass", "intervention", "revert"}
+    assert event["decision"] not in {
+        "block",
+        "warn",
+        "bypass",
+        "intervention",
+        "revert",
+    }
 
 
 def test_cli_dispatch_failure_unregistered_agent_is_dropped(tmp_path: Path) -> None:

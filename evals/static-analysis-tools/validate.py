@@ -13,6 +13,7 @@ Requires: jsonschema, referencing (both ship together with `pip install jsonsche
 Usage:
     python3 evals/static-analysis-tools/validate.py
 """
+
 from __future__ import annotations
 
 import json
@@ -78,7 +79,9 @@ def kebab(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
 
 
-def build_rule_id(driver_name: str, raw_rule_id: str, tier_override: str | None = None) -> str:
+def build_rule_id(
+    driver_name: str, raw_rule_id: str, tier_override: str | None = None
+) -> str:
     """Apply the rule-id prefix rules from references/sarif-parser.md."""
     # The driver name is kebab-cased, not merely lower-cased: it becomes the
     # first schema segment, and a driver reporting itself as "ox lint" or
@@ -118,7 +121,9 @@ def trivy_tier_for_rule(raw_rule_id: str) -> str:
     return "iac"
 
 
-def parse_result(driver_name: str, result: dict[str, Any], rules: list[dict[str, Any]]) -> dict[str, Any] | None:
+def parse_result(
+    driver_name: str, result: dict[str, Any], rules: list[dict[str, Any]]
+) -> dict[str, Any] | None:
     """Map a single SARIF result to a unified finding dict. Returns None for
     results that are missing required SARIF fields (logged by caller)."""
     raw_rule_id = result.get("ruleId")
@@ -174,7 +179,11 @@ def parse_result(driver_name: str, result: dict[str, Any], rules: list[dict[str,
 
     # CWE / OWASP — from rule properties, looked up by ruleIndex if present
     rule_index = result.get("ruleIndex")
-    rule_obj = rules[rule_index] if (rule_index is not None and 0 <= rule_index < len(rules)) else None
+    rule_obj = (
+        rules[rule_index]
+        if (rule_index is not None and 0 <= rule_index < len(rules))
+        else None
+    )
     if rule_obj:
         props = rule_obj.get("properties") or {}
         if "cwe" in props:
@@ -185,10 +194,15 @@ def parse_result(driver_name: str, result: dict[str, Any], rules: list[dict[str,
                     cwe_str = f"CWE-{cwe_str}"
                 unified["cwe"] = [cwe_str.upper()]
             elif isinstance(cwe_raw, list):
-                unified["cwe"] = [str(c).upper() if str(c).upper().startswith("CWE-") else f"CWE-{c}" for c in cwe_raw]
+                unified["cwe"] = [
+                    str(c).upper() if str(c).upper().startswith("CWE-") else f"CWE-{c}"
+                    for c in cwe_raw
+                ]
         if "owasp" in props:
             owasp_raw = props["owasp"]
-            unified["owasp"] = [owasp_raw] if isinstance(owasp_raw, str) else list(owasp_raw)
+            unified["owasp"] = (
+                [owasp_raw] if isinstance(owasp_raw, str) else list(owasp_raw)
+            )
 
     exploit = (result.get("properties") or {}).get("exploitability")
     if exploit:
@@ -227,15 +241,20 @@ def load_schema_registry() -> tuple[dict[str, Any], Any]:
 INSTALL_HINT_PATTERN = re.compile(
     r"^`?(?P<tool>[a-z0-9-]+)`?\s+—\s+(?P<tier>[^.]+)\.\s+install:\s+(?P<cmd>\S.*)$"
 )
-TOOL_CONFIGS_PATH = REPO / "plugins/dev-team/skills/static-analysis-integration/references/tool-configs.md"
+TOOL_CONFIGS_PATH = (
+    REPO
+    / "plugins/dev-team/skills/static-analysis-integration/references/tool-configs.md"
+)
 
 
 def check_install_hints() -> int:
     """Assert every Tier-1 tool has an install-hint line in the canonical shape:
-        <tool> — <capability tier>. install: <pkg-mgr> install <name>
+    <tool> — <capability tier>. install: <pkg-mgr> install <name>
     """
     if not TOOL_CONFIGS_PATH.exists():
-        print(f"[FAIL] install-hint check: tool-configs.md missing at {TOOL_CONFIGS_PATH}")
+        print(
+            f"[FAIL] install-hint check: tool-configs.md missing at {TOOL_CONFIGS_PATH}"
+        )
         return 1
 
     text = TOOL_CONFIGS_PATH.read_text()
@@ -282,7 +301,9 @@ def run() -> int:
         mock_sarif = fixture_dir / "mock.sarif"
         expected_file = fixture_dir / "expected-findings.json"
         if not mock_sarif.exists() or not expected_file.exists():
-            print(f"[SKIP] {tool}: incomplete fixture (need mock.sarif + expected-findings.json)")
+            print(
+                f"[SKIP] {tool}: incomplete fixture (need mock.sarif + expected-findings.json)"
+            )
             continue
 
         with mock_sarif.open() as f:
@@ -305,7 +326,9 @@ def run() -> int:
                 schema_errors.append((i, errs))
         if schema_errors:
             fail += 1
-            print(f"[FAIL] {tool}: {len(schema_errors)} finding(s) violate unified-finding-v1 schema")
+            print(
+                f"[FAIL] {tool}: {len(schema_errors)} finding(s) violate unified-finding-v1 schema"
+            )
             for i, errs in schema_errors[:3]:
                 for e in errs[:2]:
                     print(f"   finding[{i}]: {e.message} @ {list(e.absolute_path)}")

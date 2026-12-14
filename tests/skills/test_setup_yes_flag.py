@@ -101,19 +101,20 @@ def _yes_semantics_conservative_concise_preference_bullet() -> str:
 
 
 def test_setup_argument_hint_lists_yes_and_dry_run():
-    assert grep(r'^argument-hint:.*--yes.*--dry-run', _setup())
+    assert grep(r"^argument-hint:.*--yes.*--dry-run", _setup())
 
 
 def test_project_init_argument_hint_lists_yes():
-    assert grep(r'^argument-hint:.*--yes', _project_init())
+    assert grep(r"^argument-hint:.*--yes", _project_init())
 
 
 # --- /setup: affirmative + conservative gates --------------------------------
 
 
-def test_setup_passes_yes_through_to_project_init():
+def test_setup_passes_yes_through_to_an_existing_project_init_skill():
     body = collapsed(_setup())
     assert "/dev-team:project-init --yes" in body
+    assert PROJECT_INIT.is_file()
 
 
 def test_setup_never_overwrites_existing_claude_md_under_yes():
@@ -158,7 +159,9 @@ def test_project_init_yes_auto_confirms_plan_and_keyless_pair():
     body = collapsed(_project_init())
     plan_bullet = collapsed(_project_init_affirmative_three_column_plan_bullet())
     assert grep(r"three-column plan.*proceed|print the\s*plan and proceed", plan_bullet)
-    assert grep(r"keyless[- ]pair prompt as yes|keyless pair \(CodeGraph \+ Repowise\)", body)
+    assert grep(
+        r"keyless[- ]pair prompt as yes|keyless pair \(CodeGraph \+ Repowise\)", body
+    )
 
 
 def test_project_init_yes_skips_graphify_without_durable_decline():

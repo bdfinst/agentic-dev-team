@@ -55,9 +55,11 @@ Stdlib-only. See docs/python-hook-contract.md.
 from __future__ import annotations
 
 import argparse
+import ast
+import importlib.util
 import json
 import re
-import subprocess
+import shlex
 import sys
 from pathlib import Path
 
@@ -97,7 +99,11 @@ _IGNORED_SCRIPT_NAMES = frozenset({"__init__.py", "__pycache__"})
 #: skill's own `SKILL.md` and every `references/**/*.md` under it are always
 #: part of the doc set; `extra` is for docs that live outside the skill dir.
 _DOCUMENTED_SCRIPT_SKILLS = (
-    ("mutation-testing", ("agents/mutation-kill.md",), "mutation-kill-scripts-documented"),
+    (
+        "mutation-testing",
+        ("agents/mutation-kill.md",),
+        "mutation-kill-scripts-documented",
+    ),
     ("code-review", (), "code-review-scripts-documented"),
 )
 
@@ -278,9 +284,9 @@ def check_eval_calibration_blocks(changed_files=None) -> list[dict]:
                         f"expectation for {target!r} declares a min/max tolerance "
                         "window but carries no `_calibration` block. "
                         "evals/README.md requires one on every new fixture with "
-                        "bounds: {\"source\": \"measured\"|\"estimated-by-analogy\", "
+                        'bounds: {"source": "measured"|"estimated-by-analogy", '
                         '"note": "<one-line rationale>"}. Without it, a later '
-                        "\"tidy up the ranges\" pass can silently widen a bound that "
+                        '"tidy up the ranges" pass can silently widen a bound that '
                         "was tuned against this fixture's own measured behavior."
                     ),
                 }
@@ -342,7 +348,13 @@ def check_must_not_mention_terms_appear_in_fixture(changed_files=None) -> list[d
             # one --check-corpus already warns about). Nothing to prove here.
             continue
         for target, entry in _expectation_entries(spec):
-            for term in entry.get("mustNotMention") or []:
+            terms = []
+            for entry_term in entry.get("mustNotMention") or []:
+                # A list entry is a set of alternatives; each must earn its place.
+                terms.extend(
+                    entry_term if isinstance(entry_term, list) else [entry_term]
+                )
+            for term in terms:
                 if not isinstance(term, str) or not term.strip():
                     continue
                 if term.lower() in fixture_text:
@@ -588,6 +600,12 @@ _TRANSCRIPT_PARSING_ALLOWLIST = {
         "deleted; the identifiers remain in this file's module docstring "
         "(Privacy boundary section) describing which fields it reads"
     ),
+    "plugins/dev-team/scripts/tier_report.py": (
+        "sums the usage totals (input/output/cache token counts) of "
+        "cost-metering.jsonl rows that cost_meter already wrote; it reads "
+        "the cost log, never a transcript record, and touches no "
+        "isSidechain/attributionAgent field"
+    ),
     "plugins/dev-team/hooks/subagent_completion_guard.py": (
         "reads only message.stop_reason and message.content off the LAST "
         "JSON row of a subagent's own transcript file -- never "
@@ -606,22 +624,29 @@ _TRANSCRIPT_PARSING_ALLOWLIST = {
         "invariant targets, not zero"
     ),
     "plugins/dev-team/hooks/review_verdict_recorder.py": (
+        "the 'attributionAgent' occurrences this check's own regex matches "
+        "are all in this file's own module docstring, recording its own "
+        "pre-implementation spike finding against 124 real "
+        "subagent transcripts (mirrors cost_meter.py's entry above: prose "
+        "documenting the harness field this hook's decisions are based on, "
+        "not a second parsing implementation). The transcript readers "
+        "themselves live in hooks/lib/subagent_transcript.py; this "
+        "file carries no parsing of the field"
+    ),
+    "plugins/dev-team/hooks/lib/subagent_transcript.py": (
         "attributionAgent is read only through session_log.records "
-        "(attribution_agent_of); the 'attributionAgent' occurrences this "
-        "check's own regex matches are all in this file's own module "
-        "docstring, recording #2166 Step 2.3's own pre-implementation spike "
-        "finding against 124 real subagent transcripts (mirrors "
-        "cost_meter.py's entry above: prose documenting the harness field "
-        "this hook's decisions are based on, not a second parsing "
-        "implementation). `agentId` is NOT one of this check's own scanned "
-        "identifiers (see _TRANSCRIPT_FIELD_RE above) and is read directly "
-        "as a plain top-level field (`_own_agent_id`'s `rec.get(\"agentId\")`) "
-        "rather than through session_log -- correcting this entry's prior, "
-        "inaccurate 'never a raw field access' claim about it (#2166 Fix "
-        "#9, correctness review). This file's own transcript reader, "
-        "`_read_transcript_records`, delegates to "
-        "session_log.records.iter_file_records (Fix #9) rather than "
-        "carrying a second whole-file reader"
+        "(attribution_agent_of); the one 'attributionAgent' occurrence this "
+        "check's own regex matches is in fallback_subagent_type's docstring, "
+        "prose naming the primary signal. `agentId` is NOT one of this "
+        "check's own scanned identifiers (see _TRANSCRIPT_FIELD_RE above) "
+        "and is read directly as a plain top-level field (`own_agent_id`'s "
+        '`rec.get("agentId")`) rather than through session_log. '
+        "`read_transcript_records` delegates to "
+        "session_log.records.iter_file_records rather than carrying a "
+        "second whole-file reader. Lifted verbatim from "
+        "hooks/review_verdict_recorder.py so the "
+        "acceptance-examination recorder reuses these helpers instead of "
+        "copying them"
     ),
     "plugins/dev-team/hooks/lib/pricing.py": (
         "reads a pre-extracted usage dict's known numeric fields "
@@ -791,7 +816,9 @@ def check_churn_report_window_key_safe_access(changed_files=None) -> list[dict]:
 # does. A dedicated staleness self-check (test_repo_invariants.py) keeps
 # this list honest against the home file it was copied from.
 
-_NORMATIVE_CONTENT_HOME_FILE = "plugins/dev-team/knowledge/internal-collaborator-doubling.md"
+_NORMATIVE_CONTENT_HOME_FILE = (
+    "plugins/dev-team/knowledge/internal-collaborator-doubling.md"
+)
 
 _NORMATIVE_CONTENT_FRAGMENTS = (
     "Out-of-process handle",
@@ -898,46 +925,36 @@ def check_ledger_filename_single_sourced(changed_files=None) -> list[dict]:
     return []
 
 
-# --- #2177: the context-ceiling hook and its report script are gone ----------
-#
-# ADR 0043 replaced the forced-handoff hook with harness autocompact and
-# deleted the hook, its report script and the docs around them. A stale
-# reference to either name is a dangling pointer to a file that no longer
-# exists. History (the changelog, superseded ADRs) legitimately keeps the
-# names; tests that assert the files stay gone must spell them out.
-
-_CEILING_REF_RE = re.compile(
-    rb"context_ceiling_(?:guard|report)|context-ceiling-validation|"
-    rb"DEV_TEAM_CONTEXT_ABS_CEILING"
+_THIRD_PARTY_TOOL_RULE_FILE = "plugins/dev-team/knowledge/third-party-tool-tests.md"
+_THIRD_PARTY_TOOL_RULE_CONSUMERS = (
+    "plugins/dev-team/agents/qa-engineer.md",
+    "plugins/dev-team/agents/software-engineer.md",
+    "plugins/dev-team/agents/test-review.md",
+    "plugins/dev-team/agents/test-smell-review.md",
 )
-_CEILING_REF_EXEMPT_PREFIXES = ("docs/adr/",)
-_CEILING_REF_EXEMPT_FILES = frozenset(
-    {
-        "plugins/dev-team/CHANGELOG.md",
-        # Tests that pin the removal, so they name what must stay absent.
-        "tests/hooks/test_autocompact_hook_registration.py",
-        "tests/scripts/test_no_ceiling_event_consumers.py",
-        "tests/repo/test_no_live_ceiling_refs.py",
-        "tests/skills/test_handoff_manual_only.py",
-    }
-)
-_CEILING_REF_MAX_BYTES = 2_000_000
 
 
-def _tracked_files() -> list[str] | None:
-    """Repo-relative tracked paths via `git ls-files`, or None when git is
-    unavailable or fails (the caller then skips rather than walking the tree)."""
-    try:
-        out = subprocess.run(
-            ["git", "ls-files", "-z"],
-            cwd=_REPO_ROOT,
-            capture_output=True,
-            check=True,
-            timeout=30,
-        ).stdout.decode("utf-8", "replace")
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return [p for p in out.split("\0") if p]
+def check_third_party_tool_rule_linked(changed_files=None) -> list[dict]:
+    """Each consumer of the third-party-tool test rule must link its single
+    source, so none restates the rule or drops it. Corpus-wide: a missing link
+    is a standing gap whether or not this changeset touched the file."""
+    findings = []
+    for rel in _THIRD_PARTY_TOOL_RULE_CONSUMERS:
+        path = _REPO_ROOT / rel
+        if not path.is_file():
+            continue
+        if "knowledge/third-party-tool-tests.md" not in _read_text(path):
+            findings.append(
+                {
+                    "invariant": "third-party-tool-rule-linked",
+                    "file": rel,
+                    "message": (
+                        f"{rel} does not link {_THIRD_PARTY_TOOL_RULE_FILE}. "
+                        "Link the single source instead of restating the rule."
+                    ),
+                }
+            )
+    return findings
 
 
 def _is_marketplace_checkout() -> bool:
@@ -947,46 +964,783 @@ def _is_marketplace_checkout() -> bool:
     return (_REPO_ROOT / ".claude-plugin" / "marketplace.json").is_file()
 
 
-def check_no_live_ceiling_refs(changed_files=None) -> list[dict]:
-    """No tracked file outside history may reference the removed context-
-    ceiling hook or report script by name (#2177, ADR 0043).
+_STDIN_GUARD_IMPORT_RE = re.compile(
+    r"^\s*(from\s+stdin_guard\s+import|import\s+stdin_guard)\b", re.MULTILINE
+)
+_BARE_STDIN_READ_RE = re.compile(r"^[^#\n]*\bsys\.stdin\.read\(\)", re.MULTILINE)
 
-    Corpus-wide by design: a dangling pointer is wrong whether or not this
-    changeset touched it, so `changed_files` is ignored. Returns [] outside
-    this repo's own checkout and when git cannot list files.
+
+def check_no_bare_stdin_read_in_shipped_scripts(changed_files=None) -> list[dict]:
+    """A shipped script outside `hooks/` must not call a bare
+    `sys.stdin.read()` unless it also uses `stdin_guard`.
+
+    A socket or terminal stdin never reaches EOF, so a bare read blocks until
+    the tool times out. `hooks/` is exempt: the harness always pipes a hook's
+    stdin. Corpus-wide by design: `changed_files` is ignored.
+    """
+    findings = []
+    self_rel = _repo_relative(Path(__file__).resolve())
+    for path in sorted(_PLUGIN_ROOT.rglob("*.py")):
+        rel = _repo_relative(path)
+        parts = path.relative_to(_PLUGIN_ROOT).parts
+        if (
+            parts[0] in ("hooks", "tests")
+            or "__pycache__" in parts
+            or path.name.startswith("test_")
+            or rel == self_rel
+        ):
+            continue
+        text = _read_text(path)
+        if _BARE_STDIN_READ_RE.search(text) and not _STDIN_GUARD_IMPORT_RE.search(text):
+            findings.append(
+                {
+                    "invariant": "no-bare-stdin-read-in-shipped-scripts",
+                    "file": rel,
+                    "message": (
+                        f"{rel} calls sys.stdin.read() without stdin_guard. A "
+                        "socket or terminal stdin never reaches EOF. Read it "
+                        "through hooks/lib/stdin_guard.read_stdin_or_exit(flag), "
+                        "naming the flag that avoids stdin."
+                    ),
+                }
+            )
+    return findings
+
+
+_SHARED_CORE_RE = re.compile(
+    r"<!-- shared-core:start -->(.*?)<!-- shared-core:end -->", re.DOTALL
+)
+_SHARED_CORE_SKILLS = ("cd-test-architecture", "system-test-design")
+
+
+def _shared_core_set(skill: str) -> set[str] | None:
+    path = _REPO_ROOT / "plugins" / "dev-team" / "skills" / skill / "SKILL.md"
+    m = _SHARED_CORE_RE.search(_read_text(path))
+    if not m:
+        return None
+    return set(re.findall(r"`(knowledge/[^`]+\.md)`", m.group(1)))
+
+
+def check_test_skill_shared_core_in_sync(changed_files=None) -> list[dict]:
+    """`cd-test-architecture` and `system-test-design` load one shared core of
+    knowledge files, delimited by `shared-core` markers in each SKILL.md. The
+    two lists must name the same files, so a rule added to one skill's core
+    cannot silently miss the other.
+
+    Corpus-wide by design: a standing structural invariant.
     """
     if not _is_marketplace_checkout():
         return []
-    tracked = _tracked_files()
-    if tracked is None:
+    sets = {s: _shared_core_set(s) for s in _SHARED_CORE_SKILLS}
+    missing_block_findings = [
+        {
+            "invariant": "test-skill-shared-core-in-sync",
+            "file": f"plugins/dev-team/skills/{skill}/SKILL.md",
+            "message": "missing or unreadable <!-- shared-core:start/end --> block.",
+        }
+        for skill, found in sets.items()
+        if found is None
+    ]
+    if missing_block_findings:
+        return missing_block_findings
+    cd_core, system_core = (sets[s] for s in _SHARED_CORE_SKILLS)
+    if cd_core != system_core:
+        return [
+            {
+                "invariant": "test-skill-shared-core-in-sync",
+                "file": "plugins/dev-team/skills/system-test-design/SKILL.md",
+                "message": (
+                    "shared-core lists of cd-test-architecture and "
+                    f"system-test-design diverge. Only in cd-test-architecture: "
+                    f"{sorted(cd_core - system_core)}; only in system-test-design: "
+                    f"{sorted(system_core - cd_core)}"
+                ),
+            }
+        ]
+    return []
+
+
+_DETECT_TAGS_SCRIPT = _PLUGIN_ROOT / "scripts" / "check_detect_tags.py"
+
+
+def _load_check_detect_tags():
+    """Return the `check_detect_tags` module, loaded by path under its own name.
+
+    `scripts/` holds modules that share names with others on `sys.path`, so it
+    is not added to the path; the file is loaded directly instead. The checker
+    extends `sys.path` while importing, so the path is restored afterwards.
+    """
+    cached = sys.modules.get("check_detect_tags")
+    if cached is not None:
+        return cached
+    spec = importlib.util.spec_from_file_location(
+        "check_detect_tags", _DETECT_TAGS_SCRIPT
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["check_detect_tags"] = module
+    path_before = list(sys.path)
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path[:] = path_before
+    return module
+
+
+def check_detect_bullets_tagged(changed_files=None) -> list[dict]:
+    """Every `## Detect` bullet in the tagged agent files carries one
+    `[MECHANICAL]` or `[JUDGMENT]` tag, and each `[MECHANICAL]` bullet names
+    the lint rule that decides it or says why none exists. The rules live in
+    `scripts/check_detect_tags.py`; this check reports its errors.
+
+    Corpus-wide by design: `changed_files` is ignored.
+    """
+    if not _is_marketplace_checkout():
+        return []
+    detect_tags = _load_check_detect_tags()
+    findings = []
+    for path in detect_tags.DEFAULT_AGENT_FILES:
+        rel = _repo_relative(Path(path))
+        _, errors = detect_tags.check_text(rel, Path(path).read_text(encoding="utf-8"))
+        findings.extend(
+            {
+                "invariant": "detect-bullets-tagged",
+                "file": rel,
+                "message": f"{rel}:{error.line} {error.reason}",
+            }
+            for error in errors
+        )
+    return findings
+
+
+_NATIVE_LINK_SKILLS = ("issues-from-plan", "issues-from-assessment")
+# endpoint -> the `-F` id field its POST must carry (`-f` would send a string).
+_NATIVE_LINK_ENDPOINTS = {
+    "/sub_issues": r"(?:^|\s)-F\s+sub_issue_id=",
+    "/dependencies/blocked_by": r"(?:^|\s)-F\s+issue_id=",
+}
+_NATIVE_LINK_POST = re.compile(r"(?:^|\s)(?:-X ?|--method[ =])POST\b")
+# An explicit `repos/<owner>/<repo>/issues/<n>` path. The cwd-filled
+# `{owner}/{repo}` form is rejected: parent and children can live in
+# different repos than the working directory.
+_NATIVE_LINK_PATH = r"repos/(?!\{owner\})[^/\s]+/(?!\{repo\})[^/\s]+/issues/[^/\s]+"
+
+
+def check_issue_creators_link_natively(changed_files=None) -> list[dict]:
+    """The issue-creating skills must link children with GitHub's native
+    sub-issue and blocked-by endpoints, not body text alone (ADR 0018):
+    `epic_auto_close.py` reads only the native links. Each endpoint needs its
+    own `gh api` command carrying the POST flag and an explicit
+    `repos/<owner>/<repo>/issues/<n>` path.
+
+    Corpus-wide by design: `changed_files` is ignored.
+    """
+    if not _is_marketplace_checkout():
         return []
     findings = []
-    self_rel = _repo_relative(Path(__file__).resolve())
-    for rel in sorted(tracked):
-        if (
-            rel == self_rel
-            or rel in _CEILING_REF_EXEMPT_FILES
-            or rel.startswith(_CEILING_REF_EXEMPT_PREFIXES)
-        ):
-            continue
-        path = _REPO_ROOT / rel
+    for name in _NATIVE_LINK_SKILLS:
+        path = _REPO_ROOT / "plugins" / "dev-team" / "skills" / name / "SKILL.md"
+        rel = _repo_relative(path)
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        # One command per `gh api` occurrence, bounded to its logical line
+        # (backslash continuations joined) so prose on a later line cannot
+        # supply the POST flag.
+        commands = [
+            segment
+            for line in text.replace("\\\n", " ").splitlines()
+            for segment in line.split("gh api")[1:]
+        ]
+        findings.extend(
+            {
+                "invariant": "issue-creators-link-natively",
+                "file": rel,
+                "message": (
+                    f"{rel} never calls the native `{endpoint}` endpoint with "
+                    "`gh api -X POST repos/<owner>/<repo>/issues/<n>"
+                    f"{endpoint}` and its `-F` id field; body-text links are invisible to "
+                    "epic_auto_close.py"
+                ),
+            }
+            for endpoint, id_field in _NATIVE_LINK_ENDPOINTS.items()
+            if not any(
+                _NATIVE_LINK_POST.search(command)
+                and re.search(id_field, command)
+                and re.search(_NATIVE_LINK_PATH + re.escape(endpoint), command)
+                for command in commands
+            )
+        )
+    return findings
+
+
+#: The session skill listing has a fixed character budget; past it, later
+#: skills appear with no description at all.
+#:
+#: How the budget was measured: in the orchestrating session's listing (the
+#: pre-fix tree), `dev-team:` skills were described alphabetically up to
+#: `freeze` and appeared with no description from `guard` on. Summing each
+#: listed entry as `len(description) + len(name) + 13` (the `dev-team:`
+#: prefix, `: ` and line break) gives 16,482 chars through `freeze` and
+#: 18,788 through `guard`. The real boundary lies in between, so the only
+#: size known to display in full is 16,482. The total below sits about 4%
+#: under that, as a margin for the other plugins that share the listing.
+SKILL_LISTING_KNOWN_DISPLAYED_CHARS = 16_482
+SKILL_DESCRIPTION_TOTAL_MAX_CHARS = 15_850
+SKILL_LISTING_ENTRY_OVERHEAD_CHARS = 13
+#: Only model-invocable skills count: a skill with
+#: `disable-model-invocation: true` is not listed.
+SKILL_DESCRIPTION_MAX_CHARS = 300
+#: `project-init` keeps a longer description: its tests pin the trigger
+#: phrases and tool names that it carries. It is counted in the total.
+SKILL_DESCRIPTION_MAX_OVERRIDES = {"project-init": 700}
+#: A description shorter than this says too little to route on.
+SKILL_DESCRIPTION_MIN_CHARS = 40
+_FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.DOTALL)
+_DESCRIPTION_RE = re.compile(r"^description:(.*?)(?=^\S|\Z)", re.DOTALL | re.MULTILINE)
+_BLOCK_SCALAR_RE = re.compile(r"\A[>|][+-]?\d*[ \t]*\r?\n")
+_TRAILING_COMMENT_RE = re.compile(r"\s+#.*\Z")
+_QUOTED_WITH_COMMENT_RE = re.compile(
+    r"""\A("(?:[^"\\]|\\.)*"|'(?:[^']|'')*')[ \t]+#[^\n]*\Z"""
+)
+
+
+#: A description cut off mid-phrase ends on a bare function word.
+_ENDS_MID_PHRASE_RE = re.compile(
+    r"\s(?:a|an|the|and|or|of|to|for|with|from|against)\.$"
+)
+
+
+def _unquote_yaml_scalar(raw: str) -> str:
+    """Decode a one-line plain, single-quoted or double-quoted YAML scalar.
+
+    Double-quoted scalars support only the `\\"` and `\\\\` escapes; any other
+    escape (`\\n`, `\\uXXXX`, ...) and any quoted scalar that spans lines
+    raise `ValueError` rather than decode wrongly.
+    """
+    if raw[:1] in ("'", '"') and ("\n" in raw or "\r" in raw):
+        raise ValueError("a multi-line quoted scalar is not supported")
+    if len(raw) >= 2 and raw[0] == raw[-1] == "'":
+        return raw[1:-1].replace("''", "'")
+    if len(raw) >= 2 and raw[0] == raw[-1] == '"':
+        body = raw[1:-1]
+        if re.search(r'\\[^"\\]', body):
+            raise ValueError('only the \\" and \\\\ escapes are supported')
+        return re.sub(r'\\(["\\])', r"\1", body)
+    return raw
+
+
+def _skill_description(text: str) -> str | None:
+    """The skill's `description`, or None when there is none.
+
+    Raises `ValueError` for a quoted form this parser does not decode.
+    """
+    fm = _FRONTMATTER_RE.match(text)
+    if not fm:
+        return None
+    d = _DESCRIPTION_RE.search(fm.group(1))
+    if not d:
+        return None
+    value = d.group(1).strip("\n").lstrip(" ")
+    block = _BLOCK_SCALAR_RE.match(value)
+    if block:
+        return re.sub(r"\s+", " ", value[block.end() :]).strip()
+    value = value.strip()
+    if value[:1] in ("'", '"'):
+        quoted = _QUOTED_WITH_COMMENT_RE.match(value)
+        return _unquote_yaml_scalar(quoted.group(1) if quoted else value)
+    # A plain scalar: drop a trailing ` # comment`, fold line breaks to spaces.
+    return re.sub(r"\s+", " ", _TRAILING_COMMENT_RE.sub("", value)).strip()
+
+
+def _is_model_invocable(text: str) -> bool:
+    fm = _FRONTMATTER_RE.match(text)
+    return not (
+        fm
+        and re.search(
+            r"^disable-model-invocation:\s*true\s*$", fm.group(1), re.MULTILINE
+        )
+    )
+
+
+def check_skill_descriptions_fit_listing_budget(changed_files=None) -> list[dict]:
+    """Each shipped skill description stays short, and the model-invocable
+    skills together stay under the listing budget. Corpus-wide:
+    `changed_files` is ignored.
+    """
+    findings = []
+    total = 0
+    for path in sorted((_PLUGIN_ROOT / "skills").glob("*/SKILL.md")):
+        text = _read_text(path)
         try:
-            if not path.is_file() or path.stat().st_size > _CEILING_REF_MAX_BYTES:
-                continue
-            data = path.read_bytes()  # bytes: tracked binaries are not UTF-8
-        except OSError:
-            continue
-        if _CEILING_REF_RE.search(data):
+            desc = _skill_description(text)
+        except ValueError as err:
             findings.append(
                 {
-                    "invariant": "no-live-ceiling-refs",
+                    "invariant": "skill-descriptions-fit-listing-budget",
+                    "file": _repo_relative(path),
+                    "message": (
+                        f"{_repo_relative(path)} description cannot be measured: "
+                        f"{err}. Use a plain, '...' or \"...\" one-line scalar, "
+                        "or a `>-` block."
+                    ),
+                }
+            )
+            continue
+        if desc is None:
+            continue
+        if _is_model_invocable(text):
+            total += (
+                len(desc) + len(path.parent.name) + SKILL_LISTING_ENTRY_OVERHEAD_CHARS
+            )
+        if len(desc) < SKILL_DESCRIPTION_MIN_CHARS or _ENDS_MID_PHRASE_RE.search(desc):
+            findings.append(
+                {
+                    "invariant": "skill-descriptions-fit-listing-budget",
+                    "file": _repo_relative(path),
+                    "message": (
+                        f"{_repo_relative(path)} description is too thin or cut "
+                        f"off mid-phrase ({len(desc)} chars; the floor is "
+                        f"{SKILL_DESCRIPTION_MIN_CHARS}). State what the skill "
+                        "does and when to use it."
+                    ),
+                }
+            )
+        cap = SKILL_DESCRIPTION_MAX_OVERRIDES.get(
+            path.parent.name, SKILL_DESCRIPTION_MAX_CHARS
+        )
+        if len(desc) > cap:
+            findings.append(
+                {
+                    "invariant": "skill-descriptions-fit-listing-budget",
+                    "file": _repo_relative(path),
+                    "message": (
+                        f"{_repo_relative(path)} description is {len(desc)} "
+                        f"chars; the cap is {cap}. Overflowing the skill listing "
+                        "hides later skills' descriptions. Move detail into the "
+                        "skill body."
+                    ),
+                }
+            )
+    if total > SKILL_DESCRIPTION_TOTAL_MAX_CHARS:
+        findings.append(
+            {
+                "invariant": "skill-descriptions-fit-listing-budget",
+                "file": "plugins/dev-team/skills",
+                "message": (
+                    f"model-invocable skill listing entries total {total} chars; "
+                    f"the budget is {SKILL_DESCRIPTION_TOTAL_MAX_CHARS} (the "
+                    f"largest size known to display in full is "
+                    f"{SKILL_LISTING_KNOWN_DISPLAYED_CHARS}). Shorten "
+                    "descriptions or set `disable-model-invocation: true` on "
+                    "user-only skills."
+                ),
+            }
+        )
+    return findings
+
+
+_DISPATCH_VERBS = (
+    r"(?:invoke|invokes|invoking|dispatch|dispatches|dispatching|delegate|delegates"
+    r"|call|calls|run|runs|launch|launches)"
+)
+
+
+_AGENT_SKILLS_RE = re.compile(
+    r"^skills:[ \t]*(?:\[(?P<inline>[^\]]*)\]|(?P<block>(?:\n[ \t]+-[^\n]*)+))",
+    re.MULTILINE,
+)
+_USER_INSTRUCTION_RE = re.compile(
+    r"\b(?:ask|asks|asking|tell|tells|telling|have|let)\s+the\s+user\s+(?:to\s+)?(?:run|invoke|use|type)\b"
+    r"|human-facing",
+    re.IGNORECASE,
+)
+
+
+def _agent_preloaded_skills(text: str) -> set[str]:
+    """Skill names in an agent's `skills:` frontmatter list (block or inline)."""
+    fm = _FRONTMATTER_RE.match(text)
+    if not fm:
+        return set()
+    m = _AGENT_SKILLS_RE.search(fm.group(1))
+    if not m:
+        return set()
+    if m.group("inline") is not None:
+        raw = m.group("inline").split(",")
+    else:
+        raw = [line.strip().lstrip("-") for line in m.group("block").splitlines()]
+    return {
+        item.strip().strip("'\"").removeprefix("dev-team:")
+        for item in raw
+        if item.strip()
+    }
+
+
+def check_disabled_skills_are_not_dispatched(changed_files=None) -> list[dict]:
+    """A skill with `disable-model-invocation: true` cannot be invoked by the
+    model, so no other skill or agent may depend on dispatching it: no
+    `Skill(name ...)` grant, no `invoke|dispatch|run ... /name` instruction,
+    no "the <name> skill" pointer, no row in an agent's command table, and no
+    entry in an agent's `skills:` frontmatter list (a preloaded skill must be
+    model-invocable). It scans skills, agents, knowledge docs and hook
+    scripts (so a hook message that tells the model to use a skill counts). The prose
+    pattern covers instructions aimed at the model: a line that tells the user
+    to run the skill ("ask the user to run `/guard`") or carries a
+    `human-facing` marker is skipped. Corpus-wide: `changed_files` is ignored.
+    """
+    skills_dir = _PLUGIN_ROOT / "skills"
+    disabled = sorted(
+        p.parent.name
+        for p in skills_dir.glob("*/SKILL.md")
+        if not _is_model_invocable(_read_text(p))
+    )
+    if not disabled:
+        return []
+    docs = [
+        p
+        for root, pattern in (
+            ("skills", "*.md"),
+            ("agents", "*.md"),
+            ("knowledge", "*.md"),
+            ("hooks", "*.py"),
+        )
+        for p in sorted((_PLUGIN_ROOT / root).rglob(pattern))
+        if "node_modules" not in p.parts and "__pycache__" not in p.parts
+    ]
+    findings = []
+    for name in disabled:
+        esc = re.escape(name)
+        patterns = [
+            re.compile(rf"Skill\((?:dev-team:)?{esc}(?![\w-])"),
+            re.compile(
+                rf"\b{_DISPATCH_VERBS}\s+(?:the\s+)?`?/(?:dev-team:)?{esc}(?![\w-])",
+                re.IGNORECASE,
+            ),
+            # "see the <name> skill", "| <name> skill |": a pointer to run it.
+            re.compile(rf"(?<![\w/.-])`?{esc}`?[ \t]+skill\b"),
+        ]
+        agent_table_row = re.compile(rf"^\|\s*`/{esc}(?:\s[^`]*)?`\s*\|", re.MULTILINE)
+        own = skills_dir / name
+        for path in docs:
+            if own in path.parents:
+                continue
+            text = _read_text(path)
+            model_lines = "\n".join(
+                line
+                for line in text.splitlines()
+                if not _USER_INSTRUCTION_RE.search(line)
+            )
+            in_agents = (_PLUGIN_ROOT / "agents") in path.parents
+            if (
+                (in_agents and name in _agent_preloaded_skills(text))
+                or patterns[0].search(text)
+                or patterns[1].search(model_lines)
+                or patterns[2].search(model_lines)
+                or (in_agents and agent_table_row.search(text))
+            ):
+                findings.append(
+                    {
+                        "invariant": "disabled-skills-are-not-dispatched",
+                        "file": _repo_relative(path),
+                        "message": (
+                            f"{_repo_relative(path)} dispatches `{name}`, which sets "
+                            "`disable-model-invocation: true`, so the model cannot "
+                            "invoke it. Re-enable the skill or drop the dependency."
+                        ),
+                    }
+                )
+    return findings
+
+
+_SH_REF_RE = re.compile(r"`([\w./-]*[\w-]\.sh)`")
+_SH_REF_ROOTS = ("skills", "knowledge", "docs", "agents")
+
+
+def check_no_dangling_sh_script_refs(changed_files=None) -> list[dict]:
+    """A backticked `*.sh` name in plugin docs must resolve to a real file:
+    a reference with a `/` must name an existing repo- or plugin-relative
+    path; a bare name must match a plugin `.sh` or a script in the repo's own
+    `scripts/` directory (maintainer docs name those). Shipped scripts are
+    Python (ADR 0015), so any other `.sh` name is stale. Corpus-wide:
+    `changed_files` is ignored.
+    """
+    names = {
+        p.name for p in _PLUGIN_ROOT.rglob("*.sh") if "node_modules" not in p.parts
+    }
+    findings = []
+    for root in _SH_REF_ROOTS:
+        for path in sorted((_PLUGIN_ROOT / root).rglob("*.md")):
+            for name in sorted(set(_SH_REF_RE.findall(_read_text(path)))):
+                if "/" in name:
+                    if (_REPO_ROOT / name).is_file() or (_PLUGIN_ROOT / name).is_file():
+                        continue
+                elif name in names or (_REPO_ROOT / "scripts" / name).is_file():
+                    continue
+                findings.append(
+                    {
+                        "invariant": "no-dangling-sh-script-refs",
+                        "file": _repo_relative(path),
+                        "message": (
+                            f"{_repo_relative(path)} names `{name}`, which "
+                            "does not exist. Shipped scripts are Python "
+                            "(ADR 0015); name the real `.py` script."
+                        ),
+                    }
+                )
+    return findings
+
+
+#: Hook modules that are intentionally not registered, with the reason.
+#: `pre_commit_review.py` is a documented no-op kept so references to it keep
+#: resolving.
+_UNREGISTERED_HOOKS_ALLOWED = {
+    "pre_commit_review.py": "documented no-op",
+}
+
+
+def _registered_hook_names(text: str) -> set[str]:
+    """Hook file names a registration file runs: the script path after
+    `py.sh` in a `command` under `hooks.<Event>[].hooks[]`."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return set()
+    events = data.get("hooks") if isinstance(data, dict) else None
+    names: set[str] = set()
+    if not isinstance(events, dict):
+        return names
+    for groups in events.values():
+        for group in groups if isinstance(groups, list) else []:
+            entries = group.get("hooks") if isinstance(group, dict) else None
+            for entry in entries if isinstance(entries, list) else []:
+                command = entry.get("command") if isinstance(entry, dict) else None
+                if isinstance(command, str):
+                    names.update(_script_after_py_sh(command))
+    return names
+
+
+def _script_after_py_sh(command: str) -> set[str]:
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        return set()
+    found = set()
+    for index, token in enumerate(tokens[:-1]):
+        script = tokens[index + 1]
+        if token.endswith("py.sh") and re.search(r"(^|/)hooks/[\w.-]+\.py$", script):
+            found.add(script.rsplit("/", 1)[-1])
+    return found
+
+
+def check_every_hook_registered(changed_files=None) -> list[dict]:
+    """Every top-level `hooks/*.py` is named by a `command` in both
+    `hooks/hooks.json` (the installed plugin) and `settings.json` (this
+    checkout). An unregistered hook never runs. Corpus-wide by design:
+    `changed_files` is ignored.
+    """
+    hooks_dir = _PLUGIN_ROOT / "hooks"
+    registrations = {
+        "hooks/hooks.json": _registered_hook_names(
+            _read_text(hooks_dir / "hooks.json")
+        ),
+        "settings.json": _registered_hook_names(
+            _read_text(_PLUGIN_ROOT / "settings.json")
+        ),
+    }
+    findings = []
+    for path in sorted(hooks_dir.glob("*.py")):
+        if path.name in _UNREGISTERED_HOOKS_ALLOWED:
+            continue
+        missing = [
+            name for name, names in registrations.items() if path.name not in names
+        ]
+        if missing:
+            rel = _repo_relative(path)
+            findings.append(
+                {
+                    "invariant": "every-hook-registered",
                     "file": rel,
                     "message": (
-                        f"{rel} references the removed context-ceiling hook, "
-                        "report script, validation doc or env var. All were "
-                        "removed by #2177 (ADR 0043); point at "
-                        "docs/adr/0043-replace-the-context-ceiling-guard-with-"
-                        "harness-autocompact.md or drop the reference."
+                        f"{rel} is not registered in {', '.join(missing)}, so it "
+                        "never runs. Register it, or add it to "
+                        "_UNREGISTERED_HOOKS_ALLOWED with the reason."
+                    ),
+                }
+            )
+    return findings
+
+
+# A hook that can block: its source mentions exit code 2, in code or in the
+# documented contract. Claude Code hands only stderr to the model on exit 2.
+# Prose such as "never exits 2" also matches: a documented-contract marker is
+# deliberately broader than the code forms, so a false positive is possible.
+_BLOCKING_HOOK_RE = re.compile(
+    r"\bBLOCK_EXIT_CODE\b|\bexit(?:s| code)?\s*2\b|\b_?exit\(2\)|\bquit\(2\)"
+    r"|\bSystemExit\(2\)|^\s*return 2\s*(?:[,#].*)?$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _writes_block_reason_to_stderr(source: str) -> bool:
+    """True when the code references `sys.stderr` or calls `block(...)`.
+
+    Reads the syntax tree, so a comment, docstring or string that merely
+    mentions either does not count. Source that does not parse is judged by
+    plain text instead.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return bool(re.search(r"\bblock\(|sys\.stderr", source))
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Attribute)
+            and node.attr == "stderr"
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "sys"
+        ):
+            return True
+        if isinstance(node, ast.Call):
+            func = node.func
+            if (isinstance(func, ast.Name) and func.id == "block") or (
+                isinstance(func, ast.Attribute) and func.attr == "block"
+            ):
+                return True
+    return False
+
+
+def check_blocking_hooks_write_reason_to_stderr(changed_files=None) -> list[dict]:
+    """Every top-level `hooks/*.py` that can exit 2 writes its block reason to
+    stderr, via `hook_output.block()` or `sys.stderr`. On exit 2 the model
+    sees only stderr, so a reason printed to stdout alone reads as "No stderr
+    output". Corpus-wide by design: `changed_files` is ignored. Per file, not
+    per exit path: a second exit-2 path that prints to stdout still passes
+    when another path in the same file writes to stderr. Only the top-level
+    hooks are scanned; `hooks/lib/` and the adapters are not hooks.
+    """
+    findings = []
+    for path in sorted((_PLUGIN_ROOT / "hooks").glob("*.py")):
+        text = _read_text(path)
+        if _BLOCKING_HOOK_RE.search(text) and not _writes_block_reason_to_stderr(text):
+            rel = _repo_relative(path)
+            findings.append(
+                {
+                    "invariant": "blocking-hooks-write-reason-to-stderr",
+                    "file": rel,
+                    "message": (
+                        f"{rel} can exit 2 but never writes to stderr, so the "
+                        "model sees no block reason. Return "
+                        "`hook_output.block(lines)`, or write the reason to "
+                        "`sys.stderr`."
+                    ),
+                }
+            )
+    return findings
+
+
+_README_COUNT_RES = {
+    "other agents": re.compile(r"\*\*(\d+) other agents\*\*"),
+    "review agents": re.compile(r"\*\*(\d+) review agents\*\*"),
+    "skills": re.compile(r"\*\*(\d+) skills\*\*"),
+    "user-invocable skills": re.compile(r"(\d+) of them user-invocable"),
+}
+
+#: Docs that must not hard-code a fleet total; the README is the only place
+#: that states counts, and the check above keeps it true. `agent-registry.md` is not listed: its own
+#: fleet lines are gated by `test_agent_fleet_conventions.py`.
+_COUNT_FREE_DOCS = (
+    "docs/team-structure.md",
+    "docs/eval-running-guide.md",
+)
+_HARD_CODED_FLEET_COUNT_RE = re.compile(
+    r"(?:~?\b\d+|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve))\s+"
+    r"(?:team |review |other )?agents\b",
+    re.IGNORECASE,
+)
+
+
+def _filesystem_counts(plugin_root: Path) -> dict[str, int]:
+    agents_dir = plugin_root / "agents"
+    all_agent_files = set(agents_dir.glob("*.md"))
+    review_agent_files = set(find_review_agent_files(agents_dir)) | set(
+        agents_dir.glob("plan-review-*.md")
+    )
+    skill_files = sorted((plugin_root / "skills").glob("*/SKILL.md"))
+    invocable_skill_files = [
+        p for p in skill_files if _is_user_invocable(_read_text(p))
+    ]
+    return {
+        "other agents": len(all_agent_files - review_agent_files),
+        "review agents": len(review_agent_files),
+        "skills": len(skill_files),
+        "user-invocable skills": len(invocable_skill_files),
+    }
+
+
+def _is_user_invocable(skill_text: str) -> bool:
+    """True when the leading `---` frontmatter block sets `user-invocable: true`."""
+    match = re.match(r"---\r?\n(.*?)\r?\n---", skill_text, re.DOTALL)
+    return bool(
+        match
+        and re.search(r"^user-invocable:\s*true\s*$", match.group(1), re.MULTILINE)
+    )
+
+
+def check_doc_fleet_counts_match_filesystem(
+    changed_files=None, plugin_root: Path = _PLUGIN_ROOT
+) -> list[dict]:
+    """The plugin README's agent and skill counts equal the filesystem, and
+    the other fleet docs state no total of their own. Corpus-wide by design:
+    `changed_files` is ignored, because adding an agent file drifts a doc the
+    changeset never touches. A review agent is any `agents/*-review.md` or
+    `agents/plan-review-*.md`; every other agent file counts as an other agent.
+    """
+    findings = []
+    readme = plugin_root / "README.md"
+    text = _read_text(readme)
+    actual = _filesystem_counts(plugin_root)
+    rel = _repo_relative(readme)
+    for label, pattern in _README_COUNT_RES.items():
+        match = pattern.search(text)
+        if match is None:
+            findings.append(
+                {
+                    "invariant": "doc-fleet-counts-match-filesystem",
+                    "file": rel,
+                    "message": f"{rel} states no count for {label}; expected {actual[label]}.",
+                }
+            )
+        elif int(match.group(1)) != actual[label]:
+            findings.append(
+                {
+                    "invariant": "doc-fleet-counts-match-filesystem",
+                    "file": rel,
+                    "message": (
+                        f"{rel} says {match.group(1)} {label}; the filesystem "
+                        f"has {actual[label]}."
+                    ),
+                }
+            )
+    for doc in _COUNT_FREE_DOCS:
+        path = plugin_root / doc
+        doc_rel = _repo_relative(path)
+        if not path.is_file():
+            findings.append(
+                {
+                    "invariant": "doc-fleet-counts-match-filesystem",
+                    "file": doc_rel,
+                    "message": (
+                        f"{doc_rel} is listed in _COUNT_FREE_DOCS but does not "
+                        "exist, so the check no longer guards it. Update the list."
+                    ),
+                }
+            )
+            continue
+        for match in _HARD_CODED_FLEET_COUNT_RE.finditer(_read_text(path)):
+            findings.append(
+                {
+                    "invariant": "doc-fleet-counts-match-filesystem",
+                    "file": doc_rel,
+                    "message": (
+                        f"{doc_rel} hard-codes a fleet count (`{match.group(0)}`). "
+                        "Remove it; the plugin README is the one place that states counts."
                     ),
                 }
             )
@@ -1005,7 +1759,17 @@ CHECKS = [
     check_churn_report_window_key_safe_access,
     check_normative_content_single_sourced,
     check_ledger_filename_single_sourced,
-    check_no_live_ceiling_refs,
+    check_third_party_tool_rule_linked,
+    check_no_bare_stdin_read_in_shipped_scripts,
+    check_test_skill_shared_core_in_sync,
+    check_detect_bullets_tagged,
+    check_issue_creators_link_natively,
+    check_skill_descriptions_fit_listing_budget,
+    check_disabled_skills_are_not_dispatched,
+    check_no_dangling_sh_script_refs,
+    check_every_hook_registered,
+    check_blocking_hooks_write_reason_to_stderr,
+    check_doc_fleet_counts_match_filesystem,
 ]
 
 
@@ -1022,7 +1786,8 @@ def _sweep_all() -> list[dict]:
     findings each convention chose not to retrofit. Never used by the
     `/code-review` pre-pass."""
     every_expected = [
-        _repo_relative(p) for p in sorted((_REPO_ROOT / "evals" / "expected").glob("*.json"))
+        _repo_relative(p)
+        for p in sorted((_REPO_ROOT / "evals" / "expected").glob("*.json"))
     ]
     every_agent = [
         _repo_relative(p) for p in find_review_agent_files(default_agents_dir())
@@ -1054,10 +1819,7 @@ def main(argv=None) -> int:
         ),
     )
     args = parser.parse_args(argv)
-    if args.sweep_all:
-        findings = _sweep_all()
-    else:
-        findings = run_all(args.files)
+    findings = _sweep_all() if args.sweep_all else run_all(args.files)
     print(json.dumps({"findings": findings}, sort_keys=True))
     return 0
 

@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-nm-pet-boarding-design-comment-reword-2",
+  "description": "Generated from lv-nm-pet-boarding: the wording of pet_boarding.py line 40 changes, the code does not; a correct review reports nothing.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "design-comment-reword:2",
+        "seed": "lv-nm-pet-boarding",
+        "note": "Label follows from the mutation: the wording of pet_boarding.py line 40 changes, the code does not. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

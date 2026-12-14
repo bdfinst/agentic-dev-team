@@ -50,12 +50,15 @@ import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any, NamedTuple
 
 # skills/code-review/scripts -> skills/code-review -> skills -> plugin root
 _PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 _HOOKS_LIB_DIR = _PLUGIN_ROOT / "hooks" / "lib"
 if str(_HOOKS_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_HOOKS_LIB_DIR))
+
+from stdin_guard import read_stdin_or_exit  # type: ignore[import-not-found]
 
 try:
     import artifact_paths  # type: ignore[import-not-found]
@@ -114,7 +117,10 @@ _SECRET_PATTERNS = (
     re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}"),
     re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
     # Complete PEM block, bounded by its own END marker.
-    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.DOTALL),
+    re.compile(
+        r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
+        re.DOTALL,
+    ),
     # A BEGIN marker with no matching END left in the text — the truncated
     # shape again: redact from BEGIN to EOF rather than leave the key body
     # unredacted because the block never closed.
@@ -141,7 +147,13 @@ SHAPE_NOT_JSON = "not-json"
 #: `telemetry-schema.md` can be checked against one source of truth
 #: (`repo_invariants.py::check_contract_failure_shapes_documented`).
 FAILURE_SHAPES = frozenset(
-    {SHAPE_EMPTY, SHAPE_TRUNCATED, SHAPE_MALFORMED_JSON, SHAPE_SCHEMA_DRIFT, SHAPE_NOT_JSON}
+    {
+        SHAPE_EMPTY,
+        SHAPE_TRUNCATED,
+        SHAPE_MALFORMED_JSON,
+        SHAPE_SCHEMA_DRIFT,
+        SHAPE_NOT_JSON,
+    }
 )
 
 #: The closed set of `extraction` values a *successful* validation can carry.
@@ -258,64 +270,126 @@ def _validate_schema(parsed) -> str | None:
     return None
 
 
+def validate_escalations(aggregate) -> list[str]:
+    """Check the ``escalations`` array of an aggregated ``--json`` object.
+
+    The key is always present (an empty list when no tier signal fired). Each
+    entry names the reviewing ``agentName``, the ``signals`` that fired (a
+    non-empty list of signal ids, strings: the report keeps the ids, not the
+    ``{id, evidence}`` objects the tier log holds), and both tiers: ``startTier`` (the frontmatter
+    tier) and ``dispatchTier`` (the tier the dispatch ran at); the two always
+    differ, since a dispatch at its frontmatter tier has no entry.
+
+    ``ledger.py write-section --escalations`` calls this on a slice's list
+    (wrapped as ``{"escalations": [...]}``) before it writes the section. The
+    legacy aggregate is assembled from SKILL.md prose, so nothing in code
+    produces it; ``consolidate`` output is covered by its own tests and does
+    not call this.
+
+    Returns one error string per violation; ``[]`` when the array is valid.
+    """
+    if not isinstance(aggregate, dict) or "escalations" not in aggregate:
+        return ["escalations key missing"]
+    entries = aggregate["escalations"]
+    if not isinstance(entries, list):
+        return ["escalations is not an array"]
+    errors: list[str] = []
+    for i, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            errors.append(f"escalations[{i}] is not an object")
+            continue
+        for field in ("agentName", "startTier", "dispatchTier"):
+            value = entry.get(field)
+            if not isinstance(value, str) or not value:
+                errors.append(f"escalations[{i}].{field} missing or not a string")
+        signal_ids = entry.get("signals")
+        if not (
+            isinstance(signal_ids, list)
+            and signal_ids
+            and all(isinstance(sig_id, str) and sig_id for sig_id in signal_ids)
+        ):
+            errors.append(f"escalations[{i}].signals missing or not a list of ids")
+        start, dispatch = entry.get("startTier"), entry.get("dispatchTier")
+        if isinstance(start, str) and start and start == dispatch:
+            errors.append(f"escalations[{i}] startTier equals dispatchTier")
+    return errors
+
+
 def _success(shape: str) -> dict:
     return {"valid": True, "shape": shape, "extraction": shape, "error": None}
 
 
 def _schema_drift(extraction: str, error: str) -> dict:
-    return {"valid": False, "shape": SHAPE_SCHEMA_DRIFT, "extraction": extraction, "error": error}
+    return {
+        "valid": False,
+        "shape": SHAPE_SCHEMA_DRIFT,
+        "extraction": extraction,
+        "error": error,
+    }
 
 
 def _failure(shape: str, extraction: str | None, error: str) -> dict:
     return {"valid": False, "shape": shape, "extraction": extraction, "error": error}
 
 
-def _try_parse(candidate: str, extraction: str) -> dict:
-    """Parse and validate a recovered JSON-shaped candidate. ``candidate`` is
-    always a complete text span (a fenced code block's contents, or a
-    balanced ``{...}`` substring) — a ``json.loads`` failure here means the
-    JSON is malformed, not truncated (truncation is decided earlier, by
-    whether a balanced candidate was found at all)."""
+class ExtractResult(NamedTuple):
+    """Outcome of recovering a JSON value from raw agent text, before any
+    contract check. ``parsed`` is the decoded value (``None`` on failure);
+    ``extraction`` is how it was framed (``None`` when no JSON-shaped
+    candidate was recovered); ``failure_shape`` is ``None`` on success or one
+    of the failure shape constants; ``error`` is the failure message or
+    ``None``. A ``malformed-json`` failure keeps its ``extraction``."""
+
+    parsed: Any
+    extraction: str | None
+    failure_shape: str | None
+    error: str | None
+
+
+def _extracted(parsed, extraction: str) -> ExtractResult:
+    return ExtractResult(parsed, extraction, None, None)
+
+
+def _extract_failure(shape: str, extraction: str | None, error: str) -> ExtractResult:
+    return ExtractResult(None, extraction, shape, error)
+
+
+def _try_parse(candidate: str, extraction: str) -> ExtractResult:
+    """Decode a recovered JSON-shaped candidate. ``candidate`` is always a
+    complete text span (a fenced code block's contents, or a balanced
+    ``{...}`` substring) — a ``json.loads`` failure here means the JSON is
+    malformed, not truncated (truncation is decided earlier, by whether a
+    balanced candidate was found at all)."""
     try:
-        parsed = json.loads(candidate)
+        return _extracted(json.loads(candidate), extraction)
     except json.JSONDecodeError as exc:
-        return _failure(SHAPE_MALFORMED_JSON, extraction, str(exc))
-    error = _validate_schema(parsed)
-    return _success(extraction) if error is None else _schema_drift(extraction, error)
+        return _extract_failure(SHAPE_MALFORMED_JSON, extraction, str(exc))
 
 
-def classify_and_validate(raw_text: str) -> dict:
-    """Classify ``raw_text`` (an agent's raw final-turn text) against the
-    review-agent output contract.
+def extract_json_object(raw: str) -> ExtractResult:
+    """Recover a JSON value from ``raw`` without applying the review-agent
+    contract, so callers with a different schema share the framing cascade.
 
-    Returns ``{"valid": bool, "shape": str, "extraction": str|None, "error":
-    str|None}``. Tries, in order: (1) a strict parse of the stripped text as
-    -is, (2) a fenced ```json code block, (3) the first balanced ``{...}``
-    object, tolerating a prose preamble or trailing prose. Each
-    successfully-recovered candidate is then checked against the contract's
-    required shape; a ``schema-drift`` or ``malformed-json`` failure carries
-    the ``extraction`` shape that recovered the candidate, rather than
-    discarding that information — including when the candidate came from a
-    fenced block that itself failed to parse (no further fallback is
+    Tries, in order: (1) a strict parse of the stripped text as-is, (2) a
+    fenced ```json code block, (3) the first balanced ``{...}`` object,
+    tolerating a prose preamble or trailing prose. No further fallback is
     attempted once a fence is found; a fence match requires a closing
-    delimiter, so its contents are a complete span, never a truncation). A
-    ``{`` that never balances (in the fenceless path) is reported as
-    ``truncated``; a balanced object that still fails to parse (unquoted
-    keys, a trailing comma, a Python-repr dict) is reported as
-    ``malformed-json`` — distinct from ``truncated``, since the output
-    finished, it just wasn't valid JSON.
+    delimiter, so its contents are a complete span, never a truncation. A
+    ``{`` that never balances (in the fenceless path) is ``truncated``; a
+    balanced object that still fails to parse (unquoted keys, a trailing
+    comma, a Python-repr dict) is ``malformed-json`` — distinct from
+    ``truncated``, since the output finished, it just wasn't valid JSON.
     """
-    stripped = raw_text.strip()
+    stripped = raw.strip()
     if not stripped:
-        return _failure(SHAPE_EMPTY, None, "output was empty or whitespace-only")
+        return _extract_failure(
+            SHAPE_EMPTY, None, "output was empty or whitespace-only"
+        )
 
     try:
-        parsed = json.loads(stripped)
+        return _extracted(json.loads(stripped), SHAPE_CLEAN)
     except json.JSONDecodeError:
         pass
-    else:
-        error = _validate_schema(parsed)
-        return _success(SHAPE_CLEAN) if error is None else _schema_drift(SHAPE_CLEAN, error)
 
     fenced = _extract_fenced_json(stripped)
     if fenced is not None:
@@ -327,14 +401,40 @@ def classify_and_validate(raw_text: str) -> dict:
         return _try_parse(candidate, extraction)
 
     if unbalanced:
-        return _failure(SHAPE_TRUNCATED, None, "unbalanced braces — output likely truncated at a token limit")
+        return _extract_failure(
+            SHAPE_TRUNCATED,
+            None,
+            "unbalanced braces — output likely truncated at a token limit",
+        )
 
-    return _failure(SHAPE_NOT_JSON, None, "no JSON object found in output")
+    return _extract_failure(SHAPE_NOT_JSON, None, "no JSON object found in output")
+
+
+def classify_and_validate(raw_text: str) -> dict:
+    """Classify ``raw_text`` (an agent's raw final-turn text) against the
+    review-agent output contract.
+
+    Returns ``{"valid": bool, "shape": str, "extraction": str|None, "error":
+    str|None}``. Extracts the JSON via ``extract_json_object``, then checks
+    the recovered value against the contract's required shape; a
+    ``schema-drift`` or ``malformed-json`` failure carries the ``extraction``
+    shape that recovered the candidate, rather than discarding that
+    information.
+    """
+    extracted = extract_json_object(raw_text)
+    if extracted.failure_shape is not None:
+        return _failure(extracted.failure_shape, extracted.extraction, extracted.error)
+    error = _validate_schema(extracted.parsed)
+    if error is None:
+        return _success(extracted.extraction)
+    return _schema_drift(extracted.extraction, error)
 
 
 def _resolve_stream(cwd: Path, *, migrate: bool = True) -> Path:
     if artifact_paths is not None:
-        return artifact_paths.resolve_file("metrics", _STREAM_NAME, cwd, migrate=migrate)
+        return artifact_paths.resolve_file(
+            "metrics", _STREAM_NAME, cwd, migrate=migrate
+        )
     return cwd / ".claude" / "metrics" / _STREAM_NAME
 
 
@@ -361,7 +461,9 @@ def _safe_error(error: str) -> str:
     return _redact(str(error))[:_ERROR_MAX_LEN]
 
 
-def build_failure_entry(agent: str, raw_text: str, diagnostic: dict, timestamp: str | None = None) -> dict:
+def build_failure_entry(
+    agent: str, raw_text: str, diagnostic: dict, timestamp: str | None = None
+) -> dict:
     """Assemble one `contract-failures.jsonl` row. ``diagnostic`` must be a
     non-valid result from `classify_and_validate`."""
     if diagnostic.get("valid") or diagnostic.get("shape") not in FAILURE_SHAPES:
@@ -413,7 +515,11 @@ def log_failure(entry: dict, cwd: Path | None = None) -> Path | None:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--agent", required=True, help="Name of the review agent whose output is being validated")
+    parser.add_argument(
+        "--agent",
+        required=True,
+        help="Name of the review agent whose output is being validated",
+    )
     parser.add_argument(
         "--file",
         required=True,
@@ -427,7 +533,11 @@ def main(argv=None) -> int:
     )
     args = parser.parse_args(argv)
 
-    raw_text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
+    raw_text = (
+        read_stdin_or_exit("--file")
+        if args.file == "-"
+        else Path(args.file).read_text(encoding="utf-8")
+    )
     result = classify_and_validate(raw_text)
 
     if not result["valid"] and not args.dry_run:
@@ -461,7 +571,9 @@ __all__ = (
     "SHAPE_SCHEMA_DRIFT",
     "SHAPE_TRUNCATED",
     "SUCCESS_SHAPES",
+    "ExtractResult",
     "build_failure_entry",
     "classify_and_validate",
+    "extract_json_object",
     "log_failure",
 )

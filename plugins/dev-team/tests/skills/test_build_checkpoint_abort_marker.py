@@ -1,24 +1,24 @@
-"""Content-guard test for skills/build/SKILL.md's abort-on-cheap-blocker
-wiring (#2168, Step 1.2).
+"""skills/build/SKILL.md's abort-on-cheap-blocker wiring names a script, CLI
+modes, and functions that exist.
 
-This is a prose-presence check only -- the actual redispatch/merge/no-pass-
-without-redispatch behavior this prose describes is proven separately, by
-Step 1.1's fixture equivalence test (tests/scripts/test_checkpoint_abort.py,
-which exercises the real `merge_findings` function this prose names) and
-`compute_round_outcome` unit tests. This file only proves the procedure text
-instructing `/build` to follow that behavior is present, in both checkpoint
-sub-steps, and names the correct function. Mirrors the established content-
-guard style in tests/skills/test_code_review_synthesis_verbosity.py.
+The redispatch/merge/no-pass-without-redispatch behavior itself is proven by
+tests/scripts/test_checkpoint_abort.py, which exercises the real
+`merge_findings` and `compute_round_outcome` functions. This file checks that
+the procedure text instructing `/build` to follow that behavior names a
+`checkpoint_abort.py` that exists, in both checkpoint sub-steps, and that the
+shared block's two CLI calls use `--mode` values and flags the script lists.
 
 The full "Abort check (#2168)" rule is stated once, in a shared block after
-sub-step 6 -- the same established convention "Verification-mode re-dispatch
-(#1628)" and "Round-ledger termination rules (#1625)" already follow. Sub-
-steps 4 and 6 each carry only a one-line pointer to it, so this file checks
-the pointer's presence in each sub-step's own section, and the concrete CLI
-invocation strings once, in the shared block.
+sub-step 6, the same convention "Verification-mode re-dispatch (#1628)" and
+"Round-ledger termination rules (#1625)" follow.
 """
 
 from __future__ import annotations
+
+import ast
+import re
+
+from skill_doc_helpers import PLUGIN_ROOT, assert_flags_listed, help_text
 
 from _repo_root import REPO_ROOT
 
@@ -27,7 +27,6 @@ SKILL = REPO_ROOT / "plugins" / "dev-team" / "skills" / "build" / "SKILL.md"
 _STEP4_START = "- **complex**:"
 _STEP4_END = "- If no complexity is specified"
 _STEP6_START = "6. **Slice review checkpoint (batched).**"
-_STEP6_END = "7. **Record review value"
 _ABORT_SHARED_START = (
     "**Abort check (#2168) — applies to both checkpoint fix loops above "
     "(sub-steps 4 and 6).**"
@@ -51,43 +50,62 @@ def _step4_section(text: str) -> str:
 
 
 def _step6_section(text: str) -> str:
-    return _section(text, _STEP6_START, _STEP6_END)
+    return _section(text, _STEP6_START, _ABORT_SHARED_START)
 
 
 def _abort_shared_section(text: str) -> str:
     return _section(text, _ABORT_SHARED_START, _ABORT_SHARED_END)
 
 
-def test_step4_complex_checkpoint_references_checkpoint_abort_script() -> None:
-    section = _step4_section(_skill_text())
-    assert "checkpoint_abort.py" in section, (
-        "sub-step 4 (complex per-step checkpoint) must invoke "
-        "checkpoint_abort.py before dispatching opus-tier lenses"
-    )
+_MODE_CALL = re.compile(
+    r'python3 "?\$\{?CLAUDE_PLUGIN_ROOT\}?/(scripts/checkpoint_abort\.py)"?'
+    r"\s+--mode\s+(\w+)\s+(--[a-z-]+)"
+)
 
 
-def test_step4_complex_checkpoint_points_to_shared_abort_check() -> None:
-    section = _step4_section(_skill_text())
-    assert "Abort check (#2168)" in section, (
-        "sub-step 4 must carry a pointer to the shared Abort check (#2168) "
-        "rule rather than a second inline copy of it"
-    )
+def _documented_mode_call(mode: str) -> tuple[str, str]:
+    """The `(script path, flag)` of the shared block's `--mode <mode>` call."""
+    calls = [
+        (script, flag)
+        for script, call_mode, flag in _MODE_CALL.findall(
+            _abort_shared_section(_skill_text())
+        )
+        if call_mode == mode
+    ]
+    assert len(calls) == 1, f"expected one documented --mode {mode} call"
+    return calls[0]
 
 
-def test_step6_slice_checkpoint_references_checkpoint_abort_script() -> None:
-    section = _step6_section(_skill_text())
-    assert "checkpoint_abort.py" in section, (
-        "sub-step 6 (slice review checkpoint) must invoke checkpoint_abort.py "
-        "before dispatching opus-tier lenses"
-    )
+def _functions_defined_in(script: str) -> set[str]:
+    tree = ast.parse((PLUGIN_ROOT / script).read_text(encoding="utf-8"))
+    return {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
 
 
-def test_step6_slice_checkpoint_points_to_shared_abort_check() -> None:
-    section = _step6_section(_skill_text())
-    assert "Abort check (#2168)" in section, (
-        "sub-step 6 must carry a pointer to the shared Abort check (#2168) "
-        "rule rather than a second inline copy of it"
-    )
+def _assert_mode_call_matches_the_script(mode: str, function: str) -> None:
+    script, flag = _documented_mode_call(mode)
+    assert_flags_listed(script, "", ["--mode", flag])
+    choices = re.search(r"--mode \{([^}]*)\}", help_text(script))
+    assert choices, f"{script} --help lists no --mode choices"
+    assert mode in choices.group(1).split(",")
+    assert function in _abort_shared_section(_skill_text())
+    assert function in _functions_defined_in(script)
+
+
+def _documented_abort_script() -> str:
+    script, _ = _documented_mode_call("merge")
+    return script
+
+
+def test_step4_complex_checkpoint_names_the_checkpoint_abort_script_that_exists() -> (
+    None
+):
+    assert "checkpoint_abort.py" in _step4_section(_skill_text())
+    assert (PLUGIN_ROOT / _documented_abort_script()).is_file()
+
+
+def test_step6_slice_checkpoint_names_the_checkpoint_abort_script_that_exists() -> None:
+    assert "checkpoint_abort.py" in _step6_section(_skill_text())
+    assert (PLUGIN_ROOT / _documented_abort_script()).is_file()
 
 
 def test_abort_check_rule_is_stated_once_in_a_shared_block() -> None:
@@ -99,41 +117,18 @@ def test_abort_check_rule_is_stated_once_in_a_shared_block() -> None:
     )
 
 
-def test_shared_abort_check_names_merge_findings_cli() -> None:
-    section = _abort_shared_section(_skill_text())
-    assert "checkpoint_abort.py --mode merge" in section, (
-        "the shared Abort check (#2168) rule must name the concrete "
-        "`checkpoint_abort.py --mode merge` CLI invocation as the "
-        "deferred-lens re-dispatch aggregation step, not a bare Python "
-        "function-call signature"
-    )
-    assert "merge_findings" in section
+def test_shared_abort_check_merge_call_uses_a_mode_and_flag_the_script_lists() -> None:
+    _assert_mode_call_matches_the_script("merge", "merge_findings")
 
 
-def test_shared_abort_check_uses_compute_round_outcome_cli() -> None:
-    section = _abort_shared_section(_skill_text())
-    assert "checkpoint_abort.py --mode outcome" in section, (
-        "the shared Abort check (#2168) rule's pass/blocked outcome must "
-        "come from the concrete `checkpoint_abort.py --mode outcome` CLI "
-        "invocation, not a bare Python function-call signature"
-    )
-    assert "compute_round_outcome" in section
+def test_shared_abort_check_outcome_call_uses_a_mode_and_flag_the_script_lists() -> (
+    None
+):
+    _assert_mode_call_matches_the_script("outcome", "compute_round_outcome")
 
 
-def test_both_checkpoints_require_naming_deferred_lenses_and_trigger() -> None:
-    section = _abort_shared_section(_skill_text())
-    assert "name every deferred lens" in section, (
-        "checkpoint report must name every deferred lens and the "
-        "triggering finding (loud abort)"
-    )
-    assert "triggering finding" in section
-
-
-def test_code_review_step4_non_support_sentence_is_stated() -> None:
-    text = _skill_text()
-    assert "dispatch_waves.py" in text
-    assert "**not** ported there" in text, (
-        "SKILL.md must state that /code-review step 4's parallel "
-        "bounded-wave dispatch does not support this abort optimization"
-    )
-    assert "scoped to `/build`'s own checkpoints" in text
+def test_the_dispatch_waves_script_the_scope_note_names_exists() -> None:
+    assert "dispatch_waves.py" in _skill_text()
+    assert (
+        PLUGIN_ROOT / "skills" / "code-review" / "scripts" / "dispatch_waves.py"
+    ).is_file()

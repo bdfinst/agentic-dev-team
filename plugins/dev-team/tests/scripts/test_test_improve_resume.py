@@ -30,13 +30,17 @@ from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 def _init_repo(path: Path) -> dict:
     env = hermetic_git_env(home=path)
     subprocess.run(["git", "init", "-q"], cwd=path, env=env, check=True)
-    subprocess.run(["git", "config", "user.email", "t@t"], cwd=path, env=env, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "t@t"], cwd=path, env=env, check=True
+    )
     subprocess.run(["git", "config", "user.name", "t"], cwd=path, env=env, check=True)
     return env
+
 
 # ---------------------------------------------------------------------------
 # helpers
 # ---------------------------------------------------------------------------
+
 
 def make_phases(root: Path, *tokens: str) -> Path:
     root.mkdir(parents=True, exist_ok=True)
@@ -53,6 +57,7 @@ def result(root: Path, explicit=None):
 # ---------------------------------------------------------------------------
 # scan + ordering
 # ---------------------------------------------------------------------------
+
 
 def test_scan_ignores_non_phase_files(tmp_path):
     root = make_phases(tmp_path / "s", "0", "1")
@@ -74,6 +79,7 @@ def test_scan_orders_6_between_5_and_7(tmp_path):
 # ---------------------------------------------------------------------------
 # auto-detect resolution — highest completed + 1
 # ---------------------------------------------------------------------------
+
 
 def test_only_phase_0_resumes_at_2(tmp_path):
     """#1422: Phase 2 (Baseline) now executes immediately after Phase 0."""
@@ -115,6 +121,7 @@ def test_phase_1_completed_resumes_at_4(tmp_path):
 # Phase-6 ordering edge cases
 # ---------------------------------------------------------------------------
 
+
 def test_phase_5_without_6_resumes_at_6(tmp_path):
     root = make_phases(tmp_path / "s", "0", "1", "2", "4", "5")
     _, payload = result(root)
@@ -145,6 +152,7 @@ def test_phase_8_resumes_at_9(tmp_path):
 # ---------------------------------------------------------------------------
 # completion + error edge cases
 # ---------------------------------------------------------------------------
+
 
 def test_phase_9_reports_complete(tmp_path):
     root = make_phases(tmp_path / "s", "0", "9")
@@ -184,6 +192,7 @@ def test_missing_phase_0_errors_even_when_later_phases_exist(tmp_path):
 # explicit override
 # ---------------------------------------------------------------------------
 
+
 def test_explicit_number_overrides_autodetect(tmp_path):
     root = make_phases(tmp_path / "s", "0", "1", "2", "4", "5")
     # Auto would pick 6; explicit forces 2.
@@ -206,6 +215,7 @@ def test_explicit_still_requires_phase_0(tmp_path):
 # slug helpers
 # ---------------------------------------------------------------------------
 
+
 def test_slugify_matches_shared_convention():
     assert slugify("My Repo!") == "my-repo"
     assert slugify("Foo   Bar") == "foo-bar"
@@ -220,6 +230,7 @@ def test_derive_slug_uses_last_path_segment(tmp_path):
 # ---------------------------------------------------------------------------
 # CLI surface
 # ---------------------------------------------------------------------------
+
 
 def test_cli_via_memory_dir(tmp_path, capsys):
     """#1422: with phase-0 and phase-1 tracked, Phase 1 (rank 2) outranks

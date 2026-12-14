@@ -1,21 +1,9 @@
 ---
 name: competitive-analysis
-description: >-
-  Compare this plugin against external plugins, tools, feature sets, or ideas to
-  find gaps and weaknesses. Produces a structured gap analysis report with rough
-  specs for closing each gap. Use this skill whenever the user references
-  capabilities from OUTSIDE the plugin — another plugin they found, a competitor's
-  tool, a feature list from a different project, a repo URL, or a hypothetical
-  concept for capabilities we lack. Trigger phrases include "how do we compare
-  to X", "what does Y have that we don't", "what are we missing", "gap analysis",
-  "competitive analysis", "weaknesses compared to", "stack up against",
-  "where do we fall short", and "should we add X — I saw it in another tool".
-  Also trigger when the user pastes a feature list or describes capabilities
-  they saw elsewhere and asks whether we should have them. Do NOT trigger for
-  internal operations like running reviews, auditing our own agents, adding
-  skills, threat modeling, domain analysis, or debugging — those use other skills.
+description: "Compare this plugin against external plugins, tools, feature sets, or ideas to find gaps and weaknesses. Use when: \"how do we compare to X\", \"what does Y have that we don't\", \"what are we missing\", \"gap analysis\"."
 role: orchestrator
 user-invocable: true
+disable-model-invocation: true
 ---
 
 # Competitive Analysis
@@ -100,7 +88,7 @@ For each **Missing** or **Weaker** gap, produce a rough spec:
 - **Description**: [What it would do — 2-3 sentences]
 - **Dependencies**: [What existing components it would interact with]
 - **Estimated complexity**: [Small / Medium / Large]
-- **Model tier**: [haiku / sonnet / opus — if applicable]
+- **Suggested `model:`**: [haiku / sonnet / opus — if applicable]
 ```
 
 For **Different approach** items, don't write a spec — write a short analysis of tradeoffs instead, so the reader can decide whether to adopt the alternative approach.
@@ -116,7 +104,13 @@ After listing all gaps, rank the top 5 by impact. Impact considers:
 
 ## Output Format
 
-Write the report to `.dev-team-reports/competitive-analysis-<date>.md` using this structure.
+Write the report to `.dev-team-reports/competitive-analysis-<target-slug>-<date>.md` using this structure. Get the file name from `report_slug.py` — never hand-build it. Write the target text to a temporary file with the Write tool (no shell involved, so pasted text can neither expand nor end a heredoc), then run the script. It prints a bare file name; place it under `.dev-team-reports/`:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/competitive-analysis/scripts/report_slug.py" --target-file <temp-file> --date <date>
+```
+
+Earlier reports named `competitive-analysis-<date>.md` keep their names.
 
 For the header block and closing Provenance section, follow
 `knowledge/report-template.md`; the sections below are this skill's own

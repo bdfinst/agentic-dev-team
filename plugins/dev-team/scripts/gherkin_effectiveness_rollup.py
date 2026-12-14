@@ -205,13 +205,30 @@ def main(argv: list[str] | None = None) -> int:
     default_out = artifact_paths.metrics_dir() / "gherkin-derive-effectiveness.jsonl"
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--gherkin-md", type=Path, help="surface inventory markdown (gherkin.md)")
-    parser.add_argument("--bindings-json", type=Path, help="gherkin-bindings.json, if present")
+    parser.add_argument(
+        "--gherkin-md", type=Path, help="surface inventory markdown (gherkin.md)"
+    )
+    parser.add_argument(
+        "--bindings-json", type=Path, help="gherkin-bindings.json, if present"
+    )
     parser.add_argument("--baseline-coverage", type=Path, help="baseline-coverage.json")
-    parser.add_argument("--current-coverage", type=Path, help="latest coverage measurement (same shape as baseline-coverage.json)")
+    parser.add_argument(
+        "--current-coverage",
+        type=Path,
+        help="latest coverage measurement (same shape as baseline-coverage.json)",
+    )
     parser.add_argument("--baseline-mutation", type=Path, help="baseline-mutation.json")
-    parser.add_argument("--current-mutation", type=Path, help="latest mutation measurement (same shape as baseline-mutation.json)")
-    parser.add_argument("--out", type=Path, default=default_out, help=f"output JSONL path (default: {default_out})")
+    parser.add_argument(
+        "--current-mutation",
+        type=Path,
+        help="latest mutation measurement (same shape as baseline-mutation.json)",
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=default_out,
+        help=f"output JSONL path (default: {default_out})",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -221,12 +238,19 @@ def main(argv: list[str] | None = None) -> int:
         scenarios = []
 
     if not scenarios:
-        print("gherkin_effectiveness_rollup: no scenarios to roll up; nothing written", file=sys.stderr)
+        print(
+            "gherkin_effectiveness_rollup: no scenarios to roll up; nothing written",
+            file=sys.stderr,
+        )
         return 0
 
     bindings = load_bindings(args.bindings_json)
-    cov_delta = coverage_delta(load_json(args.baseline_coverage), load_json(args.current_coverage))
-    mut_delta = mutation_delta(load_json(args.baseline_mutation), load_json(args.current_mutation))
+    cov_delta = coverage_delta(
+        load_json(args.baseline_coverage), load_json(args.current_coverage)
+    )
+    mut_delta = mutation_delta(
+        load_json(args.baseline_mutation), load_json(args.current_mutation)
+    )
 
     records = build_records(scenarios, bindings, cov_delta, mut_delta)
     count = append_jsonl(records, args.out)

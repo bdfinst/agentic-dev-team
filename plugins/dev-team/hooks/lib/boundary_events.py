@@ -107,8 +107,8 @@ def emit_boundary_event(
         hook: Emitting hook's module name (e.g. "destructive_guard").
         tool: Hooked tool / event name (e.g. "Bash", "UserPromptSubmit").
         decision: One of "block", "warn", "bypass", "intervention", "revert",
-            "record", "dispatch-failure". "record" (#1461) is a non-verdict,
-            observational entry — it does not block/warn/bypass/intervene/
+            "record", "dispatch-failure", "fail-open". "record" (#1461) is a
+            non-verdict, observational entry — it does not block/warn/bypass/intervene/
             revert anything, it merely notes that a genuine, registered
             review-agent dispatch occurred (emitted by
             `agent_dispatch_ledger.py`). "dispatch-failure" (#1763) is also
@@ -116,16 +116,24 @@ def emit_boundary_event(
             review agent failed to return a contract-valid result even after
             one retry. Unlike "record" it is consumed ONLY as NEGATIVE
             evidence, by the gate veto in
-            `hooks/lib/review_gate_corroboration.py`/`hooks/pre_pr_review.py`
-            (`_dispatch_failure_verdict`, #1763 — carried forward to the
-            PR-time gate by #1886; the cosmetic-delta carry-forward veto
+            `hooks/lib/review_gate_corroboration.py`/
+            `hooks/lib/pr_review_evidence.py` (`_dispatch_failure_verdict`, carried forward to the
+            PR-time gate; the cosmetic-delta carry-forward veto
             this originally paired with, `_cosmetic_carry_forward_verdict`,
             was specific to the retired commit-time gate and was deleted in
             #1904), so a forged event can only ever narrow corroboration,
             never widen it. Exclude both from verdict counts; see
             `knowledge/telemetry-schema.md`.
+            "fail-open" is also non-verdict: a hook crashed, or an inner
+            catch weakened a gate and carried on, so the action went ahead
+            unchecked. `hook_runner.guarded` writes it. Its `matched_rule` is
+            a builtin exception class name (`ZeroDivisionError`), `other`
+            for any other class, or a lowercase dash-separated token queued
+            by an inner catch. Exclude it from verdict counts.
         matched_rule: A rule ID from a closed vocabulary — never free
-            text (no command text, prompt text, file paths, or reasons).
+            text (no command text, prompt text, file paths, or reasons). For
+            "fail-open" it is a builtin exception class name, `other`, or a
+            queued token, never an exception message.
         session_id: Optional opaque session ID from the hook payload,
             enabling per-session joins with session-digest.jsonl.
         subject_hash: Optional `review_gate_hash()` value (#1461) binding
@@ -191,7 +199,7 @@ def emit_boundary_event(
 # static tuple can't express. This is still safe: the decision value it
 # writes ("dispatch-failure") is consumed ONLY as negative evidence, by the
 # gate veto in `hooks/lib/review_gate_corroboration.py`/
-# `hooks/pre_pr_review.py` (`_dispatch_failure_verdict`, carried forward to
+# `hooks/lib/pr_review_evidence.py` (`_dispatch_failure_verdict`, carried forward to
 # the PR-time gate by #1886) — never as corroborating evidence for a
 # `.pr-review-passed` write — so a forged/hand-run invocation can only ever
 # narrow corroboration (cause a false block on a gate that would otherwise
@@ -290,7 +298,7 @@ def _main() -> int:
     [--subject-hash-normalized <hash>]` (#1763): used by `SKILL.md` Step 4
     when a dispatched review agent still fails to return a contract-valid
     result after its single retry, recording that fact as negative evidence
-    for `hooks/lib/review_gate_corroboration.py`/`hooks/pre_pr_review.py`'s
+    for `hooks/lib/review_gate_corroboration.py`/`hooks/lib/pr_review_evidence.py`'s
     gate veto (`_dispatch_failure_verdict`, #1763 — carried forward to the
     PR-time gate by #1886). `--subject-hash-normalized` is accepted here for
     call-shape symmetry with `agent_dispatch_ledger.py`'s own `"record"`

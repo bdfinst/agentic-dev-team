@@ -1,0 +1,74 @@
+{
+  "fixture": "lv-ts-order-pricing-assertion-roulette-1",
+  "description": "Generated from lv-ts-order-pricing: the messages of the 3 assertions of test_a_parsed_line_keeps_every_field at lines 128 to 130 removed, so a failure cannot be told apart; a correct review reports assertion-roulette-test_pricing-line-128.",
+  "applicableAgents": [
+    "test-smell-review"
+  ],
+  "agents": {
+    "test-smell-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests for test smells, test-double misuse and test-level placement. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "assertion-roulette-test_pricing-line-128",
+          "anyOf": [
+            "assertion roulette",
+            "bare assertion",
+            "without a message",
+            "without message",
+            "no message",
+            "no assertion message",
+            "assertion message",
+            "cannot be localized",
+            "can't be localized",
+            "which assertion"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "smell",
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test_a_parsed_line_keeps_every_field"
+            ],
+            "places": [
+              {
+                "file": "test_pricing.py",
+                "line": 128
+              },
+              {
+                "file": "test_pricing.py",
+                "line": 130
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "assertion-roulette:1",
+        "seed": "lv-ts-order-pricing",
+        "note": "Label follows from the mutation: the messages of the 3 assertions of test_a_parsed_line_keeps_every_field at lines 128 to 130 removed, so a failure cannot be told apart. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-smell-review.md § Detect (Code smells: Assertion Roulette)."
+      }
+    }
+  }
+}

@@ -131,7 +131,9 @@ def test_cmd_record_persists_byte_offset_state(hermetic_cost_meter):
     assert state["offset"] == transcript.stat().st_size
 
 
-def _usage_line_with_cache(model, inp, out, cache_create, cache_read, *, sidechain=False, attribution=None):
+def _usage_line_with_cache(
+    model, inp, out, cache_create, cache_read, *, sidechain=False, attribution=None
+):
     rec = {
         "message": {
             "model": model,
@@ -160,11 +162,19 @@ def test_cmd_record_persists_cache_tokens_per_bucket(hermetic_cost_meter):
     transcript.write_text(
         _usage_line_with_cache("claude-x", 100, 50, 108000, 5000)
         + _usage_line_with_cache(
-            "claude-x", 20, 900, 40000, 2000, sidechain=True, attribution="security-review"
+            "claude-x",
+            20,
+            900,
+            40000,
+            2000,
+            sidechain=True,
+            attribution="security-review",
         )
     )
 
-    cost_meter.cmd_record(SimpleNamespace(transcript=str(transcript), log=str(log)), _PRICING)
+    cost_meter.cmd_record(
+        SimpleNamespace(transcript=str(transcript), log=str(log)), _PRICING
+    )
 
     entry = json.loads(log.read_text().splitlines()[-1])
     # Every dimension's buckets carry both cache fields.
@@ -174,7 +184,10 @@ def test_cmd_record_persists_cache_tokens_per_bucket(hermetic_cost_meter):
             assert "cache_read_input_tokens" in bucket
     # The subagent's spawn floor is now legible from the log — both cache
     # fields, on all three dimensions, value-checked (not just present).
-    assert entry["by_agent_type"]["security-review"]["cache_creation_input_tokens"] == 40000
+    assert (
+        entry["by_agent_type"]["security-review"]["cache_creation_input_tokens"]
+        == 40000
+    )
     assert entry["by_agent_type"]["security-review"]["cache_read_input_tokens"] == 2000
     assert entry["by_agent_type"]["main"]["cache_creation_input_tokens"] == 108000
     assert entry["by_agent_type"]["main"]["cache_read_input_tokens"] == 5000
@@ -194,26 +207,36 @@ def test_log_round_trips_cache_keys_and_readers_consume_it(hermetic_cost_meter, 
     transcript = tmp_path / "transcript.jsonl"
     log = tmp_path / "metrics" / "cost-metering.jsonl"
     transcript.write_text(_usage_line_with_cache("claude-x", 100, 50, 108000, 5000))
-    cost_meter.cmd_record(SimpleNamespace(transcript=str(transcript), log=str(log)), _PRICING)
+    cost_meter.cmd_record(
+        SimpleNamespace(transcript=str(transcript), log=str(log)), _PRICING
+    )
     # A second session so regression exercises the real comparison branch.
     transcript.write_text(_usage_line_with_cache("claude-x", 120, 60, 90000, 4000))
     cost_meter._state_file(transcript).unlink(missing_ok=True)
-    cost_meter.cmd_record(SimpleNamespace(transcript=str(transcript), log=str(log)), _PRICING)
+    cost_meter.cmd_record(
+        SimpleNamespace(transcript=str(transcript), log=str(log)), _PRICING
+    )
 
     lines = log.read_text().splitlines()
     assert len(lines) == 2  # both sessions persisted (disambiguates the branch below)
     # Round-trip: the new cache keys survive in the durable log's buckets.
-    assert json.loads(lines[-1])["by_agent_type"]["main"]["cache_creation_input_tokens"] == 90000
+    assert (
+        json.loads(lines[-1])["by_agent_type"]["main"]["cache_creation_input_tokens"]
+        == 90000
+    )
 
     rc = cost_meter.cmd_regression(
         SimpleNamespace(log=str(log), tolerance=0.5, window=0), _PRICING
     )
     out = capsys.readouterr().out
     assert rc == 0
-    assert "no cost regression" in out  # the real >=2-session branch, not "only N session(s)"
+    assert (
+        "no cost regression" in out
+    )  # the real >=2-session branch, not "only N session(s)"
 
     cost_meter.cmd_pace(
-        SimpleNamespace(log=str(log), budget=None, period_days=30, window_days=7), _PRICING
+        SimpleNamespace(log=str(log), budget=None, period_days=30, window_days=7),
+        _PRICING,
     )
     assert "cumulative spend" in capsys.readouterr().out
 
@@ -335,9 +358,7 @@ def test_cmd_record_dispatch_join_survives_across_fires(hermetic_cost_meter):
         {
             "type": "user",
             "toolUseResult": {"agentId": "agent9"},
-            "message": {
-                "content": [{"type": "tool_result", "tool_use_id": "toolu_9"}]
-            },
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "toolu_9"}]},
         }
     )
     sidechain = json.dumps(
@@ -374,18 +395,21 @@ def test_cmd_record_tails_sibling_subagent_files_with_per_file_offsets(
     sub = subdir / "agent-abc.jsonl"
 
     def _sub_line(input_tokens: int) -> str:
-        return json.dumps(
-            {
-                "type": "assistant",
-                "isSidechain": True,
-                "agentId": "abc",
-                "attributionAgent": "test-review",
-                "message": {
-                    "model": "claude-x",
-                    "usage": {"input_tokens": input_tokens, "output_tokens": 1},
-                },
-            }
-        ) + "\n"
+        return (
+            json.dumps(
+                {
+                    "type": "assistant",
+                    "isSidechain": True,
+                    "agentId": "abc",
+                    "attributionAgent": "test-review",
+                    "message": {
+                        "model": "claude-x",
+                        "usage": {"input_tokens": input_tokens, "output_tokens": 1},
+                    },
+                }
+            )
+            + "\n"
+        )
 
     sub.write_text(_sub_line(1000))
 
@@ -522,24 +546,34 @@ def test_dig_helper_renamed_descriptively():
 # mean*(1+tolerance) rule and verified against the live function.
 # ---------------------------------------------------------------------------
 def _write_cost_log(path, costs):
-    path.write_text("".join(json.dumps({"total": {"cost_usd": c}}) + "\n" for c in costs))
+    path.write_text(
+        "".join(json.dumps({"total": {"cost_usd": c}}) + "\n" for c in costs)
+    )
 
 
 @pytest.mark.parametrize("costs,count", [([2.0], 1), ([], 0)])
-def test_cmd_regression_short_circuits_under_two_sessions(hermetic_cost_meter, capsys, costs, count):
+def test_cmd_regression_short_circuits_under_two_sessions(
+    hermetic_cost_meter, capsys, costs, count
+):
     log = hermetic_cost_meter / "c.jsonl"
     _write_cost_log(log, costs)
-    rc = cost_meter.cmd_regression(SimpleNamespace(log=str(log), tolerance=0.5, window=0), _PRICING)
+    rc = cost_meter.cmd_regression(
+        SimpleNamespace(log=str(log), tolerance=0.5, window=0), _PRICING
+    )
     out = capsys.readouterr().out
     assert rc == 0
     assert f"only {count} session(s) logged; need >=2" in out
 
 
-def test_cmd_regression_latest_equal_to_limit_is_not_a_regression(hermetic_cost_meter, capsys):
+def test_cmd_regression_latest_equal_to_limit_is_not_a_regression(
+    hermetic_cost_meter, capsys
+):
     # prior [1.0, 1.0] -> mean 1.0, +50% -> limit 1.5; latest 1.5 == limit; strict > means no regression.
     log = hermetic_cost_meter / "c.jsonl"
     _write_cost_log(log, [1.0, 1.0, 1.5])
-    rc = cost_meter.cmd_regression(SimpleNamespace(log=str(log), tolerance=0.5, window=0), _PRICING)
+    rc = cost_meter.cmd_regression(
+        SimpleNamespace(log=str(log), tolerance=0.5, window=0), _PRICING
+    )
     out = capsys.readouterr().out
     assert rc == 0
     assert "no cost regression" in out
@@ -549,7 +583,9 @@ def test_cmd_regression_zero_baseline_never_flags(hermetic_cost_meter, capsys):
     # prior mean 0.0 -> the `mean > 0` guard suppresses a regression even though latest > limit(==0).
     log = hermetic_cost_meter / "c.jsonl"
     _write_cost_log(log, [0.0, 0.0, 5.0])
-    rc = cost_meter.cmd_regression(SimpleNamespace(log=str(log), tolerance=0.5, window=0), _PRICING)
+    rc = cost_meter.cmd_regression(
+        SimpleNamespace(log=str(log), tolerance=0.5, window=0), _PRICING
+    )
     out = capsys.readouterr().out
     assert rc == 0
     assert "no cost regression" in out
@@ -561,13 +597,17 @@ def test_cmd_regression_zero_baseline_never_flags(hermetic_cost_meter, capsys):
 # ---------------------------------------------------------------------------
 def test_cmd_regression_missing_log_is_noop(hermetic_cost_meter, capsys):
     missing = hermetic_cost_meter / "does-not-exist.jsonl"
-    rc = cost_meter.cmd_regression(SimpleNamespace(log=str(missing), tolerance=0.5, window=0), _PRICING)
+    rc = cost_meter.cmd_regression(
+        SimpleNamespace(log=str(missing), tolerance=0.5, window=0), _PRICING
+    )
     out = capsys.readouterr().out
     assert rc == 0
     assert "no metrics log yet" in out
 
 
-def test_cmd_regression_skips_malformed_lines_and_counts_valid(hermetic_cost_meter, capsys):
+def test_cmd_regression_skips_malformed_lines_and_counts_valid(
+    hermetic_cost_meter, capsys
+):
     # A garbage line between valid entries must be skipped, and the 3 valid costs
     # ([1.0, 1.0] prior -> limit 1.5; latest 5.0) must still drive the verdict.
     log = hermetic_cost_meter / "c.jsonl"
@@ -577,10 +617,194 @@ def test_cmd_regression_skips_malformed_lines_and_counts_valid(hermetic_cost_met
         '{"total": {"cost_usd": 1.0}}\n'
         '{"total": {"cost_usd": 5.0}}\n'
     )
-    rc = cost_meter.cmd_regression(SimpleNamespace(log=str(log), tolerance=0.5, window=0), _PRICING)
+    rc = cost_meter.cmd_regression(
+        SimpleNamespace(log=str(log), tolerance=0.5, window=0), _PRICING
+    )
     out = capsys.readouterr().out
     assert rc == 1
     assert "COST REGRESSION" in out
     # "prior 2" proves all 3 valid entries were counted (2 priors + latest); if the
     # skip had also dropped a valid entry it would read "prior 1".
     assert "rolling-mean(prior 2)=$1.0000" in out
+
+
+# ---------------------------------------------------------------------------
+# One request spans several transcript lines that repeat usage
+# ---------------------------------------------------------------------------
+
+
+def _request_line(request_id, inp, out, *, message_id=None, sidechain=False):
+    rec = {
+        "message": {
+            "model": "claude-x",
+            "usage": {"input_tokens": inp, "output_tokens": out},
+        },
+    }
+    if request_id is not None:
+        rec["requestId"] = request_id
+    if message_id is not None:
+        rec["message"]["id"] = message_id
+    if sidechain:
+        rec["isSidechain"] = True
+    return json.dumps(rec) + "\n"
+
+
+def test_parse_transcript_counts_a_repeated_request_once(tmp_path):
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text(
+        _request_line("req_1", 100, 10)
+        + _request_line("req_1", 100, 30)
+        + _request_line("req_1", 100, 50)
+    )
+
+    totals = cost_meter.parse_transcript(transcript, _PRICING)["totals"]
+
+    assert (totals["input_tokens"], totals["output_tokens"], totals["messages"]) == (
+        100,
+        50,
+        1,
+    )
+
+
+def test_parse_transcript_falls_back_to_message_id_without_request_id(tmp_path):
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text(
+        _request_line(None, 100, 10, message_id="msg_1")
+        + _request_line(None, 100, 40, message_id="msg_1")
+        + _request_line(None, 7, 3, message_id="msg_2")
+    )
+
+    totals = cost_meter.parse_transcript(transcript, _PRICING)["totals"]
+
+    assert (totals["input_tokens"], totals["output_tokens"], totals["messages"]) == (
+        107,
+        43,
+        2,
+    )
+
+
+def test_parse_transcript_sums_distinct_requests_and_keyless_lines(tmp_path):
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text(
+        _request_line("req_1", 100, 50)
+        + _request_line("req_2", 10, 5)
+        + _usage_line("claude-x", 1, 1)
+        + _usage_line("claude-x", 1, 1)
+    )
+
+    totals = cost_meter.parse_transcript(transcript, _PRICING)["totals"]
+
+    assert (totals["input_tokens"], totals["output_tokens"], totals["messages"]) == (
+        112,
+        57,
+        4,
+    )
+
+
+def test_repeated_request_keeps_bucket_totals_consistent(tmp_path):
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text(
+        _request_line("req_1", 100, 10, sidechain=True)
+        + _request_line("req_1", 100, 50, sidechain=True)
+    )
+
+    summary = cost_meter.parse_transcript(transcript, _PRICING)
+
+    assert summary["by_thread"]["subagent"]["output_tokens"] == 50
+    assert summary["by_model"]["claude-x"]["output_tokens"] == 50
+    assert summary["by_model"]["claude-x"]["cost_usd"] == summary["totals"]["cost_usd"]
+
+
+def test_cmd_record_dedupes_a_request_split_across_fires(hermetic_cost_meter):
+    tmp_path = hermetic_cost_meter
+    transcript = tmp_path / "transcript.jsonl"
+    log = tmp_path / "metrics" / "cost-metering.jsonl"
+    transcript.write_text(_request_line("req_1", 100, 10))
+    args = SimpleNamespace(transcript=str(transcript), log=str(log))
+    cost_meter.cmd_record(args, _PRICING)
+
+    with transcript.open("a") as fh:
+        fh.write(_request_line("req_1", 100, 50))
+        fh.write(_request_line("req_2", 20, 5))
+    cost_meter.cmd_record(args, _PRICING)
+
+    last = json.loads(log.read_text().splitlines()[-1])
+    expected = cost_meter.parse_transcript(transcript, _PRICING)["totals"]
+    assert last["total"]["input_tokens"] == expected["input_tokens"] == 120
+    assert last["total"]["output_tokens"] == expected["output_tokens"] == 55
+    assert last["total"]["cost_usd"] == expected["cost_usd"]
+
+
+# ---------------------------------------------------------------------------
+# Per-agent wall-clock and tool-held time
+# ---------------------------------------------------------------------------
+
+
+def _ts_line(ts, *, sidechain=False, agent="reviewer", tool_use=None, tool_result=None):
+    content = []
+    if tool_use:
+        content.append(
+            {"type": "tool_use", "id": tool_use, "name": "Bash", "input": {}}
+        )
+    if tool_result:
+        content.append({"type": "tool_result", "tool_use_id": tool_result})
+    rec = {"timestamp": ts, "message": {"content": content}}
+    if sidechain:
+        rec["isSidechain"] = True
+        rec["attributionAgent"] = agent
+    return json.dumps(rec) + "\n"
+
+
+def _timing_transcript():
+    return (
+        _ts_line("2026-01-01T00:00:00Z")
+        + _ts_line("2026-01-01T00:00:10Z", tool_use="t1")
+        + _ts_line("2026-01-01T00:00:14Z", tool_result="t1")
+        + _ts_line("2026-01-01T00:01:00Z", sidechain=True, tool_use="s1")
+        + _ts_line("2026-01-01T00:01:30Z", sidechain=True, tool_result="s1")
+        + _ts_line("2026-01-01T00:02:00Z", sidechain=True)
+    )
+
+
+def test_parse_transcript_reports_wall_clock_and_tool_time_per_agent(tmp_path):
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text(_timing_transcript())
+
+    timing = cost_meter.parse_transcript(transcript, _PRICING)["timing"]
+
+    assert timing["main"] == {"wall_s": 14.0, "tool_s": 4.0}
+    assert timing["reviewer"] == {"wall_s": 60.0, "tool_s": 30.0}
+
+
+def test_cmd_record_timing_across_fires_matches_full_parse(hermetic_cost_meter):
+    tmp_path = hermetic_cost_meter
+    transcript = tmp_path / "transcript.jsonl"
+    log = tmp_path / "metrics" / "cost-metering.jsonl"
+    lines = _timing_transcript().splitlines(keepends=True)
+    args = SimpleNamespace(transcript=str(transcript), log=str(log))
+    # Split between a tool_use and its tool_result.
+    transcript.write_text("".join(lines[:4]))
+    cost_meter.cmd_record(args, _PRICING)
+    with transcript.open("a") as fh:
+        fh.write("".join(lines[4:]))
+    cost_meter.cmd_record(args, _PRICING)
+
+    last = json.loads(log.read_text().splitlines()[-1])
+    assert (
+        last["timing_by_agent_type"]
+        == cost_meter.parse_transcript(transcript, _PRICING)["timing"]
+    )
+    assert last["timing_by_agent_type"]["reviewer"]["tool_s"] == 30.0
+
+
+def test_newest_prunes_oldest_entries_first():
+    assert list(cost_meter._newest({i: i for i in range(10)}, 3)) == [7, 8, 9]
+    small = {1: 1}
+    assert cost_meter._newest(small, 3) is small
+
+
+def test_save_state_is_atomic_and_leaves_no_temp_file(tmp_path):
+    target = tmp_path / "state.json"
+    cost_meter._save_state(target, {"a": 1})
+    assert json.loads(target.read_text()) == {"a": 1}
+    assert [p.name for p in tmp_path.iterdir()] == ["state.json"]

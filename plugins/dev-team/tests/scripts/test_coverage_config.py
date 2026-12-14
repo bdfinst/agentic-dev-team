@@ -32,7 +32,11 @@ NOT_TEST = TestClassification.NOT_TEST
 
 def discovered(*pairs):
     """Build a discovered_projects list from (path, classification) pairs."""
-    return [{"path": path, "classification": classification} for path, classification in pairs]
+    return [
+        {"path": path, "classification": classification}
+        for path, classification in pairs
+    ]
+
 
 # ---------------------------------------------------------------------------
 # Step 1.1: load_or_bootstrap
@@ -152,7 +156,9 @@ def test_identity_is_exact_string_no_normalization(tmp_path):
     opaque_label = "api-tests"
     discovered_projects = discovered((posix_style, TEST), (opaque_label, TEST))
 
-    config, _ = load_or_bootstrap(config_path, discovered_projects, "2026-08-04T12:00:00Z")
+    config, _ = load_or_bootstrap(
+        config_path, discovered_projects, "2026-08-04T12:00:00Z"
+    )
 
     # Both identities are preserved byte-for-byte, in the form discovery
     # produced them — no path normalization, case-folding, or separator
@@ -304,12 +310,14 @@ def test_unaccounted_definite_test_project_is_hard_failure():
     assert result["hard_failure_message"] == (
         "Coverage capture stopped: 1 discovered project(s) are not "
         "accounted for in coverage-config.json: C. Add each to "
-        "\"included\", or to \"excluded\" with a \"reason\", then re-run."
+        '"included", or to "excluded" with a "reason", then re-run.'
     )
 
 
 def test_unaccounted_ambiguous_project_gets_distinct_explanation():
-    result = drift_check(BASE_CONFIG, discovered(("A", TEST), ("B", TEST), ("D", AMBIGUOUS)))
+    result = drift_check(
+        BASE_CONFIG, discovered(("A", TEST), ("B", TEST), ("D", AMBIGUOUS))
+    )
 
     assert result["unaccounted"] == ["D"]
     assert result["unaccounted_ambiguous"] == ["D"]
@@ -317,7 +325,7 @@ def test_unaccounted_ambiguous_project_gets_distinct_explanation():
     assert result["hard_failure_message"] == (
         "Coverage capture stopped: 1 discovered project(s) are not "
         "accounted for in coverage-config.json: D. Add each to "
-        "\"included\", or to \"excluded\" with a \"reason\", then re-run. "
+        '"included", or to "excluded" with a "reason", then re-run. '
         "1 of these could not be classified with certainty from their "
         "test markers: D."
     )
@@ -335,7 +343,7 @@ def test_conflicting_project_is_hard_failure():
     assert result["conflicts"] == ["A"]
     assert result["hard_failure"] is True
     assert (
-        "1 project(s) are listed in both \"included\" and \"excluded\": A. "
+        '1 project(s) are listed in both "included" and "excluded": A. '
         "Remove each from one list, then re-run." in result["hard_failure_message"]
     )
 
@@ -534,7 +542,10 @@ def test_weighted_merge_consumes_coverage_records_directly():
         covered_statements=10, total_statements=10, covered_branches=0, total_branches=0
     )
     project_b = CoverageRecord(
-        covered_statements=500, total_statements=1000, covered_branches=0, total_branches=0
+        covered_statements=500,
+        total_statements=1000,
+        covered_branches=0,
+        total_branches=0,
     )
 
     result = weighted_merge([project_a, project_b])
@@ -589,8 +600,7 @@ def test_weighted_merge_missing_count_field_is_a_loud_discovery_error():
     result = weighted_merge([incomplete_project])
 
     assert result == discovery_error(
-        "Coverage report is missing required count field(s): "
-        "['total_statements']"
+        "Coverage report is missing required count field(s): ['total_statements']"
     )
 
 
@@ -698,7 +708,12 @@ def test_format_active_exclusions_empty_excluded_returns_none():
 def test_format_active_exclusions_one_entry_exact_template():
     config = {
         "included": ["A"],
-        "excluded": [{"path": "tests/ProjectStubs/ProjectStubs.csproj", "reason": "all pending stubs"}],
+        "excluded": [
+            {
+                "path": "tests/ProjectStubs/ProjectStubs.csproj",
+                "reason": "all pending stubs",
+            }
+        ],
     }
 
     assert format_active_exclusions(config) == (
@@ -717,8 +732,7 @@ def test_format_active_exclusions_multiple_entries_newline_joined():
     }
 
     assert format_active_exclusions(config) == (
-        "Excluded: 'B' (reason: 'flaky')\n"
-        "Excluded: 'C' (reason: 'all pending stubs')"
+        "Excluded: 'B' (reason: 'flaky')\nExcluded: 'C' (reason: 'all pending stubs')"
     )
 
 

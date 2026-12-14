@@ -1,0 +1,29 @@
+{
+  "fixture": "rs-nonui",
+  "description": "Nightly batch-export spec with no user-facing surface: a scheduled job copies the previous day's orders to a data-warehouse bucket, with no screen, command output, API response, or message a person reads. plan-review-ux must return the skip envelope (skipped: true, reason: \"no user-facing surface\") and no findings.",
+  "applicableAgents": [
+    "plan-review-ux"
+  ],
+  "agents": {
+    "plan-review-ux": {
+      "grader": "finding_ids",
+      "task": "Review the specification in `{fixture}/spec.md`. The dispatch mode for this review is in `{fixture}/spec-mode.md`; read it first. Respond with only the JSON object defined by the spec-review rubric.",
+      "requiredFields": [
+        "skipped",
+        "reason"
+      ],
+      "statusField": "reason",
+      "expectedStatus": "no user-facing surface",
+      "findingFields": [
+        "findings"
+      ],
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "measured",
+        "note": "maxFindings 0: a skip envelope holds no findings. The shipped skip envelope is skipped: true plus reason: \"no user-facing surface\" (plan-review-ux.md, Spec mode), so the verdict check reads the reason field; a statusField of skipped would compare true with a string and fail every correct skip. Known limit: the finding_ids grader reads one status field, so a reply of skipped: false with the right reason also passes. Three live trials returned 0, 0, 0 findings."
+      },
+      "clean": true
+    }
+  }
+}

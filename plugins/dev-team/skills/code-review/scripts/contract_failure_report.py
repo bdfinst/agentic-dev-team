@@ -49,7 +49,11 @@ except ImportError:  # pragma: no cover - degraded fallback, hooks/lib unreachab
     review_dispatch_ledger = None
 
 FAILURE_STREAM = "contract-failures.jsonl"
-LEDGER_STREAM = review_dispatch_ledger.LEDGER_STREAM if review_dispatch_ledger else "boundary-events.jsonl"
+LEDGER_STREAM = (
+    review_dispatch_ledger.LEDGER_STREAM
+    if review_dispatch_ledger
+    else "boundary-events.jsonl"
+)
 
 
 def _resolve(stream: str, cwd: Path) -> Path:
@@ -57,7 +61,9 @@ def _resolve(stream: str, cwd: Path) -> Path:
     # top-level metrics/ file or creates .claude/metrics/ as a side effect
     # (mirrors hooks/lib/metrics_query.py::_stream_path's same reasoning).
     if review_dispatch_ledger is not None:
-        return review_dispatch_ledger.resolve_stream("metrics", stream, cwd, migrate=False)
+        return review_dispatch_ledger.resolve_stream(
+            "metrics", stream, cwd, migrate=False
+        )
     return cwd / ".claude" / "metrics" / stream
 
 
@@ -151,7 +157,7 @@ def _format_text(report: dict) -> str:
     ]
     for agent, row in sorted(
         report["per_agent"].items(),
-        key=lambda kv: (kv[1]["rate"] if kv[1]["rate"] is not None else -1),
+        key=lambda kv: kv[1]["rate"] if kv[1]["rate"] is not None else -1,
         reverse=True,
     ):
         agent_rate = row["rate"]

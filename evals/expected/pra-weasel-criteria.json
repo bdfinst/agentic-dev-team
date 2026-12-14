@@ -1,0 +1,76 @@
+{
+  "fixture": "pra-weasel-criteria",
+  "description": "CSV-export plan with a weasel-word criterion (AC2 'appropriately'), a criterion (AC4 date range) whose slice has no Gherkin, and a vague step test; a correct review returns needs-revision and flags all three.",
+  "applicableAgents": [
+    "plan-review-acceptance"
+  ],
+  "agents": {
+    "plan-review-acceptance": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the Acceptance Test Critic. The dispatcher already ran `plan_falsifiers.py` on this plan; its JSON output is in `{fixture}/plan_falsifiers.json`. No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "expectedStatus": "needs-revision",
+      "findingFields": [
+        "criteria_issues",
+        "scenario_issues",
+        "missing_scenarios",
+        "step_issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "weasel-large-history-criterion",
+          "anyOf": [
+            "appropriate",
+            "large order histor"
+          ],
+          "fields": [
+            "criteria_issues"
+          ],
+          "textFields": [
+            "issue"
+          ]
+        },
+        {
+          "id": "date-range-criterion-no-scenario",
+          "fields": [
+            "missing_scenarios"
+          ],
+          "textFields": [
+            "description",
+            "criterion"
+          ],
+          "anyOf": [
+            "AC4",
+            "date range",
+            "date-range",
+            "from/to"
+          ]
+        },
+        {
+          "id": "vague-filter-step-test",
+          "fields": [
+            "step_issues"
+          ],
+          "textFields": [
+            "issue"
+          ],
+          "allOf": [
+            [
+              "filter works"
+            ],
+            [
+              "vague",
+              "specific",
+              "assert"
+            ]
+          ]
+        }
+      ],
+      "maxFindings": 27,
+      "_calibration": {
+        "source": "measured",
+        "note": "Contract: plugins/dev-team/agents/plan-review-acceptance.md \u00a7 Acceptance Criteria Quality (binary verifiability); Step Traceability (test specificity, incremental coverage). Flagged: weasel-large-history-criterion; date-range-criterion-no-scenario; vague-filter-step-test. Caps measured in run 20261205T202401Z-plan-review-acceptance-sonnet-high-aa06: measured_max 22, cap = ceil(1.2 x measured_max) = 27. maxBySeverity omitted: the run records no per-severity counts. measured_max is pooled across all three arms and counts only expected-verdict trials over the old cap (the finding count is read from the cap-violation message). Each id reads only the named text keys, so a finding that merely echoes AC2, AC4 or Step 2.1 in another key cannot match. The date-range id matches a missing_scenarios entry whose description or criterion names AC4 or the date range, since an entry in that list is itself the gap; the step id needs 'filter works' and a vague/specific/assert word in one issue."
+      }
+    }
+  }
+}

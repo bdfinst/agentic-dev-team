@@ -8,6 +8,7 @@ nav-integrity job and scripts/ci-local.sh so the rule has a single definition.
 
 Exit 0 when every nav entry resolves; exit 1 (listing the offenders) otherwise.
 """
+
 import os
 import sys
 
@@ -47,8 +48,10 @@ def main():
         print(f"nav entries with no matching file under {OUT}/:")
         for entry in missing:
             print("  -", entry)
-        print("\nAssemble first (scripts/assemble-docs.sh); a missing entry means "
-              "a deleted/renamed doc or a stale nav reference.")
+        print(
+            "\nAssemble first (scripts/assemble-docs.sh); a missing entry means "
+            "a deleted/renamed doc or a stale nav reference."
+        )
         return 1
     print("OK: every nav entry resolves to an assembled file.")
     return 0

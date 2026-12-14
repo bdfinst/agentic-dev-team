@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-ang-profile-form-ang-onpush-mutation-1",
+  "description": "Generated from lv-ang-profile-form: OnPush component mutates its own state in place at profile-form.component.ts line 79; a correct review reports ang-onpush-mutation-profile-form.component-line-79.",
+  "applicableAgents": [
+    "angular-reactivity-review"
+  ],
+  "agents": {
+    "angular-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ang-onpush-mutation-profile-form.component-line-79",
+          "anyOf": [
+            "onpush",
+            "mutat",
+            "in place",
+            "in-place",
+            "reference",
+            "markforcheck",
+            "immutab"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "profile-form.component.ts",
+                "line": 79
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ang-onpush-mutation:1",
+        "seed": "lv-ang-profile-form",
+        "note": "Label follows from the mutation: OnPush component mutates its own state in place at profile-form.component.ts line 79. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/angular-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

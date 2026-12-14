@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-vue-session-composables-vue-missing-value-1",
+  "description": "Generated from lv-vue-session-composables: ref read without .value in script code at useSession.ts line 122; a correct review reports vue-missing-value-useSession-line-122.",
+  "applicableAgents": [
+    "vue-reactivity-review"
+  ],
+  "agents": {
+    "vue-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "vue-missing-value-useSession-line-122",
+          "anyOf": [
+            ".value",
+            "unwrap",
+            "ref",
+            "always truthy",
+            "not unwrapped",
+            "forgot",
+            "missing"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "useSession.ts",
+                "line": 122
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vue-missing-value:1",
+        "seed": "lv-vue-session-composables",
+        "note": "Label follows from the mutation: ref read without .value in script code at useSession.ts line 122. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

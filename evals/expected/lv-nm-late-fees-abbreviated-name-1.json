@@ -1,0 +1,65 @@
+{
+  "fixture": "lv-nm-late-fees-abbreviated-name-1",
+  "description": "Generated from lv-nm-late-fees: `total_amount` in summarize_overdue is renamed `ttl_amount`; a correct review reports abbreviated-name-late_fees-line-43.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "abbreviated-name-late_fees-line-43",
+          "anyOf": [
+            "abbreviat",
+            "spell",
+            "cryptic",
+            "truncat",
+            "shortened",
+            "full word"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "ttl_amount",
+              "total_amount",
+              "summarize_overdue"
+            ],
+            "places": [
+              {
+                "file": "late_fees.py",
+                "line": 43
+              },
+              {
+                "file": "late_fees.py",
+                "line": 44
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "abbreviated-name:1",
+        "seed": "lv-nm-late-fees",
+        "note": "Label follows from the mutation: `total_amount` in summarize_overdue is renamed `ttl_amount`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Consistency: non-standard abbreviations)."
+      }
+    }
+  }
+}

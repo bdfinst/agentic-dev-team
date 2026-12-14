@@ -42,8 +42,14 @@ from session_report import _REWORK_KEYS, SYNC_SCHEMAS, _iter_records
 
 # A tier finding may carry ONLY these keys — all metrics/ids/enums.
 _ALLOWED_FINDING_KEYS = {
-    "session_id", "project", "host", "friction_type", "lens",
-    "target_artifact", "confidence", "count",
+    "session_id",
+    "project",
+    "host",
+    "friction_type",
+    "lens",
+    "target_artifact",
+    "confidence",
+    "count",
 }
 _ALLOWED_LENSES = {"methodology", "harness", "devex", "accuracy"}
 # A value that looks like a path or code payload leaks raw content.
@@ -56,8 +62,10 @@ def _friction_score(rec: dict) -> float:
     gate = rec.get("gate", {}) if isinstance(rec.get("gate"), dict) else {}
     score = sum(float(rw.get(k, 0) or 0) for k in _REWORK_KEYS)
     score += float(acc.get("user_correction_turns", 0) or 0)
-    score += float(acc.get("tool_error_rate", 0.0) or 0.0) * float(acc.get("tool_calls", 0) or 0)
-    score += 2.0 * float(gate.get("commit_bypasses", 0) or 0)   # bypass weighted
+    score += float(acc.get("tool_error_rate", 0.0) or 0.0) * float(
+        acc.get("tool_calls", 0) or 0
+    )
+    score += 2.0 * float(gate.get("commit_bypasses", 0) or 0)  # bypass weighted
     return round(score, 4)
 
 
@@ -68,12 +76,18 @@ def worst_sessions(digests_root: Path, top: int = 5) -> list[dict]:
             if rec.get("schema") in SYNC_SCHEMAS and rec.get("session_id"):
                 by_id[str(rec["session_id"])] = rec
     ranked = sorted(
-        ({"session_id": sid, "project": r.get("project", "?"),
-          "host": r.get("host", "?"), "friction_score": _friction_score(r)}
-         for sid, r in by_id.items()),
+        (
+            {
+                "session_id": sid,
+                "project": r.get("project", "?"),
+                "host": r.get("host", "?"),
+                "friction_score": _friction_score(r),
+            }
+            for sid, r in by_id.items()
+        ),
         key=lambda d: (-d["friction_score"], d["session_id"]),
     )
-    return ranked[:max(top, 0)]
+    return ranked[: max(top, 0)]
 
 
 def validate_finding(finding: dict) -> list[str]:
@@ -94,16 +108,23 @@ def validate_finding(finding: dict) -> list[str]:
 
 
 def validate_findings(findings: list) -> dict:
-    rows = [{"index": i, "violations": validate_finding(f)} for i, f in enumerate(findings)]
+    rows = [
+        {"index": i, "violations": validate_finding(f)} for i, f in enumerate(findings)
+    ]
     bad = [r for r in rows if r["violations"]]
-    return {"schema": "rawlog-validation/v1", "findings": len(findings),
-            "clean": len(findings) - len(bad), "violations": bad,
-            "ok": not bad}
+    return {
+        "schema": "rawlog-validation/v1",
+        "findings": len(findings),
+        "clean": len(findings) - len(bad),
+        "violations": bad,
+        "ok": not bad,
+    }
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--flag", metavar="DIR", help="rank sessions, print worst N")
     ap.add_argument("--top", type=int, default=5)
     ap.add_argument("--validate", metavar="FILE", help="check a findings JSON list")
@@ -111,8 +132,11 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     if args.flag:
-        result = {"schema": "rawlog-flagged/v1", "top": args.top,
-                  "worst_sessions": worst_sessions(Path(args.flag), args.top)}
+        result = {
+            "schema": "rawlog-flagged/v1",
+            "top": args.top,
+            "worst_sessions": worst_sessions(Path(args.flag), args.top),
+        }
     elif args.validate:
         findings = json.loads(Path(args.validate).read_text())
         result = validate_findings(findings if isinstance(findings, list) else [])

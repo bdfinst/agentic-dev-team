@@ -82,7 +82,7 @@ The Context Loading Protocol describes how to estimate utilization from proxy si
 
 | Component | ~Tokens |
 | --- | --- |
-| CLAUDE.md (always loaded) | ~800 |
+| CLAUDE.md (project root; not loaded from the plugin root) | ~800 |
 | Single team agent | 290-560 |
 | Single skill | 420-1,020 |
 | All team agents (no skills) | ~3,590 |
@@ -118,6 +118,8 @@ The Acceptance Test Critic always runs. The Parallelization Critic runs only whe
 | Parallelization Critic | `agents/plan-review-parallelization.md` | Same-wave independence: file-overlap collisions (plan_waves.py), disjoint-file behavioral coupling, residual cycles |
 | Strategic Critic | `agents/plan-review-strategic.md` | Problem-solution fit, scope assessment, risk analysis, opportunity cost |
 | UX Critic | `agents/plan-review-ux.md` | User journey, error experience, cognitive load, accessibility (self-skips for non-UI plans) |
+
+The four critics that `/refine-spec` dispatches (acceptance, strategic, design, UX) also run in spec mode, as does `security-engineer` when a spec has a security surface. Each documents that mode as one `## Spec mode` section that a marker line in the dispatch prompt turns on. Without the marker, a critic behaves as described here.
 
 Each persona is a registered agent, dispatched by `subagent_type` like any other agent. `/plan` step 5b no longer needs a dispatch-time `model:` override. The harness reads each persona's own `model:`/`effort:` frontmatter natively.
 
@@ -177,7 +179,7 @@ Intervention commands (`override`, `pause`, `stop`) give humans immediate contro
 
 ### Pre-execution hook pipeline
 
-A `PreToolUse` hook (`hooks/pre_tool_guard.py`) intercepts every Write and Edit call before execution:
+A `PreToolUse` hook (`hooks/pre_tool_guard.py`) intercepts every Write, Edit and NotebookEdit call before execution:
 
 | Action | Trigger | Behavior |
 | --- | --- | --- |
@@ -195,11 +197,11 @@ By default, destructive commands produce a **warning** (exit 0). When `/careful`
 
 ### Pre-PR review gate
 
-A `PreToolUse` hook on `gh pr create` (`hooks/pre_pr_review.py`, #1886) blocks opening the PR (exit 2) unless two conditions hold. First, `.claude/memory/.pr-review-passed` must carry a hash matching the branch's current diff against its base. Second, genuine review-agent dispatch evidence must corroborate the hash.
+A `PreToolUse` hook on `gh pr create` (`hooks/pre_pr_review.py`, #1886) blocks opening the PR (exit 2) unless three conditions hold. First, `.claude/memory/.pr-review-passed` must carry a hash matching the branch's current diff against its base. Second, genuine review-agent dispatch evidence must corroborate the hash. Third, every lens in the roster `required_roster.py` computes for the branch diff must have a recent dispatch for this content. A roster the gate cannot compute blocks.
 
 `git commit` is no longer gated. A branch may accumulate any number of local commits without triggering a review-agent panel. The hard block fires once, against the branch's full diff, at PR-creation time. (`hooks/pre_commit_review.py`, the former commit-time gate, is now a documented no-op.)
 
-When the review was auto-scoped to uncommitted changes and passed, `/code-review` writes `.pr-review-passed` in step 9 ([Code review process → Pre-PR gate file](code-review-process.md#9-pre-pr-gate-file)). That file is bound to the branch-diff hash this gate reads.
+When the review was auto-scoped to uncommitted changes and passed, `/code-review` calls `write_pr_review_gate.py` in step 9, which writes `.pr-review-passed` only when the same evidence passes ([Code review process → Pre-PR gate file](code-review-process.md#9-pre-pr-gate-file)). That file is bound to the branch-diff hash this gate reads. Both apply one check, `hooks/lib/pr_review_evidence.py`, and neither loads the other. If that module fails to import, the hook blocks every `gh pr create` and the writer refuses.
 
 **Known residual gap (#1886 follow-up):** `agent_dispatch_ledger.py` still stamps dispatch evidence with the staged-diff hash, not the branch-diff hash. The hashes therefore line up automatically only in the common single-commit-then-PR shape. A branch with multiple separate review-and-commit cycles needs a fresh `/code-review` run against its current diff right before `gh pr create`. Otherwise it falls back to the audited `PR_GATE_BYPASS_REASON` escape hatch below.
 
@@ -236,7 +238,7 @@ The plugin no longer enforces a context ceiling with a hook ([ADR 0043](https://
 
 ### Freeze mode
 
-The `hooks/pre_tool_guard.py` hook also enforces freeze mode. When you invoke `/freeze <glob>`, the `/freeze` skill writes a state file (`.claude/hooks/freeze-state.json`, resolved per invoking repo via `hooks/lib/artifact_paths.py`, issue #1890). The hook reads that file and restricts Write/Edit operations to files matching the allowed pattern. This prevents accidental edits outside the scope of a debugging session.
+The `hooks/pre_tool_guard.py` hook also enforces freeze mode. When you invoke `/freeze <glob>`, the `/freeze` skill writes a state file (`.claude/hooks/freeze-state.json`, resolved per invoking repo via `hooks/lib/artifact_paths.py`, issue #1890). The hook reads that file and restricts Write, Edit and NotebookEdit operations to files matching the allowed pattern. This prevents accidental edits outside the scope of a debugging session.
 
 The state file is repo-scoped rather than relative to the hook's own shared install directory. One session's freeze therefore can never scope-lock a different, concurrently-running session's edits.
 

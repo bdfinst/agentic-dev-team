@@ -2,12 +2,14 @@
 """Python port of hooks/eval-compliance-check.sh (#599 / #572 Phase 3).
 
 Claude Code PostToolUse hook. Fires after Write or Edit on any file. Runs
-structural checks on agent/skill files and emits targeted doc-sync reminders
-for config and general repo changes.
+structural checks on agent/skill files. A FAIL, WARN or EVAL REQUIRED finding
+is delivered once per file and finding; a clean file, and every other file,
+writes nothing.
 
 Contract (docs/python-hook-contract.md):
     Input : PostToolUse JSON on stdin with tool_input.file_path
-    Output: advisory feedback on stdout (shown to Claude)
+    Output: findings as hook JSON on stdout, once per file and finding per
+            session and agent
     Exit  : 0 always (advisory, never blocks)
 
 Stdlib-only (json/pathlib/re/sys). See ADR 0014.
@@ -27,23 +29,37 @@ _LIB_DIR = Path(__file__).resolve().parent / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
+from hook_output import advise, emit_advice  # type: ignore[import-not-found]
 from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 
 
 def _classify(file_path: str) -> str:
-    """Mirror the .sh's `case` block. Order matches the .sh so the same
-    file returns the same category on both sides."""
-    if re.search(r"/agents/[^/]+\.md$", file_path):
+    """Return "agent", "skill", or "other" (a file with no structural check)."""
+    # A user's own subagents (.claude/agents/) are not dev-team review agents
+    # and are not held to their structural rules. This includes a plugin's
+    # own plugins/<name>/.claude/agents/ (project-level helpers, not shipped
+    # agents); only plugins/<name>/agents/ is held to the rules.
+    normalized = file_path.replace("\\", "/")
+    in_plugin = re.search(r"(^|/)plugins/[^/]+/agents/[^/]+\.md$", normalized)
+    if not in_plugin and re.search(r"(^|/)\.claude/agents/[^/]+\.md$", normalized):
+        return "other"
+    if re.search(r"/agents/[^/]+\.md$", normalized):
         return "agent"
-    if re.search(r"/skills/[^/]+/SKILL\.md$", file_path):
+    if re.search(r"/skills/[^/]+/SKILL\.md$", normalized):
         return "skill"
-    # Config: /.claude/hooks/*.sh, /.claude/settings.json, /CLAUDE.md
-    if re.search(r"/\.claude/hooks/[^/]+\.sh$", file_path):
-        return "config"
-    if re.search(r"/\.claude/settings\.json$", file_path):
-        return "config"
-    if re.search(r"/CLAUDE\.md$", file_path):
-        return "config"
     return "other"
 
 
@@ -123,22 +139,18 @@ def _fixtured_agents(project_root: Path) -> set[str]:
 def _agent_checks(
     content: str,
     agent_name: str,
-    file_path: str,
     eval_required: bool = False,
-) -> str:
-    """Return the full stdout block for an agent-file update.
-
-    Order of checks matches the .sh; the FAILS and WARNS strings accumulate
-    in appearance order and are emitted after the leading blank line.
-    """
+) -> list[str]:
+    """Return one finding per failed check for an agent-file update: FAILs,
+    then WARNs, then EVAL REQUIRED. Order of checks matches the .sh."""
     fails: list[str] = []
     warnings: list[str] = []
 
     def fail(msg: str) -> None:
-        fails.append(f"  FAIL: {msg}\n")
+        fails.append(f"FAIL: {msg}")
 
     def warn(msg: str) -> None:
-        warnings.append(f"  WARN: {msg}\n")
+        warnings.append(f"WARN: {msg}")
 
     # 1. Structured output format (FAIL)
     if not _grep_i_matches(
@@ -185,22 +197,13 @@ def _agent_checks(
             f"(must define when agent is inapplicable)."
         )
 
-    # 8. Model tier (WARN)
-    if not _grep_i_matches(content, r"model tier:\s*(small|mid|frontier)"):
-        warn(
-            f"{agent_name}: Missing 'Model tier' field "
-            f"(must be small, mid, or frontier)."
-        )
-
     # 9. Context needs (WARN)
     # Valid standalone values: diff-only, full-file, project-structure,
     # artifact-stream.  Comma-separated combinations are allowed only when
     # every token is one of the four valid values (e.g. "artifact-stream,
     # full-file").  A declaration containing any unknown token still warns.
     _VALID_CTX = {"diff-only", "full-file", "project-structure", "artifact-stream"}
-    _ctx_match = re.search(
-        r"context needs:\s*(.+)", content, re.IGNORECASE
-    )
+    _ctx_match = re.search(r"context needs:\s*(.+)", content, re.IGNORECASE)
     if _ctx_match:
         _tokens = [t.strip() for t in _ctx_match.group(1).split(",")]
         _invalid = [t for t in _tokens if t not in _VALID_CTX]
@@ -234,40 +237,25 @@ def _agent_checks(
             f"file scope (e.g., 'Scope: *.js, *.ts files only')."
         )
 
-    parts: list[str] = ["\n"]
-    if fails:
-        parts.append("".join(fails))
-    if warnings:
-        parts.append("".join(warnings))
-    parts.append("\n")
-    parts.append(f"  Agent file changed: {agent_name}\n")
-    parts.append(f"  ACTION REQUIRED: Run /agent-audit {file_path}\n")
+    findings = [*fails, *warnings]
     if eval_required:
-        parts.append(
-            f"  EVAL REQUIRED: this agent has eval fixtures — run "
+        findings.append(
+            f"EVAL REQUIRED: this agent has eval fixtures — run "
             f"/agent-eval --agent {agent_name} and record the result "
-            f"before adopting this change.\n"
+            f"before adopting this change."
         )
-    parts.append(
-        "  DOC SYNC REQUIRED: Update .claude/CLAUDE.md and "
-        "docs/agent_info.md to reflect any changes.\n"
-    )
-    parts.append(
-        "  Invoke the tech-writer persona to review affected "
-        "documentation before marking this task complete.\n"
-    )
-    return "".join(parts)
+    return findings
 
 
-def _skill_checks(content: str, skill_name: str) -> str:
+def _skill_checks(content: str, skill_name: str) -> list[str]:
     fails: list[str] = []
     warnings: list[str] = []
 
     def fail(msg: str) -> None:
-        fails.append(f"  FAIL: {msg}\n")
+        fails.append(f"FAIL: {msg}")
 
     def warn(msg: str) -> None:
-        warnings.append(f"  WARN: {msg}\n")
+        warnings.append(f"WARN: {msg}")
 
     # 1. Role declaration (WARN)
     #
@@ -327,72 +315,7 @@ def _skill_checks(content: str, skill_name: str) -> str:
     ):
         warn(f"{skill_name}: Review-related skill missing report/summary section.")
 
-    if not fails and not warnings:
-        return ""
-
-    parts: list[str] = ["\n"]
-    if fails:
-        parts.append("".join(fails))
-    if warnings:
-        parts.append("".join(warnings))
-    parts.append("\n")
-    parts.append("  Run /agent-audit for a full compliance report.\n")
-    return "".join(parts)
-
-
-def _config_notice(file_path: str) -> str:
-    config_name = Path(file_path).name
-    parts = [
-        "\n",
-        f"  Config file changed: {config_name}\n",
-        "  DOC SYNC REQUIRED: Verify affected documentation is current:\n",
-    ]
-    # Match the .sh's `case "$FILE_PATH" in` selector.
-    if re.search(r"/hooks/[^/]+\.sh$", file_path):
-        parts.append("    - CLAUDE.md (hooks section)\n")
-        parts.append("    - docs/agent-architecture.md (Governance section)\n")
-    elif re.search(r"/settings\.json$", file_path):
-        parts.append("    - CLAUDE.md (plugins/skills registry)\n")
-        parts.append("    - docs/agent-architecture.md (Governance section)\n")
-    elif re.search(r"/CLAUDE\.md$", file_path):
-        parts.append("    - docs/ (any section that mirrors CLAUDE.md tables)\n")
-    parts.append(
-        "  Invoke the tech-writer persona to review before marking the task complete.\n"
-    )
-    return "".join(parts)
-
-
-def _other_notice(file_path: str) -> str | None:
-    """Return the general-repo advisory, or None if the file matches a
-    skip pattern (lock/memory/metrics/evals/logs/docs/README)."""
-    # The .sh's case pattern uses `*lock*` etc. — matches ANY occurrence
-    # of the substring in the path.
-    skip_patterns = [
-        r"lock",
-        r"/memory/",
-        r"/metrics/",
-        r"/evals/",
-        r"\.log$",
-        r"/docs/[^/]+\.md$",
-        r"/README",
-    ]
-    for pat in skip_patterns:
-        if re.search(pat, file_path):
-            return None
-
-    changed_name = Path(file_path).name
-    return (
-        "\n"
-        f"  File changed: {changed_name}\n"
-        "  DOC SYNC CHECK: If this change affects observable behavior or "
-        "architecture, update:\n"
-        "    - docs/agent-architecture.md "
-        "(system design or configuration changes)\n"
-        "    - README.md            "
-        "(top-level changes visible to new users)\n"
-        "  Invoke the tech-writer persona to confirm docs are current "
-        "before closing the task.\n"
-    )
+    return [*fails, *warnings]
 
 
 def main() -> int:
@@ -405,7 +328,7 @@ def main() -> int:
         file_path = ""
 
     file_type = _classify(file_path)
-    if not Path(file_path).is_file():
+    if file_type == "other" or not Path(file_path).is_file():
         return 0
 
     try:
@@ -413,28 +336,23 @@ def main() -> int:
     except OSError:
         return 0
 
+    name = Path(file_path).stem
     if file_type == "agent":
-        agent_name = Path(file_path).stem
         fixtured = _fixtured_agents(_project_root(payload))
-        sys.stdout.write(
-            _agent_checks(
-                content, agent_name, file_path, eval_required=agent_name in fixtured
-            )
-        )
-    elif file_type == "skill":
-        skill_name = Path(file_path).stem
-        block = _skill_checks(content, skill_name)
-        if block:
-            sys.stdout.write(block)
-    elif file_type == "config":
-        sys.stdout.write(_config_notice(file_path))
-    else:  # other
-        notice = _other_notice(file_path)
-        if notice is not None:
-            sys.stdout.write(notice)
+        findings = _agent_checks(content, name, eval_required=name in fixtured)
+    else:
+        findings = _skill_checks(content, name)
 
+    for finding in findings:
+        advise(
+            "PostToolUse",
+            [finding],
+            once_key=f"{file_path}:{finding}",
+            payload=payload,
+        )
+    emit_advice()
     return 0
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "eval_compliance_check"))

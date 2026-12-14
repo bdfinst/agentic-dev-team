@@ -31,6 +31,7 @@ guard must never block work.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import sys
@@ -41,8 +42,25 @@ _LIB_DIR = _SCRIPT_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
 import artifact_paths
 from boundary_events import emit_boundary_event as _emit_boundary_event
+from hook_output import BLOCK_EXIT_CODE, block
 from refactor_test_freeze_guard import audit
 from stdin_json import read_stdin_json
 from test_file_classify import is_test_file, read_build_phase
@@ -51,10 +69,9 @@ from test_file_classify import is_test_file, read_build_phase
 def emit_boundary_event(*args, **kwargs) -> None:
     """Local safety net (#859): even a misbehaving helper must never affect
     this hook's exit code, stdout, or stderr."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
 
 
 _PATTERNS_FILE = _SCRIPT_DIR / "refactor-bash-write-patterns.json"
@@ -181,6 +198,7 @@ def evaluate(
         return 0, [], None
     state, error = read_build_phase(project_dir, now=now)
     if error is not None:
+        queue_fail_open("gate-state-unreadable")
         audit(project_dir, "bash-freeze", "fail-open", reason=error)
         return 0, [], None
     if state is None or state.get("phase") != "refactor":
@@ -196,7 +214,7 @@ def evaluate(
         audit(project_dir, "bash-freeze", "block", file=rel_target, step=step)
         step_label = f" (step {step})" if step else ""
         return (
-            2,
+            BLOCK_EXIT_CODE,
             [
                 f"[BLOCK] Tests are frozen during REFACTOR{step_label}.",
                 "A refactor step must never change a test — refactoring is",
@@ -216,7 +234,7 @@ def main() -> int:
     project_dir = artifact_paths.project_root()
     exit_code, lines = 0, []
     try:
-        payload = read_stdin_json()
+        payload = read_stdin_json(gate=True)
         tool_input = payload.get("tool_input") if isinstance(payload, dict) else None
         command = ""
         if isinstance(tool_input, dict):
@@ -224,7 +242,7 @@ def main() -> int:
             if isinstance(raw, str):
                 command = raw
         exit_code, lines, rule_id = evaluate(command, project_dir)
-        if exit_code == 2:
+        if exit_code == BLOCK_EXIT_CODE:
             session_id = (
                 payload.get("session_id") if isinstance(payload, dict) else None
             )
@@ -237,6 +255,7 @@ def main() -> int:
                 session_id,
             )
     except Exception as exc:  # noqa: BLE001 - fail open — a broken guard never blocks work
+        queue_fail_open("internal-error")
         audit(
             project_dir,
             "bash-freeze",
@@ -244,10 +263,10 @@ def main() -> int:
             reason=f"internal error: {exc}",
         )
         return 0
-    for line in lines:
-        print(line)
+    if exit_code == BLOCK_EXIT_CODE:
+        return block(lines)
     return exit_code
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "refactor_test_bash_guard"))

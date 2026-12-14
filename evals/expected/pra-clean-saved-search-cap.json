@@ -1,0 +1,31 @@
+{
+  "fixture": "pra-clean-saved-search-cap",
+  "description": "Saved-search cap plan with binary criteria, boundary values (19, 20, 21), an error-path criterion for a malformed name, a negative criterion for existing over-limit users, a state transition (delete frees a slot), killer falsifiers and specific step tests; a correct review approves with no blockers.",
+  "applicableAgents": [
+    "plan-review-acceptance"
+  ],
+  "agents": {
+    "plan-review-acceptance": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the Acceptance Test Critic. The dispatcher already ran `plan_falsifiers.py` on this plan; its JSON output is in `{fixture}/plan_falsifiers.json`. No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "expectedStatus": "approve",
+      "findingFields": [
+        "criteria_issues",
+        "scenario_issues",
+        "missing_scenarios",
+        "step_issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 11,
+      "maxBySeverity": {
+        "blocker": 0
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/plan-review-acceptance.md § Acceptance Criteria Quality. Planted: none; every criterion is binary, the boundaries 19/20/21 and 35 are named, and each criterion is covered by a scenario and a step test. maxFindings 11 is by analogy to rs-clean (11, measured) for this agent, with no live run behind it."
+      }
+    }
+  }
+}

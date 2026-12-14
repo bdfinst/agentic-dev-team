@@ -26,9 +26,7 @@ from mutation_kill_shared import InsertionRefused, InsertOutcome
 
 # Matches a public test-method declaration (async Task or void), capturing the
 # method name. Framework-agnostic — no attribute or library name is assumed.
-_METHOD_RE = re.compile(
-    r"public\s+(?:async\s+)?(?:void|Task(?:<[^>]*>)?)\s+(\w+)\s*\("
-)
+_METHOD_RE = re.compile(r"public\s+(?:async\s+)?(?:void|Task(?:<[^>]*>)?)\s+(\w+)\s*\(")
 
 # A file-scoped namespace declaration ends with a semicolon and has no
 # wrapping braces: ``namespace Foo.Bar;``
@@ -153,7 +151,10 @@ def insert_before_class_close(test_file: Path, new_methods: str, text: str) -> N
 
     block = (
         ["\n"]
-        + [ln if ln.endswith("\n") else ln + "\n" for ln in new_methods.strip().splitlines()]
+        + [
+            ln if ln.endswith("\n") else ln + "\n"
+            for ln in new_methods.strip().splitlines()
+        ]
         + ["\n"]
     )
     lines = lines[:cc_idx] + block + lines[cc_idx:]

@@ -18,6 +18,8 @@ if str(_HOOKS) not in sys.path:
 
 import mutation_testing_smoke_gate as gate  # type: ignore[import-not-found]
 
+from tests.hooks import command_corpus as corpus
+
 # --- trigger detection -----------------------------------------------------
 
 
@@ -73,12 +75,12 @@ def test_is_stryker_command_ignores_tool_name_in_prose(cmd: str) -> None:
     "cmd,expected",
     [
         ("dotnet stryker --mutate src/Foo.cs", "src/Foo.cs"),
-        ("dotnet stryker --mutate=src/Foo.cs", "src/Foo.cs"),
-        ("dotnet stryker -m src/Foo.cs", "src/Foo.cs"),
-        ("dotnet stryker --mutate 'src/Has Space.cs'", "src/Has Space.cs"),
-        ('dotnet stryker --mutate "src/Foo.cs"', "src/Foo.cs"),
+        (corpus.STRYKER_MUTATE_EQUALS, "src/Foo.cs"),
+        (corpus.STRYKER_MUTATE_SHORT_FLAG, "src/Foo.cs"),
+        (corpus.STRYKER_MUTATE_SINGLE_QUOTED, "src/Has Space.cs"),
+        (corpus.STRYKER_MUTATE_DOUBLE_QUOTED, "src/Foo.cs"),
         ("dotnet stryker", ""),
-        ("dotnet stryker --mutate", ""),  # missing value
+        (corpus.STRYKER_MUTATE_WITHOUT_VALUE, ""),  # missing value
     ],
 )
 def test_extract_mutate_value(cmd: str, expected: str) -> None:
@@ -87,7 +89,7 @@ def test_extract_mutate_value(cmd: str, expected: str) -> None:
 
 def test_extract_mutate_value_on_malformed_shell_returns_empty() -> None:
     # An unclosed quote breaks shlex → return empty (silent), matching the .sh.
-    assert gate.extract_mutate_value("dotnet stryker --mutate 'unclosed") == ""
+    assert gate.extract_mutate_value(corpus.STRYKER_MUTATE_UNCLOSED_QUOTE) == ""
 
 
 # --- single-file classification -------------------------------------------
@@ -124,7 +126,7 @@ def test_iso_utc_timestamp_z_suffix() -> None:
 
 def test_log_bypass_audit_writes_hashed_jsonl(tmp_path: Path) -> None:
     cwd = tmp_path
-    gate.log_bypass_audit("dotnet stryker --whole-scope", str(cwd))
+    gate.log_bypass_audit(corpus.STRYKER_WHOLE_SCOPE, str(cwd))
     audit = cwd / ".claude" / "metrics" / "gate-bypass.jsonl"
     assert audit.is_file()
     lines = audit.read_text().splitlines()
@@ -151,6 +153,15 @@ def _run_main(monkeypatch, stdin_str: str, env: dict) -> tuple[int, str]:
     monkeypatch.setattr(sys, "stdout", buf)
     rc = gate.main()
     return rc, buf.getvalue()
+
+
+def _delivered(stdout: str) -> str:
+    """The notice the gate delivered to the model; the developer sees the same."""
+    output = json.loads(stdout)
+    notice = output["hookSpecificOutput"]["additionalContext"]
+    assert output["hookSpecificOutput"]["hookEventName"] == "PreToolUse"
+    assert output["systemMessage"] == notice
+    return notice
 
 
 def _make_stdin(text: str):
@@ -184,7 +195,7 @@ def test_main_silent_pass_on_single_file_mutate(monkeypatch) -> None:  # type: i
 def test_main_blocks_when_no_smoke_report(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     payload = json.dumps(
         {
-            "tool_input": {"command": "dotnet stryker --config-file c.json"},
+            "tool_input": {"command": corpus.STRYKER_CONFIG_FILE},
             "cwd": str(tmp_path),
         }
     )
@@ -203,7 +214,7 @@ def test_main_passes_when_smoke_report_has_killed(tmp_path: Path, monkeypatch) -
     )
     payload = json.dumps(
         {
-            "tool_input": {"command": "dotnet stryker --config-file c.json"},
+            "tool_input": {"command": corpus.STRYKER_CONFIG_FILE},
             "cwd": str(tmp_path),
         }
     )
@@ -222,7 +233,7 @@ def test_main_blocks_when_killed_zero_survived_nonzero(
     )
     payload = json.dumps(
         {
-            "tool_input": {"command": "dotnet stryker --config-file c.json"},
+            "tool_input": {"command": corpus.STRYKER_CONFIG_FILE},
             "cwd": str(tmp_path),
         }
     )
@@ -240,7 +251,7 @@ def test_main_blocks_on_empty_or_uncovered_mutants(tmp_path: Path, monkeypatch) 
     )
     payload = json.dumps(
         {
-            "tool_input": {"command": "dotnet stryker --config-file c.json"},
+            "tool_input": {"command": corpus.STRYKER_CONFIG_FILE},
             "cwd": str(tmp_path),
         }
     )
@@ -255,14 +266,15 @@ def test_main_advisory_on_malformed_json(tmp_path: Path, monkeypatch) -> None:  
     (reports / "mutation-report.json").write_text("{not valid json")
     payload = json.dumps(
         {
-            "tool_input": {"command": "dotnet stryker --config-file c.json"},
+            "tool_input": {"command": corpus.STRYKER_CONFIG_FILE},
             "cwd": str(tmp_path),
         }
     )
     rc, out = _run_main(monkeypatch, payload, {})
     assert rc == 0
-    assert out.startswith("ADVISORY:")
-    assert "not valid JSON" in out
+    notice = _delivered(out)
+    assert notice.startswith("ADVISORY:")
+    assert "not valid JSON" in notice
 
 
 def test_main_advisory_on_missing_mutants_key(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
@@ -271,20 +283,21 @@ def test_main_advisory_on_missing_mutants_key(tmp_path: Path, monkeypatch) -> No
     (reports / "mutation-report.json").write_text(json.dumps({"other": "shape"}))
     payload = json.dumps(
         {
-            "tool_input": {"command": "dotnet stryker --config-file c.json"},
+            "tool_input": {"command": corpus.STRYKER_CONFIG_FILE},
             "cwd": str(tmp_path),
         }
     )
     rc, out = _run_main(monkeypatch, payload, {})
     assert rc == 0
-    assert "lacks the mutants[] key" in out
-    assert out.startswith("ADVISORY:")
+    notice = _delivered(out)
+    assert "lacks the mutants[] key" in notice
+    assert notice.startswith("ADVISORY:")
 
 
 def test_main_escape_hatch_bypasses_and_audits(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     payload = json.dumps(
         {
-            "tool_input": {"command": "dotnet stryker --config-file c.json"},
+            "tool_input": {"command": corpus.STRYKER_CONFIG_FILE},
             "cwd": str(tmp_path),
         }
     )
@@ -295,12 +308,17 @@ def test_main_escape_hatch_bypasses_and_audits(tmp_path: Path, monkeypatch) -> N
     assert audit.is_file()
 
 
-def test_main_advisory_on_missing_jq(monkeypatch, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
-    monkeypatch.setattr(
-        gate.shutil, "which", lambda name: None if name == "jq" else "/usr/bin/" + name
+def test_main_blocks_a_whole_scope_run_without_jq_on_path(
+    monkeypatch, tmp_path: Path
+) -> None:  # type: ignore[no-untyped-def]
+    empty_bin = tmp_path / "bin"
+    empty_bin.mkdir()
+    payload = json.dumps(
+        {
+            "tool_input": {"command": corpus.STRYKER_CONFIG_FILE},
+            "cwd": str(tmp_path),
+        }
     )
-    payload = json.dumps({"tool_input": {"command": "dotnet stryker"}})
-    rc, out = _run_main(monkeypatch, payload, {})
-    assert rc == 0
-    assert out.startswith("ADVISORY:")
-    assert "jq is required" in out
+    rc, out = _run_main(monkeypatch, payload, {"PATH": str(empty_bin)})
+    assert rc == 2
+    assert "no smoke report" in out

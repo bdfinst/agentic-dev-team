@@ -1,8 +1,7 @@
 """Content-guard for fix/SKILL.md (issue #1845, plan Steps 1.1-1.6; issue
 #2099: consolidated from 91 one-fact-one-function tests into one
 parametrized table — see `skill_doc_helpers.Fact`/`assert_fact` for the
-shared mechanism and tests/skills/test_autoship_skill_doc.py for its
-sibling conversion).
+shared mechanism).
 
 `/fix` is a prompt file, not compiled code — these are structural sensors
 over the shipped markdown, the same content-guard pattern
@@ -22,6 +21,8 @@ stay as their own functions below the table, using the same cached
 """
 
 from __future__ import annotations
+
+import re
 
 import pytest
 from skill_doc_helpers import (
@@ -112,9 +113,7 @@ HARD_STOP_LIST_REFERENCE = "Orchestrator constraint 4's hard-stop list"
 SUBSUMED_CYCLE_PHRASE = "or was recorded as subsumed"
 PR_URL_STOP_SENTENCE = "Do not report a PR URL."
 PR_URL_REPORT_PHRASE = "Report the PR URL"
-NOT_DETERMINED_SENTINEL = (
-    "Root cause not determined — manual investigation required"
-)
+NOT_DETERMINED_SENTINEL = "Root cause not determined — manual investigation required"
 
 
 FACTS = [
@@ -239,7 +238,7 @@ FACTS = [
         ],
         note=(
             "Finding 2 (arch-review, warning): calling Step 4(c)'s full-suite "
-            "regression check REFACTOR's \"equivalent\" conflates verification with "
+            'regression check REFACTOR\'s "equivalent" conflates verification with '
             "structural cleanup. /fix's cycle is documented as "
             "RED -> GREEN -> regression-check -> commit with deliberately no "
             "structural REFACTOR phase, citing systematic-debugging/SKILL.md Phase 4 "
@@ -256,8 +255,10 @@ FACTS = [
             "introductory framing before the",
             "addressing the identified contributing factor, not the confirmed root cause",
             "unconfirmed-outcome rules",
-            ("Any block that DOES carry a `**RED**:` or `**GREEN**:` marker, "
-            "numbered or not, is treated as cycle-shaped for matching purposes"),
+            (
+                "Any block that DOES carry a `**RED**:` or `**GREEN**:` marker, "
+                "numbered or not, is treated as cycle-shaped for matching purposes"
+            ),
             "For example",
         ],
         note=(
@@ -284,8 +285,10 @@ FACTS = [
         "unnumbered_red_green_block_trips_unparseable_stop",
         "step2",
         literal_required=[
-            ("an unnumbered block that carries a `**RED**:`/`**GREEN**:` marker but is "
-            "not itself a well-formed numbered entry")
+            (
+                "an unnumbered block that carries a `**RED**:`/`**GREEN**:` marker but is "
+                "not itself a well-formed numbered entry"
+            )
         ],
         note=(
             "An unnumbered block carrying a RED/GREEN marker is not itself a "
@@ -375,8 +378,8 @@ FACTS = [
             "Closing-pass finding (correctness-review, warning x2): importing only "
             "Constraint 4's hard-stop list as Step 3's sole criterion created a "
             "symmetric under-block/over-block gap — a destructive-but-not-a-build-step "
-            'command (e.g. `rm -rf`) clears all five hard stops and would run '
-            'unchecked, while a legitimate `npm ci && npm test`-shaped reproduction '
+            "command (e.g. `rm -rf`) clears all five hard stops and would run "
+            "unchecked, while a legitimate `npm ci && npm test`-shaped reproduction "
             'gets rejected for "installing a dependency" with no exception. Step 3 '
             "must gate on BOTH the entry-point-only acceptable shape AND the shared "
             "hard-stop list, not the list alone."
@@ -562,8 +565,10 @@ FACTS = [
             "A cycle-level regression stop",
             "Step 4(c)",
             "or any earlier gate in this skill never reaches this step",
-            ("the `status` update, the `## Resolution` section, and the commit below "
-            "happen only on a fully clean run"),
+            (
+                "the `status` update, the `## Resolution` section, and the commit below "
+                "happen only on a fully clean run"
+            ),
         ],
     ),
     Fact(
@@ -590,15 +595,17 @@ FACTS = [
         "step5",
         literal_required=[
             "when the record's `confidence` field is `unconfirmed`",
-            ("explicitly state that the fix addresses an unconfirmed contributing "
-            "factor, not a confirmed root cause"),
+            (
+                "explicitly state that the fix addresses an unconfirmed contributing "
+                "factor, not a confirmed root cause"
+            ),
         ],
     ),
     Fact(
         "step5_commits_the_closure_update_separately_from_cycle_commits",
         "step5",
         literal_required=[
-            "`git add` the record file, then commit via",
+            "`git add -f -- <record-path>`",
             "as its own commit",
             "separate from each cycle's Step 4 commit",
             "leaves a clean working tree",
@@ -625,7 +632,7 @@ FACTS = [
         "step5",
         literal_required=[
             "**Append a verify-log entry.**",
-            "metrics/verify-log.jsonl",
+            ".claude/metrics/verify-log.jsonl",
             "../build/SKILL.md",
             "sub-step 4.9",
             '"timestamp"',
@@ -636,7 +643,7 @@ FACTS = [
         note=(
             "Finding 3 (arch-review, warning): /pr's --pre-pr pre-flight gate "
             "(progress_guardian.py's check_verify_log) fails closed when a branch "
-            "touches runtime-surface files with no metrics/verify-log.jsonl entry — "
+            "touches runtime-surface files with no .claude/metrics/verify-log.jsonl entry — "
             "/fix has no equivalent bookkeeping step without this addition, and "
             "Step 6's /pr dispatch would hard-fail its pre-flight otherwise."
         ),
@@ -864,8 +871,10 @@ FACTS = [
         "step7",
         literal_required=[
             "RED/GREEN/regression-check for a normally-executed cycle",
-            ("RED output plus the regression-check output (no GREEN step) for a cycle "
-            "recorded as subsumed"),
+            (
+                "RED output plus the regression-check output (no GREEN step) for a cycle "
+                "recorded as subsumed"
+            ),
         ],
         note=(
             "Round-3 warning finding: a subsumed cycle (Step 4(a)) has no GREEN "
@@ -923,7 +932,7 @@ FACTS = [
             "Constraint 2 must not claim Step 4(a) writes nothing — Step 4(a)'s "
             'own first instruction ("Write or modify the test... Run it") already '
             "puts a test on disk before either of its two stops can fire, per Step "
-            '4\'s own text ("do not commit this cycle\'s work" concedes writes exist).'
+            "4's own text (\"do not commit this cycle's work\" concedes writes exist)."
         ),
     ),
     Fact(
@@ -1055,22 +1064,14 @@ def test_unparseable_and_not_determined_stops_both_write_nothing(
     assert write_nothing_mentions >= 2
 
 
-def test_step3_and_constraint_4_both_hard_stop_destructive_repo_state_mutation(
+# contract-pin: command: /fix Constraint 4 hard-stop list refuses destructive repository-state commands (git reset --hard, git clean -xfd, rm -rf) in an untrusted Reproduction command
+def test_constraint_4_hard_stop_list_names_destructive_repository_state_commands(
     skill_text: str,
 ) -> None:
-    """Final security-review finding (warning, confidence medium): Step 3
-    claimed Constraint 4's hard-stop list "catches destructive-but-not-a-
-    build-step commands" — but the list, as first drafted, had no item
-    covering git reset --hard / rm -rf, so the claim was false and a
-    destructive Reproduction command cleared all five hard stops. Constraint
-    4 must actually enumerate destructive repository-state mutation."""
     constraints = collapsed(_constraints(skill_text))
-    assert "discarding or deleting existing repository state" in constraints
     assert "git reset --hard" in constraints
     assert "git clean -xfd" in constraints
     assert "rm -rf" in constraints
-    step3 = collapsed(_step3(skill_text))
-    assert "now that destructive repository-state mutation is itself one of" in step3
 
 
 def test_step3_gate_references_constraint_4_hard_stop_list_by_name(
@@ -1202,16 +1203,22 @@ def test_never_cites_a_pr_step_2_4_that_does_not_exist(skill_text: str) -> None:
     cite by what the gate does ("its own quality gate"), not an invented
     ordinal that doesn't exist in the referenced skill."""
     assert "Step 2.4" not in skill_text
-    assert collapsed(skill_text).count("own quality gate already runs `/code-review") == 2
+    assert (
+        collapsed(skill_text).count("own quality gate already runs `/code-review") == 2
+    )
 
 
-def test_fix_appears_in_help_skills_curated_table() -> None:
-    """`check_registry_sync.py` covers `knowledge/skills-registry.md`, but
-    `/help`'s curated main-workflow table is a separate, hand-maintained
-    list that check does not read — this is the assertion for it (plan Step
-    1.6)."""
+def test_help_main_workflows_lists_fix_and_every_listed_command_is_a_shipped_skill() -> (
+    None
+):
     help_text = (PLUGIN_ROOT / "skills" / "help" / "SKILL.md").read_text(
         encoding="utf-8"
     )
-    main_workflows = section(help_text, r"^## Main Workflows", boundary_pattern=r"^Run ")
-    assert "`/fix`" in main_workflows
+    main_workflows = section(
+        help_text, r"^## Main Workflows", boundary_pattern=r"^Run "
+    )
+    commands = re.findall(r"^\| `/([\w-]+)` \|", main_workflows, re.MULTILINE)
+    assert "fix" in commands
+    assert [
+        c for c in commands if not (PLUGIN_ROOT / "skills" / c / "SKILL.md").is_file()
+    ] == []

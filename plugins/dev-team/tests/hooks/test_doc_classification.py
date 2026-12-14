@@ -27,8 +27,13 @@ def test_doc_extensions_matches_both_callers_prior_values() -> None:
 
 def test_doc_root_words_matches_both_callers_prior_values() -> None:
     assert set(dc.DOC_ROOT_WORDS) == {
-        "readme", "changelog", "contributing", "license", "notice",
-        "authors", "code_of_conduct",
+        "readme",
+        "changelog",
+        "contributing",
+        "license",
+        "notice",
+        "authors",
+        "code_of_conduct",
     }
     # Exactly 7 words, no accidental duplicates.
     assert len(dc.DOC_ROOT_WORDS) == 7

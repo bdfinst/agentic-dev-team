@@ -1,6 +1,6 @@
 ---
 name: project-init
-description: Get a repository ready for the dev-team toolchain in one command — detect the tech stack (JS/TS, Python, C#, Java), inventory the static-analysis tools the project already has, confirm a plan, and install only what's missing, repo-level. This is the canonical source of truth for tech-stack detection and toolchain installation — NOT dev-team-specific config (CLAUDE.md generation, agent template activation, PostToolUse hooks, the generated `/pr` command all live in `/setup`, which invokes this skill first for the stack signal). Also installs the detection-gated capability tools other skills depend on — semgrep, Playwright + Chromium, adr, gh, and the docker scanners (hadolint/trivy/grype). For JavaScript it scaffolds a new project with ES modules, functional style, prettier, oxlint, editorconfig, vitest, and gitignore. Use this skill whenever the user wants to start a new JS project, scaffold a Node.js app, create a new package, bootstrap a JavaScript repo, or says things like "init a new project", "set up a JS project", "create a new node app", "start a new frontend project", or "bootstrap a new package". Also trigger when the user says "set up my project's toolchain", "install the linters for this repo", "get this repo ready for the plugin", or asks to add standard tooling (linting, formatting, testing) to a new or existing project in any supported language.
+description: "Get a repository ready for the dev-team toolchain in one command: detect the tech stack (JS/TS, Python, C#, Java), inventory static-analysis tools, and install what is missing, including capability tools (semgrep, Playwright, adr, gh, docker scanners hadolint/trivy/grype). Use when asked to \"init a new project\", \"set up a JS project\", \"create a new node app\", \"start a new frontend project\", \"bootstrap a new package\", \"set up my project's toolchain\", \"install the linters for this repo\", or \"get this repo ready for the plugin\"."
 role: worker
 user-invocable: true
 argument-hint: "[--yes] [--force]"
@@ -161,7 +161,9 @@ no builds, no network:
 | `pyproject.toml`, `requirements*.txt`, `setup.cfg`/`setup.py`, `*.py` sources | Python |
 | `*.sln`, `*.csproj`, `global.json` | C# |
 | `pom.xml`, `build.gradle`/`build.gradle.kts`, `*.java` sources | Java |
+| `go.mod`, `*.go` sources | Go (detected, **not supported**: no install lane) |
 
+- **Go detected** → report that Go has no static-analysis lane, install nothing for it, and continue with any supported stack plus the capability tools. Go alone counts as unsupported: take the "something else" exit below.
 - **Multiple stacks detected** → multi-stack setup: run every matched
   language's inventory and install, mirroring the self-heal pass's
   mixed-language lane dispatch.

@@ -25,7 +25,9 @@ _SCRIPT = REPO_ROOT / "scripts" / "measure_full_file_duplication.py"
 
 
 def _load():
-    spec = importlib.util.spec_from_file_location("measure_full_file_duplication", _SCRIPT)
+    spec = importlib.util.spec_from_file_location(
+        "measure_full_file_duplication", _SCRIPT
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -278,13 +280,15 @@ def _minimal_roster(tmp_path):
 class TestTheoreticalFullFileAgents:
     def test_only_full_file_and_in_scope_agents_are_returned(self, tmp_path):
         agents_dir, registry_path = _write_fixture_roster(tmp_path)
-        roster, warnings = mfd.select_lenses.build_review_roster(agents_dir, registry_path)
+        roster, warnings = mfd.select_lenses.build_review_roster(
+            agents_dir, registry_path
+        )
         assert warnings == []
         target = tmp_path / "some_doc.md"
         target.write_text("x" * 400, encoding="utf-8")
 
-        agents, file_tokens, lens_warnings, file_missing = mfd.theoretical_full_file_agents(
-            target, roster, agents_dir
+        agents, file_tokens, lens_warnings, file_missing = (
+            mfd.theoretical_full_file_agents(target, roster, agents_dir)
         )
 
         # diff-only-agent is excluded (Context needs != full-file);
@@ -296,11 +300,13 @@ class TestTheoreticalFullFileAgents:
 
     def test_missing_file_is_flagged_not_silently_zeroed(self, tmp_path):
         agents_dir, registry_path = _minimal_roster(tmp_path)
-        roster, _warnings = mfd.select_lenses.build_review_roster(agents_dir, registry_path)
+        roster, _warnings = mfd.select_lenses.build_review_roster(
+            agents_dir, registry_path
+        )
         missing = tmp_path / "does-not-exist.md"
 
-        agents, file_tokens, _lens_warnings, file_missing = mfd.theoretical_full_file_agents(
-            missing, roster, agents_dir
+        agents, file_tokens, _lens_warnings, file_missing = (
+            mfd.theoretical_full_file_agents(missing, roster, agents_dir)
         )
 
         # The roster resolution itself is unaffected by the target file
@@ -316,7 +322,9 @@ class TestTheoreticalFullFileAgents:
 # ---------------------------------------------------------------------------
 
 
-def _usage_record(ts: str, input_tokens: int, cache_creation: int = 0, cache_read: int = 0):
+def _usage_record(
+    ts: str, input_tokens: int, cache_creation: int = 0, cache_read: int = 0
+):
     return {
         "timestamp": ts,
         "message": {
@@ -360,7 +368,9 @@ class TestCollectAgentDispatchesSiblingLayout:
             "abc",
             "dev-team:correctness-review",
             [
-                _usage_record("2026-08-01T19:00:00.000Z", input_tokens=10, cache_creation=900),
+                _usage_record(
+                    "2026-08-01T19:00:00.000Z", input_tokens=10, cache_creation=900
+                ),
                 _usage_record("2026-08-01T19:00:02.000Z", input_tokens=5),
             ],
         )
@@ -401,7 +411,9 @@ class TestCollectAgentDispatchesSiblingLayout:
         transcript.write_text("", encoding="utf-8")
         assert mfd.collect_agent_dispatches(transcript) == []
 
-    def test_meta_json_missing_agent_type_falls_back_to_attribution_agent(self, tmp_path):
+    def test_meta_json_missing_agent_type_falls_back_to_attribution_agent(
+        self, tmp_path
+    ):
         # A review round found the sibling-layout parser required
         # `.meta.json`'s `agentType` with no fallback, unlike
         # cost_meter._agent_type_key's documented attributionAgent-primary
@@ -412,7 +424,9 @@ class TestCollectAgentDispatchesSiblingLayout:
         )
         record = _usage_record("2026-08-01T19:00:00.000Z", input_tokens=1)
         record["attributionAgent"] = "dev-team:security-review"
-        (subagents_dir / "agent-xyz.jsonl").write_text(json.dumps(record), encoding="utf-8")
+        (subagents_dir / "agent-xyz.jsonl").write_text(
+            json.dumps(record), encoding="utf-8"
+        )
 
         dispatches = mfd.collect_agent_dispatches(transcript)
         assert dispatches == [
@@ -454,7 +468,9 @@ class TestCollectAgentDispatchesSiblingLayout:
             "timestamp": "2026-08-01T19:00:00.000Z",
             "usage": {"input_tokens": 42, "output_tokens": 1},
         }
-        _write_sibling_agent(subagents_dir, "abc", "dev-team:correctness-review", [record])
+        _write_sibling_agent(
+            subagents_dir, "abc", "dev-team:correctness-review", [record]
+        )
 
         dispatches = mfd.collect_agent_dispatches(transcript)
         assert dispatches[0]["input_spend"] == 42
@@ -514,7 +530,9 @@ def _task_dispatch_lines(tool_use_id, agent_id, subagent_type, ts_dispatch, ts_r
         {
             "timestamp": ts_result,
             "toolUseResult": {"agentId": agent_id},
-            "message": {"content": [{"type": "tool_result", "tool_use_id": tool_use_id}]},
+            "message": {
+                "content": [{"type": "tool_result", "tool_use_id": tool_use_id}]
+            },
         },
     ]
 
@@ -522,10 +540,14 @@ def _task_dispatch_lines(tool_use_id, agent_id, subagent_type, ts_dispatch, ts_r
 class TestCollectAgentDispatchesInlineLayout:
     def test_joins_dispatch_and_usage_via_agent_id(self, tmp_path):
         transcript = tmp_path / "session.jsonl"
-        lines = _task_dispatch_lines(
-            "toolu_1", "agent-1", "dev-team:security-review",
-            "2026-08-01T19:00:00.000Z", "2026-08-01T19:00:01.000Z",
-        ) + [
+        lines = [
+            *_task_dispatch_lines(
+                "toolu_1",
+                "agent-1",
+                "dev-team:security-review",
+                "2026-08-01T19:00:00.000Z",
+                "2026-08-01T19:00:01.000Z",
+            ),
             {
                 "timestamp": "2026-08-01T19:00:02.000Z",
                 "isSidechain": True,
@@ -549,32 +571,34 @@ class TestCollectAgentDispatchesInlineLayout:
 
     def test_multiple_agents_sorted_by_timestamp(self, tmp_path):
         transcript = tmp_path / "session.jsonl"
-        lines = (
-            _task_dispatch_lines(
-                "toolu_later", "agent-later", "dev-team:naming-review",
-                "2026-08-01T19:05:00.000Z", "2026-08-01T19:05:01.000Z",
-            )
-            + [
-                {
-                    "timestamp": "2026-08-01T19:05:02.000Z",
-                    "isSidechain": True,
-                    "agentId": "agent-later",
-                    "message": {"usage": {"input_tokens": 1}},
-                }
-            ]
-            + _task_dispatch_lines(
-                "toolu_earlier", "agent-earlier", "dev-team:doc-review",
-                "2026-08-01T19:00:00.000Z", "2026-08-01T19:00:01.000Z",
-            )
-            + [
-                {
-                    "timestamp": "2026-08-01T19:00:02.000Z",
-                    "isSidechain": True,
-                    "agentId": "agent-earlier",
-                    "message": {"usage": {"input_tokens": 1}},
-                }
-            ]
-        )
+        lines = [
+            *_task_dispatch_lines(
+                "toolu_later",
+                "agent-later",
+                "dev-team:naming-review",
+                "2026-08-01T19:05:00.000Z",
+                "2026-08-01T19:05:01.000Z",
+            ),
+            {
+                "timestamp": "2026-08-01T19:05:02.000Z",
+                "isSidechain": True,
+                "agentId": "agent-later",
+                "message": {"usage": {"input_tokens": 1}},
+            },
+            *_task_dispatch_lines(
+                "toolu_earlier",
+                "agent-earlier",
+                "dev-team:doc-review",
+                "2026-08-01T19:00:00.000Z",
+                "2026-08-01T19:00:01.000Z",
+            ),
+            {
+                "timestamp": "2026-08-01T19:00:02.000Z",
+                "isSidechain": True,
+                "agentId": "agent-earlier",
+                "message": {"usage": {"input_tokens": 1}},
+            },
+        ]
         transcript.write_text(
             "\n".join(json.dumps(line) for line in lines), encoding="utf-8"
         )
@@ -585,12 +609,18 @@ class TestCollectAgentDispatchesInlineLayout:
             "dev-team:naming-review",
         ]
 
-    def test_dispatched_agent_with_no_usage_record_defaults_to_zero_spend(self, tmp_path):
+    def test_dispatched_agent_with_no_usage_record_defaults_to_zero_spend(
+        self, tmp_path
+    ):
         transcript = tmp_path / "session.jsonl"
-        lines = _task_dispatch_lines(
-            "toolu_1", "agent-1", "dev-team:structure-review",
-            "2026-08-01T19:00:00.000Z", "2026-08-01T19:00:01.000Z",
-        ) + [
+        lines = [
+            *_task_dispatch_lines(
+                "toolu_1",
+                "agent-1",
+                "dev-team:structure-review",
+                "2026-08-01T19:00:00.000Z",
+                "2026-08-01T19:00:01.000Z",
+            ),
             # A sidechain record with a timestamp but no usage-bearing
             # message — the agent was dispatched and its first-record
             # timestamp is known, but no usage arrived (e.g. it errored
@@ -687,7 +717,9 @@ class TestRoundReportRow:
         )
 
     def test_zero_round_total_yields_none_percentage(self):
-        round_dispatches = [_d("dev-team:correctness-review", "2026-08-01T19:00:00.000Z", spend=0)]
+        round_dispatches = [
+            _d("dev-team:correctness-review", "2026-08-01T19:00:00.000Z", spend=0)
+        ]
         per_file = {"some.md": (["correctness-review"], 100, [], False)}
 
         row = mfd._round_report_row(round_dispatches, per_file)
@@ -736,7 +768,9 @@ class TestPrivacyBoundary:
                 "usage": {"input_tokens": 1},
             },
         }
-        _write_sibling_agent(subagents_dir, "abc", "dev-team:correctness-review", [record])
+        _write_sibling_agent(
+            subagents_dir, "abc", "dev-team:correctness-review", [record]
+        )
 
         dispatches = mfd.collect_agent_dispatches(transcript)
 

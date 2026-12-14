@@ -68,8 +68,13 @@ def test_build_report_joins_workflow_and_boundary_streams(tmp_path: Path) -> Non
     )
     _write_jsonl(
         tmp_path / ".claude" / "metrics" / "cost-metering.jsonl",
-        [{"timestamp": "2026-01-01T00:02:00Z", "transcript": "t.jsonl",
-          "total": {"cost_usd": 1.23}}],
+        [
+            {
+                "timestamp": "2026-01-01T00:02:00Z",
+                "transcript": "t.jsonl",
+                "total": {"cost_usd": 1.23},
+            }
+        ],
     )
 
     report = run_report.build_report(tmp_path, session_id="sess-1")

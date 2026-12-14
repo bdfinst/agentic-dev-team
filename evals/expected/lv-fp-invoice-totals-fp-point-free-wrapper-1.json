@@ -1,0 +1,59 @@
+{
+  "fixture": "lv-fp-invoice-totals-fp-point-free-wrapper-1",
+  "description": "Generated from lv-fp-invoice-totals: an arrow that only forwards its argument to a named function at invoice.ts line 92; a correct review reports fp-point-free-wrapper-invoice-line-92.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-point-free-wrapper-invoice-line-92",
+          "anyOf": [
+            "point-free",
+            "wrapper",
+            "forward",
+            "redundant",
+            "pass the function",
+            "directly",
+            "unnecessary",
+            "eta",
+            "bare reference"
+          ],
+          "severityAnyOf": [
+            "suggestion",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "invoice.ts",
+                "line": 92
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-point-free-wrapper:1",
+        "seed": "lv-fp-invoice-totals",
+        "note": "Label follows from the mutation: an arrow that only forwards its argument to a named function at invoice.ts line 92. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

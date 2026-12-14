@@ -1,20 +1,29 @@
-"""Structural cross-reference check for doc-review.md -> source-verification
-(#2189, plan step 3.3).
+"""Structural wiring check: doc-review.md -> source-verification.
 
 doc-review's scope already covers doc accuracy, so it is the internal
 consumer wired to /source-verification's claim-extraction/verification
 procedure for claims about external APIs/tools — otherwise the skill ships
-orphaned. This is structural-only coverage (the reference exists), matching
-this repo's existing convention for cross-skill wiring checks (see
-test_security_review_scope_language.py for the same grep-based pattern
-against a different agent file).
+orphaned. The checks parse the agent's frontmatter and resolve the paths its
+Detect section names; they do not pin wording.
 """
 
 from __future__ import annotations
 
+import re
+import sys
+
 from _repo_root import REPO_ROOT
 
-AGENT = REPO_ROOT / "plugins" / "dev-team" / "agents" / "doc-review.md"
+PLUGIN_ROOT = REPO_ROOT / "plugins" / "dev-team"
+AGENT = PLUGIN_ROOT / "agents" / "doc-review.md"
+
+sys.path.insert(0, str(PLUGIN_ROOT / "hooks" / "lib"))
+
+import minimal_yaml  # type: ignore[import-not-found]
+
+_SKILL_PATH_REF = re.compile(
+    r"\$\{CLAUDE_PLUGIN_ROOT\}/(skills/source-verification/SKILL\.md)"
+)
 
 
 def _text() -> str:
@@ -22,20 +31,18 @@ def _text() -> str:
 
 
 def test_references_source_verification_skill() -> None:
-    text = _text()
-    assert "source-verification" in text, (
-        "doc-review.md should reference the source-verification skill so it "
-        "doesn't ship as an orphaned skill (#2189)"
+    frontmatter = minimal_yaml.parse_yaml(
+        minimal_yaml.extract_frontmatter_block(_text())
     )
+    assert "source-verification" in frontmatter["skills"]
+    assert (PLUGIN_ROOT / "skills" / "source-verification" / "SKILL.md").is_file()
 
 
 def test_source_verification_reference_is_in_detect_section() -> None:
-    """The reference should live under ## Detect, alongside doc-review's
-    other checks, not just be a stray mention (e.g. in a comment)."""
     text = _text()
     assert "## Detect" in text
     detect_section = text.split("## Detect", 1)[1].split("\n## Self-Challenge", 1)[0]
-    assert "source-verification" in detect_section, (
-        "the source-verification reference should be part of a Detect "
-        "subsection describing when doc-review invokes it"
-    )
+    refs = _SKILL_PATH_REF.findall(detect_section)
+    assert refs, "Detect section names no ${CLAUDE_PLUGIN_ROOT} path to the skill"
+    for ref in refs:
+        assert (PLUGIN_ROOT / ref).is_file(), ref

@@ -21,7 +21,9 @@ EXTRACT = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "session_report.py"
 
 def _run_check(env_overrides: dict) -> subprocess.CompletedProcess:
     env = {**os.environ, **env_overrides}
-    return subprocess.run(["bash", str(CHECK)], capture_output=True, text=True, env=env, check=False)
+    return subprocess.run(
+        ["bash", str(CHECK)], capture_output=True, text=True, env=env, check=False
+    )
 
 
 def test_ci_cost_self_test_passes_and_no_baseline_clean_exit_0(tmp_path: Path) -> None:
@@ -78,7 +80,9 @@ def test_ci_cost_171_end_to_end_telemetry_digests_cost_log_baseline_warn(
     subprocess.run(
         [
             sys.executable,
-            str(EXTRACT), "--profile", "maintainer",
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
             "--cost-log",
             str(tmp_path / "digests"),
             "-o",

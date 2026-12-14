@@ -1,4 +1,5 @@
 """Positive fixture for fraud-domain rules."""
+
 import os
 
 

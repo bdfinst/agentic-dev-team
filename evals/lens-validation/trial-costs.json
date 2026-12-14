@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "runs": [
+    "evals/lens-validation/runs/20261209T200906Z-correctness-review-opus-high-66c9.json",
+    "evals/lens-validation/runs/20261209T200908Z-security-review-opus-high-365c.json",
+    "evals/lens-validation/runs/20261209T200910Z-naming-review-sonnet-high-d151.json"
+  ],
+  "arms": {
+    "B-correctness": {
+      "model": "opus",
+      "trials": 81,
+      "per_trial_usd": 0.095265
+    },
+    "B-generalist": {
+      "model": "opus",
+      "trials": 81,
+      "per_trial_usd": 0.030578
+    },
+    "naming-review": {
+      "model": "sonnet",
+      "trials": 24,
+      "per_trial_usd": 0.07747
+    },
+    "security-review": {
+      "model": "opus",
+      "trials": 24,
+      "per_trial_usd": 0.155855
+    }
+  }
+}

@@ -40,7 +40,7 @@ policy blocks the install.
 
 Paste this script into your environment's **Setup script** field
 (claude.ai/code → Environment → Setup script). It installs the repo's toolchain
-**and** the `dev-team` plugin before Claude boots. The plugin's ~86 skills
+**and** the `dev-team` plugin before Claude boots. The plugin's skills
 (including `/ship`) are then available in the session that starts.
 
 The body of [`.claude/cloud-setup.sh`](https://github.com/bdfinst/agentic-dev-team/blob/main/.claude/cloud-setup.sh) is exactly that
@@ -52,7 +52,7 @@ script ends with `exit 0` so it can never fail session startup.
 
 For the minimal, self-contained snippet, the headless verification probe, and
 the version-currency details, see [`docs/cloud-setup.md`](cloud-setup.md), the
-canonical setup recipe. A non-zero `dev-team:*` skill count (≈86) from that probe
+canonical setup recipe. A non-zero `dev-team:*` skill count from that probe
 means the plugin loaded this session.
 
 ### Headless / benchmarking caveat — don't nest `claude -p` inside a Remote session
@@ -162,7 +162,7 @@ script. For same-session availability, use the Setup script (Option A).
 
 To adapt the hook for your own plugin, copy `.claude/install-dev-team.sh` and
 `.claude/settings.json`. Rename the env-var gate and the
-`marketplace add`/`install` targets. Keep the no-CLI fallback message.
+`marketplace add`/`install` targets. Keep the no-CLI fallback message. Keep the hook's `"matcher": "startup"` too: without it, the hook also re-runs on resume, clear and every compaction, where an install check is never needed.
 
 ---
 
@@ -186,7 +186,7 @@ directly on the fallback path in this doc:
 
 - Install the plugin (this session): paste `.claude/cloud-setup.sh` into the
   **Setup script** field; see [`docs/cloud-setup.md`](cloud-setup.md).
-- Verify: `claude -p "List the names of every skill available to you, one per line." --max-turns 1 | grep -c '^dev-team:'` → ≈86.
+- Verify: `claude -p "List the names of every skill available to you, one per line." --max-turns 1 | grep -c '^dev-team:'` → a non-zero count.
 - Slash command → file (fallback): `/<name>` ⇒ `plugins/<plugin>/skills/<name>/SKILL.md`.
 - Find what's available: `plugins/<plugin>/CLAUDE.md` (registry tables) or
   `plugins/<plugin>/knowledge/agent-registry.md`.

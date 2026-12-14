@@ -83,7 +83,7 @@ def test_tests_dir_not_anchored_at_top_level_is_not_excluded(repo_root):
 
 
 def test_exact_segment_match_not_substring(repo_root):
-    """"testservice" and "my-fixtures-lib" must not be excluded merely for
+    """ "testservice" and "my-fixtures-lib" must not be excluded merely for
     containing "tests"/"fixtures" as a substring — exclusion is by exact
     path-segment name."""
     testservice = repo_root / "testservice"

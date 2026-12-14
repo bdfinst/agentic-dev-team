@@ -25,6 +25,13 @@ Branch movement is reported alongside but does **not** drive the verdict:
 branch coverage is not natively available on every stack (Go), so keying the
 gate on it would make the check silently mode-dependent.
 
+A Story whose snapshot carries a `story_kind` in `SKIPPED_STORY_KINDS` (a
+contract-test Story: it adds tests that pin a boundary and is not expected to
+move line coverage) is left out of the streak, neither extending nor breaking
+it. Its coverage still counts as the predecessor of the next Story, so any
+movement it did cause is not charged to that Story. A snapshot with no
+`story_kind`, or an unrecognized one, is a normal Story.
+
 Statuses (and exit codes):
 
 - `flat_streak` (3) — `--consecutive` or more trailing Stories each moved less
@@ -64,6 +71,9 @@ STATUS_FLAT = "flat_streak"
 STATUS_FORMING = "flat_streak_forming"
 STATUS_OK = "ok"
 STATUS_INSUFFICIENT = "insufficient_history"
+
+# Story kinds whose coverage movement says nothing about Phase-1 targeting.
+SKIPPED_STORY_KINDS = frozenset({"contract"})
 
 # Movements are rounded only to kill binary-float artifacts (72.4 - 72.0 =
 # 0.40000000000000568), NOT to two decimals: rounding to 2dp before the
@@ -118,6 +128,11 @@ def _movement(current: object, previous: object) -> float | None:
     return round(float(current) - float(previous), _MOVEMENT_PRECISION)
 
 
+def _counts_toward_streak(snapshot: dict) -> bool:
+    kind = snapshot.get("story_kind")
+    return not (isinstance(kind, str) and kind in SKIPPED_STORY_KINDS)
+
+
 def _story_rows(snapshots: list[dict]) -> list[dict]:
     rows = []
     for index, snapshot in enumerate(snapshots):
@@ -160,7 +175,13 @@ def evaluate(
     consecutive: int = DEFAULT_CONSECUTIVE,
 ) -> dict:
     """Evaluate Story-attributed `snapshots` for a flat-coverage streak."""
-    rows = _story_rows(snapshots)
+    # Movement is computed over every Story so a skipped Story still anchors
+    # the next one; only the streak and the counts leave it out.
+    rows = [
+        row
+        for row, snapshot in zip(_story_rows(snapshots), snapshots, strict=True)
+        if _counts_toward_streak(snapshot)
+    ]
     measured = [r for r in rows if r["line_movement"] is not None]
     streak = _trailing_flat_streak(rows, min_line_delta)
 

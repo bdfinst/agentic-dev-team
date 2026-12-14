@@ -21,12 +21,7 @@ from _repo_root import REPO_ROOT as _REPO_ROOT
 sys.path.insert(
     0,
     str(
-        _REPO_ROOT
-        / "plugins"
-        / "dev-team"
-        / "skills"
-        / "mutation-testing"
-        / "scripts"
+        _REPO_ROOT / "plugins" / "dev-team" / "skills" / "mutation-testing" / "scripts"
     ),
 )
 
@@ -51,7 +46,11 @@ def test_stryker_bin_defaults_to_the_local_tool_manifest_shape(monkeypatch):
 def test_project_key_is_merged_into_the_generated_config():
     cfg = build_slice_stryker_config(
         {"test-projects": ["Foo.Tests.csproj"]},
-        {"name": "widgets", "mutate": "**/Widgets/**/*.cs", "project": "Widgets.csproj"},
+        {
+            "name": "widgets",
+            "mutate": "**/Widgets/**/*.cs",
+            "project": "Widgets.csproj",
+        },
     )
 
     assert cfg["project"] == "Widgets.csproj"

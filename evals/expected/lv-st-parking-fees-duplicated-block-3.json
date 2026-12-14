@@ -1,0 +1,67 @@
+{
+  "fixture": "lv-st-parking-fees-duplicated-block-3",
+  "description": "Generated from lv-st-parking-fees: `billable_hours` is inlined in `average_hours`; a correct review reports duplicated-block-service-line-63.",
+  "applicableAgents": [
+    "structure-review"
+  ],
+  "agents": {
+    "structure-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "duplicated-block-service-line-63",
+          "anyOf": [
+            "duplicat",
+            "copy-paste",
+            "copied",
+            "copy of",
+            "reimplement",
+            "re-implement",
+            "inlined",
+            "instead of calling",
+            "instead of using",
+            "DRY"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "average_hours"
+            ],
+            "places": [
+              {
+                "file": "parking/service.py",
+                "line": 63
+              },
+              {
+                "file": "parking/service.py",
+                "line": 66
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "duplicated-block:3",
+        "seed": "lv-st-parking-fees",
+        "note": "Label follows from the mutation: `billable_hours` is inlined in `average_hours`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/structure-review.md § Detect (DRY violations: duplicated code blocks)."
+      }
+    }
+  }
+}

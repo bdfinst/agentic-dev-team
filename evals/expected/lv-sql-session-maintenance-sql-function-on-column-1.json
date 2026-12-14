@@ -1,0 +1,59 @@
+{
+  "fixture": "lv-sql-session-maintenance-sql-function-on-column-1",
+  "description": "Generated from lv-sql-session-maintenance: function over a column in WHERE, so the index cannot be used at maintenance.sql line 70; a correct review reports sql-function-on-column-maintenance-line-70.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sql-function-on-column-maintenance-line-70",
+          "anyOf": [
+            "function",
+            "index",
+            "sargable",
+            "full scan",
+            "table scan",
+            "wrapped",
+            "wraps",
+            "expression index",
+            "sql.index.function-on-column"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "maintenance.sql",
+                "line": 70
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-function-on-column:1",
+        "seed": "lv-sql-session-maintenance",
+        "note": "Label follows from the mutation: function over a column in WHERE, so the index cannot be used at maintenance.sql line 70. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/sql-review.md § Detect."
+      }
+    }
+  }
+}

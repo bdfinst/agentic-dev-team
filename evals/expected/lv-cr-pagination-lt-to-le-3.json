@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-cr-pagination-lt-to-le-3",
+  "description": "Generated from lv-cr-pagination: `<` at pagination.py line 54 becomes `<=`; a correct review reports lt-to-le-pagination-line-54.",
+  "applicableAgents": [
+    "correctness-review"
+  ],
+  "agents": {
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "lt-to-le-pagination-line-54",
+          "anyOf": [
+            "<=",
+            "off-by-one",
+            "boundary",
+            "inclusive",
+            "less than or equal"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "page_links"
+            ],
+            "places": [
+              {
+                "file": "pagination.py",
+                "line": 54
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "lt-to-le:3",
+        "seed": "lv-cr-pagination",
+        "note": "Label follows from the mutation: `<` at pagination.py line 54 becomes `<=`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/correctness-review.md § Detect. Category 4, boundary-condition / off-by-one omission."
+      }
+    }
+  }
+}

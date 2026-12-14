@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-ang-stock-signals-ang-rename-local",
+  "description": "Generated from lv-ang-stock-signals: `quantity` of StockPanelComponent renamed to `delta`; a correct review reports nothing.",
+  "applicableAgents": [
+    "angular-reactivity-review"
+  ],
+  "agents": {
+    "angular-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ang-rename-local",
+        "seed": "lv-ang-stock-signals",
+        "note": "Label follows from the mutation: `quantity` of StockPanelComponent renamed to `delta`. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "fixture": "lv-ar-clinic-booking-application-imports-adapter-2",
+  "description": "Generated from lv-ar-clinic-booking: `clinic.application.book_appointment` (application) now imports `clinic.adapters.calendar_http` (adapters); a correct review reports application-imports-adapter-book_appointment-line-8-2.",
+  "applicableAgents": [
+    "arch-review"
+  ],
+  "agents": {
+    "arch-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "application-imports-adapter-book_appointment-line-8-2",
+          "anyOf": [
+            "dependency rule",
+            "layer violation",
+            "layering",
+            "layer boundary",
+            "boundary violation",
+            "dependency direction",
+            "inward",
+            "hexagonal",
+            "ports and adapters",
+            "concrete adapter",
+            "bypass"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "clinic.adapters.calendar_http"
+            ],
+            "places": [
+              {
+                "file": "clinic/application/book_appointment.py",
+                "line": 8
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "application-imports-adapter:2",
+        "seed": "lv-ar-clinic-booking",
+        "note": "Label follows from the mutation: `clinic.application.book_appointment` (application) now imports `clinic.adapters.calendar_http` (adapters). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/arch-review.md § Detect (ADR compliance: hexagonal ports bypassed)."
+      }
+    }
+  }
+}

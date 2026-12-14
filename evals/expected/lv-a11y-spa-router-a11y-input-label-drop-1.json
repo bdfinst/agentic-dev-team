@@ -1,0 +1,56 @@
+{
+  "fixture": "lv-a11y-spa-router-a11y-input-label-drop-1",
+  "description": "Generated from lv-a11y-spa-router: form control whose label element was replaced by plain text at app.html line 27; a correct review reports a11y-input-label-drop-app-line-27.",
+  "applicableAgents": [
+    "a11y-review"
+  ],
+  "agents": {
+    "a11y-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "a11y-input-label-drop-app-line-27",
+          "anyOf": [
+            "label",
+            "accessible name",
+            "unlabeled",
+            "unlabelled",
+            "not associated",
+            "aria-label"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "app.html",
+                "line": 27
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "a11y-input-label-drop:1",
+        "seed": "lv-a11y-spa-router",
+        "note": "Label follows from the mutation: form control whose label element was replaced by plain text at app.html line 27. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/a11y-review.md § Detect."
+      }
+    }
+  }
+}

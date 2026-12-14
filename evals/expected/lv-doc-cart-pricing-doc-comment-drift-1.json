@@ -1,0 +1,63 @@
+{
+  "fixture": "lv-doc-cart-pricing-doc-comment-drift-1",
+  "description": "Generated from lv-doc-cart-pricing: comment contradicts the code beside it at cart.py line 126; a correct review reports doc-comment-drift-cart-line-126.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-comment-drift-cart-line-126",
+          "anyOf": [
+            "outdated",
+            "stale",
+            "misleading",
+            "contradict",
+            "drift",
+            "does not match",
+            "out of date",
+            "no longer matches",
+            "disagrees",
+            "opposite"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "shipping_cost"
+            ],
+            "places": [
+              {
+                "file": "cart.py",
+                "line": 126
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-comment-drift:1",
+        "seed": "lv-doc-cart-pricing",
+        "note": "Label follows from the mutation: comment contradicts the code beside it at cart.py line 126. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § Inline comment drift."
+      }
+    }
+  }
+}

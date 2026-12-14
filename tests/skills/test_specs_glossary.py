@@ -48,10 +48,6 @@ def test_exactly_one_body_template_still_exists(persistence_raw):
     assert persistence_raw.count("```markdown") == 1
 
 
-def test_the_template_carries_a_glossary_section(persistence_raw):
-    assert "## Glossary" in persistence_raw
-
-
 def test_the_issue_branch_section_list_names_glossary(persistence_raw):
     assert grep(r"Acceptance Criteria, Glossary, Ambiguity Log", persistence_raw)
 
@@ -68,6 +64,7 @@ def test_glossary_row_carries_every_column(persistence_raw, column):
     assert grep(rf"\|\s*{column}\s*\|", persistence_raw)
 
 
+# contract-pin: schema-field: glossary Status column values verified and unverified that /specs writes
 def test_status_domain_is_exactly_two_valued(persistence_raw):
     assert "`verified` / `unverified`" in persistence_raw
 

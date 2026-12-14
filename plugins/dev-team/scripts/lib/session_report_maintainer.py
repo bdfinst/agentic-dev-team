@@ -76,9 +76,7 @@ from session_report_shared import (
 # scripts/ module on its path, so the dependency direction is scripts/ ->
 # hooks/lib/, never the reverse. This module lives at plugins/dev-team/
 # scripts/lib/, so parent.parent.parent is plugins/dev-team/, then hooks/lib.
-sys.path.insert(
-    0, str(Path(__file__).resolve().parent.parent.parent / "hooks" / "lib")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "hooks" / "lib"))
 from pricing import cost as _cost
 from pricing import rate as _rate
 
@@ -302,7 +300,9 @@ def extract_maintainer(
                         inline_label = "sidechain"
                     else:
                         inline_label = _MAIN_LABEL
-                    bucket = by_agent_type.setdefault(inline_label, signals.new_agent_bucket())
+                    bucket = by_agent_type.setdefault(
+                        inline_label, signals.new_agent_bucket()
+                    )
                     bucket["messages"] += 1
                     for f in signals.CONTEXT_TOKEN_FIELDS:
                         bucket[f] += safe_usage[f]
@@ -340,10 +340,13 @@ def extract_maintainer(
                         if block.get("name") == "Bash" and isinstance(
                             bblock_input.get("command"), str
                         ):
-                            for segment in _bash_segments(bblock_input["command"].strip()):
+                            for segment in _bash_segments(
+                                bblock_input["command"].strip()
+                            ):
                                 if _is_git_commit_argv(segment):
                                     is_bypass = any(
-                                        tok in _COMMIT_BYPASS_TOKENS for tok in segment[1:]
+                                        tok in _COMMIT_BYPASS_TOKENS
+                                        for tok in segment[1:]
                                     )
                                     commit_attempt_events.append(
                                         (rec.get("timestamp"), is_bypass)
@@ -358,7 +361,10 @@ def extract_maintainer(
                 correction_by_skill[active["skill"] or "unattributed"] += 1
                 correction_by_agent[active["agent"] or "unattributed"] += 1
                 _record_correction_cause(
-                    correction_causes, turn_context, active.get("last"), _text_of(content)
+                    correction_causes,
+                    turn_context,
+                    active.get("last"),
+                    _text_of(content),
                 )
 
         label = agent_name or (_UNATTRIBUTED_LABEL if is_subagent else _MAIN_LABEL)
@@ -432,8 +438,12 @@ def extract_maintainer(
             "failed_edits": failed_edits,
             "repeated_file_edits": dict(sorted(repeated_file_edits.items())),
             "retried_bash_commands": retried_bash,
-            "retried_bash_commands_by_skill": dict(sorted(retried_bash_by_skill.items())),
-            "retried_bash_commands_by_agent": dict(sorted(retried_bash_by_agent.items())),
+            "retried_bash_commands_by_skill": dict(
+                sorted(retried_bash_by_skill.items())
+            ),
+            "retried_bash_commands_by_agent": dict(
+                sorted(retried_bash_by_agent.items())
+            ),
             "repeated_verify_runs": repeated_verify_runs,
             "permission_denials": permission_denials,
             "compaction_events": compaction_events,
@@ -447,11 +457,15 @@ def extract_maintainer(
             "user_correction_turns": correction_turns,
             "by_skill": dict(sorted(correction_by_skill.items())),
             "by_agent": dict(sorted(correction_by_agent.items())),
-            "correction_rate_by_skill": _correction_rate_map(correction_by_skill, skills_invoked),
+            "correction_rate_by_skill": _correction_rate_map(
+                correction_by_skill, skills_invoked
+            ),
             "correction_rate_by_agent": _correction_rate_map(
                 correction_by_agent, agent_dispatches
             ),
-            "correction_causes": _finalize_correction_causes(correction_causes, correction_turns),
+            "correction_causes": _finalize_correction_causes(
+                correction_causes, correction_turns
+            ),
         },
         "gate": {
             "commit_attempts": commit_attempts,
@@ -594,9 +608,7 @@ def sync_record(
         "utilization": {
             "skills_invoked": dict(sorted(util.get("skills_invoked", {}).items())),
             "agents_invoked": dict(sorted(util.get("agents_invoked", {}).items())),
-            "agent_dispatches": dict(
-                sorted(util.get("agent_dispatches", {}).items())
-            ),
+            "agent_dispatches": dict(sorted(util.get("agent_dispatches", {}).items())),
         },
     }
 
@@ -761,17 +773,19 @@ def _read_synced_records(digests_root: Path) -> list[dict]:
             sid = rec.get("session_id")
             if not sid:
                 continue
-            rec["plugin_version"] = _normalize_plugin_version(
-                rec.get("plugin_version")
-            )
+            rec["plugin_version"] = _normalize_plugin_version(rec.get("plugin_version"))
             rec["host"] = _redact(str(rec.get("host") or "unknown"))
             rec["project"] = _redact(str(rec.get("project") or "unknown"))
             rec["ts"] = _redact(rec["ts"]) if isinstance(rec.get("ts"), str) else ""
             rec["cost_usd"] = _safe_number(rec.get("cost_usd", 0))
             utilization = (
-                rec.get("utilization") if isinstance(rec.get("utilization"), dict) else {}
+                rec.get("utilization")
+                if isinstance(rec.get("utilization"), dict)
+                else {}
             )
-            accuracy = rec.get("accuracy") if isinstance(rec.get("accuracy"), dict) else {}
+            accuracy = (
+                rec.get("accuracy") if isinstance(rec.get("accuracy"), dict) else {}
+            )
             tokens = rec.get("tokens") if isinstance(rec.get("tokens"), dict) else {}
             rework = rec.get("rework") if isinstance(rec.get("rework"), dict) else {}
             gate = rec.get("gate") if isinstance(rec.get("gate"), dict) else {}
@@ -800,7 +814,9 @@ def _read_synced_records(digests_root: Path) -> list[dict]:
             # crash `_safe_number` on a dict value.
             retried_by_skill = rework["retried_bash_commands_by_skill"]
             retried_by_agent = rework["retried_bash_commands_by_agent"]
-            rework = {k: _safe_number(v) for k, v in rework.items() if k in _REWORK_KEYS}
+            rework = {
+                k: _safe_number(v) for k, v in rework.items() if k in _REWORK_KEYS
+            }
             rework["retried_bash_commands_by_skill"] = retried_by_skill
             rework["retried_bash_commands_by_agent"] = retried_by_agent
             _normalize_numeric_fields(
@@ -957,8 +973,12 @@ def rollup(
         "by_project": _hostmap(by_project),
         "rework": {
             **dict(sorted(rew.items())),
-            "retried_bash_commands_by_skill": dict(sorted(retried_bash_by_skill.items())),
-            "retried_bash_commands_by_agent": dict(sorted(retried_bash_by_agent.items())),
+            "retried_bash_commands_by_skill": dict(
+                sorted(retried_bash_by_skill.items())
+            ),
+            "retried_bash_commands_by_agent": dict(
+                sorted(retried_bash_by_agent.items())
+            ),
         },
         "accuracy": {
             "tool_calls": tool_calls,

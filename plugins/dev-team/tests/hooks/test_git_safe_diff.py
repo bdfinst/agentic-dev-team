@@ -41,8 +41,10 @@ def test_staged_names_shaped_argv(monkeypatch: pytest.MonkeyPatch) -> None:
     gsd.run_safe_git_diff(["--name-only"], cwd="/tmp/repo", text=True)
     assert captured["argv"] == [
         "git",
-        "-c", "diff.relative=false",
-        "diff", "--cached",
+        "-c",
+        "diff.relative=false",
+        "diff",
+        "--cached",
         "--name-only",
         "--ignore-submodules=none",
     ]
@@ -64,9 +66,13 @@ def test_review_gate_hash_shaped_argv(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     assert captured["argv"] == [
         "git",
-        "-c", "diff.relative=false",
-        "diff", "--cached",
-        "--no-color", "--no-ext-diff", "--no-textconv",
+        "-c",
+        "diff.relative=false",
+        "diff",
+        "--cached",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
         "--ignore-submodules=none",
     ]
 
@@ -101,9 +107,13 @@ def test_target_head_shaped_argv(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     assert captured["argv"] == [
         "git",
-        "-c", "diff.relative=false",
-        "diff", "HEAD",
-        "--no-color", "--no-ext-diff", "--no-textconv",
+        "-c",
+        "diff.relative=false",
+        "diff",
+        "HEAD",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
         "--ignore-submodules=none",
     ]
 
@@ -122,7 +132,8 @@ def test_target_none_omits_target_argument(monkeypatch: pytest.MonkeyPatch) -> N
     gsd.run_safe_git_diff(["--name-only"], cwd="/tmp/repo", text=True, target=None)
     assert captured["argv"] == [
         "git",
-        "-c", "diff.relative=false",
+        "-c",
+        "diff.relative=false",
         "diff",
         "--name-only",
         "--ignore-submodules=none",
@@ -144,3 +155,99 @@ def test_real_git_diff_cached_name_only(tmp_path: Path) -> None:
     completed = gsd.run_safe_git_diff(["--name-only"], cwd=tmp_path, text=True)
     assert completed.returncode == 0
     assert completed.stdout.strip() == "a.ts"
+
+
+def test_pathspec_is_appended_last_after_ignore_submodules(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured = {}
+
+    def _fake_run(argv, **kwargs):
+        captured["argv"] = argv
+        return subprocess.CompletedProcess(argv, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(subprocess, "run", _fake_run)
+    gsd.run_safe_git_diff(
+        ["--no-color"],
+        target="main...HEAD",
+        pathspec=[":(top,exclude,literal)plans/x.md"],
+    )
+    assert captured["argv"] == [
+        "git",
+        "-c",
+        "diff.relative=false",
+        "diff",
+        "main...HEAD",
+        "--no-color",
+        "--ignore-submodules=none",
+        "--",
+        ":(top,exclude,literal)plans/x.md",
+    ]
+
+
+def test_empty_pathspec_leaves_argv_unchanged(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured = {}
+
+    def _fake_run(argv, **kwargs):
+        captured["argv"] = argv
+        return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", _fake_run)
+    gsd.run_safe_git_diff(["--name-only"], pathspec=())
+    assert captured["argv"] == [
+        "git",
+        "-c",
+        "diff.relative=false",
+        "diff",
+        "--cached",
+        "--name-only",
+        "--ignore-submodules=none",
+    ]
+
+
+def test_config_overrides_precede_the_safe_override_in_the_order_given(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured = {}
+
+    def _fake_run(argv, **kwargs):
+        captured["argv"] = argv
+        return subprocess.CompletedProcess(argv, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(subprocess, "run", _fake_run)
+    gsd.run_safe_git_diff(
+        ["--no-color"],
+        target="HEAD",
+        config_overrides=["core.quotePath=false", "core.quotePath=true"],
+    )
+    assert captured["argv"] == [
+        "git",
+        "-c",
+        "core.quotePath=false",
+        "-c",
+        "core.quotePath=true",
+        "-c",
+        "diff.relative=false",
+        "diff",
+        "HEAD",
+        "--no-color",
+        "--ignore-submodules=none",
+    ]
+
+
+@pytest.mark.parametrize(
+    "setting",
+    ["diff.relative=true", "core.pager=evil", "core.quotePath"],
+    ids=["pinned-key", "other-key", "no-value"],
+)
+def test_a_config_override_outside_the_allowlist_raises(
+    monkeypatch: pytest.MonkeyPatch, setting: str
+) -> None:
+    def _must_not_run(argv, **kwargs):
+        raise AssertionError("git must not run for a rejected override")
+
+    monkeypatch.setattr(subprocess, "run", _must_not_run)
+    with pytest.raises(ValueError):
+        gsd.run_safe_git_diff([], config_overrides=[setting])

@@ -106,7 +106,9 @@ _UNRELATED_MEMORY_PATTERNS_CONVERGE = [
 ]
 
 
-def _assert_never_paired_with_dev_team_reports(text: str, pattern: str, window: int = 60):
+def _assert_never_paired_with_dev_team_reports(
+    text: str, pattern: str, window: int = 60
+):
     for m in re.finditer(pattern, text):
         before = text[max(0, m.start() - window) : m.start()]
         assert ".dev-team-reports/" not in before, (
@@ -118,10 +120,13 @@ def _assert_never_paired_with_dev_team_reports(text: str, pattern: str, window: 
 
 def test_test_improve_unrelated_memory_files_never_paired_with_dev_team_reports():
     for pattern in _UNRELATED_MEMORY_PATTERNS_TEST_IMPROVE:
-        assert re.search(pattern, SKILL), f"expected to find {pattern!r} in test-improve/SKILL.md"
+        assert re.search(pattern, SKILL), (
+            f"expected to find {pattern!r} in test-improve/SKILL.md"
+        )
         _assert_never_paired_with_dev_team_reports(SKILL, pattern)
 
 
+# contract-pin: path: .claude/memory files (converge-<iteration>.json, waivers.json, gherkin.md, gherkin-bindings.json) the skill writes in the user's project, two of them read by gherkin_effectiveness_rollup.py
 def test_quality_targets_converge_unrelated_memory_files_never_paired_with_dev_team_reports():
     for pattern in _UNRELATED_MEMORY_PATTERNS_CONVERGE:
         assert re.search(pattern, CONVERGE_SKILL), (

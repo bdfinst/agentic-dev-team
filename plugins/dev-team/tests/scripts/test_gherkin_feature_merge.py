@@ -82,7 +82,9 @@ def test_parses_background_tag_and_outline_examples_in_order():
     assert result.error is None
     assert result.block.background is not None
     assert "orders service is running" in result.block.background
-    assert [u.title for u in result.block.units] == ["Create order succeeds with valid payload"]
+    assert [u.title for u in result.block.units] == [
+        "Create order succeeds with valid payload"
+    ]
 
 
 def test_parses_tagged_scenario_outline_with_examples_as_one_unit():
@@ -166,7 +168,9 @@ def test_crlf_and_missing_trailing_newline_parse_identically():
     crlf_result = gfm.parse_feature_block(crlf_text, "Orders API")
     assert lf_result.error is None
     assert crlf_result.error is None
-    assert [u.title for u in lf_result.block.units] == [u.title for u in crlf_result.block.units]
+    assert [u.title for u in lf_result.block.units] == [
+        u.title for u in crlf_result.block.units
+    ]
 
 
 def test_title_whitespace_is_trimmed_for_matching():
@@ -179,13 +183,19 @@ def test_title_whitespace_is_trimmed_for_matching():
 # ---------------------------------------------------------------------------
 
 
-def _unit(title: str, then: str = "Then the response status is 201") -> gfm.ScenarioUnit:
+def _unit(
+    title: str, then: str = "Then the response status is 201"
+) -> gfm.ScenarioUnit:
     text = f"  Scenario: {title}\n    Given a precondition\n    When an action\n    {then}\n"
     return gfm.ScenarioUnit(title=title, line=0, text=text)
 
 
 def test_three_new_candidates_all_appended_in_order():
-    candidates = [_unit("New scenario A"), _unit("New scenario B"), _unit("New scenario C")]
+    candidates = [
+        _unit("New scenario A"),
+        _unit("New scenario B"),
+        _unit("New scenario C"),
+    ]
     result = gfm.merge_scenarios(ORDERS_FEATURE, "Orders API", candidates)
     assert result.error is None
     assert result.added_titles == ["New scenario A", "New scenario B", "New scenario C"]
@@ -201,14 +211,18 @@ def test_all_duplicate_titles_leaves_text_unchanged():
     result = gfm.merge_scenarios(ORDERS_FEATURE, "Orders API", candidates)
     assert result.text == ORDERS_FEATURE
     assert result.added_titles == []
-    assert result.skipped_duplicate_titles == ["Create order succeeds with valid payload"]
+    assert result.skipped_duplicate_titles == [
+        "Create order succeeds with valid payload"
+    ]
 
 
 def test_duplicate_title_differing_only_by_whitespace_is_still_skipped():
     candidates = [_unit("  Create order succeeds with valid payload  ")]
     result = gfm.merge_scenarios(ORDERS_FEATURE, "Orders API", candidates)
     assert result.added_titles == []
-    assert result.skipped_duplicate_titles == ["  Create order succeeds with valid payload  "]
+    assert result.skipped_duplicate_titles == [
+        "  Create order succeeds with valid payload  "
+    ]
 
 
 def test_no_existing_text_synthesizes_fresh_block():
@@ -386,7 +400,10 @@ def test_merge_inserts_blank_line_separator_when_last_existing_scenario_ends_flu
     candidates = [_unit("Third scenario")]
     result = gfm.merge_scenarios(text, "Orders API", candidates)
     assert result.error is None
-    assert "Second scenario\n    Given another payload\n    Then the response status is 201\n\n  Scenario: Third scenario" in result.text
+    assert (
+        "Second scenario\n    Given another payload\n    Then the response status is 201\n\n  Scenario: Third scenario"
+        in result.text
+    )
 
 
 def test_merge_preserves_no_blank_line_convention_when_existing_scenarios_have_none():
@@ -407,7 +424,10 @@ def test_merge_preserves_no_blank_line_convention_when_existing_scenarios_have_n
     candidates = [_unit("Third scenario")]
     result = gfm.merge_scenarios(text, "Orders API", candidates)
     assert result.error is None
-    assert "Second scenario\n    Given another payload\n    Then the response status is 201\n  Scenario: Third scenario" in result.text
+    assert (
+        "Second scenario\n    Given another payload\n    Then the response status is 201\n  Scenario: Third scenario"
+        in result.text
+    )
     assert "201\n\n  Scenario: Third scenario" not in result.text
 
 
@@ -418,7 +438,10 @@ def test_merge_preserves_no_blank_line_convention_when_existing_scenarios_have_n
 
 def _run_cli(*args):
     return subprocess.run(
-        [sys.executable, str(SCRIPT), *args], capture_output=True, text=True, check=False
+        [sys.executable, str(SCRIPT), *args],
+        capture_output=True,
+        text=True,
+        check=False,
     )
 
 
@@ -426,7 +449,9 @@ def test_cli_merge_writes_file_and_reports_added_titles(tmp_path):
     existing = tmp_path / "orders.feature"
     existing.write_text(ORDERS_FEATURE, encoding="utf-8")
     candidates = tmp_path / "candidates.txt"
-    candidates.write_text(_unit("New one").text + _unit("New two").text, encoding="utf-8")
+    candidates.write_text(
+        _unit("New one").text + _unit("New two").text, encoding="utf-8"
+    )
 
     proc = _run_cli(
         "merge",
@@ -449,7 +474,8 @@ def test_cli_merge_many_headerless_candidates_parse_into_units(tmp_path):
     existing.write_text(ORDERS_FEATURE, encoding="utf-8")
     candidates = tmp_path / "candidates.txt"
     candidates.write_text(
-        _unit("Three A").text + _unit("Three B").text + _unit("Three C").text, encoding="utf-8"
+        _unit("Three A").text + _unit("Three B").text + _unit("Three C").text,
+        encoding="utf-8",
     )
     proc = _run_cli(
         "merge",
@@ -537,7 +563,9 @@ def test_cli_merge_malformed_candidates_json_error_is_distinct_from_existing_blo
     sys.platform.startswith("win"),
     reason="NTFS rejects raw control-byte filenames; POSIX-only fixture",
 )
-def test_cli_merge_malformed_candidates_strips_control_characters_from_candidates_path(tmp_path):
+def test_cli_merge_malformed_candidates_strips_control_characters_from_candidates_path(
+    tmp_path,
+):
     """Security regression (issue #1526 review round 3): the malformed-
     candidates error branch is a separate _safe_for_terminal call site from
     the merge-success branch already covered — --candidates is the same
@@ -612,7 +640,9 @@ def test_cli_merge_malformed_existing_block_exits_2_and_leaves_file_unchanged(tm
     sys.platform.startswith("win"),
     reason="NTFS rejects raw control-byte filenames; POSIX-only fixture",
 )
-def test_cli_merge_title_mismatch_strips_control_characters_from_existing_path(tmp_path):
+def test_cli_merge_title_mismatch_strips_control_characters_from_existing_path(
+    tmp_path,
+):
     """Security regression (issue #1526 review round 3): the feature-not-
     found error branch is a separate _safe_for_terminal call site from the
     merge-success branch already covered."""
@@ -818,7 +848,9 @@ def test_cli_check_stale_non_json_report_names_file_and_line(tmp_path):
     sys.platform.startswith("win"),
     reason="NTFS rejects raw control-byte filenames; POSIX-only fixture",
 )
-def test_cli_check_stale_strips_control_characters_from_existing_path_in_text_output(tmp_path):
+def test_cli_check_stale_strips_control_characters_from_existing_path_in_text_output(
+    tmp_path,
+):
     """Security regression (issue #1526 review round 3): check-stale's
     'possibly stale' report is a separate _safe_for_terminal call site from
     merge's success-branch guard already covered — --existing is the same
@@ -845,7 +877,9 @@ def test_cli_check_stale_strips_control_characters_from_existing_path_in_text_ou
     sys.platform.startswith("win"),
     reason="NTFS rejects raw control-byte filenames; POSIX-only fixture",
 )
-def test_cli_merge_strips_control_characters_from_existing_path_in_text_output(tmp_path):
+def test_cli_merge_strips_control_characters_from_existing_path_in_text_output(
+    tmp_path,
+):
     """Security regression (issue #1526 review): --existing is composed by
     gherkin-derive from a probe of the target repository, the same
     untrusted-path class as a scanned file's path in the sibling gate
@@ -975,7 +1009,9 @@ def test_write_atomic_leaves_no_temp_file_on_success(tmp_path):
     assert list(tmp_path.iterdir()) == [target]
 
 
-def test_write_atomic_leaves_original_untouched_on_replace_failure(tmp_path, monkeypatch):
+def test_write_atomic_leaves_original_untouched_on_replace_failure(
+    tmp_path, monkeypatch
+):
     target = tmp_path / "orders.feature"
     target.write_text("original content", encoding="utf-8")
 

@@ -1,6 +1,6 @@
 ---
 name: test-design-advisor
-description: Worker skill — assess testability, recommend the right test-pyramid layer and test-double strategy, and propose a behavior-preserving refactor sequence to make hard-to-test code testable. Invoked by /test-design and /test-health; not user-invocable. For a user-facing entry point use /test-design (add --advise --path <file> for forward-design on a single unit).
+description: "Worker skill — assess testability, recommend the right test-pyramid layer and test-double strategy. Invoked by /test-design and /test-health; not user-invocable."
 role: worker
 ---
 
@@ -77,7 +77,7 @@ Some behaviors break in a way no pyramid layer addresses. Consult `knowledge/tes
 | Payload governed by a declared schema (OpenAPI/JSON Schema/Avro) | schema-validation | `schema-validation.md` |
 | Resilience claim under dependency failure | chaos | `chaos.md` |
 
-**Exclusion.** Do **not** add a contract-testing technique here. Consumer↔provider agreement across an owned service boundary routes to `knowledge/microservice-testing.md` (CDC) — never double-route.
+**Exclusion.** Do **not** add a contract-testing technique here. Consumer↔provider agreement across an owned service boundary routes to `knowledge/microservice-testing.md` (CDC) for the checklist, and to `/contract-testing` for generating and verifying the tests — never double-route.
 
 ### 3. Choose doubles
 
@@ -162,5 +162,6 @@ cannot cover the behavior.)
 ## Integration
 
 - Pairs with the `test-smell-review` agent (which *detects* smells) and the `farley-score` skill (which *scores* an existing suite). This skill *designs* tests forward.
+- When the behavior spans several deployables (entangled workflows, E2E selection across repos, cross-layer overlap), flag the seam `→ system-test-design` and defer to that skill; do not design it here.
 - For application-level test architecture (CD pipeline alignment, deterministic config-free CI gate, per-component UI/service/batch patterns), defer to the `cd-test-architecture` skill and its knowledge files (`cd-test-architecture.md`, `component-test-patterns.md`). This skill stays at unit/module altitude.
 - Hand the refactor sequence to `/plan` or `/build` for TDD implementation. This skill stops at the design.

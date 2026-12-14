@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-fp-playlist-queue-fp-buried-effect-1",
+  "description": "Generated from lv-fp-playlist-queue: console logging buried in a value-returning function at queue.ts line 64; a correct review reports fp-buried-effect-queue-line-64.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-buried-effect-queue-line-64",
+          "anyOf": [
+            "console",
+            "log",
+            "side effect",
+            "side-effect",
+            "impure",
+            "buried",
+            "pure"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "queue.ts",
+                "line": 64
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-buried-effect:1",
+        "seed": "lv-fp-playlist-queue",
+        "note": "Label follows from the mutation: console logging buried in a value-returning function at queue.ts line 64. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

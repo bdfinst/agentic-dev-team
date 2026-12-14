@@ -84,27 +84,27 @@ Per-directory breakdown (matches 339):
 - **4,046 test functions** scanned across the 339 files.
 - **1 candidate** survived the criterion-1/criterion-2 filter:
   `test_fetch_in_progress_issues_repo_resolved_once_for_multiple_issues`
-  (`plugins/dev-team/tests/scripts/test_autoship_reclaim.py:236`).
+  (`<removed reclaim test file>:236`).
 
 ## Manual cross-check of the one candidate
 
 ```python
-# plugins/dev-team/tests/scripts/test_autoship_reclaim.py:236
+# <removed reclaim test file>:236
 def test_fetch_in_progress_issues_repo_resolved_once_for_multiple_issues() -> None:
     """Repo resolution happens exactly once per run, not once per issue."""
     ...
     with patch(
-        "autoship_reclaim.subprocess.run",
+        "reclaim.subprocess.run",
         side_effect=[issue_list, repo_view, timeline_empty, timeline_empty],
     ) as mock_run:
-        autoship_reclaim._fetch_in_progress_issues()
+        reclaim._fetch_in_progress_issues()
     # 1 issue-list call + 1 repo-view call + 2 timeline calls (one per
     # issue) = 4 total, not 5 (which would mean repo view ran per-issue).
     assert mock_run.call_count == 4
 ```
 
 This test passes criteria 1 and 2 (no branching; its only assertion is a mock call-count
-check) but **fails criterion 3**: `grep -rl "autoship_reclaim\|_fetch_in_progress_issues"` across
+check) but **fails criterion 3**: `grep -rl "reclaim_script\|_fetch_in_progress_issues"` across
 both `plugins/` and `tests/` returns only this test file and the production module itself —
 no other test, at any layer, exercises `_fetch_in_progress_issues`. This test is the sole
 regression guard for the specific fix referenced in its own docstring and the sibling test's

@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-doc-timeparse-doc-reword-docstring",
+  "description": "Generated from lv-doc-timeparse: wording of durations.py line 70 changed, meaning kept; a correct review reports nothing.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-reword-docstring",
+        "seed": "lv-doc-timeparse",
+        "note": "Label follows from the mutation: wording of durations.py line 70 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # Microservice Testing Strategy
 
-Reference file for `test-smell-review` and the `test-design-advisor` skill. Distributed systems add failure modes a single-process pyramid doesn't cover: the network between services, and the *agreement* between a service and its consumers. This file covers the layers and the contract-testing discipline that keep independently-deployable services from breaking each other.
+Reference file for `test-smell-review` and the `test-design-advisor` skill. Distributed systems add failure modes a single-process pyramid doesn't cover: the network between services, and the *agreement* between a service and its consumers. This file covers the layers and the contract-testing discipline that keep independently-deployable services from breaking each other. The checklist is in `contract-test-checklist.md`; to generate and verify consumer and provider contract tests, run `/contract-testing`. Its [REST profile](../skills/contract-testing/references/profiles/rest.md) covers an OpenAPI file.
 
 Source: Martin Fowler / Toby Clemson, "Testing Strategies in a Microservice Architecture" (martinfowler.com/articles/microservice-testing/). Complements `test-pyramid.md`.
 
@@ -15,7 +15,7 @@ Core principle: **independent deployability requires that no service can be brok
 | Layer | Scope | What it verifies | Doubles |
 |-------|-------|------------------|---------|
 | **Unit** | A single class/function | Internal logic, branches, edge cases | Collaborators doubled |
-| **Integration** | A module + one external it owns | The adapter works against a real DB/broker/HTTP peer (test container) | Real external, isolated instance |
+| **Integration** | A module + one external dependency (owned or not) | The adapter works against a real DB/broker/HTTP peer (test container) | Real external (e.g. test container); out-of-band |
 | **Component** | One whole service, in isolation | The service meets *its own* API contract end to end, internals real | The service's downstream deps stubbed (in-process or network-level) |
 | **Contract** | The consumer↔provider agreement | Both sides still agree on request/response shape & semantics | A pact, verified independently on each side |
 | **End-to-end** | Several real services together | A critical cross-service journey works | None — real deployments |
@@ -63,6 +63,31 @@ Why this beats E2E for integration safety:
 | **Stubs that lie** | Hand-written stubs of a downstream that aren't derived from / checked against the real contract | Pin the stub with a contract test; verify it against the real provider on a schedule |
 | **Shared integration environment for correctness** | Tests pass/fail based on the state of a shared staging system | Isolate: component tests with stubbed downstreams + contract tests |
 | **Cross-service unit test** | A "unit" test spins up or calls a second real service to check this service's logic | Double the boundary; move true cross-service checks to contract/E2E |
+
+## Contract test checks
+
+A contract test verifies the interface boundary with doubles, not business logic, database state, or deep journeys.
+
+The [contract test checklist](contract-test-checklist.md) lists what a consumer and a provider contract test suite must consider. The signs below show where a suite drifts from it.
+
+**Business-logic leak signs:**
+
+- Several interactions differ only in business input values and expect different computed results (for example, one per discount tier).
+- Interactions check authorization rules, complex workflows, or algorithms.
+- A consumer expectation asserts more than the subset of the response the consumer reads.
+- Exact-value matching where type matchers suffice (for example PactNet `Match.Type` or `Match.MinType`). Exact is correct only when the value is part of the interface, such as an enum value or status code.
+- Provider states describe business scenarios instead of the data the response needs.
+
+**Fix:** keep one interaction per response structure or status code the consumer handles differently. Move business logic to provider unit or component tests.
+
+**Weak-coverage signs:**
+
+- A consumer client or message handler has no contract test.
+- A published message has no message contract.
+- A provider has consumers but no provider verification in the pipeline.
+- Hand-crafted fixtures that nothing checks against the contract (generate doubles from the contract where tooling allows).
+- One large contract spans unrelated domains.
+- No pipeline gate stops a deploy that breaks a contract.
 
 ## Boundaries
 

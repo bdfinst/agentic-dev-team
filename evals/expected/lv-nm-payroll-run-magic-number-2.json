@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-nm-payroll-run-magic-number-2",
+  "description": "Generated from lv-nm-payroll-run: the one use of `REGULAR_HOURS_LIMIT` becomes the literal `40`; a correct review reports magic-number-payroll_run-line-24.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "magic-number-payroll_run-line-24",
+          "anyOf": [
+            "magic",
+            "named constant",
+            "hardcoded",
+            "hard-coded",
+            "hard coded",
+            "unnamed",
+            "numeric literal",
+            "bare number"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "_overtime_hours"
+            ],
+            "places": [
+              {
+                "file": "payroll_run.py",
+                "line": 24
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "magic-number:2",
+        "seed": "lv-nm-payroll-run",
+        "note": "Label follows from the mutation: the one use of `REGULAR_HOURS_LIMIT` becomes the literal `40`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Magic values)."
+      }
+    }
+  }
+}

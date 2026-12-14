@@ -24,6 +24,7 @@ Exit codes:
     0   successful scan (findings reported via SARIF).
     2   argument or IO error.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -34,8 +35,16 @@ from dataclasses import dataclass
 from pathlib import Path
 
 MODEL_EXTENSIONS = {
-    ".onnx", ".safetensors", ".pt", ".pth", ".pkl", ".joblib",
-    ".h5", ".tflite", ".gguf", ".bin",
+    ".onnx",
+    ".safetensors",
+    ".pt",
+    ".pth",
+    ".pkl",
+    ".joblib",
+    ".h5",
+    ".tflite",
+    ".gguf",
+    ".bin",
 }
 
 
@@ -109,31 +118,35 @@ def verify_models(models: list[Path], manifest: dict[str, str] | None) -> list[F
         declared = sidecar or manifest_declared
 
         if declared is None:
-            findings.append(Finding(
-                rule_id="no-provenance",
-                severity="warning",
-                file=str(model),
-                line=1,
-                message=(
-                    f"Model {model.name} has no hash declaration (no sidecar "
-                    f"{model.name}.sha256 and not in manifest). Actual SHA-256: "
-                    f"{actual[:12]}..."
-                ),
-            ))
+            findings.append(
+                Finding(
+                    rule_id="no-provenance",
+                    severity="warning",
+                    file=str(model),
+                    line=1,
+                    message=(
+                        f"Model {model.name} has no hash declaration (no sidecar "
+                        f"{model.name}.sha256 and not in manifest). Actual SHA-256: "
+                        f"{actual[:12]}..."
+                    ),
+                )
+            )
             continue
 
         if declared.lower() != actual.lower():
-            findings.append(Finding(
-                rule_id="integrity-failure",
-                severity="error",
-                file=str(model),
-                line=1,
-                message=(
-                    f"Model {model.name} hash mismatch. Declared: "
-                    f"{declared[:12]}... Actual: {actual[:12]}... "
-                    f"(model has been modified since declaration)."
-                ),
-            ))
+            findings.append(
+                Finding(
+                    rule_id="integrity-failure",
+                    severity="error",
+                    file=str(model),
+                    line=1,
+                    message=(
+                        f"Model {model.name} hash mismatch. Declared: "
+                        f"{declared[:12]}... Actual: {actual[:12]}... "
+                        f"(model has been modified since declaration)."
+                    ),
+                )
+            )
     return findings
 
 
@@ -186,15 +199,22 @@ def sarif_from_findings(findings: list[Finding]) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
     parser.add_argument("paths", nargs="+", help="Files or directories to scan.")
-    parser.add_argument("--manifest", type=Path, help="Optional manifest.json mapping path -> sha256.")
+    parser.add_argument(
+        "--manifest", type=Path, help="Optional manifest.json mapping path -> sha256."
+    )
     args = parser.parse_args()
 
     manifest: dict[str, str] | None = None
     if args.manifest:
         if not args.manifest.exists():
-            print(f"model-hash-verify: manifest not found: {args.manifest}", file=sys.stderr)
+            print(
+                f"model-hash-verify: manifest not found: {args.manifest}",
+                file=sys.stderr,
+            )
             return 2
         try:
             manifest = load_manifest(args.manifest)

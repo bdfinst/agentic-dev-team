@@ -1,5 +1,273 @@
 # Changelog
 
+## [16.1.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v16.0.0...dev-team-v16.1.0) (2026-12-11)
+
+
+### Features
+
+* **code-review:** harden the PR review gate and share its evidence check ([#2637](https://github.com/bdfinst/agentic-dev-team/issues/2637)) ([c6b5ba3](https://github.com/bdfinst/agentic-dev-team/commit/c6b5ba32e5dc21b3ddb8b1a44c7be09dde548ef8))
+* **contract-testing:** REST contract testing that follows Postel's law ([#2662](https://github.com/bdfinst/agentic-dev-team/issues/2662)) ([f9d7670](https://github.com/bdfinst/agentic-dev-team/commit/f9d7670d18e89453cede57734f9f601df64ac5bc))
+* **evals:** lens-validation harness, decision rule, approvals and corpus gate ([#2625](https://github.com/bdfinst/agentic-dev-team/issues/2625)) ([f4a3f09](https://github.com/bdfinst/agentic-dev-team/commit/f4a3f090552641b5b97d9fce2451edbaf55283e5))
+* **hooks:** add a push guard that keeps web-prototype branches local ([#2596](https://github.com/bdfinst/agentic-dev-team/issues/2596)) ([2f9a31d](https://github.com/bdfinst/agentic-dev-team/commit/2f9a31dd778371fd114b0d09031997c596928171))
+* **hooks:** exempt dependency-only PRs from the pre-PR review gate ([#2658](https://github.com/bdfinst/agentic-dev-team/issues/2658)) ([6b1ae14](https://github.com/bdfinst/agentic-dev-team/commit/6b1ae14cc2283e90e3f8acb07e60e9156c0f7aed))
+* **web-prototype:** add the dev-server script for worktree prototypes ([#2599](https://github.com/bdfinst/agentic-dev-team/issues/2599)) ([137829a](https://github.com/bdfinst/agentic-dev-team/commit/137829a576fa439d4b7c1abb6d9b6a373aa84ad8))
+
+
+### Bug Fixes
+
+* **code-review:** require the computed lens roster at the PR gate ([#2617](https://github.com/bdfinst/agentic-dev-team/issues/2617)) ([e807050](https://github.com/bdfinst/agentic-dev-team/commit/e8070501bd33677f573ea145ee6808de1bde2741))
+* **deps:** resolve Dependabot alerts in lockfiles and fixture manifests ([#2646](https://github.com/bdfinst/agentic-dev-team/issues/2646)) ([7b8afc1](https://github.com/bdfinst/agentic-dev-team/commit/7b8afc155b8fb8429d3f1ddfc2138de3d9c7d763))
+
+
+### Code Refactoring
+
+* **evals:** one module owns the live gate's pair key, plan shape and error record ([#2641](https://github.com/bdfinst/agentic-dev-team/issues/2641)) ([6aa8ca0](https://github.com/bdfinst/agentic-dev-team/commit/6aa8ca09b6aba34d04a7d44f1d7f07cf648138e3))
+
+
+### Performance Improvements
+
+* **ci:** cut the test suite's CI wall-clock time ([#2660](https://github.com/bdfinst/agentic-dev-team/issues/2660)) ([8bac994](https://github.com/bdfinst/agentic-dev-team/commit/8bac9948a92c4f609eae65646b35baa824300cd9))
+
+
+### Documentation
+
+* **agents:** never test a third-party tool, single-sourced ([#2663](https://github.com/bdfinst/agentic-dev-team/issues/2663)) ([00d5888](https://github.com/bdfinst/agentic-dev-team/commit/00d5888d7b3d9e04b1380a8a5ceb968ce01042bd))
+
+
+### Miscellaneous
+
+* **deps-dev:** bump the npm_and_yarn group across 3 directories with 1 update ([#2655](https://github.com/bdfinst/agentic-dev-team/issues/2655)) ([a611a63](https://github.com/bdfinst/agentic-dev-team/commit/a611a63a64afc652bf1037da88ffb48b1deb59e0))
+* **deps:** bump com.fasterxml.jackson.core:jackson-databind ([#2647](https://github.com/bdfinst/agentic-dev-team/issues/2647)) ([a24c8e2](https://github.com/bdfinst/agentic-dev-team/commit/a24c8e27a6e37a5e526695a4ba646af6d01bbe99))
+* **deps:** bump the npm_and_yarn group across 8 directories with 10 updates ([#2654](https://github.com/bdfinst/agentic-dev-team/issues/2654)) ([67494ee](https://github.com/bdfinst/agentic-dev-team/commit/67494ee794d4adec59062e8797645f41325f6040))
+
+## [16.0.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v15.2.0...dev-team-v16.0.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* **mutation:** mutmut 2.x is no longer supported, and the kill loop's --test-command option is removed.
+
+### Features
+
+* **code-review:** add --deep refute pass with a finding-verifier agent ([#2601](https://github.com/bdfinst/agentic-dev-team/issues/2601)) ([2f70786](https://github.com/bdfinst/agentic-dev-team/commit/2f7078626474febdfeb11f5b5ae930a984aecd25))
+* **code-review:** add a --deep gap sweep verified by the refute pass ([#2605](https://github.com/bdfinst/agentic-dev-team/issues/2605)) ([ba5eab5](https://github.com/bdfinst/agentic-dev-team/commit/ba5eab5b7629eda103e9e5bc512cec8e081f74ce))
+* **code-review:** add change_focus.py listing removed hunks and changed-symbol call sites ([#2594](https://github.com/bdfinst/agentic-dev-team/issues/2594)) ([09c4293](https://github.com/bdfinst/agentic-dev-team/commit/09c4293a6ad7b2b0988d95eb8327573c92c4dfef))
+* **code-review:** bring the branch up to date before review ([#2586](https://github.com/bdfinst/agentic-dev-team/issues/2586)) ([fa7ff3e](https://github.com/bdfinst/agentic-dev-team/commit/fa7ff3efa5317c77907731fd576efe3587def6ea))
+* **code-review:** pass the focus list to correctness-review behind DEV_TEAM_REVIEW_FOCUS ([#2598](https://github.com/bdfinst/agentic-dev-team/issues/2598)) ([8ad3f04](https://github.com/bdfinst/agentic-dev-team/commit/8ad3f0473e5e35256ce74dc5b99f9156e868805f))
+* **contract-testing:** add Microcks contract-testing skill ([#2604](https://github.com/bdfinst/agentic-dev-team/issues/2604)) ([a6d090e](https://github.com/bdfinst/agentic-dev-team/commit/a6d090ed2571d0db43f6b140675d5e53b49efea3))
+* **evals:** re-run model and effort tiers for the spec and plan reviewers ([#2575](https://github.com/bdfinst/agentic-dev-team/issues/2575)) ([c6f4d27](https://github.com/bdfinst/agentic-dev-team/commit/c6f4d27e2b1c2f1176aa893f077408192889ff46))
+* **mutation:** require mutmut 3 ([#2587](https://github.com/bdfinst/agentic-dev-team/issues/2587)) ([0686053](https://github.com/bdfinst/agentic-dev-team/commit/0686053cd675219ac7cbe6bf684d876211c0d9b3))
+
+
+### Bug Fixes
+
+* **hooks:** strip process wrappers so they cannot hide a command from deny rules ([#2572](https://github.com/bdfinst/agentic-dev-team/issues/2572)) ([69974a8](https://github.com/bdfinst/agentic-dev-team/commit/69974a8c97598edc3db84d4d1b91db1466b8e244))
+* **test-review:** mask Python # comments in test_review_mechanics ([#2603](https://github.com/bdfinst/agentic-dev-team/issues/2603)) ([49e394f](https://github.com/bdfinst/agentic-dev-team/commit/49e394fc2481a7163034fd4cd556b78b52a70381))
+
+
+### Documentation
+
+* **code-review:** document every option with its default and when to use it ([#2606](https://github.com/bdfinst/agentic-dev-team/issues/2606)) ([4e16290](https://github.com/bdfinst/agentic-dev-team/commit/4e16290737c3748f5342775c15d05d8f6dbbe782))
+
+## [15.2.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v15.1.0...dev-team-v15.2.0) (2026-12-06)
+
+
+### Features
+
+* **system-test-design:** accept per-test Go coverprofile reports ([#2552](https://github.com/bdfinst/agentic-dev-team/issues/2552)) ([8093856](https://github.com/bdfinst/agentic-dev-team/commit/809385623bbb16be759d204db86596b37ec8543a))
+
+
+### Bug Fixes
+
+* **code-review:** call dev-team:code-review by its qualified name in the PR gate ([#2547](https://github.com/bdfinst/agentic-dev-team/issues/2547)) ([c60e1c0](https://github.com/bdfinst/agentic-dev-team/commit/c60e1c0d2aeeddd189c637bec082d5182ab1690f))
+* **hooks:** close Bash regulator parser bypasses ([#2554](https://github.com/bdfinst/agentic-dev-team/issues/2554)) ([bf9de35](https://github.com/bdfinst/agentic-dev-team/commit/bf9de35839e38de1879811b65b750b143cc6295d))
+
+## [15.1.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v15.0.0...dev-team-v15.1.0) (2026-12-05)
+
+
+### Features
+
+* **refine-spec:** add the work-directory contract ([#2501](https://github.com/bdfinst/agentic-dev-team/issues/2501)) ([69f1b2f](https://github.com/bdfinst/agentic-dev-team/commit/69f1b2f2ad84b17a4652791058cc199b582e9d2e))
+* **refine-spec:** classify and load spec inputs ([#2514](https://github.com/bdfinst/agentic-dev-team/issues/2514)) ([2779012](https://github.com/bdfinst/agentic-dev-team/commit/277901261917a0b1646e41abd82bd0422f9ed5ad))
+* **refine-spec:** compose panelist prompts and compare worktree snapshots ([#2513](https://github.com/bdfinst/agentic-dev-team/issues/2513)) ([59676a6](https://github.com/bdfinst/agentic-dev-team/commit/59676a649415ae920183e6ae02f42a4e0f4c984b))
+* **refine-spec:** review a spec with the acceptance critic ([#2516](https://github.com/bdfinst/agentic-dev-team/issues/2516)) ([2aaa12b](https://github.com/bdfinst/agentic-dev-team/commit/2aaa12be716ebd6dc3013d0c58058bf7c198ef99))
+* **refine-spec:** run the full adversarial panel ([#2518](https://github.com/bdfinst/agentic-dev-team/issues/2518)) ([080a57c](https://github.com/bdfinst/agentic-dev-team/commit/080a57c13a55bbcd238c95d52314695715864556))
+* **refine-spec:** verify findings and render the report ([#2515](https://github.com/bdfinst/agentic-dev-team/issues/2515)) ([b2007c7](https://github.com/bdfinst/agentic-dev-team/commit/b2007c77cd0c2552e14df9940e8f1fcefb92a164))
+* **refine-spec:** verify repo citations, merges, and gherkin-critic findings ([#2517](https://github.com/bdfinst/agentic-dev-team/issues/2517)) ([486e50c](https://github.com/bdfinst/agentic-dev-team/commit/486e50cfce6b70e0dd28990041c87b6e8029c58e))
+
+
+### Bug Fixes
+
+* **evals:** report missing agent output as a harness error ([#2479](https://github.com/bdfinst/agentic-dev-team/issues/2479)) ([becbbef](https://github.com/bdfinst/agentic-dev-team/commit/becbbef820d6fb49273e71f6052483933b75aa19))
+* **evals:** stage fixtures under opaque names so the name cannot reveal the verdict ([#2478](https://github.com/bdfinst/agentic-dev-team/issues/2478)) ([e00b729](https://github.com/bdfinst/agentic-dev-team/commit/e00b72942b531fa6063189412db89c2189185e55))
+
+
+### Documentation
+
+* correct hook payload contract and dedupe fleet counts ([#2475](https://github.com/bdfinst/agentic-dev-team/issues/2475)) ([6c44f7a](https://github.com/bdfinst/agentic-dev-team/commit/6c44f7a8b8192c81c6ddb9262d078f2dd4e22e40))
+
+## [15.0.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v14.6.0...dev-team-v15.0.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* /autoship and the autoship:* label workflow are removed. Run /ship per issue instead.
+
+### Features
+
+* **hooks:** record and show hook failures ([#2439](https://github.com/bdfinst/agentic-dev-team/issues/2439)) ([395d412](https://github.com/bdfinst/agentic-dev-team/commit/395d412a01d60dab55f45430d439497621cd48e2))
+* **lint:** flag blocking hooks that never write a reason to stderr ([#2457](https://github.com/bdfinst/agentic-dev-team/issues/2457)) ([c4db071](https://github.com/bdfinst/agentic-dev-team/commit/c4db07118a8b5e70bdbe8dabf2beff2e88423a1c))
+* remove the autoship workflow ([#2452](https://github.com/bdfinst/agentic-dev-team/issues/2452)) ([dc7be95](https://github.com/bdfinst/agentic-dev-team/commit/dc7be95b6b61d87b840be43470390544c7efb3c4))
+
+
+### Bug Fixes
+
+* **hooks:** deliver or delete unseen hook warnings ([#2438](https://github.com/bdfinst/agentic-dev-team/issues/2438)) ([dece5d6](https://github.com/bdfinst/agentic-dev-team/commit/dece5d6d849699322bdc0bb3d98530509ee714cd))
+* **hooks:** fix subagent guard transcript, post_format registration, skill context, payload keys ([#2445](https://github.com/bdfinst/agentic-dev-team/issues/2445)) ([c1e8f83](https://github.com/bdfinst/agentic-dev-team/commit/c1e8f837c9df003a87f1bdc1bff39610fac2a61e))
+* **hooks:** send block reasons to the model ([#2433](https://github.com/bdfinst/agentic-dev-team/issues/2433)) ([d13ce47](https://github.com/bdfinst/agentic-dev-team/commit/d13ce476088e31a06d8c6d29d58fef6499ff1e81))
+* **hooks:** stop pre_tool_guard blocking ordinary files and match warn_paths on absolute paths ([#2449](https://github.com/bdfinst/agentic-dev-team/issues/2449)) ([bbd4ca9](https://github.com/bdfinst/agentic-dev-team/commit/bbd4ca946aeb3b3de8a2d901ae055de54200625b))
+* **plugin:** benchmark throttling, setup-review/eval checks, agent write tools ([#2450](https://github.com/bdfinst/agentic-dev-team/issues/2450)) ([5751b89](https://github.com/bdfinst/agentic-dev-team/commit/5751b898a139e6275b9ea503d59ea7cf8b8beaa3))
+* **plugin:** close remaining [#2421](https://github.com/bdfinst/agentic-dev-team/issues/2421) defects ([#2456](https://github.com/bdfinst/agentic-dev-team/issues/2456)) ([5ee8b1f](https://github.com/bdfinst/agentic-dev-team/commit/5ee8b1f49afaf3185c6735f258187f83ec75c025))
+* **plugin:** shorten skill descriptions, fix CLAUDE.md load claim and doc drift ([#2448](https://github.com/bdfinst/agentic-dev-team/issues/2448)) ([4f0c61a](https://github.com/bdfinst/agentic-dev-team/commit/4f0c61a39b5b84eaee886a41af354dd2b4b807ef))
+* **skills:** link plan and assessment issues as native sub-issues ([#2451](https://github.com/bdfinst/agentic-dev-team/issues/2451)) ([68c1cbe](https://github.com/bdfinst/agentic-dev-team/commit/68c1cbe7ea46c4f25398b3b62babbc91a9cbc1fe))
+* **skills:** make competitive-analysis report filename unique per target ([#2458](https://github.com/bdfinst/agentic-dev-team/issues/2458)) ([4b109c1](https://github.com/bdfinst/agentic-dev-team/commit/4b109c13a64df792415a073668c0af55b7aededf)), closes [#2394](https://github.com/bdfinst/agentic-dev-team/issues/2394)
+* **skills:** stop gitignored commit, tree-wide checkpoint, lost assumptions, default-branch commits ([#2446](https://github.com/bdfinst/agentic-dev-team/issues/2446)) ([d1fb6ad](https://github.com/bdfinst/agentic-dev-team/commit/d1fb6ad4fc97a8375d5a9b2c30a24a7585187956))
+
+
+### Documentation
+
+* state what destructive_guard blocks ([#2437](https://github.com/bdfinst/agentic-dev-team/issues/2437)) ([c630ab9](https://github.com/bdfinst/agentic-dev-team/commit/c630ab961a43451e50f4af6cbf8f2b001c6e0228))
+
+
+### Miscellaneous
+
+* **hooks:** probe command filters and register none ([#2436](https://github.com/bdfinst/agentic-dev-team/issues/2436)) ([eb92682](https://github.com/bdfinst/agentic-dev-team/commit/eb92682932275709c4181337952127d01911fe5e))
+
+## [14.6.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v14.5.0...dev-team-v14.6.0) (2026-11-26)
+
+
+### Features
+
+* **lint:** convert agent-inferred checks into deterministic lint rules ([#2422](https://github.com/bdfinst/agentic-dev-team/issues/2422)) ([e6b90ec](https://github.com/bdfinst/agentic-dev-team/commit/e6b90ec9a5f184af5a80dcac5737da62e94610f3))
+* **spec:** lights-on competitive-analysis follow-ups ([#2424](https://github.com/bdfinst/agentic-dev-team/issues/2424)) ([299f721](https://github.com/bdfinst/agentic-dev-team/commit/299f7213214201add092d4fc30a5845d741ac869))
+
+## [14.5.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v14.4.1...dev-team-v14.5.0) (2026-11-20)
+
+
+### Features
+
+* **test-design:** include cd-test-architecture; assess provider-side contracts ([#2373](https://github.com/bdfinst/agentic-dev-team/issues/2373)) ([248ce2c](https://github.com/bdfinst/agentic-dev-team/commit/248ce2c6c5081b57f580e37b5416b0c13384b468))
+
+## [14.4.1](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v14.4.0...dev-team-v14.4.1) (2026-11-20)
+
+
+### Performance Improvements
+
+* **system-test-design:** read each coverage report once in coverage_evidence_detect ([#2369](https://github.com/bdfinst/agentic-dev-team/issues/2369)) ([1c2a0d1](https://github.com/bdfinst/agentic-dev-team/commit/1c2a0d1fe115a7d02b7e1c59824bb2430168bb08))
+
+## [14.4.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v14.3.0...dev-team-v14.4.0) (2026-11-20)
+
+
+### Features
+
+* **agents:** add four layer smells to test-smell-review ([#2348](https://github.com/bdfinst/agentic-dev-team/issues/2348)) ([29e7432](https://github.com/bdfinst/agentic-dev-team/commit/29e743285e6a6c789d5ae80f0a3766d47eef440f))
+* **evals:** add skill-report fixture format and count-target grader ([#2350](https://github.com/bdfinst/agentic-dev-team/issues/2350)) ([cdaa01d](https://github.com/bdfinst/agentic-dev-team/commit/cdaa01d26eff185d134ec402a9848e72c1efe492))
+* **evals:** add system-test-design and test-health skill-report fixtures ([#2352](https://github.com/bdfinst/agentic-dev-team/issues/2352)) ([e38f514](https://github.com/bdfinst/agentic-dev-team/commit/e38f514d1474f060ff1c47a78b1599864875dde4))
+* **evals:** recognise the mutmut 3 stats file and treat it as reach-only evidence ([#2366](https://github.com/bdfinst/agentic-dev-team/issues/2366)) ([fb385b4](https://github.com/bdfinst/agentic-dev-team/commit/fb385b4522c4b44966bba9fa51eef99c75b242fe))
+* **knowledge:** add entangled-workflows and test-layer-ownership knowledge ([#2347](https://github.com/bdfinst/agentic-dev-team/issues/2347)) ([96aef74](https://github.com/bdfinst/agentic-dev-team/commit/96aef7470e79e41a9252f66fce0257e34709f261))
+* **skills:** add system-test-design skill with argument validator and evidence detector ([#2351](https://github.com/bdfinst/agentic-dev-team/issues/2351)) ([bb0fe84](https://github.com/bdfinst/agentic-dev-team/commit/bb0fe8472b13ed862d306198b4344389a73f87ea))
+* **skills:** wire system-test-design into test-health, test-design, advisor, and qa-engineer ([#2353](https://github.com/bdfinst/agentic-dev-team/issues/2353)) ([337e4ce](https://github.com/bdfinst/agentic-dev-team/commit/337e4ce093152a1b45cdfb2350d4b3d7c8ebb711))
+* **system-test-design:** accept per-test JaCoCo and JS lcov/V8 coverage ([#2368](https://github.com/bdfinst/agentic-dev-team/issues/2368)) ([9fe19ab](https://github.com/bdfinst/agentic-dev-team/commit/9fe19ab7788109594f8edf8260c1eff91c282de4))
+
+
+### Bug Fixes
+
+* **agents:** stop test-smell-review flagging a stubbed non-loopback host ([#2365](https://github.com/bdfinst/agentic-dev-team/issues/2365)) ([0cc4b8d](https://github.com/bdfinst/agentic-dev-team/commit/0cc4b8d9eafce2f81f819ca0b99cb87622c82c32))
+* **evals:** grade the smell field and issues only, and report layer smells as warnings ([#2363](https://github.com/bdfinst/agentic-dev-team/issues/2363)) ([6903a3a](https://github.com/bdfinst/agentic-dev-team/commit/6903a3aabe0a56d750ed861cc4775ee61783bd1c))
+* **knowledge:** allow per-test isolated team-controlled container in-band ([#2345](https://github.com/bdfinst/agentic-dev-team/issues/2345)) ([b2bb568](https://github.com/bdfinst/agentic-dev-team/commit/b2bb5688ad976d08a9663d3b23cd33ade1d9064a))
+
+
+### Code Refactoring
+
+* **skills:** trim cd-test-architecture to 179 lines via a build-vs-document reference ([#2349](https://github.com/bdfinst/agentic-dev-team/issues/2349)) ([331a319](https://github.com/bdfinst/agentic-dev-team/commit/331a319160287006e618c6e43befbd3c2b9958eb))
+
+## [14.3.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v14.2.1...dev-team-v14.3.0) (2026-11-18)
+
+
+### Features
+
+* **evals:** accept keyword alternatives in mustMention ([#2339](https://github.com/bdfinst/agentic-dev-team/issues/2339)) ([aa97b31](https://github.com/bdfinst/agentic-dev-team/commit/aa97b316d1bbb1996b3dee7c26a1316dd79338d4))
+* **evals:** give every review agent hard and clean fixtures ([#2323](https://github.com/bdfinst/agentic-dev-team/issues/2323)) ([5f4251c](https://github.com/bdfinst/agentic-dev-team/commit/5f4251c53a988963ad4b353248375bf65dbd9b08))
+* **evals:** record the fixture re-runs and repair the fixtures they still failed ([#2333](https://github.com/bdfinst/agentic-dev-team/issues/2333)) ([9c22d9a](https://github.com/bdfinst/agentic-dev-team/commit/9c22d9a98d7959b62d52315397e3e1a233fb64a3))
+* **evals:** repair weak model-effort fixtures and the angular skip clause ([#2331](https://github.com/bdfinst/agentic-dev-team/issues/2331)) ([6db6139](https://github.com/bdfinst/agentic-dev-team/commit/6db6139b65a1020c8da768f74376e3ba8b496b1f))
+* **marketplace-dev:** keep model/effort decision log as an ADR 0026 sync surface ([#2316](https://github.com/bdfinst/agentic-dev-team/issues/2316)) ([2fb82eb](https://github.com/bdfinst/agentic-dev-team/commit/2fb82eb97af94760428d58b49d604cc2a26c4ebf))
+* **metrics:** add session id to consult and checkpoint-abort rows ([#2317](https://github.com/bdfinst/agentic-dev-team/issues/2317)) ([5cd276e](https://github.com/bdfinst/agentic-dev-team/commit/5cd276e8256d909ebad9bc3913577eb6196760e6))
+* **metrics:** persist review report size per round ([#2321](https://github.com/bdfinst/agentic-dev-team/issues/2321)) ([f545097](https://github.com/bdfinst/agentic-dev-team/commit/f545097b07136127d40e322678281bf09e200d08))
+* **metrics:** record tiered-finding expansions (expand-rate) ([#2319](https://github.com/bdfinst/agentic-dev-team/issues/2319)) ([2f86151](https://github.com/bdfinst/agentic-dev-team/commit/2f8615121413c318fdcb14291cf9ec3bdd8bdcc0))
+
+
+### Bug Fixes
+
+* **evals:** repair weak model-effort fixtures and the js-fp-review severity rule ([#2337](https://github.com/bdfinst/agentic-dev-team/issues/2337)) ([2512755](https://github.com/bdfinst/agentic-dev-team/commit/2512755354c399aa62ca0aa274a0af197352964c))
+* **hooks:** stop SessionStart nudges re-firing on compaction ([#2318](https://github.com/bdfinst/agentic-dev-team/issues/2318)) ([cca024b](https://github.com/bdfinst/agentic-dev-team/commit/cca024b9e7aac5b8676a04efa76f6f8dd75b7a92))
+
+
+### Miscellaneous
+
+* **agents:** apply haiku stress-batch model/effort verdicts ([#2328](https://github.com/bdfinst/agentic-dev-team/issues/2328)) ([b76df0b](https://github.com/bdfinst/agentic-dev-team/commit/b76df0bf4167ce0995fdb28247f9d450cb8226d2))
+* **agents:** apply opus stress-batch verdicts and recalibrate the cost estimate ([#2330](https://github.com/bdfinst/agentic-dev-team/issues/2330)) ([c8c286a](https://github.com/bdfinst/agentic-dev-team/commit/c8c286aa97bb8fd4b099102ff1d02f4fd1ebd3bb))
+* **agents:** apply sonnet stress-batch verdicts and recalibrate the cost estimate ([#2329](https://github.com/bdfinst/agentic-dev-team/issues/2329)) ([54f4fec](https://github.com/bdfinst/agentic-dev-team/commit/54f4fec9f69acf4e5ecb3a08f145387dc0b32b73))
+
+## [14.2.1](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v14.2.0...dev-team-v14.2.1) (2026-11-14)
+
+
+### Bug Fixes
+
+* relocate verify-log.jsonl under .claude/metrics/ ([#2301](https://github.com/bdfinst/agentic-dev-team/issues/2301)) ([5752593](https://github.com/bdfinst/agentic-dev-team/commit/575259370065e460704e263d6115902c56aad1d5))
+* **scripts:** fail fast when stdin never reaches EOF ([#2312](https://github.com/bdfinst/agentic-dev-team/issues/2312)) ([3512bb3](https://github.com/bdfinst/agentic-dev-team/commit/3512bb39b25bb7fbe757de2b790f2bc247d13564))
+* **scripts:** guard ten more stdin readers against non-EOF stdin ([#2314](https://github.com/bdfinst/agentic-dev-team/issues/2314)) ([f8b3506](https://github.com/bdfinst/agentic-dev-team/commit/f8b3506d775240913fc286de2fab50e3d08cb3e5))
+* **sql-review:** placeholder table names and column-less INSERT ... SELECT ([#2310](https://github.com/bdfinst/agentic-dev-team/issues/2310)) ([891c364](https://github.com/bdfinst/agentic-dev-team/commit/891c364494882daad6d84885dbad140847db3a28))
+
+## [14.2.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v14.1.0...dev-team-v14.2.0) (2026-11-06)
+
+
+### Features
+
+* **sql-review:** correctness-trap and index-defeating rules ([#2292](https://github.com/bdfinst/agentic-dev-team/issues/2292)) ([ecd9cda](https://github.com/bdfinst/agentic-dev-team/commit/ecd9cdab9d3201e0afbc4acb8ef7e3ff8b9598b3))
+* **sql-review:** detect SQL embedded in application source ([#2293](https://github.com/bdfinst/agentic-dev-team/issues/2293)) ([2738d2d](https://github.com/bdfinst/agentic-dev-team/commit/2738d2dca19ee2678bb3b00bec1403fe351fcb0f))
+* **sql-review:** dialect inference, unsafe DDL, and dialect rules ([#2291](https://github.com/bdfinst/agentic-dev-team/issues/2291)) ([0d22695](https://github.com/bdfinst/agentic-dev-team/commit/0d22695e0e96b493e52cee7eea8d315913cafa37))
+* **sql-review:** positional-INSERT detection end to end through /code-review ([#2288](https://github.com/bdfinst/agentic-dev-team/issues/2288)) ([3bb1770](https://github.com/bdfinst/agentic-dev-team/commit/3bb17706945eca7b190541d304b52db464932911))
+* **sql-review:** remaining schema-coupling rules ([#2290](https://github.com/bdfinst/agentic-dev-team/issues/2290)) ([194313c](https://github.com/bdfinst/agentic-dev-team/commit/194313c12b3621660ca32533f50e2a4676f56ac3))
+
+
+### Bug Fixes
+
+* **sql-review:** harden DDL rules and dialect inference ([#2294](https://github.com/bdfinst/agentic-dev-team/issues/2294)) ([33f273e](https://github.com/bdfinst/agentic-dev-team/commit/33f273e7b92f915e3580e2e94dd4c7ea6d507d24))
+* **sql-review:** schema rules end at statement boundaries ([#2295](https://github.com/bdfinst/agentic-dev-team/issues/2295)) ([75d12c2](https://github.com/bdfinst/agentic-dev-team/commit/75d12c22070d8ab9272fe35ddfb3f66a675c73fa))
+* **sql-review:** type names, assignments, and T-SQL forms in correctness and index rules ([#2296](https://github.com/bdfinst/agentic-dev-team/issues/2296)) ([cdefb30](https://github.com/bdfinst/agentic-dev-team/commit/cdefb30ae7c32016ab5290253a1d77558365254b))
+
+## [14.1.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v14.0.1...dev-team-v14.1.0) (2026-11-06)
+
+
+### Features
+
+* **build:** source-blind acceptance examiner for /build Step 7.6 ([#2276](https://github.com/bdfinst/agentic-dev-team/issues/2276)) ([07b5a39](https://github.com/bdfinst/agentic-dev-team/commit/07b5a39769383b0d747214c6f83cb67b1f1c0a3c))
+* **build:** speculative dispatch of N candidates for complex steps ([#2279](https://github.com/bdfinst/agentic-dev-team/issues/2279)) ([35f45af](https://github.com/bdfinst/agentic-dev-team/commit/35f45afa76729ad1e02478b9291e42587cb6d898))
+* **feature-record:** validate the spec-to-plan-to-build record ([#2281](https://github.com/bdfinst/agentic-dev-team/issues/2281)) ([29dd35f](https://github.com/bdfinst/agentic-dev-team/commit/29dd35fa772502190ffdcc52775565cb1a8deaf6))
+* **lane:** identity-checked lane open/compose/integrate ([#2280](https://github.com/bdfinst/agentic-dev-team/issues/2280)) ([2ab5a4b](https://github.com/bdfinst/agentic-dev-team/commit/2ab5a4bac0341524926b91a0b2242bc67be8c255))
+* **plan:** require a Still-passes-if falsifier per acceptance scenario ([#2277](https://github.com/bdfinst/agentic-dev-team/issues/2277)) ([e0dd820](https://github.com/bdfinst/agentic-dev-team/commit/e0dd82075a5ec30a648a7a1ca99f6a0eed483f9e))
+* **skills:** add /doctor to diagnose a plugin installation ([#2278](https://github.com/bdfinst/agentic-dev-team/issues/2278)) ([ef96720](https://github.com/bdfinst/agentic-dev-team/commit/ef96720c4284fd0d3145b9dab21123f4840e06bf))
+
+
+### Documentation
+
+* **readme:** fix drift in dev-team README ([#2265](https://github.com/bdfinst/agentic-dev-team/issues/2265)) ([f076637](https://github.com/bdfinst/agentic-dev-team/commit/f076637f41e9ee6cc21c8a0d1e625bea20de218c)), closes [#2264](https://github.com/bdfinst/agentic-dev-team/issues/2264)
+
+
+### Miscellaneous
+
+* **models:** re-evaluate model and effort for Haiku 5.5 with tool-enabled evidence ([#2263](https://github.com/bdfinst/agentic-dev-team/issues/2263)) ([510ca83](https://github.com/bdfinst/agentic-dev-team/commit/510ca838ccc8bd333cbcb81623d36bc8ed329f0d))
+
 ## [14.0.1](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v14.0.0...dev-team-v14.0.1) (2026-10-03)
 
 

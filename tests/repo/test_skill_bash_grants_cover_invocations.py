@@ -57,27 +57,65 @@ SKILLS = sorted(SKILLS_DIR.glob("*/SKILL.md"))
 #: (or its body) must remove the matching entry here in the same change, not
 #: leave it stale. `agent-audit` must never appear here again (#1652).
 KNOWN_UNCOVERED_INVOCATIONS = {
-    ("apply-test-doubles", 'sh "$CLAUDE_PLUGIN_ROOT/hooks/py.sh" "$CLAUDE_PLUGIN_ROOT/hooks/lib/plugin_version.py"'),
+    (
+        "apply-test-doubles",
+        'sh "$CLAUDE_PLUGIN_ROOT/hooks/py.sh" "$CLAUDE_PLUGIN_ROOT/hooks/lib/plugin_version.py"',
+    ),
     # Quoting updated by #1656's sweep (SKILL bodies only — allowed-tools
     # grant patterns are unaffected by quoting, see _unquoted() above; these
     # remain uncovered by any grant either way).
-    ("cd-test-architecture", 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/gherkin_analysis_coverage_gate.py" --file <report-path> --config cd-test-architecture'),
-    ("cd-test-architecture", 'sh "$CLAUDE_PLUGIN_ROOT/hooks/py.sh" "$CLAUDE_PLUGIN_ROOT/hooks/lib/report_pdf.py" .dev-team-reports/cd-test-architecture-<app>.md'),
-    ("harness-audit", 'sh "$CLAUDE_PLUGIN_ROOT/hooks/py.sh" "$CLAUDE_PLUGIN_ROOT/hooks/lib/report_pdf.py" <the-output-path>'),
+    (
+        "cd-test-architecture",
+        'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/gherkin_analysis_coverage_gate.py" --file <report-path> --config cd-test-architecture',
+    ),
+    (
+        "cd-test-architecture",
+        'sh "$CLAUDE_PLUGIN_ROOT/hooks/py.sh" "$CLAUDE_PLUGIN_ROOT/hooks/lib/report_pdf.py" .dev-team-reports/cd-test-architecture-<app>.md',
+    ),
+    (
+        "harness-audit",
+        'sh "$CLAUDE_PLUGIN_ROOT/hooks/py.sh" "$CLAUDE_PLUGIN_ROOT/hooks/lib/report_pdf.py" <the-output-path>',
+    ),
     ("plan", 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan_waves.py" <plan-file>'),
-    ("plan", 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan_gherkin_export.py" <plan-file>'),
+    (
+        "plan",
+        'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan_gherkin_export.py" <plan-file>',
+    ),
     ("plan", 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/git_origin_host.py"'),
-    ("pr", 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/progress_guardian.py" --pre-pr --plan <plan-file>'),
-    ("pr", 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/pr_close_keyword_lint.py" --body-file <body-file>'),
-    ("project-init", 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/install-java-static-analysis.py"'),
-    ("project-init", 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/mcp_json_repowise.py" relocate --cwd .'),
-    ("stryker-xunit-v2-shim", 'python3 "${CLAUDE_PLUGIN_ROOT}/skills/stryker-xunit-v2-shim/scripts/generate_shim.py" tests/<TestProject>/<TestProject>.csproj \\'),
-    ("test-health", 'sh "$CLAUDE_PLUGIN_ROOT/hooks/py.sh" "$CLAUDE_PLUGIN_ROOT/hooks/lib/report_pdf.py" .dev-team-reports/test-health-<date>.md'),
-    ("ubiquitous-language", 'python3 .claude/skills/ubiquitous-language/scripts/collect_domain_signals.py "$ARGUMENTS"'),
+    (
+        "pr",
+        'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/progress_guardian.py" --pre-pr --plan <plan-file>',
+    ),
+    (
+        "pr",
+        'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/pr_close_keyword_lint.py" --body-file <body-file>',
+    ),
+    (
+        "project-init",
+        'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/install-java-static-analysis.py"',
+    ),
+    (
+        "project-init",
+        'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/mcp_json_repowise.py" relocate --cwd .',
+    ),
+    (
+        "stryker-xunit-v2-shim",
+        'python3 "${CLAUDE_PLUGIN_ROOT}/skills/stryker-xunit-v2-shim/scripts/generate_shim.py" tests/<TestProject>/<TestProject>.csproj \\',
+    ),
+    (
+        "test-health",
+        'sh "$CLAUDE_PLUGIN_ROOT/hooks/py.sh" "$CLAUDE_PLUGIN_ROOT/hooks/lib/report_pdf.py" .dev-team-reports/test-health-<date>.md',
+    ),
+    (
+        "ubiquitous-language",
+        'python3 .claude/skills/ubiquitous-language/scripts/collect_domain_signals.py "$ARGUMENTS"',
+    ),
 }
 
 _FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n", re.DOTALL)
-_ALLOWED_TOOLS_RE = re.compile(r"allowed-tools:\s*(.*?)(?=\n[a-zA-Z_-]+:|\Z)", re.DOTALL)
+_ALLOWED_TOOLS_RE = re.compile(
+    r"allowed-tools:\s*(.*?)(?=\n[a-zA-Z_-]+:|\Z)", re.DOTALL
+)
 _BASH_GRANT_RE = re.compile(r"Bash\(([^)]*)\)", re.DOTALL)
 _FENCE_RE = re.compile(r"```(?:bash|sh)?\n(.*?)```", re.DOTALL)
 _INVOCATION_RE = re.compile(r"^(python3?|bash|sh)\s+\S")
@@ -142,7 +180,8 @@ def _covered(invocation: str, patterns: list) -> bool:
     """
     invocation = _unquoted(invocation)
     return any(
-        invocation.startswith(_unquoted(pattern.rstrip("*").strip())) for pattern in patterns
+        invocation.startswith(_unquoted(pattern.rstrip("*").strip()))
+        for pattern in patterns
     )
 
 

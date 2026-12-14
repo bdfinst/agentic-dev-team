@@ -1,0 +1,50 @@
+{
+  "fixture": "pra-shipped-cancel-no-scenario",
+  "description": "Order-cancellation plan (hard: a scenario titled 'Cancelling an order' looks like it covers every state) whose outline covers only pending and paid orders, so AC3 (a shipped order is refused with 409 ORDER_SHIPPED) has no scenario although plan_falsifiers.json reports nothing missing; a correct review returns needs-revision and reports the missing shipped-order scenario.",
+  "applicableAgents": [
+    "plan-review-acceptance"
+  ],
+  "agents": {
+    "plan-review-acceptance": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the Acceptance Test Critic. The dispatcher already ran `plan_falsifiers.py` on this plan; its JSON output is in `{fixture}/plan_falsifiers.json`. No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "expectedStatus": "needs-revision",
+      "findingFields": [
+        "criteria_issues",
+        "scenario_issues",
+        "missing_scenarios",
+        "step_issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "shipped-order-cancel-has-no-scenario",
+          "fields": [
+            "missing_scenarios",
+            "criteria_issues",
+            "scenario_issues"
+          ],
+          "textFields": [
+            "description",
+            "criterion",
+            "issue"
+          ],
+          "anyOf": [
+            "shipped",
+            "ORDER_SHIPPED",
+            "AC3"
+          ]
+        }
+      ],
+      "maxFindings": 27,
+      "hard": {
+        "reason": "distractor",
+        "note": "The scenario title and its Examples table read as full coverage and the script's `missing` list is empty, so only comparing each criterion's order status with the Given rows shows that the shipped state, the one criterion that refuses the request, has no scenario"
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/plan-review-acceptance.md § BDD Scenario Quality. Item 5 (Missing scenarios) and Severity rules (a missing scenario for an acceptance criterion is a blocker). Planted: AC3 (shipped order refused with 409) is covered by a step test but by no scenario; the Examples rows are `pending` and `paid` only. plan_falsifiers.json was produced by running plan_falsifiers.py and reports nothing missing. maxFindings 27 is by analogy to pra-weasel-criteria (27, measured), with no live run behind it."
+      }
+    }
+  }
+}

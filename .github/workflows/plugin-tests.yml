@@ -55,22 +55,41 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y jq
 
       # Shellcheck (helpers, test scripts, the repo audit script) + the
-      # security-assessment shell suite + the prefer-Python-over-bash gate
-      # (needs git diff against origin/main, hence fetch-depth: 0 above) —
+      # security-assessment shell suite + the prefer-Python-over-bash gate and
+      # the new-test shape gate (both need git diff against origin/main, hence
+      # fetch-depth: 0 above) —
       # defined once in scripts/ci-local.sh so CI and the local pre-push gate
       # run identical checks.
       - name: Shell checks (via ci-local)
         run:
           bash scripts/ci-local.sh
-          --only=chk_shellcheck_helpers,chk_shellcheck_tests,chk_sa_shell_suite,chk_python_only
+          --only=chk_shellcheck_helpers,chk_shellcheck_tests,chk_sa_shell_suite,chk_python_only,chk_test_shape
 
-  content-guard-tests:
-    name: Plugin content & hooks
+  # chk_hook_units is one ~11 minute pytest run and set the whole workflow's
+  # wall-clock. It runs as a matrix of shards (scripts/pytest_shard.py gives each
+  # a disjoint, size-balanced slice of the test files). Shard names are NOT
+  # status-check contexts: the aggregate job below keeps the required name.
+  hook-unit-shards:
+    name: Plugin hook unit tests (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # tests/repo/test_eslint_fixture_scoping.py spawns a real `npx eslint`
+      # and fails under CI without this install.
+      - name: Install node dev dependencies
+        run: npm ci --ignore-scripts
 
       - name: Cache apt packages
         uses: actions/cache@v6
@@ -99,37 +118,88 @@ jobs:
           sudo apt-get update && sudo apt-get install -y jq python3-yaml python3-pip
           sudo python3 -m pip install --ignore-installed pytest pytest-asyncio
 
-      # Content-validation suites: repo invariants, knowledge-index shape,
-      # agent knowledge-anchor citations (AC19), command/doc registry sync.
-      # Pure bash/jq/python3 — no external toolchains.
-      #
-      # tests/hooks/ is intentionally excluded: its mutation-gate end-to-end
-      # tests require stryker/pitest and its overhead tests are timing-based,
-      # neither of which is portable to a clean CI runner.
-      # Markdown reference integrity: a skill/agent/knowledge file that names a
-      # real repo file by a path which resolves nowhere (a rename left behind, a
-      # bare subdir path the runtime reads file-relative) fails here with the
-      # exact references listed — the class that broke /ship's decision-defaults
-      # screen. Runs before the content-guard suite (which also asserts it) so a
-      # failure prints the offenders and fails fast.
-      # Markdown reference integrity, the dev-team content-guard pytest suites
-      # (tests/repo + knowledge/agents/commands/docs/scripts), skills-catalog
-      # freshness, and the rules-vs-prompts boundary sensor (#118) — all defined
-      # once in scripts/ci-local.sh so CI and the local pre-push gate can't
-      # drift. Tests/hooks mutation-gate suites are still excluded (they need
-      # stryker/pitest); only the pure bash+python+jq ones run.
-      # chk_sa_mcp_tools joined this list in #1676: it sits in ci-local.sh's
-      # always-run CHECKS array but was named by no CI job, and it is
-      # stdlib-only Python needing nothing this job does not already install.
-      # chk_specs_skill_size (#2182) and chk_registry_drift joined for the same
-      # reason: always-run, CI-invisible, stdlib-only.
-      # chk_harness_scope is NOT here for exactly that reason — its checks 5-6
-      # shell out to the red-team orchestrator, which imports httpx. It runs in
-      # the harness-smoke job below, which installs it.
-      - name: Content + hook-conformance checks (via ci-local)
+      - name: Hook and script unit tests, one shard (via ci-local)
+        env:
+          CI_LOCAL_SHARD: ${{ matrix.shard }}/4
+        run: bash scripts/ci-local.sh --only=chk_hook_units
+
+  # The fast content checks. They fail in about a minute instead of waiting
+  # behind the pytest run.
+  content-checks:
+    name: Plugin content checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # tests/repo/test_eslint_fixture_scoping.py spawns a real `npx eslint`
+      # and fails under CI without this install.
+      - name: Install node dev dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Cache apt packages
+        uses: actions/cache@v6
+        with:
+          path: |
+            /var/cache/apt/archives
+            /var/lib/apt/lists
+          key: ${{ runner.os }}-apt-${{ hashFiles('**/*.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-apt-
+
+      - name: Install jq + pytest
+        # `pytest` was added when the plugin's hook implementations moved
+        # from bash to Python (#572); the unit tests under
+        # plugins/dev-team/tests/ replace the retired `chk_model_routing`
+        # bats suite. bats-core itself is retired (#677) — every
+        # content-guard suite is now pytest, so this job no longer installs
+        # it. `pytest-asyncio` is required by tests/scripts/test_orchestrator.py's
+        # @pytest.mark.asyncio tests, folded into chk_hook_units by #677 when
+        # tests/scripts/ was wired into CI for the first time.
+        # --ignore-installed: pytest-asyncio pulls in typing-extensions, which
+        # the runner image already has via apt (no RECORD file, so pip can't
+        # uninstall it to upgrade in place) — install alongside it instead of
+        # trying to replace it.
+        run: |
+          sudo apt-get update && sudo apt-get install -y jq python3-yaml python3-pip
+          sudo python3 -m pip install --ignore-installed pytest pytest-asyncio
+
+      # Markdown reference integrity, skills-catalog freshness, the
+      # rules-vs-prompts boundary sensor (#118), MCP grant drift, the specs
+      # skill size budget, and registry token drift: all defined once in
+      # scripts/ci-local.sh so CI and the local pre-push gate cannot drift.
+      # chk_harness_scope is NOT here: its checks 5-6 shell out to the red-team
+      # orchestrator, which imports httpx. It runs in the harness-smoke job.
+      - name: Content checks (via ci-local)
         run:
           bash scripts/ci-local.sh
-          --only=chk_md_references,chk_skills_index,chk_rules_vs_prompts,chk_hook_units,chk_sa_mcp_tools,chk_specs_skill_size,chk_registry_drift
+          --only=chk_md_references,chk_skills_index,chk_rules_vs_prompts,chk_sa_mcp_tools,chk_specs_skill_size,chk_registry_drift
+
+  # This job's `name:` IS the status-check context the `main` ruleset matches on
+  # (see .github/required-status-checks.json). It keeps the name the single job
+  # used to have so splitting the work needs no ruleset change. `if: always()`
+  # makes it report a failure when a shard fails or is cancelled, instead of
+  # being skipped, which would leave the required context pending.
+  content-guard-tests:
+    name: Plugin content & hooks
+    runs-on: ubuntu-latest
+    needs: [hook-unit-shards, content-checks]
+    if: always()
+    steps:
+      - name: Require every shard and check to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for r in $RESULTS; do
+            [ "$r" = "success" ] || { echo "a required job finished as: $r" >&2; exit 1; }
+          done
 
   # ADR 0031's Python 3.10 floor (raised from ADR 0014's original 3.8 once that
   # floor's OS-availability rationale expired — see issue #1679), proven by
@@ -189,17 +259,48 @@ jobs:
   # job's narrow slice, because the regression that motivated it was in a test
   # file that slice does not include — a ceiling gate on the slice alone would
   # have reported green on the exact bug it exists to catch.
-  python-ceiling:
-    name: Python ceiling
+  python-ceiling-shards:
+    name: Python ceiling (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
 
       - name: Install uv
         uses: astral-sh/setup-uv@v7
 
-      - name: Python ceiling check (via ci-local)
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # tests/repo/test_eslint_fixture_scoping.py spawns a real `npx eslint`
+      # and fails under CI without this install.
+      - name: Install node dev dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Python ceiling check, one shard (via ci-local)
+        env:
+          CI_LOCAL_SHARD: ${{ matrix.shard }}/4
         run: bash scripts/ci-local.sh --only=chk_python_ceiling
+
+  # Keeps the "Python ceiling" context name (exempt in
+  # .github/required-status-checks.json); see content-guard-tests above.
+  python-ceiling:
+    name: Python ceiling
+    runs-on: ubuntu-latest
+    needs: [python-ceiling-shards]
+    if: always()
+    steps:
+      - name: Require every shard to pass
+        env:
+          RESULT: ${{ needs.python-ceiling-shards.result }}
+        run: |
+          echo "result: $RESULT"
+          [ "$RESULT" = "success" ]
 
   # Cost-regression gate (#140 mechanism, #171 real baseline). Isolated in its
   # own job so the read-only telemetry deploy key is never in scope for the
@@ -242,7 +343,8 @@ jobs:
           Clone telemetry (read-only) and build the cross-machine cost baseline
         if:
           ${{ github.event_name != 'pull_request' ||
-          github.event.pull_request.head.repo.fork == false }}
+          (github.event.pull_request.head.repo.fork == false && github.actor !=
+          'dependabot[bot]') }}
         run: |
           git clone --depth 1 git@github.com:bdfinst/agent-telemetry.git /tmp/telemetry
           python3 plugins/dev-team/scripts/session_report.py --profile maintainer \
@@ -312,6 +414,38 @@ jobs:
 
       - name: Red-team harness smoke test (via ci-local)
         run: bash scripts/ci-local.sh --only=chk_harness_smoke,chk_harness_scope
+
+  # Node tests for the ESLint template that /setup scaffolds, under ESLint 10
+  # (the root install) and ESLint 9 (pinned in templates/eslint/dev), plus the
+  # post-edit hook's real-ESLint pytest tests. Defined once in
+  # scripts/ci-local.sh. Runs on ubuntu only; macOS and Windows are not
+  # covered. Advisory: listed under `exempt` in
+  # .github/required-status-checks.json, so a red run does not block a merge.
+  eslint-templates:
+    name: ESLint templates (Node)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # --ignore-scripts: no locked package has an install script, and CI needs
+      # no git hooks, so nothing from the dependency tree runs at install time.
+      - name: Install node dev dependencies (ESLint 10)
+        run: npm ci --ignore-scripts
+
+      - name: Install the template dev tree (ESLint 9)
+        run: npm ci --no-audit --no-fund --ignore-scripts
+        working-directory: plugins/dev-team/templates/eslint/dev
+
+      - name: Install pytest
+        run: python3 -m pip install --quiet pytest pytest-asyncio
+
+      - name: ESLint template tests (via ci-local)
+        run: bash scripts/ci-local.sh --only=chk_eslint_templates
 
   # Both language linters (#1676). They were declared in ci-local.sh's
   # always-run CHECKS array but named by NO CI job's --only= list, so they ran

@@ -72,7 +72,9 @@ def test_every_feature_spec_names_an_existing_nonempty_bats_or_pytest_contract()
         ref = match.group(1)
         ref_path = (REPO_ROOT / ref).resolve()
         if not ref_path.is_relative_to(REPO_ROOT):
-            problems.append(f"{rel_feature}  ->  {ref}  (reference escapes the repository)")
+            problems.append(
+                f"{rel_feature}  ->  {ref}  (reference escapes the repository)"
+            )
             continue
         if not (ref_path.is_file() and ref_path.stat().st_size > 0):
             problems.append(
@@ -114,7 +116,9 @@ class TestEnforcedByRegex:
             "tests/skills/../../../../etc/passwd.bats",
             "tests/agents/..%2f..%2fetc/passwd.py",
         ):
-            assert _ENFORCED_BY_RE.search(f"# Enforced by: {attempt}\n") is None, attempt
+            assert _ENFORCED_BY_RE.search(f"# Enforced by: {attempt}\n") is None, (
+                attempt
+            )
 
     def test_missing_header_is_reported(self, tmp_path) -> None:
         problems = []

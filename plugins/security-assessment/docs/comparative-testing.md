@@ -45,7 +45,7 @@ test is roughly the conjunction of all of these passing.
 | `scan-05-infrastructure-container.md` | `hadolint` + `trivy` | TBD |
 | `scan-06-cicd-pipeline.md` | `actionlint` + `semgrep` | TBD |
 | `scan-07-cryptographic-analysis.md` | `knowledge/semgrep-rules/crypto-anti-patterns.yaml` | TBD |
-| `scan-08-supply-chain.md` | `trivy` + `osv-scanner` + `grype` (tier-2 adapters) | TBD |
+| `scan-08-supply-chain.md` | `trivy` + `grype` (no `osv-scanner` adapter ships) | TBD |
 | `scan-09-concurrency-state.md` | `agents/concurrency-review.md` | TBD |
 | `analyze-10-cross-repository.md` | `/cross-repo-analysis` + `cross-repo-synthesizer` + `service-comm-parser.py` + `shared-cred-hash-match.py` | TBD |
 | `analyze-11-false-positive-reduction.md` | `skills/false-positive-reduction` + `agents/fp-reduction.md` | TBD |

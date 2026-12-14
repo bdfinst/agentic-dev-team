@@ -1,4 +1,5 @@
 """Negative fixture — should produce zero matches."""
+
 import hashlib
 
 import requests

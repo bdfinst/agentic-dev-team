@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.3.2](https://github.com/bdfinst/agentic-dev-team/compare/marketplace-dev-v1.3.1...marketplace-dev-v1.3.2) (2026-12-11)
+
+
+### Miscellaneous
+
+* **deps:** bump com.fasterxml.jackson.core:jackson-databind ([#2647](https://github.com/bdfinst/agentic-dev-team/issues/2647)) ([a24c8e2](https://github.com/bdfinst/agentic-dev-team/commit/a24c8e27a6e37a5e526695a4ba646af6d01bbe99))
+
+## [1.3.1](https://github.com/bdfinst/agentic-dev-team/compare/marketplace-dev-v1.3.0...marketplace-dev-v1.3.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **plugin:** benchmark throttling, setup-review/eval checks, agent write tools ([#2450](https://github.com/bdfinst/agentic-dev-team/issues/2450)) ([5751b89](https://github.com/bdfinst/agentic-dev-team/commit/5751b898a139e6275b9ea503d59ea7cf8b8beaa3))
+
+## [1.3.0](https://github.com/bdfinst/agentic-dev-team/compare/marketplace-dev-v1.2.4...marketplace-dev-v1.3.0) (2026-11-18)
+
+
+### Features
+
+* **marketplace-dev:** keep model/effort decision log as an ADR 0026 sync surface ([#2316](https://github.com/bdfinst/agentic-dev-team/issues/2316)) ([2fb82eb](https://github.com/bdfinst/agentic-dev-team/commit/2fb82eb97af94760428d58b49d604cc2a26c4ebf))
+
 ## [1.2.4](https://github.com/bdfinst/agentic-dev-team/compare/marketplace-dev-v1.2.3...marketplace-dev-v1.2.4) (2026-10-03)
 
 

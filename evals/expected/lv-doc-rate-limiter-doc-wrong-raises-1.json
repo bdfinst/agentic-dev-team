@@ -1,0 +1,55 @@
+{
+  "fixture": "lv-doc-rate-limiter-doc-wrong-raises-1",
+  "description": "Generated from lv-doc-rate-limiter: docstring names an exception the code does not raise at limiter.py line 51; a correct review reports doc-wrong-raises-limiter-line-51.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-wrong-raises-limiter-line-51",
+          "anyOf": [
+            "raise",
+            "exception"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "TokenBucket.allow"
+            ],
+            "places": [
+              {
+                "file": "limiter.py",
+                "line": 51
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-wrong-raises:1",
+        "seed": "lv-doc-rate-limiter",
+        "note": "Label follows from the mutation: docstring names an exception the code does not raise at limiter.py line 51. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § API documentation."
+      }
+    }
+  }
+}

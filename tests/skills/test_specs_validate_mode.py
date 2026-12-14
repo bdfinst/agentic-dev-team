@@ -137,11 +137,6 @@ def test_no_new_gate_or_severity_scheme_is_introduced(extraction_text):
     )
 
 
-def test_routing_uses_the_existing_two_classifications(extraction_text):
-    assert "`inferable`" in EXTRACTION.read_text()
-    assert "`requires-stakeholder-input`" in EXTRACTION.read_text()
-
-
 # --- validate mode stops before /plan --------------------------------------
 
 
@@ -166,3 +161,9 @@ def test_printed_message_carries_a_reason_clause(persistence_text):
 
 def test_authoring_mode_contract_is_unchanged(persistence_text):
     assert grep(r"do not ask first", persistence_text, ignore_case=True)
+
+
+# contract-pin: schema-field: inferable and requires-stakeholder-input classifications that /specs validate emits from extraction.md
+def test_routing_uses_the_existing_two_classifications(extraction_text):
+    assert "`inferable`" in EXTRACTION.read_text()
+    assert "`requires-stakeholder-input`" in EXTRACTION.read_text()

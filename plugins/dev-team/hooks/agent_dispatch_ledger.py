@@ -78,6 +78,7 @@ Stdlib only. See ADR 0014 / ADR 0015.
 
 from __future__ import annotations
 
+import contextlib
 import sys
 from pathlib import Path
 
@@ -85,6 +86,19 @@ _HOOK_DIR = Path(__file__).resolve().parent
 _LIB_DIR = _HOOK_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
+
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 
 from boundary_events import emit_boundary_event as _emit_boundary_event
 from review_agent_registry import is_registered_review_lens, strip_plugin_prefix
@@ -100,10 +114,9 @@ from stdin_json import read_stdin_json
 def emit_boundary_event(*args, **kwargs) -> None:
     """Local safety net (#859): even a misbehaving helper must never affect
     this hook's exit code, stdout, or stderr."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
 
 
 def main() -> int:
@@ -164,7 +177,9 @@ def main() -> int:
             # Fall back to that same content domain; refuse to stamp (None)
             # rather than fall back to the empty digest a second time.
             base_ref = default_base_ref(cwd)
-            branch_hash = branch_diff_gate_hash(base_ref, cwd) if base_ref is not None else None
+            branch_hash = (
+                branch_diff_gate_hash(base_ref, cwd) if base_ref is not None else None
+            )
             subject_hash = (
                 branch_hash if branch_hash and branch_hash != EMPTY_DIGEST else None
             )
@@ -184,7 +199,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception:  # noqa: BLE001 - fail-open: a hook bug must never block a dispatch
-        sys.exit(0)
+    sys.exit(guarded(main, "agent_dispatch_ledger", on_error=0))

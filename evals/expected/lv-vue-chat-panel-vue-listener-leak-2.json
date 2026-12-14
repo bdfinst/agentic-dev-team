@@ -1,0 +1,62 @@
+{
+  "fixture": "lv-vue-chat-panel-vue-listener-leak-2",
+  "description": "Generated from lv-vue-chat-panel: listener added in onMounted is never removed in onUnmounted at ChatPanel.vue line 72; a correct review reports vue-listener-leak-ChatPanel-line-72.",
+  "applicableAgents": [
+    "vue-reactivity-review"
+  ],
+  "agents": {
+    "vue-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "vue-listener-leak-ChatPanel-line-72",
+          "anyOf": [
+            "onunmounted",
+            "unmount",
+            "remove",
+            "cleanup",
+            "clean up",
+            "leak",
+            "off",
+            "removeeventlistener"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "ChatPanel.vue",
+                "line": 71
+              },
+              {
+                "file": "ChatPanel.vue",
+                "line": 72
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vue-listener-leak:2",
+        "seed": "lv-vue-chat-panel",
+        "note": "Label follows from the mutation: listener added in onMounted is never removed in onUnmounted at ChatPanel.vue line 72. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

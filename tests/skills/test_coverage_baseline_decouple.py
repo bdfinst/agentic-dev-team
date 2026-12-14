@@ -16,7 +16,9 @@ Ported from tests/skills/coverage_baseline_decouple_tests.bats (issue #674).
 
 from __future__ import annotations
 
-from skill_doc_helpers import PLUGIN_ROOT, grep
+import re
+
+from skill_doc_helpers import PLUGIN_ROOT, frontmatter_fields, grep
 from skill_include_resolver import resolve_test_improve_text
 
 SKILL = PLUGIN_ROOT / "skills" / "coverage-baseline" / "SKILL.md"
@@ -29,10 +31,6 @@ def _text() -> str:
 # --- frontmatter no longer names a single exclusive caller ------------------
 
 
-def test_coverage_baseline_frontmatter_drops_phase_3_worker_for_a_single_caller():
-    assert "Phase-3 worker" not in _text()
-
-
 def test_coverage_baseline_frontmatter_describes_a_multi_workflow_worker():
     assert grep(r"multi-workflow", _text(), ignore_case=True)
 
@@ -40,8 +38,9 @@ def test_coverage_baseline_frontmatter_describes_a_multi_workflow_worker():
 # --- --workflow parameter, default test-improve -----------------------------
 
 
-def test_coverage_baseline_documents_the_workflow_parameter():
-    assert "--workflow" in _text()
+def test_coverage_baseline_argument_hint_lists_the_workflow_flag():
+    hint = frontmatter_fields(_text())["argument-hint"]
+    assert "--workflow" in re.findall(r"--[a-z-]+", hint)
 
 
 def test_coverage_baseline_workflow_defaults_to_test_improve():

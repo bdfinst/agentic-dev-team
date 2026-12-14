@@ -37,7 +37,9 @@ def _actuals_block(stem: str, agent: str, n_issues: int) -> dict:
             "agents": {
                 agent: {
                     "status": "fail" if n_issues else "pass",
-                    "issues": [{"severity": "warning", "message": "m"} for _ in range(n_issues)],
+                    "issues": [
+                        {"severity": "warning", "message": "m"} for _ in range(n_issues)
+                    ],
                     "summary": "s",
                 }
             }
@@ -66,7 +68,11 @@ class TestComputeFixtureDiffsClassification:
         assert rows[0]["issuesBefore"] == 4
         assert rows[0]["issuesAfter"] == 2
         assert rows[0]["regressed"] is True
-        assert scope == {"compared": 1, "skippedNotComparable": 0, "skippedUnclassified": 0}
+        assert scope == {
+            "compared": 1,
+            "skippedNotComparable": 0,
+            "skippedUnclassified": 0,
+        }
 
     def test_clean_fixture_false_positive_increase_is_regressed(self):
         expected = _expected_block("fixB", "test-review", 0)
@@ -140,7 +146,11 @@ class TestComputeFixtureDiffsClassification:
         rows, scope = cer.compute_fixture_diffs(before, after, expected)
 
         assert rows == []
-        assert scope == {"compared": 0, "skippedNotComparable": 1, "skippedUnclassified": 0}
+        assert scope == {
+            "compared": 0,
+            "skippedNotComparable": 1,
+            "skippedUnclassified": 0,
+        }
 
     def test_missing_issue_count_is_unclassified_not_clean(self):
         """Domain-review finding #3: a block with no `issueCount` must not
@@ -152,7 +162,11 @@ class TestComputeFixtureDiffsClassification:
         rows, scope = cer.compute_fixture_diffs(before, after, expected)
 
         assert rows == []  # not scored as either "defect" or "clean"
-        assert scope == {"compared": 0, "skippedNotComparable": 0, "skippedUnclassified": 1}
+        assert scope == {
+            "compared": 0,
+            "skippedNotComparable": 0,
+            "skippedUnclassified": 1,
+        }
 
     def test_malformed_issue_count_is_treated_as_unclassified(self):
         """Correctness-review finding #4: a non-dict `issueCount` must not
@@ -197,7 +211,9 @@ class TestLoadExpected:
     `eval_grade.py --check-corpus` — had no dedicated fixture (backstop
     review, #2169)."""
 
-    def test_malformed_expected_file_is_skipped_and_valid_ones_still_load(self, tmp_path):
+    def test_malformed_expected_file_is_skipped_and_valid_ones_still_load(
+        self, tmp_path
+    ):
         expected_dir = tmp_path / "expected"
         expected_dir.mkdir()
         (expected_dir / "bad.json").write_text("{not valid json", encoding="utf-8")
@@ -236,8 +252,12 @@ class TestLoadExpected:
         )
         before_path = tmp_path / "before.json"
         after_path = tmp_path / "after.json"
-        before_path.write_text(json.dumps(_actuals_block("fixA", "test-review", 1)), encoding="utf-8")
-        after_path.write_text(json.dumps(_actuals_block("fixA", "test-review", 1)), encoding="utf-8")
+        before_path.write_text(
+            json.dumps(_actuals_block("fixA", "test-review", 1)), encoding="utf-8"
+        )
+        after_path.write_text(
+            json.dumps(_actuals_block("fixA", "test-review", 1)), encoding="utf-8"
+        )
 
         result = subprocess.run(
             [
@@ -261,13 +281,19 @@ class TestCli:
     def _write_json(self, path, data) -> None:
         path.write_text(json.dumps(data), encoding="utf-8")
 
-    def _run(self, tmp_path, before: dict, after: dict, expected: dict, check: bool = False):
+    def _run(
+        self, tmp_path, before: dict, after: dict, expected: dict, check: bool = False
+    ):
         expected_dir = tmp_path / "expected"
         expected_dir.mkdir()
         for stem, agents in expected.items():
             self._write_json(
                 expected_dir / f"{stem}.json",
-                {"fixture": stem, "applicableAgents": list(agents.keys()), "agents": agents},
+                {
+                    "fixture": stem,
+                    "applicableAgents": list(agents.keys()),
+                    "agents": agents,
+                },
             )
         before_path = tmp_path / "before.json"
         after_path = tmp_path / "after.json"
@@ -356,7 +382,9 @@ class TestCli:
 
         result = self._run(tmp_path, before, after, expected, check=True)
 
-        diff_lines = [line for line in result.stdout.splitlines() if "::test-review" in line]
+        diff_lines = [
+            line for line in result.stdout.splitlines() if "::test-review" in line
+        ]
         assert len(diff_lines) == 3
 
     def test_scope_summary_line_reports_compared_and_skipped_counts(self, tmp_path):
@@ -377,7 +405,10 @@ class TestCli:
 
         result = self._run(tmp_path, before, after, expected, check=True)
 
-        assert "compared 1 pair(s); skipped 1 (0 not-in-both-runs, 1 unclassified/malformed)" in result.stdout
+        assert (
+            "compared 1 pair(s); skipped 1 (0 not-in-both-runs, 1 unclassified/malformed)"
+            in result.stdout
+        )
 
     def test_missing_before_file_exits_usage_error(self, tmp_path):
         expected = {"fixA": {"test-review": {"issueCount": {"min": 3, "max": 6}}}}
@@ -385,7 +416,11 @@ class TestCli:
         expected_dir.mkdir()
         self._write_json(
             expected_dir / "fixA.json",
-            {"fixture": "fixA", "applicableAgents": ["test-review"], "agents": expected["fixA"]},
+            {
+                "fixture": "fixA",
+                "applicableAgents": ["test-review"],
+                "agents": expected["fixA"],
+            },
         )
         after_path = tmp_path / "after.json"
         self._write_json(after_path, _actuals_block("fixA", "test-review", 3))

@@ -14,7 +14,9 @@ LIMITS_MODULE = (
     REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib" / "token_efficiency_limits.py"
 )
 HOOK = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "token_efficiency_review.py"
-CI_SCRIPT = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "token_efficiency_review.py"
+CI_SCRIPT = (
+    REPO_ROOT / "plugins" / "dev-team" / "scripts" / "token_efficiency_review.py"
+)
 
 
 def test_shared_limits_module_exists_with_expected_values() -> None:

@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-react-video-player-react-rename-local",
+  "description": "Generated from lv-react-video-player: `bufferedSeconds` of VideoPlayer renamed to `stalledSeconds`; a correct review reports nothing.",
+  "applicableAgents": [
+    "react-reactivity-review"
+  ],
+  "agents": {
+    "react-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "react-rename-local",
+        "seed": "lv-react-video-player",
+        "note": "Label follows from the mutation: `bufferedSeconds` of VideoPlayer renamed to `stalledSeconds`. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

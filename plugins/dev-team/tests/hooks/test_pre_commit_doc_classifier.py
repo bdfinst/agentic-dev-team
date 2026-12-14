@@ -23,10 +23,6 @@ if str(_HOOKS_LIB) not in sys.path:
 import pre_commit_doc_classifier as classifier  # type: ignore[import-not-found]
 
 
-def test_module_exposes_is_doc_only_changeset() -> None:
-    assert callable(classifier.is_doc_only_changeset)
-
-
 def test_accepts_real_markdown() -> None:
     assert classifier.is_doc_only_changeset(["README.md", "docs/guide.md"]) is True
 

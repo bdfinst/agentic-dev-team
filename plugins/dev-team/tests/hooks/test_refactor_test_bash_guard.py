@@ -16,6 +16,7 @@ from _repo_root import REPO_ROOT as _REPO_ROOT
 sys.path.insert(0, str(_REPO_ROOT / "plugins" / "dev-team" / "hooks"))
 sys.path.insert(0, str(_REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib"))
 
+import hook_runner
 import refactor_test_bash_guard as guard
 from test_file_classify import STALE_AFTER_SECONDS
 
@@ -68,7 +69,9 @@ _TRUE_POSITIVE_COMMANDS = [
 def test_each_recognized_shape_blocks_a_staged_test_file(tmp_path):
     for rule_id, command in _TRUE_POSITIVE_COMMANDS:
         _write_state(tmp_path)
-        (tmp_path / ".claude" / "metrics" / "refactor-freeze.jsonl").unlink(missing_ok=True)
+        (tmp_path / ".claude" / "metrics" / "refactor-freeze.jsonl").unlink(
+            missing_ok=True
+        )
         code, lines, matched_rule = guard.evaluate(command, tmp_path, now=_NOW)
         assert code == 2, command
         assert lines[0].startswith("[BLOCK]"), command
@@ -262,12 +265,15 @@ def test_malformed_state_fails_open_with_an_audit_line(tmp_path):
 def test_main_fails_open_on_internal_error(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(
-        guard, "read_stdin_json", lambda: (_ for _ in ()).throw(RuntimeError("boom"))
+        guard,
+        "read_stdin_json",
+        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")),
     )
     assert guard.main() == 0
     assert capsys.readouterr().out == ""
     events = _audit_events(tmp_path)
     assert [e["event"] for e in events] == ["fail-open"]
+    assert hook_runner._queued == ["internal-error"]
 
 
 def test_missing_pattern_file_falls_back_to_defaults(tmp_path, monkeypatch):
@@ -308,7 +314,7 @@ def test_main_blocks_via_stdin_payload_and_emits_boundary_event(
     monkeypatch.setattr(
         guard,
         "read_stdin_json",
-        lambda: {
+        lambda *a, **k: {
             "tool_input": {"command": "sed -i 's/x/y/' src/thing.test.js"},
             "session_id": "sess-1",
         },
@@ -331,7 +337,7 @@ def test_main_allows_non_matching_command(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(
         guard,
         "read_stdin_json",
-        lambda: {"tool_input": {"command": "npm test"}},
+        lambda *a, **k: {"tool_input": {"command": "npm test"}},
     )
     assert guard.main() == 0
     assert capsys.readouterr().out == ""

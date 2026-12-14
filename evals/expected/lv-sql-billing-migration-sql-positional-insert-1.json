@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-sql-billing-migration-sql-positional-insert-1",
+  "description": "Generated from lv-sql-billing-migration: INSERT without a column list, so values map to columns by position at migrations/002_billing_expand.sql line 47; a correct review reports sql-positional-insert-002_billing_expand-line-47.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sql-positional-insert-002_billing_expand-line-47",
+          "anyOf": [
+            "column list",
+            "positional",
+            "by position",
+            "column order",
+            "column count",
+            "name the columns",
+            "sql.schema.positional-insert"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "migrations/002_billing_expand.sql",
+                "line": 47
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-positional-insert:1",
+        "seed": "lv-sql-billing-migration",
+        "note": "Label follows from the mutation: INSERT without a column list, so values map to columns by position at migrations/002_billing_expand.sql line 47. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/sql-review.md § Detect."
+      }
+    }
+  }
+}

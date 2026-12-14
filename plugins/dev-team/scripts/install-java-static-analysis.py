@@ -4,6 +4,7 @@
 Stdlib-only (urllib.request, zipfile) so it runs unchanged on macOS, Linux,
 and Windows — no curl, unzip, or Git Bash required (ADR 0014).
 """
+
 import hashlib
 import hmac
 import os
@@ -16,7 +17,7 @@ import zipfile
 from pathlib import Path
 
 PMD_VERSION = "7.7.0"  # single source of truth for the pin; bump deliberately
-                       # (check https://github.com/pmd/pmd/releases)
+# (check https://github.com/pmd/pmd/releases)
 # SHA-256 of pmd-dist-7.7.0-bin.zip, pinned alongside the version above so the
 # two can never drift apart — verified against the published GitHub release
 # asset (curl the release URL below, then `shasum -a 256`). Bump together
@@ -27,7 +28,9 @@ if len(PMD_SHA256) != 64 or any(c not in "0123456789abcdef" for c in PMD_SHA256)
     # malformed pin (wrong length, uppercase, stray whitespace) must never
     # silently degrade into "every install fails checksum" discovered only
     # in the field.
-    raise ValueError(f"PMD_SHA256 is not a 64-char lowercase hex digest: {PMD_SHA256!r}")
+    raise ValueError(
+        f"PMD_SHA256 is not a 64-char lowercase hex digest: {PMD_SHA256!r}"
+    )
 
 
 def main() -> int:
@@ -36,11 +39,11 @@ def main() -> int:
         return 1
     # Repo-local by default (run from the repo root): per-repo version
     # reproducibility, no cross-repo version skew. Gitignored, never committed.
-    install_dir = Path(
-        os.environ.get("PMD_INSTALL_DIR", str(Path.cwd() / ".pmd"))
-    )
+    install_dir = Path(os.environ.get("PMD_INSTALL_DIR", str(Path.cwd() / ".pmd")))
     local_launcher = (
-        install_dir / f"pmd-bin-{PMD_VERSION}" / "bin"
+        install_dir
+        / f"pmd-bin-{PMD_VERSION}"
+        / "bin"
         / ("pmd.bat" if os.name == "nt" else "pmd")
     )
     if local_launcher.exists():
@@ -94,13 +97,17 @@ def main() -> int:
             launcher.chmod(launcher.stat().st_mode | 0o755)
 
     print(f"PMD installed to {bin_dir}")
-    print("No PATH change needed: detection probes the repo-local .pmd/ bin "
-          "first, then falls back to PATH (per #811).")
+    print(
+        "No PATH change needed: detection probes the repo-local .pmd/ bin "
+        "first, then falls back to PATH (per #811)."
+    )
     if "PMD_INSTALL_DIR" not in os.environ:
         gitignore = Path(".gitignore")
         if not (gitignore.exists() and ".pmd/" in gitignore.read_text()):
-            print("Reminder: add `.pmd/` to this repo's .gitignore — the PMD "
-                  "distribution is large and must never be committed.")
+            print(
+                "Reminder: add `.pmd/` to this repo's .gitignore — the PMD "
+                "distribution is large and must never be committed."
+            )
     launcher = bin_dir / ("pmd.bat" if os.name == "nt" else "pmd")
     subprocess.run([str(launcher), "--version"], check=True)
     return 0

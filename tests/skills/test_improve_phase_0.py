@@ -22,8 +22,12 @@ def _phase_start_banner_fence() -> str:
     of a substring anywhere in the file (which a mid-sentence backticked
     mention, e.g. explaining what the *old* format looked like, would also
     satisfy)."""
-    banner_section = section(_text(), r"^## Phase-start banner", boundary_pattern=r"^## ")
-    assert banner_section, "Phase-start banner section not found in test-improve/SKILL.md"
+    banner_section = section(
+        _text(), r"^## Phase-start banner", boundary_pattern=r"^## "
+    )
+    assert banner_section, (
+        "Phase-start banner section not found in test-improve/SKILL.md"
+    )
     fence_match = re.search(r"```\n(.*?)\n```", banner_section, re.DOTALL)
     assert fence_match, "no fenced code block found under '## Phase-start banner'"
     return fence_match.group(1)
@@ -87,8 +91,11 @@ def test_phase_0_mutation_default_change_is_called_out():
     """The Enter-through default changes from no-mutation to the kill loop;
     the prompt must surface this so it is never a silent surprise."""
     text = _text()
-    assert grep(r"default change|now performs the mutant-kill loop|mutation now runs by default",
-                text, ignore_case=True)
+    assert grep(
+        r"default change|now performs the mutant-kill loop|mutation now runs by default",
+        text,
+        ignore_case=True,
+    )
 
 
 def test_phase_0_banner_uses_the_tristate_mutation_token():
@@ -133,7 +140,9 @@ def test_phase_0_prompt_battery_names_sink_parent_vs_local():
 def test_phase_0_has_code_lookup_install_knob_all_or_none():
     text = _text()
     assert grep(r"all-or-none", text)
-    assert grep(r"CodeGraph", text) and grep(r"Repowise", text) and grep(r"Graphify", text)
+    assert (
+        grep(r"CodeGraph", text) and grep(r"Repowise", text) and grep(r"Graphify", text)
+    )
 
 
 def test_knob_6_recommends_yes_when_missing():
@@ -266,7 +275,11 @@ def test_analyze_only_documents_the_bypass_carve_out_under_the_new_order():
     the new default Baseline (Phase 2) / Derive Gherkin (Phase 3) ordering,
     not a contradiction of it."""
     text = _text()
-    assert grep(r"bypass(ing|es)? the (new )?default[[:space:]]+Baseline", text, ignore_case=True)
+    assert grep(
+        r"bypass(ing|es)? the (new )?default[[:space:]]+Baseline",
+        text,
+        ignore_case=True,
+    )
     assert grep(r"No baseline is captured", text)
 
 

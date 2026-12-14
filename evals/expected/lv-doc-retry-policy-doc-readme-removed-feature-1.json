@@ -1,0 +1,62 @@
+{
+  "fixture": "lv-doc-retry-policy-doc-readme-removed-feature-1",
+  "description": "Generated from lv-doc-retry-policy: README lists a function the code does not have at README.md line 14; a correct review reports doc-readme-removed-feature-README-line-14.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-readme-removed-feature-README-line-14",
+          "anyOf": [
+            "does not exist",
+            "no longer exists",
+            "removed",
+            "nonexistent",
+            "non-existent",
+            "not implemented",
+            "no such function",
+            "documents a function",
+            "undefined"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "retry_async"
+            ],
+            "places": [
+              {
+                "file": "README.md",
+                "line": 14
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-readme-removed-feature:1",
+        "seed": "lv-doc-retry-policy",
+        "note": "Label follows from the mutation: README lists a function the code does not have at README.md line 14. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § README accuracy."
+      }
+    }
+  }
+}

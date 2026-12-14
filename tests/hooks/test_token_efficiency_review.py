@@ -36,7 +36,9 @@ def _run(stdin: bytes) -> subprocess.CompletedProcess:
 
 
 def _payload(path: Path) -> bytes:
-    return json.dumps({"tool_input": {"file_path": str(path)}}).encode()
+    # `cwd` keeps the once-per-file suppression state inside the test directory.
+    body = {"cwd": str(path.parent), "tool_input": {"file_path": str(path)}}
+    return json.dumps(body).encode()
 
 
 def test_missing_stdin_is_silent() -> None:
@@ -116,14 +118,20 @@ def test_non_source_extension_ignored_for_length(tmp_path: Path) -> None:
 
 
 def test_alt_path_field_names(tmp_path: Path) -> None:
-    """The hook accepts .tool_input.path, .file_path, or .path as fallback."""
-    big = tmp_path / "CLAUDE.md"
-    big.write_text("x" * 6000)
-    for shape in (
-        {"tool_input": {"path": str(big)}},
-        {"file_path": str(big)},
-        {"path": str(big)},
-    ):
+    """The hook accepts .tool_input.path, .file_path, or .path as fallback.
+    Each shape names its own file: a repeat of one file is delivered once."""
+    for name, field in (("a", "tool_input"), ("b", "file_path"), ("c", "path")):
+        big = tmp_path / name / "CLAUDE.md"
+        big.parent.mkdir()
+        big.write_text("x" * 6000)
+        shape = {
+            "cwd": str(tmp_path),
+            **(
+                {"tool_input": {"path": str(big)}}
+                if field == "tool_input"
+                else {field: str(big)}
+            ),
+        }
         r = _run(json.dumps(shape).encode())
         assert r.returncode == 0
         assert b"CLAUDE.md is 6000 chars" in r.stdout, f"failed for {shape}"

@@ -38,7 +38,9 @@ def test_locked_state_does_not_follow_a_symlinked_lock_file(tmp_path: Path) -> N
         pass
 
     assert not target.exists(), "symlinked lock file must not be followed"
-    assert os.path.islink(lock_path), "the planted symlink itself must be left untouched"
+    assert os.path.islink(lock_path), (
+        "the planted symlink itself must be left untouched"
+    )
 
 
 def test_locked_state_creates_lock_file_at_mode_0600(tmp_path: Path) -> None:
@@ -73,7 +75,9 @@ def test_locked_state_fixes_mode_on_a_pre_existing_lock_file(tmp_path: Path) -> 
     assert mode == 0o600
 
 
-def test_append_line_locked_does_not_follow_a_symlinked_data_file(tmp_path: Path) -> None:
+def test_append_line_locked_does_not_follow_a_symlinked_data_file(
+    tmp_path: Path,
+) -> None:
     if not hasattr(os, "O_NOFOLLOW"):
         pytest.skip("platform has no O_NOFOLLOW")
     target = tmp_path / "outside-target.txt"
@@ -224,9 +228,12 @@ def test_locked_state_strict_true_raises_when_acquire_budget_exhausts(
         assert acquired.wait(timeout=2), "holder thread never acquired the lock"
 
         monkeypatch.setenv("DEV_TEAM_LOCK_ACQUIRE_BUDGET_TEST_MS", str(budget_ms))
-        with pytest.raises(
-            atomic_state.LockAcquisitionError, match="budget exhausted"
-        ) as exc_info, atomic_state.locked_state(state_file, strict=True):
+        with (
+            pytest.raises(
+                atomic_state.LockAcquisitionError, match="budget exhausted"
+            ) as exc_info,
+            atomic_state.locked_state(state_file, strict=True),
+        ):
             ran_unlocked = True
     finally:
         holder.join(timeout=2)
@@ -255,9 +262,10 @@ def test_locked_state_strict_true_raises_when_fdopen_fails(
 
     monkeypatch.setattr(atomic_state.os, "fdopen", _boom)
 
-    with pytest.raises(
-        atomic_state.LockAcquisitionError, match="fdopen"
-    ) as exc_info, atomic_state.locked_state(log, strict=True):
+    with (
+        pytest.raises(atomic_state.LockAcquisitionError, match="fdopen") as exc_info,
+        atomic_state.locked_state(log, strict=True),
+    ):
         ran_unlocked = True
 
     assert not ran_unlocked, (
@@ -290,11 +298,10 @@ def test_locked_state_strict_false_behavior_is_unchanged(
 
 # ---------------------------------------------------------------------------
 # atomic_write's `fail_open` parameter (issue #1920) — mirrors
-# `append_line_locked`'s own `fail_open` contract (see
-# test_autoship_log.py::test_append_round_propagates_oserror_from_a_failed_write
-# for the sibling pattern this borrows: a real OSError, not a monkeypatch, is
-# preferred where practical; a monkeypatch is used here for the fd-leak case
-# since there is no filesystem-level way to force `os.fdopen` itself to fail).
+# `append_line_locked`'s own `fail_open` contract (a real OSError, not a
+# monkeypatch, is preferred where practical; a monkeypatch is used here for the
+# fd-leak case since there is no filesystem-level way to force `os.fdopen`
+# itself to fail).
 # ---------------------------------------------------------------------------
 
 
@@ -391,3 +398,57 @@ def test_atomic_write_fdopen_failure_fail_open_false_still_closes_and_raises(
 
     assert closed_fds, "fdopen failure must close the raw fd via os.close"
     assert not path.exists()
+
+
+def test_purge_stale_removes_only_json_files_older_than_the_ttl(tmp_path: Path) -> None:
+    old = time.time() - 120
+    stale, fresh, other = (
+        tmp_path / n for n in ("stale.json", "fresh.json", "keep.txt")
+    )
+    for path in (stale, fresh, other):
+        path.write_text("{}")
+    for path in (stale, other):
+        os.utime(path, (old, old))
+
+    atomic_state.purge_stale(tmp_path, 60)
+
+    assert not stale.exists()
+    assert fresh.exists() and other.exists()
+
+
+def test_purge_stale_removes_an_old_lock_only_once_its_json_is_gone(
+    tmp_path: Path,
+) -> None:
+    old = time.time() - 120
+    orphan, kept, fresh_orphan = (
+        tmp_path / n for n in ("orphan.json.lock", "kept.json.lock", "new.json.lock")
+    )
+    for path in (orphan, kept, fresh_orphan):
+        path.write_text("")
+    (tmp_path / "kept.json").write_text("{}")
+    for path in (orphan, kept):
+        os.utime(path, (old, old))
+    os.utime(tmp_path / "kept.json", (time.time(), time.time()))
+
+    atomic_state.purge_stale(tmp_path, 60)
+
+    assert not orphan.exists()
+    assert kept.exists(), "a lock must stay while its json exists, however old"
+    assert fresh_orphan.exists(), "a lock younger than the TTL must stay"
+
+
+def test_purge_stale_removes_a_stale_json_and_then_its_old_lock(tmp_path: Path) -> None:
+    old = time.time() - 120
+    state, lock = tmp_path / "s.json", tmp_path / "s.json.lock"
+    for path in (state, lock):
+        path.write_text("")
+        os.utime(path, (old, old))
+
+    atomic_state.purge_stale(tmp_path, 60)
+    assert not state.exists()
+    atomic_state.purge_stale(tmp_path, 60)
+    assert not lock.exists()
+
+
+def test_purge_stale_ignores_a_missing_directory(tmp_path: Path) -> None:
+    assert atomic_state.purge_stale(tmp_path / "absent", 60) is None

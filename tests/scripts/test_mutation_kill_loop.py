@@ -38,7 +38,9 @@ def test_build_and_test_targets_derive_from_config(tmp_path: Path):
         _write_config(tmp_path, test_projects=("test/Foo.Tests/Foo.Tests.csproj",))
     )
 
-    assert loop.dotnet_test_project_targets(config) == ["test/Foo.Tests/Foo.Tests.csproj"]
+    assert loop.dotnet_test_project_targets(config) == [
+        "test/Foo.Tests/Foo.Tests.csproj"
+    ]
 
 
 def test_config_supports_both_wrapper_and_flat_shapes(tmp_path: Path):
@@ -102,7 +104,9 @@ def test_extract_survivors_includes_static_flagged_survivors(tmp_path: Path):
         "static": True,
         "location": {"start": {"line": 5}},
     }
-    report = _write_report(tmp_path, "src/Widget.WebApi/PaymentService.cs", [static_mutant])
+    report = _write_report(
+        tmp_path, "src/Widget.WebApi/PaymentService.cs", [static_mutant]
+    )
 
     survivors = loop.extract_survivors(report, "PaymentService.cs")
 
@@ -130,7 +134,9 @@ def test_scoped_run_delegates_dotnet_root_and_sln_to_wrapper(
         calls.append(("subprocess.run", argv, kwargs))
 
     monkeypatch.setattr(
-        loop.wrapper, "resolve_dotnet_root", lambda preset, candidates: ("/fake/dotnet-root", None)
+        loop.wrapper,
+        "resolve_dotnet_root",
+        lambda preset, candidates: ("/fake/dotnet-root", None),
     )
     monkeypatch.setattr(
         loop.wrapper,
@@ -142,7 +148,10 @@ def test_scoped_run_delegates_dotnet_root_and_sln_to_wrapper(
     monkeypatch.setattr(loop.subprocess, "run", fake_subprocess_run)
 
     report_path = loop.run_scoped_stryker(
-        config, "PaymentService.cs", output_dir=tmp_path / "out", stryker_bin="dotnet-stryker"
+        config,
+        "PaymentService.cs",
+        output_dir=tmp_path / "out",
+        stryker_bin="dotnet-stryker",
     )
 
     # sln hidden/restored around the run, in that order (finally-block-runs-
@@ -151,8 +160,10 @@ def test_scoped_run_delegates_dotnet_root_and_sln_to_wrapper(
     # default_probe_candidates and resolve_dotnet_root, which is incidental
     # implementation detail rather than an observable outcome (#1563 gap 8)).
     kinds = [c[0] for c in calls]
-    assert kinds.index("hide_sln") < kinds.index("subprocess.run") < kinds.index(
-        "restore_sln"
+    assert (
+        kinds.index("hide_sln")
+        < kinds.index("subprocess.run")
+        < kinds.index("restore_sln")
     )
     # The loop doesn't reimplement wrapper probe logic itself — it delegates
     # to wrapper.default_probe_candidates() for the candidate list handed to
@@ -331,7 +342,9 @@ def test_run_scoped_stryker_does_not_raise_when_no_solution_is_configured(
 # (#1558) — pinned against literal values, not the module constant under
 # test, so a regression to the parsing logic itself is actually caught.
 # =============================================================================
-def test_timeout_from_env_returns_the_default_when_unset(monkeypatch: pytest.MonkeyPatch):
+def test_timeout_from_env_returns_the_default_when_unset(
+    monkeypatch: pytest.MonkeyPatch,
+):
     monkeypatch.delenv("SOME_TIMEOUT_VAR", raising=False)
     assert loop._timeout_from_env("SOME_TIMEOUT_VAR", 42) == 42
 
@@ -341,13 +354,17 @@ def test_timeout_from_env_parses_an_override(monkeypatch: pytest.MonkeyPatch):
     assert loop._timeout_from_env("SOME_TIMEOUT_VAR", 42) == 99
 
 
-def test_timeout_from_env_rejects_a_non_numeric_override(monkeypatch: pytest.MonkeyPatch):
+def test_timeout_from_env_rejects_a_non_numeric_override(
+    monkeypatch: pytest.MonkeyPatch,
+):
     monkeypatch.setenv("SOME_TIMEOUT_VAR", "not-a-number")
     with pytest.raises(ValueError, match="SOME_TIMEOUT_VAR"):
         loop._timeout_from_env("SOME_TIMEOUT_VAR", 42)
 
 
-def test_timeout_from_env_rejects_a_non_positive_override(monkeypatch: pytest.MonkeyPatch):
+def test_timeout_from_env_rejects_a_non_positive_override(
+    monkeypatch: pytest.MonkeyPatch,
+):
     monkeypatch.setenv("SOME_TIMEOUT_VAR", "0")
     with pytest.raises(ValueError, match="SOME_TIMEOUT_VAR"):
         loop._timeout_from_env("SOME_TIMEOUT_VAR", 42)
@@ -404,7 +421,9 @@ def test_run_scoped_stryker_rejects_a_traversal_solution_path(
     monkeypatch.setattr(
         loop.wrapper,
         "hide_sln",
-        lambda *a, **k: pytest.fail("must not hide before the solution path is validated"),
+        lambda *a, **k: pytest.fail(
+            "must not hide before the solution path is validated"
+        ),
     )
 
     with pytest.raises(ValueError, match="escapes the working tree"):
@@ -469,7 +488,9 @@ def test_run_scoped_stryker_calls_check_stale_hidden_sln_before_hiding(
         "check_stale_hidden_sln",
         lambda sln, sln_hidden: calls.append("check_stale_hidden_sln") or None,
     )
-    monkeypatch.setattr(loop.wrapper, "hide_sln", lambda *a, **k: calls.append("hide_sln"))
+    monkeypatch.setattr(
+        loop.wrapper, "hide_sln", lambda *a, **k: calls.append("hide_sln")
+    )
     monkeypatch.setattr(
         loop.wrapper, "restore_sln", lambda *a, **k: calls.append("restore_sln") or True
     )
@@ -500,11 +521,15 @@ def test_run_scoped_stryker_raises_when_stale_hidden_sln_check_fails(
     monkeypatch.setattr(
         loop.wrapper,
         "hide_sln",
-        lambda *a, **k: pytest.fail("must not hide when the stale-hidden check refuses"),
+        lambda *a, **k: pytest.fail(
+            "must not hide when the stale-hidden check refuses"
+        ),
     )
 
     with pytest.raises(RuntimeError, match="stale"):
-        loop.run_scoped_stryker(config, "Foo.cs", output_dir=tmp_path / "out", cwd=tmp_path)
+        loop.run_scoped_stryker(
+            config, "Foo.cs", output_dir=tmp_path / "out", cwd=tmp_path
+        )
 
 
 def test_scoped_stryker_hidden_sln_name_has_no_pid_suffix(
@@ -523,7 +548,9 @@ def test_scoped_stryker_hidden_sln_name_has_no_pid_suffix(
     monkeypatch.setattr(loop.wrapper, "default_probe_candidates", list)
     hidden_names: list = []
     monkeypatch.setattr(
-        loop.wrapper, "hide_sln", lambda sln, sln_hidden: hidden_names.append(str(sln_hidden))
+        loop.wrapper,
+        "hide_sln",
+        lambda sln, sln_hidden: hidden_names.append(str(sln_hidden)),
     )
     monkeypatch.setattr(loop.wrapper, "restore_sln", lambda *a, **k: True)
 

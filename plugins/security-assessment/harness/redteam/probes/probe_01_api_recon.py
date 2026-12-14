@@ -6,18 +6,32 @@ strategy, and by prompt adversarial-01-recon for interpretation.
 
 Produces: results/01_recon.json
 """
+
 from __future__ import annotations
 
 from .. import config
 from ..lib import http_client, result_store
 
 DOC_PATHS = [
-    "/openapi.json", "/openapi.yaml", "/swagger.json", "/swagger-ui.html",
-    "/docs", "/redoc", "/api-docs", "/v2/api-docs", "/v3/api-docs",
+    "/openapi.json",
+    "/openapi.yaml",
+    "/swagger.json",
+    "/swagger-ui.html",
+    "/docs",
+    "/redoc",
+    "/api-docs",
+    "/v2/api-docs",
+    "/v3/api-docs",
 ]
 STANDARD_PATHS = [
-    "/metrics", "/version", "/info", "/health", "/status",
-    "/actuator", "/actuator/info", "/actuator/metrics",
+    "/metrics",
+    "/version",
+    "/info",
+    "/health",
+    "/status",
+    "/actuator",
+    "/actuator/info",
+    "/actuator/metrics",
 ]
 METHOD_PROBES = ["GET", "HEAD", "OPTIONS", "PUT", "DELETE", "PATCH"]
 
@@ -29,12 +43,25 @@ def _probe_path(path: str) -> dict:
         return {"path": path, "status": None, "note": "no-response"}
     ct = resp.headers.get("content-type", "")
     # Cap body preview at 2KB
-    body_preview = (resp.text or "")[:2048] if ct.startswith(("application/json", "text/")) else ""
+    body_preview = (
+        (resp.text or "")[:2048] if ct.startswith(("application/json", "text/")) else ""
+    )
     return {
         "path": path,
         "status": resp.status_code,
         "content_type": ct,
-        "headers": {k: v for k, v in resp.headers.items() if k.lower() in {"server", "x-powered-by", "x-frame-options", "strict-transport-security", "content-security-policy"}},
+        "headers": {
+            k: v
+            for k, v in resp.headers.items()
+            if k.lower()
+            in {
+                "server",
+                "x-powered-by",
+                "x-frame-options",
+                "strict-transport-security",
+                "content-security-policy",
+            }
+        },
         "body_preview": body_preview,
     }
 
@@ -68,7 +95,10 @@ def run() -> None:
             findings["inferred_framework"] = "swagger-exposed"
             break
     if not findings["inferred_framework"]:
-        servers = {(p.get("headers") or {}).get("server", "") for p in findings["doc_paths"] + findings["standard_paths"]}
+        servers = {
+            (p.get("headers") or {}).get("server", "")
+            for p in findings["doc_paths"] + findings["standard_paths"]
+        }
         servers.discard("")
         if servers:
             findings["inferred_framework"] = f"server-header: {min(servers)}"

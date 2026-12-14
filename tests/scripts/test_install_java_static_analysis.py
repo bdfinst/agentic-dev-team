@@ -28,7 +28,9 @@ import pytest
 
 from _repo_root import REPO_ROOT
 
-SCRIPT = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "install-java-static-analysis.py"
+SCRIPT = (
+    REPO_ROOT / "plugins" / "dev-team" / "scripts" / "install-java-static-analysis.py"
+)
 
 # Modules the installer may import — all stdlib, per ADR 0014.
 ALLOWED_IMPORTS = {
@@ -82,7 +84,9 @@ def _make_launcher(install_dir: Path, version: str) -> Path:
 
 
 def test_installer_exists_and_is_stdlib_only():
-    assert SCRIPT.is_file(), "plugins/dev-team/scripts/install-java-static-analysis.py missing"
+    assert SCRIPT.is_file(), (
+        "plugins/dev-team/scripts/install-java-static-analysis.py missing"
+    )
     tree = ast.parse(SCRIPT.read_text())
     imported = set()
     for node in ast.walk(tree):
@@ -102,7 +106,9 @@ def test_malformed_sha256_pin_fails_at_import_not_at_the_end_of_a_download():
         'PMD_SHA256 = "be8bf68f6c1d66984bd9645a93e631b78a1c2f42f5f0f8719082fead67553940"',
         'PMD_SHA256 = "not-a-real-digest"',
     )
-    assert "not-a-real-digest" in src, "the literal to replace has changed — update this test"
+    assert "not-a-real-digest" in src, (
+        "the literal to replace has changed — update this test"
+    )
     namespace = {"__name__": "install_java_static_analysis_malformed_pin"}
     with pytest.raises(ValueError, match="PMD_SHA256"):
         exec(compile(src, str(SCRIPT), "exec"), namespace)  # noqa: S102
@@ -153,7 +159,9 @@ def test_checksum_match_extracts_and_installs(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(module.urllib.request, "urlretrieve", _fake_urlretrieve)
 
     assert module.main() == 0
-    launcher = tmp_path / ".pmd" / f"pmd-bin-{module.PMD_VERSION}" / "bin" / LAUNCHER_NAME
+    launcher = (
+        tmp_path / ".pmd" / f"pmd-bin-{module.PMD_VERSION}" / "bin" / LAUNCHER_NAME
+    )
     assert launcher.is_file()
     if os.name != "nt":
         assert launcher.stat().st_mode & 0o111, "exec bit must be restored"
@@ -182,7 +190,9 @@ def test_missing_java_exits_1_end_to_end(tmp_path):
     assert "required" in result.stderr.lower()
 
 
-def test_existing_repo_local_install_short_circuits(installer, monkeypatch, tmp_path, capsys):
+def test_existing_repo_local_install_short_circuits(
+    installer, monkeypatch, tmp_path, capsys
+):
     """Re-running from a repo that already has .pmd/ exits 0 without any
     download — the repo-local probe wins before the PATH fallback."""
     monkeypatch.chdir(tmp_path)
@@ -231,7 +241,9 @@ def test_path_pmd_short_circuits_when_no_repo_local_install(
     assert "already installed on PATH" in capsys.readouterr().out
 
 
-def test_pmd_install_dir_env_override_is_honored(installer, monkeypatch, tmp_path, capsys):
+def test_pmd_install_dir_env_override_is_honored(
+    installer, monkeypatch, tmp_path, capsys
+):
     custom = tmp_path / "custom-pmd-home"
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("PMD_INSTALL_DIR", str(custom))
@@ -258,9 +270,7 @@ def test_version_pin_lives_only_in_the_installer():
         check=False,
     )
     files = {
-        line.split(":", 1)[0]
-        for line in result.stdout.splitlines()
-        if line.strip()
+        line.split(":", 1)[0] for line in result.stdout.splitlines() if line.strip()
     }
     files.discard("plugins/dev-team/CHANGELOG.md")
     assert files == {"plugins/dev-team/scripts/install-java-static-analysis.py"}, (

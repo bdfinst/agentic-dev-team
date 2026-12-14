@@ -163,7 +163,7 @@ def _package_json_workspace_globs(root: Path):
         return workspaces["packages"]
     return coverage_config.discovery_error(
         f"{str(path)!r} declares 'workspaces' in an unsupported shape "
-        "(expected an array of globs, or {\"packages\": [...]}); got "
+        '(expected an array of globs, or {"packages": [...]}); got '
         f"{type(workspaces).__name__} instead."
     )
 
@@ -239,9 +239,13 @@ def _parse_lerna_json(path: Path):
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        return coverage_config.discovery_error(f"Could not parse '{path}' as JSON: {exc}")
+        return coverage_config.discovery_error(
+            f"Could not parse '{path}' as JSON: {exc}"
+        )
     if not isinstance(data, dict):
-        return coverage_config.discovery_error(f"'{path}' does not contain a JSON object.")
+        return coverage_config.discovery_error(
+            f"'{path}' does not contain a JSON object."
+        )
     packages = data.get("packages")
     return packages if isinstance(packages, list) else []
 
@@ -288,10 +292,7 @@ def _brace_balance_problem(pattern: str) -> str | None:
         elif char == "}":
             depth -= 1
             if depth < 0:
-                return (
-                    f"closes a brace group at position {index} that was never "
-                    "opened"
-                )
+                return f"closes a brace group at position {index} that was never opened"
     if depth > 0:
         return f"leaves {depth} brace group(s) unclosed"
     if max_depth > _MAX_BRACE_NESTING:
@@ -355,8 +356,7 @@ def _expand_braces_balanced(pattern: str) -> list:
                 expanded.append(prefix + expanded_alt + suffix)
                 if len(expanded) > _MAX_BRACE_EXPANSIONS:
                     raise _BraceExpansionTooLarge(
-                        f"expands to more than {_MAX_BRACE_EXPANSIONS} "
-                        "alternatives"
+                        f"expands to more than {_MAX_BRACE_EXPANSIONS} alternatives"
                     )
     return expanded
 
@@ -457,8 +457,7 @@ def _resolve_one_glob(root: Path, pattern: str, declared_pattern: str, rel_paths
         if pattern == declared_pattern:
             return f"Workspace glob {pattern!r} {reason}."
         return (
-            f"Workspace glob {pattern!r} (expanded from "
-            f"{declared_pattern!r}) {reason}."
+            f"Workspace glob {pattern!r} (expanded from {declared_pattern!r}) {reason}."
         )
 
     placement_problem = _double_star_placement_problem(pattern)
@@ -543,4 +542,8 @@ def _classify_package(pkg_dir: Path, root: Path):
         and any(tool in dev_deps for tool in _COVERAGE_TOOLS)
     )
 
-    return TestClassification.TEST if (has_test_script and has_runner) else TestClassification.NOT_TEST
+    return (
+        TestClassification.TEST
+        if (has_test_script and has_runner)
+        else TestClassification.NOT_TEST
+    )

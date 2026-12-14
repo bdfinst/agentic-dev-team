@@ -214,16 +214,15 @@ def test_main_test_file_records_state(monkeypatch, capsys, tmp_path):
     assert any(state_dir.glob("session-*"))
 
 
-def test_main_impl_without_recent_test_warns(monkeypatch, capsys, tmp_path):
+def test_main_impl_without_recent_test_writes_nothing(monkeypatch, capsys, tmp_path):
     monkeypatch.setenv("TMPDIR", str(tmp_path / "tmp"))
     monkeypatch.chdir(tmp_path)
     src = tmp_path / "calc.ts"
     src.write_text("export const add = (a, b) => a + b;\n")
     _feed(monkeypatch, '{"tool_input":{"file_path":"' + str(src) + '"}}')
     assert tdd_guard.main() == 0
-    out = capsys.readouterr().out
-    assert "TDD: Implementation file edited without a recent test edit." in out
-    assert "File: calc.ts" in out
+    captured = capsys.readouterr()
+    assert (captured.out, captured.err) == ("", "")
 
 
 def test_green_phase_window_seconds_constant_exists():
@@ -232,9 +231,14 @@ def test_green_phase_window_seconds_constant_exists():
     assert tdd_guard._GREEN_PHASE_WINDOW_SECONDS == 300
 
 
-def test_main_respects_green_phase_window_constant(monkeypatch, capsys, tmp_path):
+def test_main_respects_green_phase_window_constant(monkeypatch, tmp_path):
     # Shrinking the named window should shrink the GREEN-phase grace period
     # accordingly, proving main() reads the constant rather than a literal.
+    # The observable outcome is the warn event, since the hook writes no text.
+    calls = []
+    monkeypatch.setattr(
+        tdd_guard, "emit_boundary_event", lambda *a, **k: calls.append(a)
+    )
     monkeypatch.setenv("TMPDIR", str(tmp_path / "tmp"))
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(tdd_guard, "_GREEN_PHASE_WINDOW_SECONDS", 10)
@@ -249,8 +253,7 @@ def test_main_respects_green_phase_window_constant(monkeypatch, capsys, tmp_path
     src.write_text("export const add = (a, b) => a + b;\n")
     _feed(monkeypatch, '{"tool_input":{"file_path":"' + str(src) + '"}}')
     assert tdd_guard.main() == 0
-    out = capsys.readouterr().out
-    assert "TDD: Implementation file edited without a recent test edit." in out
+    assert len(calls) == 1
 
 
 def test_main_impl_with_recent_test_is_silent(monkeypatch, capsys, tmp_path):
@@ -454,32 +457,17 @@ def test_write_state_creates_missing_parents(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# main() warn path — exact output, basename, empty-edit, boundary-event args
+# main() warn path — silent output, empty-edit, boundary-event args
 # ---------------------------------------------------------------------------
 
 
-def test_main_warn_emits_exact_output_block(monkeypatch, capsys, tmp_path):
-    monkeypatch.setenv("TMPDIR", str(tmp_path / "tmp"))
-    monkeypatch.chdir(tmp_path)
-    # Nested dir proves the message uses os.path.basename, not the full path.
-    sub = tmp_path / "sub"
-    sub.mkdir()
-    src = sub / "calc.ts"
-    src.write_text("export const add = (a, b) => a + b;\n")
-    _feed(monkeypatch, '{"tool_input":{"file_path":"' + str(src) + '"}}')
-    assert tdd_guard.main() == 0
-    assert capsys.readouterr().out == (
-        "\n"
-        "  TDD: Implementation file edited without a recent test edit.\n"
-        "  File: calc.ts\n"
-        "  Write a failing test FIRST, then implement. RED before GREEN.\n"
-        "  If this is a refactor with passing tests, run the test suite to confirm.\n"
-    )
-
-
-def test_main_warns_when_last_edit_is_empty(monkeypatch, capsys, tmp_path):
+def test_main_warns_when_last_edit_is_empty(monkeypatch, tmp_path):
     # A recent timestamp but an empty last_edit must still warn — the
     # `elapsed < window and last_edit` guard requires BOTH to be silent.
+    calls = []
+    monkeypatch.setattr(
+        tdd_guard, "emit_boundary_event", lambda *a, **k: calls.append(a)
+    )
     monkeypatch.setenv("TMPDIR", str(tmp_path / "tmp"))
     monkeypatch.chdir(tmp_path)
     state_dir = tmp_path / "tmp" / "tdd-guard"
@@ -492,8 +480,7 @@ def test_main_warns_when_last_edit_is_empty(monkeypatch, capsys, tmp_path):
     src.write_text("export const add = (a, b) => a + b;\n")
     _feed(monkeypatch, '{"tool_input":{"file_path":"' + str(src) + '"}}')
     assert tdd_guard.main() == 0
-    out = capsys.readouterr().out
-    assert "TDD: Implementation file edited without a recent test edit." in out
+    assert len(calls) == 1
 
 
 def test_main_passes_cwd_and_session_to_boundary_event(monkeypatch, tmp_path):

@@ -69,9 +69,17 @@ def test_mutation_delta_computes_survivor_change():
 
 
 def test_build_records_attaches_bindings_and_deltas():
-    scenarios = [{"surface": "POST /orders", "provenance": "specification", "binding_mode": "bdd-runner"}]
+    scenarios = [
+        {
+            "surface": "POST /orders",
+            "provenance": "specification",
+            "binding_mode": "bdd-runner",
+        }
+    ]
     bindings = {"POST /orders": 311}
-    records = rollup.build_records(scenarios, bindings, {"line_pct": 5.0}, {"survivors_after_delta": -2})
+    records = rollup.build_records(
+        scenarios, bindings, {"line_pct": 5.0}, {"survivors_after_delta": -2}
+    )
     assert records == [
         {
             "surface": "POST /orders",
@@ -101,19 +109,28 @@ def test_main_end_to_end(tmp_path, capsys):
     bindings_json.write_text(json.dumps({"POST /orders": 311}), encoding="utf-8")
 
     baseline_cov = tmp_path / "baseline-coverage.json"
-    baseline_cov.write_text(json.dumps({"line_pct": 40.0, "branch_pct": 30.0}), encoding="utf-8")
+    baseline_cov.write_text(
+        json.dumps({"line_pct": 40.0, "branch_pct": 30.0}), encoding="utf-8"
+    )
     current_cov = tmp_path / "current-coverage.json"
-    current_cov.write_text(json.dumps({"line_pct": 50.0, "branch_pct": 35.0}), encoding="utf-8")
+    current_cov.write_text(
+        json.dumps({"line_pct": 50.0, "branch_pct": 35.0}), encoding="utf-8"
+    )
 
     out = tmp_path / "out.jsonl"
 
     exit_code = rollup.main(
         [
-            "--gherkin-md", str(gherkin_md),
-            "--bindings-json", str(bindings_json),
-            "--baseline-coverage", str(baseline_cov),
-            "--current-coverage", str(current_cov),
-            "--out", str(out),
+            "--gherkin-md",
+            str(gherkin_md),
+            "--bindings-json",
+            str(bindings_json),
+            "--baseline-coverage",
+            str(baseline_cov),
+            "--current-coverage",
+            str(current_cov),
+            "--out",
+            str(out),
         ]
     )
 
@@ -140,7 +157,9 @@ def test_main_no_gherkin_md_writes_nothing(tmp_path, capsys):
 
 def test_main_missing_gherkin_md_warns_and_continues(tmp_path, capsys):
     out = tmp_path / "out.jsonl"
-    exit_code = rollup.main(["--gherkin-md", str(tmp_path / "missing.md"), "--out", str(out)])
+    exit_code = rollup.main(
+        ["--gherkin-md", str(tmp_path / "missing.md"), "--out", str(out)]
+    )
     assert exit_code == 0
     assert not out.exists()
     captured = capsys.readouterr()

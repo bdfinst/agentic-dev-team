@@ -1,7 +1,6 @@
-"""#226 — /plan step 6 must gate GitHub issue creation on a GitHub origin:
-classify via git_origin_host.py, prompt only on github, show the count,
-default No, consent-gate /issues-from-plan, and skip non-interactively. Doc
-gate.
+"""Executable contract of /plan's post-approval GitHub issue gate: the skill
+names the shipped `git_origin_host.py` script and `issues-from-plan` skill, and
+its consent prompt defaults to No.
 
 Ported from tests/commands/plan_origin_gate_doc_tests.bats (issue #675:
 bats -> pytest).
@@ -9,11 +8,10 @@ bats -> pytest).
 
 from __future__ import annotations
 
-import re
-
 import pytest
 
 from _repo_root import REPO_ROOT
+from tests.commands._doc_refs import missing_refs
 
 SKILL = REPO_ROOT / "plugins" / "dev-team" / "skills" / "plan" / "SKILL.md"
 
@@ -23,39 +21,17 @@ def text() -> str:
     return SKILL.read_text(encoding="utf-8")
 
 
-def test_step_6_classifies_origin_via_git_origin_host(text: str) -> None:
-    assert "git_origin_host.py" in text
-
-
-def test_prompts_only_on_github_origin(text: str) -> None:
-    assert re.search(
-        r"github.*origin only|GitHub origin only|"
-        r"only.*offer issue creation on an actual GitHub host",
-        text,
-        re.IGNORECASE,
-    )
-
-
-def test_shows_issue_count_in_prompt(text: str) -> None:
-    assert "parent issue and n linked" in text.lower()
-
-
+# contract-pin: command: /plan prompts [y/N] with default No before invoking /issues-from-plan
 def test_default_is_no(text: str) -> None:
-    assert "[y/N]" in text
-    lowered = text.lower()
-    assert "default is **no**" in lowered or "default is no" in lowered
+    bullet = next((x for x in text.splitlines() if x.startswith("- **`github`**")), "")
+    assert "[y/N]" in bullet
+    assert "default is **no**" in bullet.lower()
+    assert "/issues-from-plan" in bullet
 
 
-def test_invokes_issues_from_plan_only_on_explicit_consent(text: str) -> None:
-    assert "only on explicit" in text.lower()
-    assert "issues-from-plan" in text
+def test_plan_skill_names_the_shipped_git_origin_host_script() -> None:
+    assert not missing_refs(SKILL, {"git_origin_host.py"}, "scripts")
 
 
-def test_other_none_origins_do_not_prompt(text: str) -> None:
-    assert "no prompt" in text.lower()
-
-
-def test_non_interactive_skips_without_blocking(text: str) -> None:
-    lowered = text.lower()
-    assert "non-interactive" in lowered
-    assert "skipping the github issue prompt" in lowered
+def test_plan_skill_names_the_shipped_issues_from_plan_skill() -> None:
+    assert not missing_refs(SKILL, {"issues-from-plan"}, "skills")

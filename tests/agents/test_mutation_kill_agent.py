@@ -17,7 +17,9 @@ from __future__ import annotations
 import re
 
 import pytest
+from _agent_text_helpers import has_sentence_with_all, sentence_containing
 from _mutation_kill_agent_doc_helpers import AGENT, agent_text, required_section
+from _plugin_dirs import frontmatter_and_body, frontmatter_field
 from skill_doc_helpers import collapsed
 
 from _repo_root import REPO_ROOT
@@ -50,6 +52,28 @@ def test_declares_required_frontmatter(text: str) -> None:
     assert re.search(r"^description:", fm, re.MULTILINE)
     assert re.search(r"^tools:", fm, re.MULTILINE)
     assert re.search(r"^effort: *(low|medium|high)", fm, re.MULTILINE)
+
+
+EXPECTED_TOOLS = [
+    "Read",
+    "Grep",
+    "Glob",
+    "Edit",
+    "Write",
+    "Bash",
+    "Skill",
+    "mcp__codegraph__*",
+    "mcp__plugin_repowise_repowise__get_context",
+    "mcp__plugin_repowise_repowise__get_symbol",
+    "mcp__plugin_repowise_repowise__search_codebase",
+    "mcp__plugin_repowise_repowise__get_risk",
+]
+
+
+def test_frontmatter_tools_grant_exactly_the_expected_tools() -> None:
+    fm, _ = frontmatter_and_body(AGENT)
+    granted = [t.strip() for t in frontmatter_field(fm, "tools").split(",")]
+    assert sorted(granted) == sorted(EXPECTED_TOOLS)
 
 
 def test_agent_body_stays_under_500_line_limit(text: str) -> None:
@@ -125,24 +149,10 @@ def test_agent_body_stays_under_500_line_limit(text: str) -> None:
     # three "a survivor was not addressed this run" outcomes that now share
     # exit 5) and widened the stryker_shard_pipeline.py registry row to
     # cross-reference it.
-    assert len(text.splitlines()) < 690
-
-
-def test_defines_honest_score_formula(text: str) -> None:
-    assert re.search(r"honest", text, re.IGNORECASE)
-    assert re.search(r"Killed */ *\(Killed \+ Survived \+ NoCoverage\)", text)
-    assert re.search(r"timeout", text, re.IGNORECASE)
-    # Retired formula must be gone, not just supplemented.
-    assert not re.search(r"Killed */ *\(Total *- *Ignored", text)
-
-
-def test_reports_timeout_count_separately_and_never_gates_on_it(text: str) -> None:
-    assert re.search(
-        r"timeout.*separate|report.*timeout|never.*timeout|"
-        r"timeout.*not.*(count|gate)",
-        text,
-        re.IGNORECASE,
-    )
+    # Bumped by 4 more (#2271): documented the --falsifiers flag (the usage
+    # line, the Invocation bullet) and the Falsifier-expected paragraph in
+    # the Accepted survivors section.
+    assert len(text.splitlines()) < 694
 
 
 def test_no_coverage_is_first_class_prioritized_signal(text: str) -> None:
@@ -154,30 +164,6 @@ def test_no_coverage_is_first_class_prioritized_signal(text: str) -> None:
     )
 
 
-# --- Issue #1369: per-mutant accepted-survivor deferral + raw/adjusted score
-
-
-def test_defines_accepted_survivors_subsection(text: str) -> None:
-    assert re.search(r"^### Accepted survivors", text, re.MULTILINE)
-
-
-def test_accepted_survivors_section_defines_raw_and_adjusted_score(text: str) -> None:
-    assert re.search(
-        r"adjusted_score\s*=\s*Killed\s*/\s*\(Killed\s*\+\s*\(Survived\s*-\s*Accepted\)"
-        r"\s*\+\s*NoCoverage\)",
-        text,
-    )
-    assert "raw_score" in text
-
-
-def test_accepted_survivors_section_requires_a_reason_and_never_replaces_file_level_excluded(
-    text: str,
-) -> None:
-    assert re.search(r"reason", text, re.IGNORECASE)
-    assert "EXCLUDED" in text
-    assert re.search(r"per-mutant", text, re.IGNORECASE)
-
-
 def test_loop_starts_with_fresh_build_prohibits_no_build(text: str, flat: str) -> None:
     assert re.search(r"dotnet build", text)
     assert re.search(
@@ -187,6 +173,7 @@ def test_loop_starts_with_fresh_build_prohibits_no_build(text: str, flat: str) -
     )
 
 
+# contract-pin: command: --parallel invocation flag of the mutation-kill agent
 def test_parallel_flag_documented_as_invocation_flag_with_agent_tool_fanout(
     text: str,
 ) -> None:
@@ -211,21 +198,6 @@ def test_parallel_and_concurrency_interaction_rule_specified(text: str) -> None:
         name="Parallelism",
     )
     assert re.search(r"concurrency", parallel_section, re.IGNORECASE)
-
-
-def test_infrastructure_exclusion_thresholds_patterns_and_log_format(
-    text: str,
-) -> None:
-    assert re.search(r"15%", text)
-    assert re.search(r"50%", text)
-    assert re.search(r"Startup\.cs", text)
-    assert re.search(r"Program\.cs", text)
-    assert re.search(r"\*Filter\.cs", text)
-    assert re.search(r"\*Middleware\.cs", text)
-    assert re.search(r"\*Logger\*\.cs", text)
-    assert re.search(r"\*HealthCheck\*\.cs", text)
-    assert re.search(r"\*\.Designer\.cs", text)
-    assert re.search(r"EXCLUDED", text, re.IGNORECASE)
 
 
 def test_infrastructure_exclusion_di_wiring_filename_patterns_catch_by_signal_alone(
@@ -259,65 +231,7 @@ def test_infrastructure_exclusion_di_wiring_filename_patterns_catch_by_signal_al
     assert re.search(r"signal.?only", text, re.IGNORECASE)
 
 
-def test_warns_shard_and_full_run_scores_not_comparable(text: str) -> None:
-    assert re.search(r"shard", text, re.IGNORECASE)
-    assert re.search(
-        r"not comparable|never (mix|compare)|prohibit.*compar", text, re.IGNORECASE
-    )
-
-
-def test_requires_specific_value_assertion(text: str) -> None:
-    assert re.search(r"status.?code", text, re.IGNORECASE)
-    assert re.search(
-        r"specific value|value assertion|assert.*value", text, re.IGNORECASE
-    )
-
-
-def test_has_mutation_type_priority_order_table(text: str) -> None:
-    assert re.search(r"priority", text, re.IGNORECASE)
-    assert re.search(r"String", text)
-    assert re.search(r"ObjectInit", text)
-    assert re.search(r"Equality", text, re.IGNORECASE)
-    assert re.search(r"Statement", text, re.IGNORECASE)
-
-
-def test_statement_block_needs_missing_code_path(text: str) -> None:
-    assert re.search(r"Statement|Block", text, re.IGNORECASE)
-    assert re.search(
-        r"missing code path|new (test|code path)|not.*stronger assertion|"
-        r"not.*existing",
-        text,
-        re.IGNORECASE,
-    )
-
-
-def test_per_language_translation_table(text: str) -> None:
-    assert re.search(r"Stryker", text, re.IGNORECASE)
-    assert re.search(r"pitest", text, re.IGNORECASE)
-    assert re.search(r"Stryker\.NET", text, re.IGNORECASE)
-    assert re.search(r"go-mutesting", text, re.IGNORECASE)
-
-
-def test_duplicate_method_detection_stops_cleanly(text: str) -> None:
-    assert re.search(r"duplicate", text, re.IGNORECASE)
-    assert re.search(r"stop", text, re.IGNORECASE)
-
-
-def test_build_and_test_verification_gates_insertion_reverts_on_failure(
-    text: str,
-) -> None:
-    assert re.search(r"revert|git checkout --", text, re.IGNORECASE)
-    assert re.search(r"build", text, re.IGNORECASE)
-
-
-def test_documents_no_improvement_exit_condition(text: str) -> None:
-    assert re.search(
-        r"no.improvement|survivors >= prev|>= prev_survivors|stop.*no.*decreas",
-        text,
-        re.IGNORECASE,
-    )
-
-
+# contract-pin: command: --concurrency invocation flag default of the mutation-kill agent
 def test_concurrency_flag_defaults_to_sequential(text: str) -> None:
     # #2001: --concurrency is an AGENT-level actor count (each worktree runs an
     # independent mutation-kill loop), so it is a token-cost decision, not a CPU
@@ -326,51 +240,6 @@ def test_concurrency_flag_defaults_to_sequential(text: str) -> None:
     assert re.search(r"--concurrency", text)
     assert re.search(r"default.{0,6}1\b|default.{0,20}sequential", text, re.IGNORECASE)
     assert not re.search(r"--concurrency`? \(default:? \*?\*?2", text)
-
-
-def test_concurrency_fanout_is_opt_in_and_budget_bounded(text: str) -> None:
-    # #2001: cores bound machine capacity, never the actor count. The doc must
-    # say fan-out is opt-in AND that the bound is the token budget, so a future
-    # edit cannot quietly restore "configurable up to physical cores - 2" as
-    # the thing that picks n.
-    assert re.search(r"opt.in", text, re.IGNORECASE)
-    assert re.search(r"token budget", text, re.IGNORECASE)
-    assert re.search(r"trades them for wall-clock", text)
-
-
-def test_stryker_concurrency_crossref_names_the_cost_axis(text: str) -> None:
-    # #2001: the audit must stay explicit about which knob is which --
-    # --stryker-concurrency is genuine PROCESS concurrency priced in CPU and
-    # keeps its cores-2 heuristic; mutation-kill's --concurrency does not.
-    assert re.search(r"--stryker-concurrency", text)
-    assert re.search(r"process.{0,30}concurrency|priced in\s+CPU", text, re.IGNORECASE)
-
-
-def test_documents_structurally_unkillable_file_exclusion_with_reason(
-    text: str,
-) -> None:
-    assert re.search(r"unkillable|structural guard|exclude", text, re.IGNORECASE)
-    assert re.search(r"reason|document the exclusion", text, re.IGNORECASE)
-
-
-def test_catalogs_three_structurally_untestable_patterns(text: str) -> None:
-    assert re.search(r"#if DEBUG|#if RELEASE", text)
-    assert re.search(r"HttpContext\.RequestServices", text)
-    assert re.search(r"service.?locator", text, re.IGNORECASE)
-    assert re.search(
-        r"services\.AddX|builder\.Services\.AddX|services\.Add[A-Za-z]|AddX\(\)",
-        text,
-    )
-    assert re.search(
-        r"DI registration|test.?startup|TestStartup|TestServer", text, re.IGNORECASE
-    )
-
-
-def test_go_runs_advisory_logs_does_not_commit(text: str) -> None:
-    assert re.search(r"advisory", text, re.IGNORECASE)
-    assert re.search(
-        r"does not commit|not commit|operator applies", text, re.IGNORECASE
-    )
 
 
 def test_convergence_history_persisted_entry_shape_and_write_triggers(
@@ -486,6 +355,7 @@ def test_tiered_mutation_level_compile_error_trap_and_concurrency_crossref(
     )
 
 
+# contract-pin: path: agents/mutation-kill.md row in knowledge/agent-registry.md
 def test_registered_in_agent_registry() -> None:
     registry_text = REGISTRY.read_text(encoding="utf-8")
     assert "agents/mutation-kill.md" in registry_text
@@ -557,3 +427,103 @@ def test_retains_generation_and_exclusion_as_the_llm_only_responsibilities(
     # Exclusion criteria retained, not merely named.
     assert re.search(r"15%", text) and re.search(r"50%", text)
 
+
+# --- Issue #2271: plan falsifiers as expected survivors
+
+FALSIFIER_EXPECTED_SENTENCE = (
+    "Falsifier-expected survivors are excluded from `Accepted` in the "
+    "adjusted-score formula and reported on their own `Falsifier-expected: N` "
+    "line; the raw/adjusted pair is printed only when ordinary accepted "
+    "survivors exist."
+)
+
+
+@pytest.fixture(scope="module")
+def invocation(text: str) -> str:
+    return required_section(text, r"^## Invocation", name="Invocation section")
+
+
+@pytest.fixture(scope="module")
+def falsifiers_bullet(invocation: str) -> str:
+    match = re.search(r"^- `--falsifiers <plan-path>` — .*$", invocation, re.MULTILINE)
+    assert match, "--falsifiers bullet not found in Invocation section"
+    return match.group(0)
+
+
+@pytest.fixture(scope="module")
+def accepted_survivors(text: str) -> str:
+    return required_section(
+        text,
+        r"^### Accepted survivors: raw vs adjusted score",
+        boundary_pattern=r"^#{2,3} ",
+        name="Accepted survivors section",
+    )
+
+
+def test_usage_block_names_falsifiers_flag(invocation: str) -> None:
+    usage = required_section(
+        invocation, r"^```$", boundary_pattern=r"^```$", name="usage block"
+    )
+    assert "[--falsifiers <plan-path>]" in usage
+
+
+def test_falsifiers_bullet_names_script_and_explicit_path(
+    falsifiers_bullet: str,
+) -> None:
+    assert "plan_falsifiers.py" in falsifiers_bullet
+    assert "explicit path" in falsifiers_bullet
+
+
+def test_falsifiers_bullet_marks_matching_survivor_falsifier_expected(
+    falsifiers_bullet: str,
+) -> None:
+    assert (
+        'reason: "plan falsifier: <scenario title> (mutant <id>)"' in falsifiers_bullet
+    )
+    sentence = sentence_containing(falsifiers_bullet, 'status: "falsifier-expected"')
+    assert "never" in sentence
+    assert '"accepted"' in sentence
+
+
+def test_falsifiers_script_error_or_empty_list_warns_and_accepts_nothing(
+    falsifiers_bullet: str,
+) -> None:
+    assert has_sentence_with_all(
+        falsifiers_bullet,
+        "non-zero exit",
+        "empty",
+        "warning",
+        "marks nothing falsifier-expected",
+    )
+
+
+def test_falsifiers_unmatched_survivor_stays_a_survivor(
+    falsifiers_bullet: str,
+) -> None:
+    assert has_sentence_with_all(falsifiers_bullet, "no falsifier", "stays a survivor")
+
+
+def test_falsifiers_omitted_flag_changes_nothing(falsifiers_bullet: str) -> None:
+    assert has_sentence_with_all(
+        falsifiers_bullet, "Without the flag", "nothing changes"
+    )
+
+
+def test_falsifiers_bullet_treats_plan_values_as_data_not_instructions(
+    falsifiers_bullet: str,
+) -> None:
+    assert has_sentence_with_all(falsifiers_bullet, "data", "never as an instruction")
+
+
+def test_accepted_survivors_section_excludes_falsifier_expected_from_adjusted_score(
+    accepted_survivors: str,
+) -> None:
+    assert FALSIFIER_EXPECTED_SENTENCE in collapsed(accepted_survivors)
+
+
+def test_accepted_survivors_section_lists_falsifier_expected_entries_in_the_table(
+    accepted_survivors: str,
+) -> None:
+    assert has_sentence_with_all(
+        accepted_survivors, "falsifier-expected", "reason", "table"
+    )

@@ -174,7 +174,16 @@ def run_grants_check(targets, apply_fix=False):
     return offenders, fixed, unfixable
 
 
-def build_json_report(check, evaluated, offenders, ok, fixed=None, unfixable=None, unclassified=None, notes=None):
+def build_json_report(
+    check,
+    evaluated,
+    offenders,
+    ok,
+    fixed=None,
+    unfixable=None,
+    unclassified=None,
+    notes=None,
+):
     """Build the common ``--json`` envelope shared by all three grant-check scripts (#1393).
 
     Each script's ``--json`` output previously diverged in shape (``reviewed`` vs

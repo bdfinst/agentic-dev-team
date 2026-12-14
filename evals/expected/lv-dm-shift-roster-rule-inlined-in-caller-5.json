@@ -1,0 +1,63 @@
+{
+  "fixture": "lv-dm-shift-roster-rule-inlined-in-caller-5",
+  "description": "Generated from lv-dm-shift-roster: `shift.overtime_cost` in the adapters layer of rostering/api/handlers.py becomes `shift.overtime_hours * shift.hourly_rate * shift.OVERTIME_PREMIUM`; a correct review reports rule-inlined-in-caller-handlers-line-32-2.",
+  "applicableAgents": [
+    "domain-review"
+  ],
+  "agents": {
+    "domain-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "rule-inlined-in-caller-handlers-line-32-2",
+          "anyOf": [
+            "business rule",
+            "domain rule",
+            "domain logic",
+            "inlined",
+            "belongs in the",
+            "belongs on the",
+            "belongs to the",
+            "reimplement",
+            "re-implement",
+            "duplicates the rule"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "quote_shift"
+            ],
+            "places": [
+              {
+                "file": "rostering/api/handlers.py",
+                "line": 32
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "rule-inlined-in-caller:5",
+        "seed": "lv-dm-shift-roster",
+        "note": "Label follows from the mutation: `shift.overtime_cost` in the adapters layer of rostering/api/handlers.py becomes `shift.overtime_hours * shift.hourly_rate * shift.OVERTIME_PREMIUM`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/domain-review.md § Detect (Business logic placement)."
+      }
+    }
+  }
+}

@@ -315,9 +315,7 @@ def test_every_inert_path_is_genuinely_unread_by_the_suite():
     assert existing_dirs, "none of the chk_hook_units directories exist"
 
     offenders = {
-        path: lines
-        for path in inert
-        if (lines := _lines_reading(path, existing_dirs))
+        path: lines for path in inert if (lines := _lines_reading(path, existing_dirs))
     }
     assert not offenders, (
         "these paths are in chk_hook_units's inert set but ARE read by tests "

@@ -46,7 +46,9 @@ _LEDGER_HOOK = "agent_dispatch_ledger"
 _LEDGER_DECISION = "record"
 
 
-def resolve_stream(category: str, stream: str, cwd: Path, *, migrate: bool = False) -> Path:
+def resolve_stream(
+    category: str, stream: str, cwd: Path, *, migrate: bool = False
+) -> Path:
     """Resolve a `.claude/<category>/<stream>` metrics path.
 
     `migrate=False` by default: every current caller of this helper is a

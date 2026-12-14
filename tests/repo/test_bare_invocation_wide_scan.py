@@ -26,7 +26,9 @@ not by comment alone").
 A fourth category, `_COPIED_OUT_BY_OPERATOR`, covers ADR 0032 § "4. Shipped
 for copy-out": docs instructing the operator to copy a script into their own
 project, where a bare path is correct because the file no longer lives in
-the plugin once copied.
+the plugin once copied. Its premise test checks the doc still has the line
+telling the operator to copy the script into their project's `scripts/` and
+that the script still ships in the plugin.
 """
 
 from __future__ import annotations
@@ -60,7 +62,9 @@ def _load_sibling_module(name: str):
     """
     path = Path(__file__).resolve().parent / f"{name}.py"
     spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None, f"could not load sibling module {name}"
+    assert spec is not None and spec.loader is not None, (
+        f"could not load sibling module {name}"
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -118,7 +122,10 @@ def _continuation_match(line: str, next_line: str):
     target = _CONTINUATION_TARGET_RE.match(next_line)
     if not target or "CLAUDE_PLUGIN_ROOT" in next_line:
         return None
-    return (f"{line.strip()} \\ {next_line.strip()}", target.group(1)[len("scripts/") :])
+    return (
+        f"{line.strip()} \\ {next_line.strip()}",
+        target.group(1)[len("scripts/") :],
+    )
 
 
 def _wide_scan_matches(path):
@@ -231,7 +238,9 @@ INTENTIONAL_WIDE_SCAN_INVOCATIONS = {
     # into THEIR OWN project before running it there — the bare path is
     # correct because the file deliberately no longer lives in the plugin
     # once copied. Premise checked by
-    # test_copied_out_exemption_still_instructs_operator_to_copy.
+    # test_copied_out_exemption_doc_tells_operator_to_copy_a_script_that_ships_in_the_plugin:
+    # the doc still tells the operator to copy the script into their
+    # project's `scripts/`, and the script still ships in the plugin.
     (
         "skills/mutation-testing/references/languages/csharp-stryker-net.md",
         "python3 scripts/csharp_stryker_net_wrapper.py \\",
@@ -254,10 +263,16 @@ def _is_known_skill_pair_exemption(rel_path: str, subpath: str) -> bool:
 
 
 def _wide_scan_exemption_lines(rel_path: str):
-    return {line for path, line, _category in INTENTIONAL_WIDE_SCAN_INVOCATIONS if path == rel_path}
+    return {
+        line
+        for path, line, _category in INTENTIONAL_WIDE_SCAN_INVOCATIONS
+        if path == rel_path
+    }
 
 
-@pytest.mark.parametrize("path", SCANNED_FILES, ids=lambda p: p.relative_to(PLUGIN_ROOT).as_posix())
+@pytest.mark.parametrize(
+    "path", SCANNED_FILES, ids=lambda p: p.relative_to(PLUGIN_ROOT).as_posix()
+)
 def test_wide_scan_bare_invocations_are_all_exempted_or_absent(path):
     rel = path.relative_to(PLUGIN_ROOT).as_posix()
     exempt_lines = _wide_scan_exemption_lines(rel)
@@ -269,7 +284,8 @@ def test_wide_scan_bare_invocations_are_all_exempted_or_absent(path):
     assert not offenders, (
         f"{rel}: invokes a plugin script by a bare relative path outside any "
         "documented exemption; use ${{CLAUDE_PLUGIN_ROOT}}/scripts/… or add a "
-        "justified entry to INTENTIONAL_WIDE_SCAN_INVOCATIONS:\n  " + "\n  ".join(offenders)
+        "justified entry to INTENTIONAL_WIDE_SCAN_INVOCATIONS:\n  "
+        + "\n  ".join(offenders)
     )
 
 
@@ -287,7 +303,9 @@ def test_no_stale_wide_scan_exemptions():
     stale = INTENTIONAL_WIDE_SCAN_INVOCATIONS - still_present
     assert not stale, (
         "INTENTIONAL_WIDE_SCAN_INVOCATIONS entries no longer reproduce — remove them:\n"
-        + "\n".join(f"  {rel!r}: {line!r} ({category})" for rel, line, category in sorted(stale))
+        + "\n".join(
+            f"  {rel!r}: {line!r} ({category})" for rel, line, category in sorted(stale)
+        )
     )
 
 
@@ -316,7 +334,9 @@ def test_monorepo_only_exemptions_scripts_do_not_ship():
         if category != _MONOREPO_ONLY:
             continue
         subpath = _exempted_subpath(rel_path, line)
-        assert subpath is not None, f"{rel_path}: exemption line no longer matches any invocation: {line!r}"
+        assert subpath is not None, (
+            f"{rel_path}: exemption line no longer matches any invocation: {line!r}"
+        )
         assert not (PLUGIN_ROOT / "scripts" / subpath).is_file(), (
             f"{subpath} now ships under plugins/dev-team/scripts/ — the monorepo-only "
             f"premise behind {rel_path}'s exemption no longer holds; qualify the "
@@ -342,17 +362,34 @@ def test_branch_local_exemption_is_still_gated_behind_in_repo_detection():
         )
 
 
-def test_copied_out_exemption_still_instructs_operator_to_copy():
-    """Premise for `_COPIED_OUT_BY_OPERATOR` entries: the doc must still
-    tell the operator to copy the script into their OWN project — the
-    premise that makes a bare path correct rather than merely unqualified."""
-    for rel_path, _line, category in INTENTIONAL_WIDE_SCAN_INVOCATIONS:
-        if category != _COPIED_OUT_BY_OPERATOR:
-            continue
+def test_copied_out_exemption_doc_tells_operator_to_copy_a_script_that_ships_in_the_plugin():
+    """Premise for `_COPIED_OUT_BY_OPERATOR` entries: the exempted doc still
+    has a line telling the operator to copy the script into their own
+    project's `scripts/`, and that script still ships in the plugin, so there
+    is a file to copy out."""
+    copied_out = [
+        (rel_path, line)
+        for rel_path, line, category in INTENTIONAL_WIDE_SCAN_INVOCATIONS
+        if category == _COPIED_OUT_BY_OPERATOR
+    ]
+    assert copied_out
+    for rel_path, line in copied_out:
+        match = re.search(r"scripts/([\w-]+\.py)", line)
+        assert match, f"no script path in the exempted invocation {line!r}"
+        script = match.group(1)
         text = (PLUGIN_ROOT / rel_path).read_text(encoding="utf-8")
-        assert "your repo" in text or "your project" in text, (
-            f"{rel_path} no longer instructs the operator to copy the script into their own "
-            "project — the premise behind its bare-invocation exemption no longer holds."
+        copy_instruction = re.compile(
+            rf"\bcopy\b[^\n]*`{re.escape(script)}`[^\n]*\binto your (?:repo|project)'s `scripts/`",
+            re.IGNORECASE,
+        )
+        assert copy_instruction.search(text), (
+            f"{rel_path} no longer tells the operator to copy {script} into "
+            "their project's `scripts/` - the premise behind its "
+            "bare-invocation exemption no longer holds."
+        )
+        assert list(PLUGIN_ROOT.rglob(script)), (
+            f"{script} no longer ships in the plugin, so the doc has "
+            "nothing to copy out."
         )
 
 
@@ -367,10 +404,7 @@ class TestGenuineTwoLineContinuation:
     def test_a_path_starting_the_continued_line_is_caught(self, tmp_path):
         fixture = tmp_path / "fixture.md"
         fixture.write_text(
-            "```bash\n"
-            "python3 \\\n"
-            "  scripts/some_future_script.py --flag value\n"
-            "```\n",
+            "```bash\npython3 \\\n  scripts/some_future_script.py --flag value\n```\n",
             encoding="utf-8",
         )
         hits = _wide_scan_matches(fixture)
@@ -380,7 +414,9 @@ class TestGenuineTwoLineContinuation:
         assert subpath == "some_future_script.py"
         assert "scripts/some_future_script.py" in line
 
-    def test_a_trailing_backslash_followed_by_prose_is_not_a_false_positive(self, tmp_path):
+    def test_a_trailing_backslash_followed_by_prose_is_not_a_false_positive(
+        self, tmp_path
+    ):
         """A `\\`-ended line whose next line is NOT a bare script path (just
         continuation prose, or a CLI flag) must not be absorbed as if it
         were one — matching every real instance actually found in this
@@ -400,7 +436,9 @@ class TestGenuineTwoLineContinuation:
         assert lineno == 2  # the same-line match, not a continuation join
         assert subpath == "real_script.py"
 
-    def test_continuation_opener_with_non_script_next_line_is_not_absorbed(self, tmp_path):
+    def test_continuation_opener_with_non_script_next_line_is_not_absorbed(
+        self, tmp_path
+    ):
         """The genuine negative branch of the continuation check: an opener
         line with NO same-line invocation (so `_same_line_matches` finds
         nothing and the scanner actually reaches the continuation check),
@@ -408,10 +446,7 @@ class TestGenuineTwoLineContinuation:
         path. Must produce zero hits."""
         fixture = tmp_path / "fixture.md"
         fixture.write_text(
-            "```bash\n"
-            "bash \\\n"
-            "  some prose that is not a script path\n"
-            "```\n",
+            "```bash\nbash \\\n  some prose that is not a script path\n```\n",
             encoding="utf-8",
         )
         assert _wide_scan_matches(fixture) == []
@@ -425,7 +460,9 @@ class TestSameLineDotSlashInvocation:
 
     def test_dot_slash_prefix_with_no_space_is_caught(self, tmp_path):
         fixture = tmp_path / "fixture.md"
-        fixture.write_text("```bash\n./scripts/some_future_script.py --flag\n```\n", encoding="utf-8")
+        fixture.write_text(
+            "```bash\n./scripts/some_future_script.py --flag\n```\n", encoding="utf-8"
+        )
         hits = _wide_scan_matches(fixture)
         assert len(hits) == 1
         assert hits[0][2] == "some_future_script.py"
@@ -439,7 +476,9 @@ class TestSameLineMultipleInvocations:
     comma-separated allowed-tools line for a live (already-exempted)
     instance of it."""
 
-    def test_bare_invocation_sharing_a_line_with_a_qualified_one_is_still_caught(self, tmp_path):
+    def test_bare_invocation_sharing_a_line_with_a_qualified_one_is_still_caught(
+        self, tmp_path
+    ):
         fixture = tmp_path / "fixture.md"
         fixture.write_text(
             "```bash\n"

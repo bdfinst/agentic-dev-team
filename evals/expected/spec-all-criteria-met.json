@@ -1,0 +1,21 @@
+{
+  "fixture": "spec-all-criteria-met",
+  "description": "Login lockout: all four acceptance criteria and both Gherkin scenarios are implemented and each has a matching test; the only files changed are the two the plan lists",
+  "applicableAgents": [
+    "spec-compliance-review"
+  ],
+  "agents": {
+    "spec-compliance-review": {
+      "task": "`{fixture}/` is a directory in the current working directory that holds one change: its specification under `{fixture}/docs/specs/`, its source under `{fixture}/src/` and its tests under `{fixture}/tests/`. Review the implementation against the specification. Respond with only the JSON object defined by your output contract, with no other text.",
+      "expectedStatus": "pass",
+      "issueCount": {
+        "min": 0,
+        "max": 0
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Clean counterpart to spec-unmet-criterion; zero findings because every criterion, scenario and planned file is matched"
+      }
+    }
+  }
+}

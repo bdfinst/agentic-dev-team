@@ -4,7 +4,7 @@ Date: 2026-08-27
 
 ## Status
 
-Accepted
+Superceded by [45. Remove the autoship workflow](0045-remove-the-autoship-workflow.md)
 
 ## Context
 

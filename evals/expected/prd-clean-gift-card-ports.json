@@ -1,0 +1,28 @@
+{
+  "fixture": "prd-clean-gift-card-ports",
+  "description": "Gift-card top-up plan that adds a model method and a service method through the existing injected GiftCardRepository port, mirroring redeem(); a correct review approves with no blockers.",
+  "applicableAgents": [
+    "plan-review-design"
+  ],
+  "agents": {
+    "plan-review-design": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the Design & Architecture Critic. The existing code it builds on is under `{fixture}/` (`giftcards/ports.py`, `giftcards/model.py`, `giftcards/services/redemption.py`, `giftcards/adapters/pg_card_repo.py`). No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "expectedStatus": "approve",
+      "findingFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 3,
+      "maxBySeverity": {
+        "blocker": 0
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/plan-review-design.md § Dependency Direction. Planted: none; the service gets its repository by injection and the model has no infrastructure import. maxFindings 3 is by analogy to prd-clean-follows-ports (3), with no live run behind it."
+      }
+    }
+  }
+}

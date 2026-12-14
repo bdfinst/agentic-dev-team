@@ -11,7 +11,7 @@ structural validity check, and companion setup-guide-file location via the
 report's own `**Target**` header field — recovered from content, never the
 report's on-disk filename, and slugified/containment-checked before use),
 Step 1.2 (the re-entrant `### 2. Apply Step 4b's decision logic` step:
-citing, not restating, Step 4b's branching rules; the off-gate-eligibility
+citing, not restating, Step 4b's branching rules; the adapter-double-eligibility
 parsing rule, itself cited from cd-test-architecture's own Output section;
 the re-offer rule for already-resolved components; `--component` scoping —
 applied as a post-hoc filter on *both* paths, never forwarded into the
@@ -49,6 +49,7 @@ import pytest
 from skill_doc_helpers import (
     PLUGIN_ROOT,
     cd_test_architecture_downstream_service_branch_section,
+    cd_test_architecture_full_text,
     cd_test_architecture_output_section,
     collapsed,
     frontmatter,
@@ -67,7 +68,7 @@ def _text() -> str:
 
 
 def _upstream_text() -> str:
-    return CD_TEST_ARCHITECTURE_SKILL.read_text(encoding="utf-8")
+    return cd_test_architecture_full_text()
 
 
 def _database_specific_branch_section(text: str) -> str:
@@ -280,8 +281,8 @@ def test_all_three_structural_markers_verified_against_cd_test_architecture_skil
     )
 
 
-def test_blank_cell_off_gate_eligibility_convention_documented_upstream():
-    # This new skill's off-gate-eligibility rule cites this exact upstream
+def test_blank_cell_adapter_double_eligibility_convention_documented_upstream():
+    # This new skill's adapter-double-eligibility rule cites this exact upstream
     # sentence rather than asserting the blank-vs-set convention
     # independently — pin it here so a future edit to that sentence is
     # caught alongside the citing skill's own test.
@@ -399,7 +400,7 @@ def test_companion_app_value_slugified_and_containment_checked():
 def test_zero_eligible_components_no_setup_guide_file_is_valid_not_error():
     sec = _collapsed_resolve_section()
     assert grep(
-        r"zero off-gate-eligible rows \(no row with a non-blank "
+        r"zero adapter-double-eligible rows \(no row with a non-blank "
         r"`?Build/Document status`? cell\)\s*—\s*nothing was ever expected "
         r"to be written for this report; take no further action",
         sec,
@@ -456,7 +457,7 @@ def test_decision_logic_cites_cd_test_architecture_step_4b_not_restated():
     assert grep(
         r"Apply exactly the decision procedure in "
         r"`?\.\./cd-test-architecture/SKILL\.md`?'s `?### 4b\. "
-        r"Build-vs-document decision \(off-gate adapter test doubles\)`? "
+        r"Build-vs-document decision \(adapter test doubles\)`? "
         r"heading",
         sec,
     )
@@ -468,9 +469,7 @@ def test_decision_logic_cites_cd_test_architecture_step_4b_not_restated():
     assert grep(r"is not restated here", sec)
     # Negative: the Database-specific branch's own caveat text (Step 4b's
     # actual branching content) must not be duplicated verbatim here.
-    assert not grep(
-        r"cannot verify actual SQL, mapping, or schema correctness", sec
-    )
+    assert not grep(r"cannot verify actual SQL, mapping, or schema correctness", sec)
     assert not grep(r"propose a Story titled", sec)
 
 
@@ -496,7 +495,7 @@ def test_cd_test_architecture_4b_heading_pinned_for_citation_break_detection():
     # drifting out of sync with what apply-test-doubles cites.
     upstream = _upstream_text()
     assert grep(
-        r"^### 4b\. Build-vs-document decision \(off-gate adapter test "
+        r"^### 4b\. Build-vs-document decision \(adapter test "
         r"doubles\)\s*$",
         upstream,
     )
@@ -523,10 +522,10 @@ def test_cite_dont_restate_rationale_stated_inline():
     )
 
 
-# --- Step 1.2: off-gate-eligibility parsing rule ----------------------------
+# --- Step 1.2: adapter-double-eligibility parsing rule ----------------------------
 
 
-def test_off_gate_eligibility_parsing_rule_cited_not_independently_derived():
+def test_adapter_double_eligibility_parsing_rule_cited_not_independently_derived():
     sec = _collapsed_decision_section()
     assert grep(
         r"cited from `?cd-test-architecture`?'s own Output section, not "
@@ -535,7 +534,7 @@ def test_off_gate_eligibility_parsing_rule_cited_not_independently_derived():
         ignore_case=True,
     )
     assert grep(
-        r"off-gate-eligible \*\*iff\*\* it has at least one Target "
+        r"adapter-double-eligible \*\*iff\*\* it has at least one Target "
         r"architecture row with a non-blank `?Build/Document status`? cell",
         sec,
     )
@@ -571,7 +570,7 @@ def test_component_flag_scopes_to_one_component_others_untouched():
 def test_no_component_flag_processes_every_eligible_component_in_one_batch():
     sec = _collapsed_decision_section()
     assert grep(
-        r"every off-gate-eligible component in the resolved report is "
+        r"every adapter-double-eligible component in the resolved report is "
         r"processed in one batched pass, mirroring Step 4b's own batching "
         r"rule",
         sec,
@@ -609,7 +608,7 @@ def test_component_flag_never_fuzzy_matched_to_similarly_named_component():
 def test_zero_eligible_components_reports_nothing_to_apply_no_dispatch():
     sec = _collapsed_decision_section()
     assert grep(
-        r"finds no off-gate-eligible component, state that there is "
+        r"finds no adapter-double-eligible component, state that there is "
         r"nothing to apply and take no further action",
         sec,
     )
@@ -638,7 +637,7 @@ def test_non_interactive_behavior_documented_for_own_prompt():
     # every eligible component resolves to Document-only under --yes,
     # contradicting an already-decided report's own recorded status.
     assert not grep(
-        r"every off-gate-eligible component resolves to `?Document-only`?, "
+        r"every adapter-double-eligible component resolves to `?Document-only`?, "
         r"no Story is proposed",
         sec,
         ignore_case=True,
@@ -922,7 +921,9 @@ def test_issues_from_assessment_step_2_does_not_read_build_document_status():
     # Companion pin proving the corrected claim above is itself accurate:
     # issues-from-assessment's Step 2 genuinely has no Build/Document-
     # status-aware or Step-4b-Story-shape-aware logic to hand off to.
-    issues_from_assessment = PLUGIN_ROOT / "skills" / "issues-from-assessment" / "SKILL.md"
+    issues_from_assessment = (
+        PLUGIN_ROOT / "skills" / "issues-from-assessment" / "SKILL.md"
+    )
     assert issues_from_assessment.is_file()
     step_2 = collapsed(
         section(
@@ -978,7 +979,7 @@ def test_maintainer_note_area_cites_apply_test_doubles_parse_arguments():
     # drifted) issue-text excerpt.
     upstream = collapsed(_upstream_text())
     assert grep(
-        r"per `?\.\./apply-test-doubles/SKILL\.md`?'s own Parse Arguments "
+        r"per `?(?:\.\./)+apply-test-doubles/SKILL\.md`?'s own Parse Arguments "
         r"section, not restated here",
         upstream,
         ignore_case=True,

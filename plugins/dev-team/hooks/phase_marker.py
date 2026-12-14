@@ -28,6 +28,7 @@ Stdlib-only. See ADR 0014.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -41,6 +42,19 @@ _COST_METER_LIB = _HOOK_DIR / "lib" / "cost_meter.py"
 _LIB_DIR = _HOOK_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
+
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 
 import artifact_paths
 import telemetry_consent
@@ -100,7 +114,11 @@ def main() -> int:
         return 0
 
     transcript = payload.get("transcript_path")
-    if not isinstance(transcript, str) or not transcript or not Path(transcript).is_file():
+    if (
+        not isinstance(transcript, str)
+        or not transcript
+        or not Path(transcript).is_file()
+    ):
         return 0
 
     cwd_hint = payload.get("cwd")
@@ -111,7 +129,7 @@ def main() -> int:
 
     log_path = artifact_paths.resolve_file("metrics", "phase-markers.jsonl", cwd)
 
-    try:
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
         subprocess.run(
             [
                 sys.executable,
@@ -128,11 +146,9 @@ def main() -> int:
             check=False,
             timeout=30,
         )
-    except (OSError, subprocess.SubprocessError):
-        pass
 
     return 0
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "phase_marker"))

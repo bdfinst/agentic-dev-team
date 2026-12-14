@@ -211,7 +211,9 @@ def _resolve_commit(sha: str, checkpoint_label: str, repo_root: Path) -> None:
     `repo_root`. `--verify --quiet` covers both possible causes (not found,
     or found but not a valid commit-ish object) without distinguishing
     them further -- git itself does not reliably tell them apart either."""
-    result = _run_git(["rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}"], repo_root)
+    result = _run_git(
+        ["rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}"], repo_root
+    )
     if result.returncode != 0:
         raise CheckpointResolutionError(
             f"checkpoint {checkpoint_label!r}: sha {sha!r} could not be "
@@ -220,7 +222,9 @@ def _resolve_commit(sha: str, checkpoint_label: str, repo_root: Path) -> None:
         )
 
 
-def _diff_name_status(baseline: str, head: str, checkpoint_label: str, repo_root: Path) -> dict[str, str]:
+def _diff_name_status(
+    baseline: str, head: str, checkpoint_label: str, repo_root: Path
+) -> dict[str, str]:
     """`{file_path: status_code}` for every file that differs between
     `baseline` and `head` (cumulative, never a single commit's own
     self-diff). A rename/copy row's NEW path is used as the key -- that is
@@ -248,7 +252,9 @@ def _diff_name_status(baseline: str, head: str, checkpoint_label: str, repo_root
     return status
 
 
-def _file_content_hash(head: str, file_path: str, repo_root: Path) -> tuple[str, int] | None:
+def _file_content_hash(
+    head: str, file_path: str, repo_root: Path
+) -> tuple[str, int] | None:
     """sha256 hex digest and byte count of `file_path` as it exists at
     `head`, or `None` if `head` has no content for it there (e.g. the file
     was deleted within this checkpoint's range). A missing-at-head file is
@@ -261,7 +267,9 @@ def _file_content_hash(head: str, file_path: str, repo_root: Path) -> tuple[str,
     return hashlib.sha256(content).hexdigest(), len(content)
 
 
-def checkpoint_lens_file_hashes(checkpoint: Checkpoint, repo_root: Path, roster) -> dict:
+def checkpoint_lens_file_hashes(
+    checkpoint: Checkpoint, repo_root: Path, roster
+) -> dict:
     """One checkpoint's `(lenses, file_hashes)` resolution -- factored out
     of `find_theoretical_duplicates` below (Step 1.1 REFACTOR) so it and the
     `report` subcommand a later step in this slice adds can both call this
@@ -293,7 +301,9 @@ def checkpoint_lens_file_hashes(checkpoint: Checkpoint, repo_root: Path, roster)
     _resolve_commit(checkpoint.baseline, checkpoint.label, repo_root)
     _resolve_commit(checkpoint.head, checkpoint.label, repo_root)
 
-    status = _diff_name_status(checkpoint.baseline, checkpoint.head, checkpoint.label, repo_root)
+    status = _diff_name_status(
+        checkpoint.baseline, checkpoint.head, checkpoint.label, repo_root
+    )
     file_set = sorted(status)
     added_files = {f for f, code in status.items() if code.startswith("A")}
     test_files = select_lenses.test_file_subset(file_set, root=repo_root)
@@ -318,7 +328,11 @@ def checkpoint_lens_file_hashes(checkpoint: Checkpoint, repo_root: Path, roster)
 
 
 def _check_lens_file_pair(
-    lens: str, file_path: str, info: dict, first_seen: dict[tuple[str, str], str], checkpoint_label: str
+    lens: str,
+    file_path: str,
+    info: dict,
+    first_seen: dict[tuple[str, str], str],
+    checkpoint_label: str,
 ) -> dict | None:
     """Check one `(lens, file_path, info)` triple against `first_seen` (the
     pairs recorded at EARLIER checkpoints only -- never this checkpoint's
@@ -377,7 +391,9 @@ def _process_checkpoint_pairs(
     avoidable_tokens = 0
     for lens in resolved["lenses"]:
         for file_path, info in resolved["files"].items():
-            dup = _check_lens_file_pair(lens, file_path, info, first_seen, resolved["label"])
+            dup = _check_lens_file_pair(
+                lens, file_path, info, first_seen, resolved["label"]
+            )
             if dup is not None:
                 avoidable_tokens += dup["avoidable_tokens_estimate"]
                 duplicates.append(dup)
@@ -387,7 +403,9 @@ def _process_checkpoint_pairs(
     return duplicates, newly_seen, avoidable_tokens
 
 
-def _resolve_checkpoints_with_duplicates(checkpoints: list[Checkpoint], repo_root: Path, roster) -> dict:
+def _resolve_checkpoints_with_duplicates(
+    checkpoints: list[Checkpoint], repo_root: Path, roster
+) -> dict:
     """Resolve every checkpoint EXACTLY ONCE (`checkpoint_lens_file_hashes`)
     and run the cross-checkpoint dedup algorithm over the result in the same
     pass -- the single git-resolution source both `find_theoretical_
@@ -433,8 +451,8 @@ def _resolve_checkpoints_with_duplicates(checkpoints: list[Checkpoint], repo_roo
         resolved = checkpoint_lens_file_hashes(checkpoint, repo_root, roster)
         resolved_checkpoints.append(resolved)
 
-        checkpoint_duplicates, newly_seen, checkpoint_avoidable_tokens = _process_checkpoint_pairs(
-            resolved, first_seen
+        checkpoint_duplicates, newly_seen, checkpoint_avoidable_tokens = (
+            _process_checkpoint_pairs(resolved, first_seen)
         )
         duplicates.extend(checkpoint_duplicates)
         total_avoidable_tokens += checkpoint_avoidable_tokens
@@ -447,7 +465,9 @@ def _resolve_checkpoints_with_duplicates(checkpoints: list[Checkpoint], repo_roo
     }
 
 
-def find_theoretical_duplicates(checkpoints: list[Checkpoint], repo_root: Path, roster) -> dict:
+def find_theoretical_duplicates(
+    checkpoints: list[Checkpoint], repo_root: Path, roster
+) -> dict:
     """The theoretical leg's core cross-checkpoint dedup algorithm --
     `theoretical`/`report`'s public shape over `_resolve_checkpoints_with_
     duplicates`' single-resolution-per-checkpoint result (see that
@@ -502,7 +522,9 @@ def _parse_checkpoint_specs(specs: list[str]) -> list[Checkpoint] | None:
         return None
 
 
-def _load_spend_by_agent_type(transcript: Path, since: str | None) -> dict[str, dict] | None:
+def _load_spend_by_agent_type(
+    transcript: Path, since: str | None
+) -> dict[str, dict] | None:
     """Validate `transcript` exists and `since` parses, then return real
     per-dispatch input-token spend grouped by agent type
     (`aggregate_spend_by_agent_type`) -- the transcript-loading steps
@@ -528,7 +550,9 @@ def cmd_theoretical(args: argparse.Namespace) -> int:
     checkpoints = _parse_checkpoint_specs(args.checkpoint)
     if checkpoints is None:
         return 1
-    roster, roster_warnings = select_lenses.build_review_roster(args.agents_dir, args.registry)
+    roster, roster_warnings = select_lenses.build_review_roster(
+        args.agents_dir, args.registry
+    )
     try:
         result = find_theoretical_duplicates(checkpoints, args.repo_root, roster)
     except CheckpointResolutionError as exc:
@@ -614,7 +638,9 @@ def measured_avg_by_lens(spend_by_agent_type: dict[str, dict]) -> dict[str, floa
     merged: dict[str, dict] = {}
     for agent_type, bucket in spend_by_agent_type.items():
         short = _short_agent_type(agent_type)
-        merged_bucket = merged.setdefault(short, {"total_input_tokens": 0, "n_dispatches": 0})
+        merged_bucket = merged.setdefault(
+            short, {"total_input_tokens": 0, "n_dispatches": 0}
+        )
         merged_bucket["total_input_tokens"] += bucket["total_input_tokens"]
         merged_bucket["n_dispatches"] += bucket["n_dispatches"]
     return {
@@ -625,7 +651,10 @@ def measured_avg_by_lens(spend_by_agent_type: dict[str, dict]) -> dict[str, floa
 
 
 def _occurrence_tokens(
-    lens: str, byte_count: int, avg_by_lens: dict[str, float], files_per_dispatch: int = 1
+    lens: str,
+    byte_count: int,
+    avg_by_lens: dict[str, float],
+    files_per_dispatch: int = 1,
 ) -> tuple[float, str]:
     """The occurrence-cost rule shared by `build_report`'s per-duplicate
     loop and `_checkpoint_total_tokens`'s own per-(lens, file) total: when
@@ -685,7 +714,9 @@ def build_report(
     `_resolve_checkpoints_with_duplicates`/`checkpoint_lens_file_hashes` --
     the moment any checkpoint's baseline or head fails to resolve.
     """
-    avg_by_lens = measured_avg_by_lens(spend_by_agent_type) if spend_by_agent_type else {}
+    avg_by_lens = (
+        measured_avg_by_lens(spend_by_agent_type) if spend_by_agent_type else {}
+    )
     core = _resolve_checkpoints_with_duplicates(checkpoints, repo_root, roster)
 
     # `(checkpoint_label, file_path) -> byte_count`, so each duplicate row
@@ -699,7 +730,8 @@ def build_report(
     }
 
     files_by_checkpoint = {
-        resolved["label"]: len(resolved["files"]) for resolved in core["resolved_checkpoints"]
+        resolved["label"]: len(resolved["files"])
+        for resolved in core["resolved_checkpoints"]
     }
 
     duplicates: list[dict] = []
@@ -707,13 +739,19 @@ def build_report(
     for dup in core["duplicates"]:
         byte_count = bytes_by_checkpoint_file[(dup["duplicate_at"], dup["file"])]
         tokens, spend_source = _occurrence_tokens(
-            dup["lens"], byte_count, avg_by_lens, files_by_checkpoint[dup["duplicate_at"]]
+            dup["lens"],
+            byte_count,
+            avg_by_lens,
+            files_by_checkpoint[dup["duplicate_at"]],
         )
         avoidable_tokens_estimate += tokens
-        duplicates.append({**dup, "avoidable_tokens_estimate": tokens, "spend_source": spend_source})
+        duplicates.append(
+            {**dup, "avoidable_tokens_estimate": tokens, "spend_source": spend_source}
+        )
 
     total_tokens_estimate = sum(
-        _checkpoint_total_tokens(resolved, avg_by_lens) for resolved in core["resolved_checkpoints"]
+        _checkpoint_total_tokens(resolved, avg_by_lens)
+        for resolved in core["resolved_checkpoints"]
     )
 
     avoidable_pct_of_total = (
@@ -746,7 +784,9 @@ def _checkpoint_total_tokens(resolved: dict, avg_by_lens: dict[str, float]) -> f
     n_files = len(resolved["files"])
     for lens in resolved["lenses"]:
         for info in resolved["files"].values():
-            tokens, _spend_source = _occurrence_tokens(lens, info["bytes"], avg_by_lens, n_files)
+            tokens, _spend_source = _occurrence_tokens(
+                lens, info["bytes"], avg_by_lens, n_files
+            )
             total += tokens
     return total
 
@@ -755,7 +795,9 @@ def cmd_report(args: argparse.Namespace) -> int:
     checkpoints = _parse_checkpoint_specs(args.checkpoint)
     if checkpoints is None:
         return 1
-    roster, roster_warnings = select_lenses.build_review_roster(args.agents_dir, args.registry)
+    roster, roster_warnings = select_lenses.build_review_roster(
+        args.agents_dir, args.registry
+    )
 
     spend_by_agent_type = None
     if args.transcript is not None:
@@ -835,7 +877,9 @@ def main(argv=None) -> int:
         "--agents-dir", type=Path, default=_PLUGIN_ROOT / "agents"
     )
     p_theoretical.add_argument(
-        "--registry", type=Path, default=_PLUGIN_ROOT / "knowledge" / "agent-registry.md"
+        "--registry",
+        type=Path,
+        default=_PLUGIN_ROOT / "knowledge" / "agent-registry.md",
     )
     p_theoretical.add_argument("--repo-root", type=Path, default=_REPO_ROOT)
     p_theoretical.set_defaults(func=cmd_theoretical)
@@ -883,11 +927,11 @@ def main(argv=None) -> int:
     p_report.add_argument(
         "--since", default=None, help="ISO8601 timestamp; drop earlier dispatches"
     )
+    p_report.add_argument("--agents-dir", type=Path, default=_PLUGIN_ROOT / "agents")
     p_report.add_argument(
-        "--agents-dir", type=Path, default=_PLUGIN_ROOT / "agents"
-    )
-    p_report.add_argument(
-        "--registry", type=Path, default=_PLUGIN_ROOT / "knowledge" / "agent-registry.md"
+        "--registry",
+        type=Path,
+        default=_PLUGIN_ROOT / "knowledge" / "agent-registry.md",
     )
     p_report.add_argument("--repo-root", type=Path, default=_REPO_ROOT)
     p_report.set_defaults(func=cmd_report)

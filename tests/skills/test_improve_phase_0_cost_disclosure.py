@@ -33,7 +33,9 @@ class TestMutationKnobDisclosure:
     def test_each_of_the_three_modes_has_a_stated_cost(self, phase_0):
         assert grep_multiline(r"`off` adds none", phase_0)
         assert grep_multiline(r"`kill-loop` adds roughly one", phase_0)
-        assert grep_multiline(r"`baseline\+kill-loop` adds a full mutation baseline", phase_0)
+        assert grep_multiline(
+            r"`baseline\+kill-loop` adds a full mutation baseline", phase_0
+        )
 
     def test_cost_is_qualitative_not_a_fabricated_figure(self, phase_0):
         """`/cost-report` is the named instrument for actuals — the prompt

@@ -39,8 +39,9 @@ def test_step_1_5_sits_between_find_the_plan_step_1_and_verify_plan_status_step_
     assert step15 < step2
 
 
+# contract-pin: path: package.json whose absence in the user's project triggers the Step 1.5 bootstrap
 def test_gate_checks_for_package_json():
-    assert "package.json" in _text()
+    assert "package.json" in _step_1_5_section()
 
 
 def test_gate_enumerates_js_ts_signals():
@@ -60,8 +61,9 @@ def test_gate_enumerates_js_ts_signals():
         assert sig in s, f"missing signal: {sig}"
 
 
-def test_gate_invokes_project_init_when_bootstrapping():
+def test_gate_invokes_an_existing_project_init_skill_when_bootstrapping():
     assert "project-init" in _step_1_5_section()
+    assert (PLUGIN_ROOT / "skills" / "project-init" / "SKILL.md").is_file()
 
 
 def test_gate_skips_silently_when_package_json_exists_or_plan_is_non_js():

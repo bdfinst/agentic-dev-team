@@ -45,7 +45,10 @@ def test_skill_documents_6_ordering_resolution():
 
 def test_skill_documents_error_when_no_phase_files():
     body = collapsed(_text()).lower()
-    assert "do **not** silently start at" in _text().lower() or "not silently start" in body
+    assert (
+        "do **not** silently start at" in _text().lower()
+        or "not silently start" in body
+    )
     assert "from phase 0" in body
 
 
@@ -59,9 +62,7 @@ def test_handoff_hints_mention_autodetect_form():
     # All four resume hints (Phases 1, 5, 7, 8) gain the no-arg mention.
     text = _text()
     hint_lines = [
-        line
-        for line in text.splitlines()
-        if "To resume: /test-improve" in line
+        line for line in text.splitlines() if "To resume: /test-improve" in line
     ]
     assert len(hint_lines) == 4
     for line in hint_lines:

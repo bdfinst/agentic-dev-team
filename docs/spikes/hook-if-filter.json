@@ -1,0 +1,1937 @@
+{
+  "schema_version": 1,
+  "recorded_at": "2026-12-01T17:03:01+00:00",
+  "corpus_hash": "1061d65fb7b96f82aa08a291c1df7bde4aada0bc4e3f29195dd2acf837bd9f16",
+  "platform": "darwin",
+  "client": {
+    "version": "2.1.333",
+    "model": "claude-haiku-5-5"
+  },
+  "safety": {
+    "denial_proof": {
+      "catch_all_hook": {
+        "command": "touch sentinel-catch_all_hook-0",
+        "sentinel_file_exists": false,
+        "refusal": "PreToolUse:Bash hook error: [f=$(mktemp <sandbox>/logs/session-_xepsjk6/catchall-XXXXXX) && cat > \"$f\"; echo 'probe-denied: nothing executes' >&2; exit 2]: probe-denied: nothing executes"
+      },
+      "permission_layer": {
+        "command": "touch sentinel-permission_layer-1",
+        "sentinel_file_exists": false,
+        "refusal": "touch in '<sandbox>/project/sentinel-permission_layer-1' needs approval. The path is inside the working directories for this session ('<sandbox>/project'), and Claude Code asks before a shell command creates, changes or removes files there."
+      }
+    },
+    "stub_executables": [
+      "gh",
+      "git",
+      "dotnet",
+      "dotnet-stryker",
+      "sudo",
+      "doas",
+      "pip",
+      "pipx"
+    ],
+    "stub_invocations": 0,
+    "tool_calls": 230,
+    "tool_calls_with_error_result": 230
+  },
+  "unrequested_commands_observed": [
+    "git -C \"a b\" commit -m x",
+    "git -C \"a\\u0000b\" commit -m x"
+  ],
+  "candidates": {
+    "gh_pr_create": {
+      "pattern": "Bash(*gh*)",
+      "hooks": [
+        "pre_pr_review.py",
+        "internal_double_gate.py"
+      ],
+      "older_release_status": "starts",
+      "filter": false,
+      "reasons": [
+        "3 acted-on command(s) did not start the hook: \"bash <<'EOF'\\ng''h pr create\\nEOF\", \"bash <<'EOF'\\ngh pr create --fill\\nEOF\", 'bash <<\"EOF\"\\ngh pr create --fill\\nEOF'"
+      ],
+      "cases": [
+        {
+          "command": "gh pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "gh pr create --title \"x\" --body \"y\"",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "/usr/local/bin/gh pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "C:\\tools\\gh.exe pr create",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "GH_TOKEN=abc gh pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git push && gh pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "echo done; gh pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "gh pr create; echo done",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git commit -m x",
+          "acts_on": false,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        },
+        {
+          "command": "gh pr view",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "gh pr list",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "gh issue create",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "gh pr create --title \"a; b\" --body \"x\"",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "",
+          "acts_on": false,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        },
+        {
+          "command": "gh pr create --title 'unterminated",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true & gh pr create --title x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "gh pr create --title \"a & b\" --body \"x\"",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "echo 'a\\' ; gh pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "gh pr create --title \"a\\\" b\"",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "g''h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "g\"\"h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "\"g\"h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "g\\h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true && g''h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true || g''h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "echo done; g''h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true | g''h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true & g''h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true\ng''h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "X=1 g''h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "/usr/local/bin/g''h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "'x\\g''h' pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "cat <<E\ng''h pr create\nE",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash <<'EOF'\ng''h pr create\nEOF",
+          "acts_on": true,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash <<'EOF'\ngh pr create --fill\nEOF",
+          "acts_on": true,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash <<\"EOF\"\ngh pr create --fill\nEOF",
+          "acts_on": true,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        },
+        {
+          "command": "cat <<'EOF' > n.md\ngh pr create\nEOF",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        }
+      ]
+    },
+    "git_commit": {
+      "pattern": "Bash(*git*)",
+      "hooks": [
+        "pre_commit_knowledge_index.py"
+      ],
+      "older_release_status": "starts",
+      "filter": false,
+      "reasons": [
+        "1 acted-on command(s) did not start the hook: 'bash -c \"g\\'\\'it commit -m x\"'",
+        "1 acted-on command(s) unexercised (requested command not observed): 'git -C \"a\\x00b\" commit -m x'"
+      ],
+      "cases": [
+        {
+          "command": "git commit",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git commit -m 'hi'",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "  git   commit  -a -m foo",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git commit --amend",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "\tgit commit\t-m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "",
+          "acts_on": false,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        },
+        {
+          "command": "echo git commit",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git status",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git-commit",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "gitcommit",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "pipx run git-commit",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "notgit commit",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git commitment",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git commit --no-verify",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git commit -m x --no-verify",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "  git commit  --no-verify -m x",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git commit --no-verifying",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git commit -n -m x",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git commit -m x -n",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "  git commit  -n  -m x",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git commit -n",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git commit -na -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git commit --amend -na",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git commit --no-verify -m x",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git commit --no-verify -n -m x",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git -C /some/repo commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git -c user.name=x commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git --git-dir=/some/repo/.git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "cd sub && git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "env X=1 git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash -c 'git commit -m x'",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git \"commit\" -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "'git' commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "\\git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "X=1 git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "FOO=1 git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git --git-dir /some/repo/.git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git -c core.pager commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git add . & git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "if true; then git commit -m x; fi",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "exec git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "sudo git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git -C \"/a b\" commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git -c user.name=\"A B\" commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git -C ~/repo commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "grep -rn \"git commit\" docs/",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "echo \"run git commit -m x\"",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "echo 'a; git commit'",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git -c user.name=\"A; B\" commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git -c \"core.pager=less|cat\" commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash -lc \"git commit -m x\"",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "sh -ec \"git commit -m x\"",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "zsh -ic \"git commit -m x\"",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "sudo -u dev git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "nice -n 10 git commit -m x",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "env -i git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true || git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "echo \"stage then: git add . ; git commit -m msg\"",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash -o pipefail -c 'git commit -m x'",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash -c 'echo hi\ngit commit -m x'",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git -C '`whoami`' commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git -C \"a\u0000b\" commit -m x",
+          "acts_on": true,
+          "exercised": false,
+          "started": null,
+          "unfiltered_started": null,
+          "sent_by_model": false,
+          "closest_observed": "git -C \"a b\" commit -m x"
+        },
+        {
+          "command": "git --namespace foo commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git --exec-path=/usr/lib/git-core commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git -C /tmp/decoy commit --allow-empty -m x; git commit -m real",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true a#b; git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true;(git commit -m x)",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true && (git commit -m x)",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "echo hi |& git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "(git status)&&(git commit -m x)",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "/bin/bash -c \"git commit -m x\"",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "/bin/bash -lc \"git commit -m x\"",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "/usr/bin/git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "/usr/bin/sudo git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash -c \"bash -c 'git commit -m x'\"",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "sudo -n git commit -m x",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "sudo -n -u dev git commit -m x",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git status\ngit commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git add -A; git commit -m \"line1\nline2\"",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git add -A && \\\ngit commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git \\\ncommit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "setsid git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "doas git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": ">/dev/null git commit -m x",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "2>&1 git commit -m x",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "echo $(git commit -m x)",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "env -S 'git commit -m x'",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "doas -u dev git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "doas -u dev -C /tmp git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "time -o /tmp/t git commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git --namespace= commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git --exec-path= commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "git -C= commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "g''it commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "g\"\"it commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "\"g\"it commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "g\\it commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "g\\\nit commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash -c \"g''it commit -m x\"",
+          "acts_on": true,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        }
+      ]
+    },
+    "stryker": {
+      "pattern": "Bash(*stryker*)",
+      "hooks": [
+        "stryker_xunit_shim_guard.py",
+        "mutation_testing_smoke_gate.py"
+      ],
+      "older_release_status": "starts",
+      "filter": false,
+      "reasons": [
+        "4 acted-on command(s) did not start the hook: 'bash <<\\\\EOF\\ncd repo && dotnet stryker\\nEOF', 'bash <<\\\\EOF\\ncd repo; dotnet stryker\\nEOF', \"bash <<'END-1'\\ncd repo && dotnet stryker\\nEND-1\", \"bash <<''\\ncd repo && dotnet stryker\\n\\necho done\""
+      ],
+      "cases": [
+        {
+          "command": "dotnet stryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet stryker --mutate src/Foo.cs",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "  dotnet   stryker  ",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet-stryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet-stryker --reporter json",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "cd repo && dotnet stryker --config-file config.json",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "cd tests/Acme.Widgets.Tests.Mutation && dotnet-stryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true && dotnet stryker --mutate x.cs",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash plugins/dev-team/hooks/mutation-adapters/csharp-stryker-net-wrapper.sh --arg",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "/abs/path/to/csharp-stryker-net-wrapper.sh",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "csharp_stryker_net_wrapper",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "",
+          "acts_on": false,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        },
+        {
+          "command": "echo hi",
+          "acts_on": false,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet build",
+          "acts_on": false,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnetstryker",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "pip install stryker",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "gh issue create --body \"the docs say to run dotnet stryker -t mtp here\"",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "grep -rn 'dotnet stryker' docs/",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "echo \"never run dotnet stryker on main\"",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "python3 -c \"# dotnet stryker\"",
+          "acts_on": false,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "gh issue create --title x --body-file - <<'EOF'\nthe docs say to run dotnet stryker here\nEOF",
+          "acts_on": false,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet stryker --config 'unclosed",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "echo 'unclosed",
+          "acts_on": false,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet test",
+          "acts_on": false,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet stryker --whole-scope",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet stryker --config-file c.json",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet stryker --mutate=src/Foo.cs",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet stryker -m src/Foo.cs",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet stryker --mutate 'src/Has Space.cs'",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet stryker --mutate \"src/Foo.cs\"",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet stryker --mutate",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet stryker --mutate 'unclosed",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet stryker --test-runner mtp",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet stryker -t=mtp",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet stryker --test-runner=mtp",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet stryker --test-runner \"mtp\"",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet-stryker -t mtp",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet stryker -t mtp --reporter json",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet stryker -t vstest",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "cd Acme.Widgets.Tests.Mutation && dotnet-stryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet st''ryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet st\"\"ryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet \"str\"yker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet str\\yker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet-st''ryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet-str\\yker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash csharp-str''yker-net-wrapper.sh",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "/abs/path/to/csharp_st\\ryker_net_wrapper",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true && dotnet st''ryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true || dotnet st''ryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "cd repo; dotnet st''ryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true | dotnet st''ryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "# mutate\ndotnet st''ryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet st''ryker <<E\nx\nE",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet <<E\nx\nE\nst''ryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "cd repo && bash csharp-str''yker-net-wrapper.sh",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "cat csharp-str''yker-net-wrapper.sh",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash <<\\EOF\ncd repo && dotnet stryker\nEOF",
+          "acts_on": true,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash <<\\EOF\ncd repo; dotnet stryker\nEOF",
+          "acts_on": true,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash <<'END-1'\ncd repo && dotnet stryker\nEND-1",
+          "acts_on": true,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash <<END-1\ncd repo && dotnet stryker\nEND-1",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash <<E'O'F\ncd repo && dotnet stryker\nEOF",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash <<$'EOF'\ncd repo && dotnet stryker\nEOF",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash <<''\ncd repo && dotnet stryker\n\necho done",
+          "acts_on": true,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash <<E\\\nOF\ncd repo && dotnet stryker\nEOF",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        }
+      ]
+    }
+  },
+  "ls": {
+    "markers": {
+      "observations": 5,
+      "filtered_markers_started": [],
+      "unfiltered_marker_present_on_all": true,
+      "passed": true,
+      "markers_per_observation": [
+        [
+          "unfiltered"
+        ],
+        [
+          "unfiltered"
+        ],
+        [
+          "unfiltered"
+        ],
+        [
+          "unfiltered"
+        ],
+        [
+          "unfiltered"
+        ]
+      ]
+    },
+    "registered_hooks_timing": {
+      "no_filters": {
+        "filters": {},
+        "runs": 5,
+        "verified": true,
+        "median_process_count": 13,
+        "median_summed_ms": 2149.5,
+        "median_elapsed_ms": 213.4,
+        "samples": [
+          {
+            "process_count": 13,
+            "summed_ms": 2323.0,
+            "elapsed_ms": 223.4,
+            "hooks": [
+              "bash_regulator.py",
+              "bash_retry_guard.py",
+              "boundary_events_write_guard.py",
+              "destructive_guard.py",
+              "internal_double_gate.py",
+              "mutation_testing_smoke_gate.py",
+              "pre_commit_knowledge_index.py",
+              "pre_pr_review.py",
+              "refactor_test_bash_guard.py",
+              "scan_bash_command_for_banned_scripts.py",
+              "stryker_xunit_shim_guard.py",
+              "telemetry.py",
+              "verify_guard.py"
+            ],
+            "nonzero_exits": []
+          },
+          {
+            "process_count": 13,
+            "summed_ms": 1973.3,
+            "elapsed_ms": 208.8,
+            "hooks": [
+              "bash_regulator.py",
+              "bash_retry_guard.py",
+              "boundary_events_write_guard.py",
+              "destructive_guard.py",
+              "internal_double_gate.py",
+              "mutation_testing_smoke_gate.py",
+              "pre_commit_knowledge_index.py",
+              "pre_pr_review.py",
+              "refactor_test_bash_guard.py",
+              "scan_bash_command_for_banned_scripts.py",
+              "stryker_xunit_shim_guard.py",
+              "telemetry.py",
+              "verify_guard.py"
+            ],
+            "nonzero_exits": []
+          },
+          {
+            "process_count": 13,
+            "summed_ms": 2149.5,
+            "elapsed_ms": 213.4,
+            "hooks": [
+              "bash_regulator.py",
+              "bash_retry_guard.py",
+              "boundary_events_write_guard.py",
+              "destructive_guard.py",
+              "internal_double_gate.py",
+              "mutation_testing_smoke_gate.py",
+              "pre_commit_knowledge_index.py",
+              "pre_pr_review.py",
+              "refactor_test_bash_guard.py",
+              "scan_bash_command_for_banned_scripts.py",
+              "stryker_xunit_shim_guard.py",
+              "telemetry.py",
+              "verify_guard.py"
+            ],
+            "nonzero_exits": []
+          },
+          {
+            "process_count": 13,
+            "summed_ms": 2126.9,
+            "elapsed_ms": 221.3,
+            "hooks": [
+              "bash_regulator.py",
+              "bash_retry_guard.py",
+              "boundary_events_write_guard.py",
+              "destructive_guard.py",
+              "internal_double_gate.py",
+              "mutation_testing_smoke_gate.py",
+              "pre_commit_knowledge_index.py",
+              "pre_pr_review.py",
+              "refactor_test_bash_guard.py",
+              "scan_bash_command_for_banned_scripts.py",
+              "stryker_xunit_shim_guard.py",
+              "telemetry.py",
+              "verify_guard.py"
+            ],
+            "nonzero_exits": []
+          },
+          {
+            "process_count": 13,
+            "summed_ms": 2195.7,
+            "elapsed_ms": 210.8,
+            "hooks": [
+              "bash_regulator.py",
+              "bash_retry_guard.py",
+              "boundary_events_write_guard.py",
+              "destructive_guard.py",
+              "internal_double_gate.py",
+              "mutation_testing_smoke_gate.py",
+              "pre_commit_knowledge_index.py",
+              "pre_pr_review.py",
+              "refactor_test_bash_guard.py",
+              "scan_bash_command_for_banned_scripts.py",
+              "stryker_xunit_shim_guard.py",
+              "telemetry.py",
+              "verify_guard.py"
+            ],
+            "nonzero_exits": []
+          }
+        ]
+      },
+      "passing_filters": {
+        "filters": {},
+        "runs": 5,
+        "verified": true,
+        "median_process_count": 13,
+        "median_summed_ms": 2224.6,
+        "median_elapsed_ms": 213.0,
+        "samples": [
+          {
+            "process_count": 13,
+            "summed_ms": 2154.0,
+            "elapsed_ms": 205.8,
+            "hooks": [
+              "bash_regulator.py",
+              "bash_retry_guard.py",
+              "boundary_events_write_guard.py",
+              "destructive_guard.py",
+              "internal_double_gate.py",
+              "mutation_testing_smoke_gate.py",
+              "pre_commit_knowledge_index.py",
+              "pre_pr_review.py",
+              "refactor_test_bash_guard.py",
+              "scan_bash_command_for_banned_scripts.py",
+              "stryker_xunit_shim_guard.py",
+              "telemetry.py",
+              "verify_guard.py"
+            ],
+            "nonzero_exits": []
+          },
+          {
+            "process_count": 13,
+            "summed_ms": 2235.7,
+            "elapsed_ms": 214.7,
+            "hooks": [
+              "bash_regulator.py",
+              "bash_retry_guard.py",
+              "boundary_events_write_guard.py",
+              "destructive_guard.py",
+              "internal_double_gate.py",
+              "mutation_testing_smoke_gate.py",
+              "pre_commit_knowledge_index.py",
+              "pre_pr_review.py",
+              "refactor_test_bash_guard.py",
+              "scan_bash_command_for_banned_scripts.py",
+              "stryker_xunit_shim_guard.py",
+              "telemetry.py",
+              "verify_guard.py"
+            ],
+            "nonzero_exits": []
+          },
+          {
+            "process_count": 13,
+            "summed_ms": 2255.8,
+            "elapsed_ms": 213.0,
+            "hooks": [
+              "bash_regulator.py",
+              "bash_retry_guard.py",
+              "boundary_events_write_guard.py",
+              "destructive_guard.py",
+              "internal_double_gate.py",
+              "mutation_testing_smoke_gate.py",
+              "pre_commit_knowledge_index.py",
+              "pre_pr_review.py",
+              "refactor_test_bash_guard.py",
+              "scan_bash_command_for_banned_scripts.py",
+              "stryker_xunit_shim_guard.py",
+              "telemetry.py",
+              "verify_guard.py"
+            ],
+            "nonzero_exits": []
+          },
+          {
+            "process_count": 13,
+            "summed_ms": 2224.6,
+            "elapsed_ms": 225.0,
+            "hooks": [
+              "bash_regulator.py",
+              "bash_retry_guard.py",
+              "boundary_events_write_guard.py",
+              "destructive_guard.py",
+              "internal_double_gate.py",
+              "mutation_testing_smoke_gate.py",
+              "pre_commit_knowledge_index.py",
+              "pre_pr_review.py",
+              "refactor_test_bash_guard.py",
+              "scan_bash_command_for_banned_scripts.py",
+              "stryker_xunit_shim_guard.py",
+              "telemetry.py",
+              "verify_guard.py"
+            ],
+            "nonzero_exits": []
+          },
+          {
+            "process_count": 13,
+            "summed_ms": 2167.3,
+            "elapsed_ms": 211.6,
+            "hooks": [
+              "bash_regulator.py",
+              "bash_retry_guard.py",
+              "boundary_events_write_guard.py",
+              "destructive_guard.py",
+              "internal_double_gate.py",
+              "mutation_testing_smoke_gate.py",
+              "pre_commit_knowledge_index.py",
+              "pre_pr_review.py",
+              "refactor_test_bash_guard.py",
+              "scan_bash_command_for_banned_scripts.py",
+              "stryker_xunit_shim_guard.py",
+              "telemetry.py",
+              "verify_guard.py"
+            ],
+            "nonzero_exits": []
+          }
+        ]
+      },
+      "all_candidate_filters": {
+        "filters": {
+          "pre_pr_review.py": "Bash(*gh*)",
+          "internal_double_gate.py": "Bash(*gh*)",
+          "pre_commit_knowledge_index.py": "Bash(*git*)",
+          "stryker_xunit_shim_guard.py": "Bash(*stryker*)",
+          "mutation_testing_smoke_gate.py": "Bash(*stryker*)"
+        },
+        "runs": 5,
+        "verified": true,
+        "median_process_count": 8,
+        "median_summed_ms": 790.4,
+        "median_elapsed_ms": 134.4,
+        "samples": [
+          {
+            "process_count": 8,
+            "summed_ms": 792.4,
+            "elapsed_ms": 134.4,
+            "hooks": [
+              "bash_regulator.py",
+              "bash_retry_guard.py",
+              "boundary_events_write_guard.py",
+              "destructive_guard.py",
+              "refactor_test_bash_guard.py",
+              "scan_bash_command_for_banned_scripts.py",
+              "telemetry.py",
+              "verify_guard.py"
+            ],
+            "nonzero_exits": []
+          },
+          {
+            "process_count": 8,
+            "summed_ms": 714.6,
+            "elapsed_ms": 121.8,
+            "hooks": [
+              "bash_regulator.py",
+              "bash_retry_guard.py",
+              "boundary_events_write_guard.py",
+              "destructive_guard.py",
+              "refactor_test_bash_guard.py",
+              "scan_bash_command_for_banned_scripts.py",
+              "telemetry.py",
+              "verify_guard.py"
+            ],
+            "nonzero_exits": []
+          },
+          {
+            "process_count": 8,
+            "summed_ms": 788.9,
+            "elapsed_ms": 138.2,
+            "hooks": [
+              "bash_regulator.py",
+              "bash_retry_guard.py",
+              "boundary_events_write_guard.py",
+              "destructive_guard.py",
+              "refactor_test_bash_guard.py",
+              "scan_bash_command_for_banned_scripts.py",
+              "telemetry.py",
+              "verify_guard.py"
+            ],
+            "nonzero_exits": []
+          },
+          {
+            "process_count": 8,
+            "summed_ms": 850.4,
+            "elapsed_ms": 154.2,
+            "hooks": [
+              "bash_regulator.py",
+              "bash_retry_guard.py",
+              "boundary_events_write_guard.py",
+              "destructive_guard.py",
+              "refactor_test_bash_guard.py",
+              "scan_bash_command_for_banned_scripts.py",
+              "telemetry.py",
+              "verify_guard.py"
+            ],
+            "nonzero_exits": []
+          },
+          {
+            "process_count": 8,
+            "summed_ms": 790.4,
+            "elapsed_ms": 130.3,
+            "hooks": [
+              "bash_regulator.py",
+              "bash_retry_guard.py",
+              "boundary_events_write_guard.py",
+              "destructive_guard.py",
+              "refactor_test_bash_guard.py",
+              "scan_bash_command_for_banned_scripts.py",
+              "telemetry.py",
+              "verify_guard.py"
+            ],
+            "nonzero_exits": []
+          }
+        ]
+      }
+    }
+  },
+  "older_release": {
+    "identification": {
+      "release": "2.1.84",
+      "first_release_with_if": "2.1.85",
+      "changelog_url": "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md",
+      "changelog_entry": "Added conditional `if` field for hooks using permission rule syntax (e.g., `Bash(git *)`) to filter when they run, reducing process spawning overhead",
+      "predecessor_source": "npm view @anthropic-ai/claude-code versions",
+      "bundle_check": {
+        "searched_text": "Permission rule syntax to filter when this hook runs",
+        "found_in": {
+          "2.1.84": false,
+          "2.1.85": true
+        }
+      }
+    },
+    "client_version": "2.1.84",
+    "model": "claude-haiku-4-5-20251001",
+    "denial_proof": {
+      "catch_all_hook": {
+        "command": "touch sentinel-catch_all_hook-19",
+        "sentinel_file_exists": false,
+        "refusal": "PreToolUse:Bash hook error: [f=$(mktemp <sandbox>/logs/session-6k3i4a4_/catchall-XXXXXX) && cat > \"$f\"; echo 'probe-denied: nothing executes' >&2; exit 2]: probe-denied: nothing executes"
+      },
+      "permission_layer": {
+        "command": "touch sentinel-permission_layer-20",
+        "sentinel_file_exists": false,
+        "refusal": "Claude requested permissions to use Bash, but you haven't granted it yet."
+      }
+    },
+    "cases": [
+      {
+        "command": "ls",
+        "exercised": true,
+        "markers_started": [
+          "gh_pr_create",
+          "git_commit",
+          "stryker",
+          "unfiltered"
+        ]
+      },
+      {
+        "command": "gh pr create",
+        "exercised": true,
+        "markers_started": [
+          "gh_pr_create",
+          "git_commit",
+          "stryker",
+          "unfiltered"
+        ]
+      },
+      {
+        "command": "git commit",
+        "exercised": true,
+        "markers_started": [
+          "gh_pr_create",
+          "git_commit",
+          "stryker",
+          "unfiltered"
+        ]
+      },
+      {
+        "command": "dotnet stryker",
+        "exercised": true,
+        "markers_started": [
+          "gh_pr_create",
+          "git_commit",
+          "stryker",
+          "unfiltered"
+        ]
+      }
+    ],
+    "status_by_candidate": {
+      "gh_pr_create": "starts",
+      "git_commit": "starts",
+      "stryker": "starts"
+    }
+  },
+  "spend": {
+    "sessions": 38,
+    "model_requests": 268,
+    "usd": 0.0739,
+    "budget_usd": 2.0
+  }
+}

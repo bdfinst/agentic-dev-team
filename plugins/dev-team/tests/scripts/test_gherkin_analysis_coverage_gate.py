@@ -251,9 +251,7 @@ def test_cd_test_architecture_config_all_eight_present_yields_no_missing():
     )
     assert section is not None
     entries = gate.parse_category_bullets(section)
-    assert (
-        gate.find_missing_categories(entries, gate.CD_TEST_ARCHITECTURE_CONFIG) == []
-    )
+    assert gate.find_missing_categories(entries, gate.CD_TEST_ARCHITECTURE_CONFIG) == []
 
 
 def test_cd_test_architecture_config_single_omitted_category_is_named():

@@ -49,7 +49,9 @@ def _esc(digests: Path, *extra: str) -> dict:
     result = subprocess.run(
         [
             sys.executable,
-            str(EXTRACT), "--profile", "maintainer",
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
             "--escalate",
             str(digests),
             "--plugin-root",

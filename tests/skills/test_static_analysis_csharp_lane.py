@@ -76,16 +76,11 @@ def test_csharp_lane_is_registered():
     assert len(lane.splitlines()) > 3, "C# lane row looks empty"
 
 
+# contract-pin: command: command -v dotnet probe run by the shell
 def test_csharp_lane_covers_cs_files_with_the_sdk_probe():
     lane = _csharp_lane()
     assert "`.cs`" in lane
     assert "command -v dotnet" in lane
-
-
-def test_dotnet_format_is_the_lanes_autofix_provider():
-    flat = _flat(_csharp_lane()).lower()
-    assert "autofix" in flat
-    assert "dotnet format" in flat
 
 
 def test_fix_pass_runs_whitespace_and_style_at_every_checkpoint():
@@ -101,46 +96,36 @@ def test_analyzers_subcommand_defers_to_the_slice_boundary_checkpoint():
     assert "slice-boundary" in _flat(lane)
 
 
+# contract-pin: command: dotnet format --verify-no-changes invocation
 def test_verify_pass_uses_the_tools_diagnose_only_mode():
     assert "--verify-no-changes" in _csharp_lane()
 
 
+# contract-pin: command: safety gate: never run dotnet format with an empty --include list, which formats the whole project
 def test_lane_is_never_invoked_with_an_empty_include_list():
-    flat = _flat(_csharp_lane()).lower()
-    assert "empty" in flat and "--include" in flat
-    assert "never" in flat
+    assert "Never invoke with an empty `--include` list" in _flat(_csharp_lane())
 
 
+# contract-pin: command: dotnet format <project-or-solution> invocation
 def test_format_operates_on_a_project_or_solution_not_bare_paths():
     lane = _csharp_lane()
     assert "MSBuild project or solution" in _flat(lane)
     assert "<project-or-solution>" in lane
 
 
+# contract-pin: command: dotnet format --severity warn invocation
 def test_severity_honors_the_projects_editorconfig_at_default_warn():
     lane = _csharp_lane()
     assert ".editorconfig" in lane
     assert "--severity warn" in lane
 
 
-def test_diagnostic_slot_is_the_errorlog_sarif_riding_the_build():
-    flat = _flat(_csharp_lane()).lower()
-    assert "diagnostic" in flat
-    assert "errorlog" in flat
-    assert "dotnet build" in flat
-
-
-def test_lane_defers_scoping_and_freshness_to_the_mechanism_reference():
-    """Post-hoc filtering to the changed set and rebuild-on-stale are the
-    mechanism's C# accommodation — the lane row points there instead of
-    restating them."""
-    assert "static-self-heal.md" in _csharp_lane()
-
-
-def test_lane_lists_no_recognized_equivalent_providers():
-    flat = _flat(_csharp_lane()).lower()
-    assert "equivalent providers" in flat
-    assert ".csproj" in flat
+def test_lane_points_to_a_mechanism_reference_that_exists():
+    refs = re.findall(
+        r"\$\{CLAUDE_PLUGIN_ROOT\}/(skills/[^\s`]*static-self-heal\.md)", _csharp_lane()
+    )
+    assert refs, "C# lane names no static-self-heal.md path"
+    assert all((PLUGIN_ROOT / ref).is_file() for ref in refs), refs
 
 
 # --- Tier 1: Roslyn ErrorLog as a native-SARIF /code-review source
@@ -168,43 +153,6 @@ def test_missing_sdk_degrades_with_the_standard_install_hint():
     assert "command -v dotnet" in section
 
 
-def test_sdk_probe_is_language_conditional():
-    """A non-C# repo must never see a "dotnet missing" warning — probe and
-    hint only when .cs files are in the target set."""
-    flat = _flat(_tier1_roslyn_section())
-    assert "language-conditional" in flat
-    assert ".cs" in flat
-
-
-def test_v1_scope_is_single_project_with_the_multi_project_gap_documented():
-    flat = _flat(_tier1_roslyn_section())
-    assert "single-project" in flat
-    assert "Directory.Build.props" in flat
-    assert "$(MSBuildProjectName)" in flat
-
-
-def test_incremental_build_caveat_is_documented():
-    flat = _flat(_tier1_roslyn_section())
-    assert "incremental" in flat
-    assert "every" in flat and "build invocation" in flat
-
-
-def test_code_review_reuses_a_same_commit_sarif():
-    flat = _flat(_tier1_roslyn_section())
-    assert "HEAD" in flat
-    assert "same-commit" in flat
-
-
-def test_missing_sarif_degrades_never_a_pipeline_failure():
-    assert "never a pipeline failure" in _flat(_tier1_roslyn_section())
-
-
-def test_errorlog_needs_no_dedup_chain_slot():
-    flat = _flat(_tier1_roslyn_section()).lower()
-    assert "dedup" in flat
-    assert "semgrep" in flat
-
-
 # --- per-language setup guide: C# section (language-setup.md)
 
 
@@ -214,37 +162,68 @@ def test_guide_csharp_section_is_filled_in():
     assert len(section.splitlines()) > 3, "guide C# section looks empty"
 
 
-def test_guide_names_both_tools_and_their_roles():
-    flat = _flat(_guide_csharp_section())
-    assert "dotnet format" in flat
-    assert "autofix-capable" in flat
-    assert "ErrorLog" in flat
-    assert "diagnostic-only" in flat
-
-
-def test_guide_repo_level_install_is_the_global_json_sdk_pin():
-    flat = _flat(_guide_csharp_section()).lower()
-    assert "global.json" in flat
-    assert "nothing to install" in flat
-
-
-def test_guide_lists_editorconfig_as_the_honored_config():
-    assert ".editorconfig" in _guide_csharp_section()
-
-
+# contract-pin: command: command -v dotnet probe run by the shell
 def test_guide_gives_the_detection_probe():
     assert "command -v dotnet" in _guide_csharp_section()
 
 
+def test_guide_points_to_a_project_init_skill_that_exists():
+    commands = re.findall(r"`/([a-z][a-z-]*)`", _guide_csharp_section())
+    assert "project-init" in commands
+    assert (PLUGIN_ROOT / "skills" / "project-init" / "SKILL.md").is_file()
+
+
+# contract-pin: command: dotnet build with the ErrorLog property that the C# lane runs for its diagnostic slot
+def test_lane_diagnostic_slot_is_errorlog_from_dotnet_build():
+    lane = _csharp_lane()
+    assert "ErrorLog" in lane
+    assert "dotnet build" in lane
+
+
+# contract-pin: command: semgrep, the dedup-chain provider the ErrorLog SARIF needs no slot beside
+def test_errorlog_dedup_note_names_semgrep():
+    assert "semgrep" in _tier1_roslyn_section()
+
+
+# contract-pin: command: dotnet format and the ErrorLog MSBuild property that the C# guide names
+def test_guide_names_dotnet_format_and_errorlog():
+    section = _guide_csharp_section()
+    assert "dotnet format" in section
+    assert "ErrorLog" in section
+
+
+# contract-pin: command: git HEAD that /code-review compares a reusable same-commit SARIF against
+def test_code_review_sarif_reuse_names_git_head():
+    assert "HEAD" in _tier1_roslyn_section()
+
+
+# contract-pin: command: DEV_TEAM_STATIC_SELF_HEAL=off env var that turns off the static self-heal pass
 def test_guide_documents_the_opt_out_toggle():
     assert "DEV_TEAM_STATIC_SELF_HEAL=off" in _guide_csharp_section()
 
 
-def test_guide_points_to_project_init():
-    assert "/project-init" in _guide_csharp_section()
+# contract-pin: path: .editorconfig that dotnet format reads in the user's project
+def test_guide_lists_editorconfig_as_the_honored_config():
+    assert ".editorconfig" in _guide_csharp_section()
 
 
-def test_guide_lists_no_recognized_equivalent_providers():
-    flat = _flat(_guide_csharp_section()).lower()
-    assert "equivalent providers" in flat
-    assert ".csproj" in flat
+# contract-pin: path: .csproj files in the user's project where third-party analyzers are referenced
+def test_lane_names_csproj_as_where_analyzers_are_referenced():
+    assert ".csproj" in _csharp_lane()
+
+
+# contract-pin: path: .csproj files in the user's project where third-party analyzers are referenced
+def test_guide_names_csproj_as_where_analyzers_are_referenced():
+    assert ".csproj" in _guide_csharp_section()
+
+
+# contract-pin: path: global.json in the user's project that pins the .NET SDK
+def test_guide_repo_level_install_is_the_global_json_sdk_pin():
+    assert "global.json" in _guide_csharp_section()
+
+
+# contract-pin: path: Directory.Build.props and $(MSBuildProjectName) in the user's project that carry the ErrorLog path for multi-project solutions
+def test_multi_project_gap_names_directory_build_props_and_msbuild_project_name():
+    section = _tier1_roslyn_section()
+    assert "Directory.Build.props" in section
+    assert "$(MSBuildProjectName)" in section

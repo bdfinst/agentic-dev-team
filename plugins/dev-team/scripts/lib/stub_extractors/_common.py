@@ -141,7 +141,9 @@ def skip_lexical_token(text: str, i: int, language: str) -> int | None:
     return None
 
 
-def scan_balanced(text: str, open_idx: int, open_ch: str, close_ch: str, language: str) -> int | None:
+def scan_balanced(
+    text: str, open_idx: int, open_ch: str, close_ch: str, language: str
+) -> int | None:
     """`text[open_idx] == open_ch`. Scan forward tracking `open_ch`/`close_ch`
     depth, skipping any lexical token (string/char literal/comment)
     encountered along the way. Return the index just past the matching
@@ -240,7 +242,11 @@ def extract_first_string(text: str, start: int, limit: int, language: str) -> tu
             or (ch == "`" and language in ("JS/TS", "Go"))
         )
         if is_string_start:
-            end = skip_regex_literal(text, i) if is_regex_literal else skip_lexical_token(text, i, language)
+            end = (
+                skip_regex_literal(text, i)
+                if is_regex_literal
+                else skip_lexical_token(text, i, language)
+            )
             quote_len = 2 if is_verbatim else 1
             return text[i + quote_len : end - 1], end
         i += 1
@@ -283,7 +289,9 @@ def build_binding(
     return binding, end
 
 
-def parse_annotation_style(text: str, markers: tuple, language: str, annotation_re) -> ParseResult:
+def parse_annotation_style(
+    text: str, markers: tuple, language: str, annotation_re
+) -> ParseResult:
     """Shared control flow for Java's `@Given(`/`@When(`/`@Then(` annotation
     and C#'s `[Given(`/`[When(`/`[Then(` attribute (`java.py`/`csharp.py`) —
     both bind a step to the *next* method's brace-bounded body, differing
@@ -309,7 +317,9 @@ def parse_annotation_style(text: str, markers: tuple, language: str, annotation_
         if ann_close is None:
             return ParseResult(bindings=None, error=ERROR_UNBALANCED_BRACES)
 
-        pattern, _pattern_end = extract_first_string(text, ann_open + 1, ann_close, language)
+        pattern, _pattern_end = extract_first_string(
+            text, ann_open + 1, ann_close, language
+        )
 
         next_match = annotation_re.search(text, ann_close)
         search_limit = next_match.start() if next_match else n
@@ -322,7 +332,9 @@ def parse_annotation_style(text: str, markers: tuple, language: str, annotation_
         if brace_close is None:
             return ParseResult(bindings=None, error=ERROR_UNBALANCED_BRACES)
 
-        binding, pos = build_binding(text, start, pattern, brace_open, brace_close, markers)
+        binding, pos = build_binding(
+            text, start, pattern, brace_open, brace_close, markers
+        )
         bindings.append(binding)
 
     return ParseResult(bindings=bindings, error=None)

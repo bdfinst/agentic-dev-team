@@ -1,0 +1,38 @@
+"""A warehouse inventory that tracks stock and reservations per SKU."""
+
+REORDER_LEVEL = 5
+
+
+class Inventory:
+    def __init__(self):
+        self._stock = {}
+        self._reserved = {}
+
+    def receive(self, sku, quantity):
+        if quantity <= 0:
+            raise ValueError("received quantity must be positive")
+        self._stock[sku] = self._stock.get(sku, 0) + quantity
+
+    def available(self, sku):
+        return self._stock.get(sku, 0) - self._reserved.get(sku, 0)
+
+    def reserve(self, sku, quantity):
+        if sku not in self._stock:
+            raise KeyError(f"unknown sku {sku}")
+        if quantity > self.available(sku):
+            raise ValueError("not enough stock to reserve")
+        self._reserved[sku] = self._reserved.get(sku, 0) + quantity
+
+    def release(self, sku, quantity):
+        if quantity > self._reserved.get(sku, 0):
+            raise ValueError("cannot release more than is reserved")
+        self._reserved[sku] -= quantity
+
+    def ship(self, sku, quantity):
+        self.release(sku, quantity)
+        self._stock[sku] -= quantity
+
+    def low_stock(self):
+        return sorted(
+            sku for sku in self._stock if self.available(sku) <= REORDER_LEVEL
+        )

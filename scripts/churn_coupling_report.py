@@ -361,7 +361,9 @@ def resolve_subjects(test_path: str, universe, by_basename) -> Mapping:
     for name in subject_basenames(PurePosixPath(test_path).name):
         matches = sorted(by_basename.get(name, ()))
         if len(matches) == 1:
-            return Mapping(subjects=tuple(matches), method="basename", tried=tuple(tried))
+            return Mapping(
+                subjects=tuple(matches), method="basename", tried=tuple(tried)
+            )
         if matches:
             return Mapping(
                 subjects=tuple(matches),
@@ -457,7 +459,7 @@ def git_log_commits(repo, since_days=None, max_commits=None) -> list:
 
     pieces = out.split("\0")
     commits = []
-    for sha_piece, rest in zip(pieces[1::2], pieces[2::2]):
+    for sha_piece, rest in zip(pieces[1::2], pieces[2::2], strict=False):
         sha = sha_piece.strip()
         if not sha:
             continue
@@ -688,7 +690,9 @@ def build_parser():
             "subject changing."
         ),
     )
-    parser.add_argument("--repo", default=".", help="repository to measure (default: .)")
+    parser.add_argument(
+        "--repo", default=".", help="repository to measure (default: .)"
+    )
     parser.add_argument(
         "--since",
         metavar="DAYS",
@@ -735,7 +739,9 @@ def build_parser():
             "scripts/lib/churn_recurrence.py)"
         ),
     )
-    parser.add_argument("--json", action="store_true", help="emit JSON instead of a table")
+    parser.add_argument(
+        "--json", action="store_true", help="emit JSON instead of a table"
+    )
     return parser
 
 
@@ -775,7 +781,9 @@ def run(args) -> str:
             "git fetch --unshallow",
         )
 
-    commits = git_log_commits(args.repo, since_days=args.since, max_commits=args.max_commits)
+    commits = git_log_commits(
+        args.repo, since_days=args.since, max_commits=args.max_commits
+    )
     if not commits:
         raise Refusal(
             "empty-window",
@@ -805,7 +813,9 @@ def run(args) -> str:
         # same thing here as it does in build_report's default-mode report.
         report["commits_scanned"] = len(commits)
         report["window"] = f"{args.since} days"
-        report["truncated"] = bool(args.max_commits and len(commits) >= args.max_commits)
+        report["truncated"] = bool(
+            args.max_commits and len(commits) >= args.max_commits
+        )
         return (
             churn_recurrence.render_json(report, args.top)
             if args.json

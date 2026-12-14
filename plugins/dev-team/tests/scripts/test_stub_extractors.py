@@ -25,11 +25,7 @@ import stub_extractors as se
 
 
 def test_jsts_normal_binding_is_parsed_with_pattern_and_pending_flag():
-    text = (
-        "Given('a thing', function () {\n"
-        "  return this.pending();\n"
-        "});\n"
-    )
+    text = "Given('a thing', function () {\n  return this.pending();\n});\n"
     result = se.parse_existing_steps(text, ".js")
     assert result.error is None
     assert len(result.bindings) == 1
@@ -71,7 +67,7 @@ def test_jsts_brace_inside_a_string_does_not_affect_the_balance_count():
     failure mode lexical awareness exists to rule out."""
     text = (
         "Given('a thing', function () {\n"
-        "  const s = \"}\";\n"
+        '  const s = "}";\n'
         "  return this.pending();\n"
         "});\n"
         "When('a second thing', function () {\n"
@@ -98,11 +94,7 @@ def test_jsts_destructured_parameter_arrow_callback_span_covers_the_real_body():
     '{' after the pattern" logic landed the binding's end mid-callback,
     misreporting an implemented step as pending and risking a subsequent
     merge splicing a new stub into the middle of this body."""
-    text = (
-        "Given('a thing', async ({ page }) => {\n"
-        "  await page.goto('/');\n"
-        "});\n"
-    )
+    text = "Given('a thing', async ({ page }) => {\n  await page.goto('/');\n});\n"
     result = se.parse_existing_steps(text, ".js")
     assert result.error is None
     assert len(result.bindings) == 1
@@ -151,7 +143,8 @@ def test_jsts_regex_literal_pattern_is_recorded_not_an_empty_string():
     # appended as a duplicate pending stub.
     candidate = gsm.StepCandidate(
         pattern=r"^I have (\d+) cukes$",
-        text=r"Given(/^I have (\d+) cukes$/, function () {" + "\n  return this.pending();\n});\n",
+        text=r"Given(/^I have (\d+) cukes$/, function () {"
+        + "\n  return this.pending();\n});\n",
     )
     merge_result = gsm.merge_steps(text, ".js", [candidate])
     assert merge_result.error is None

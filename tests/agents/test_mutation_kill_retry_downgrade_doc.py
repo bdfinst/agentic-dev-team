@@ -48,7 +48,9 @@ def generation_modes_flat(text: str) -> str:
     )
 
 
-def test_documents_three_consecutive_failure_threshold(generation_modes_flat: str) -> None:
+def test_documents_three_consecutive_failure_threshold(
+    generation_modes_flat: str,
+) -> None:
     assert re.search(r"3(rd| consecutive)", generation_modes_flat)
     assert "502/gateway-class" in generation_modes_flat
 
@@ -62,7 +64,9 @@ def test_documents_at_most_once_downgrade_per_file(generation_modes_flat: str) -
     assert re.search(r"opus.{0,5}sonnet.{0,5}haiku", generation_modes_flat)
 
 
-def test_documents_fallback_exhaustion_surfaces_to_operator(generation_modes_flat: str) -> None:
+def test_documents_fallback_exhaustion_surfaces_to_operator(
+    generation_modes_flat: str,
+) -> None:
     assert re.search(
         r"[Ee]xhaustion.{0,60}surfaces.{0,40}operator", generation_modes_flat
     )

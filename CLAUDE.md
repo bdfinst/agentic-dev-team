@@ -31,6 +31,8 @@ Length is the tell: if a reply is over ~10 lines and I didn't ask for depth, it'
   - Review your own fix before calling it done. Dispatch review agents (`correctness-review`, `test-review`) at your own diff from the top-level session and verify each finding by reproducing it.
 - **A mechanical finding reported twice becomes a check.** On the second report of the same mechanically-checkable finding, add a `CHECKS` entry to [`repo_invariants.py`](plugins/dev-team/skills/code-review/scripts/repo_invariants.py) in the same PR that fixes it.
 - **Prefer Python over bash, repo-wide.** Stdlib-only `.py` under `plugins/dev-team/`. Bash only for a genuine shell-script target or the unavoidable bootstrap shim. New `.bats` files are a review finding — port to `test_*.py` (see [ADR 0014](docs/adr/0014-python-for-cross-os-scripts.md), [ADR 0015](docs/adr/0015-bash-removal-complete.md)).
+- **No new prose-pin or trivial-assert tests.** `chk_test_shape` blocks a diff that adds or changes one; delete or rewrite it, or mark a prose pin (never a trivial assert) per [`test-shape-audit.md`](docs/test-shape-audit.md).
+- **Never test a third-party tool.** Verify a tool by its own exit code, built-in check, or version command, and test only the code that calls it — [`third-party-tool-tests.md`](plugins/dev-team/knowledge/third-party-tool-tests.md).
 - **Documentation style.** Applies to all prose in docs, skills, and agents; rules in [`documentation-style.md`](plugins/dev-team/knowledge/documentation-style.md).
   - Follow the Google Developer Documentation Style Guide.
   - Use ASD-STE100-derived precision rules.
@@ -51,7 +53,9 @@ Edit files directly in `plugins/dev-team/`. All plugin components (agents, skill
 `scripts/ci-local.sh` (run by the `pre-push` hook) needs on every dev machine:
 
 - `jq`, `python3`, `uv` (`brew install jq python3 uv`, or `uv` via `curl -LsSf https://astral.sh/uv/install.sh | sh`).
+- bash 4 or later for the Bash regulator differential test (`brew install bash` on macOS, which ships 3.2). Without it the test skips locally; in CI it fails.
 - `shellcheck`, version-pinned as `SHELLCHECK_VERSION` in `scripts/ci-local.sh` (fetched to `~/.cache/agentic-dev-team/` on first use — not from a package manager).
+- Node (>= 22, see `.nvmrc`) and `npm ci`, run twice: at the repo root (ESLint 10) and in `plugins/dev-team/templates/eslint/dev` (pinned ESLint 9). `chk_eslint_templates` runs the template's `node --test` suite against both; it covers ubuntu/macOS, not Windows. The gate never runs `npm ci` itself; it fails with "run npm ci" when an install is missing or differs from its lockfile (`dev-setup.sh` and the CI job provision them). Locally a missing `node` skips it; in CI it fails.
 - Python deps: `python3 -m pip install -r requirements-dev.txt`. On a PEP 668 "externally-managed" interpreter, use a project `.venv/`, or let `dev-setup.sh` retry `--user`/`--break-system-packages` for you.
 - Graphify (optional): `uv tool install graphifyy`, then `dev-setup.sh` runs `graphify hook install` (never `graphify install --project`, which overwrites this file). Build the graph on demand with `graphify extract .`. Use **codegraph** for structural queries while editing; **graphify** for architecture/onboarding across code+docs+infra.
 
@@ -77,7 +81,9 @@ Edit files directly in `plugins/dev-team/`. All plugin components (agents, skill
    ```
 
    `select` exits **2** (run the full suite) whenever it can't be sure — missing/malformed map, an unmapped changed file, or a changed test file. Rebuild the map after adding tests or source files.
-3. **The full directory list** — what `pre-push` and CI run, and the fallback whenever selection refuses.
+3. **The full directory list** — what CI runs, and the fallback whenever selection refuses.
+
+`pre-push` runs step 2 for you: it narrows pytest to the tests the push range reaches, using the map that the `impact-map` workflow builds daily on `main` and `dev-setup.sh` fetches (needs `gh` auth). Build one locally with `bash scripts/ci-local.sh --only=chk_impact_map`. Without a map, or on any refusal, it runs the full list and prints the reason. `CI_LOCAL_FULL=1` forces the full list.
 
 `scripts/ci_tree_cache.py` skips `chk_hook_units` outright when the working tree is byte-identical to one that already passed; `CI_LOCAL_NO_TREE_CACHE=1` forces a run.
 
@@ -94,7 +100,7 @@ Every shipped script under `plugins/dev-team/` is Python 3.10+, stdlib only (see
 - Probe OS-specific paths at runtime rather than hard-coding them.
 - Tests are pytest, `test_*.py` under the plugin's `tests/` tree.
 
-Repo-root `scripts/*.sh` are out of scope — they orchestrate dev tooling, not shipped code.
+Repo-root `scripts/*.sh` are out of scope — they orchestrate dev tooling, not shipped code. JavaScript templates that `/setup` scaffolds into a user's project, and their contributor-only Node test harness, are exempt ([ADR 0014 amendment](docs/adr/0014-python-for-cross-os-scripts.md#amendment-scaffolded-templates)).
 
 ### Testing locally
 
@@ -105,10 +111,10 @@ claude plugin install --scope project dev-team@bfinster
 
 ### Adding agents, skills, or hooks
 
-- **Agent**: `.md` file in `plugins/dev-team/agents/`
+- **Agent**: `.md` file in `plugins/dev-team/agents/`, plus a `keep` row in [`docs/model-effort-decisions.md`](docs/model-effort-decisions.md) ([ADR 0026](docs/adr/0026-adopt-native-model-effort-agent-frontmatter-retire-the-band-resolver.md#amendment-2026-11-14)). `/agent-add` adds the row.
 - **Agent-loaded skill**: `SKILL.md` under `plugins/dev-team/skills/<name>/`
 - **User-invocable skill**: same, with `user-invocable: true` in frontmatter
-- **Hook**: `.py` file in `plugins/dev-team/hooks/`, registered in `plugins/dev-team/settings.json`
+- **Hook**: `.py` file in `plugins/dev-team/hooks/`, registered in `plugins/dev-team/settings.json`. `/hook-add` scaffolds an advisory or blocking hook, its test, both registrations, and gate rows.
 
 Run `/agent-audit` after changes. See [`plugins/dev-team/docs/developer-notes.md`](plugins/dev-team/docs/developer-notes.md) for the full maintainer index.
 

@@ -91,18 +91,14 @@ def _resolve_target_dir(destination: str, plan_slug: str, root: Path) -> Path:
     """
     dest_path = Path(destination)
     if dest_path.is_absolute() or ".." in dest_path.parts:
-        raise ExportError(
-            f"destination escapes the project root: {destination}"
-        )
+        raise ExportError(f"destination escapes the project root: {destination}")
     target_dir = root / dest_path / plan_slug
     resolved_root = root.resolve()
     resolved_target = target_dir.resolve()
     if resolved_root != resolved_target and resolved_root not in (
         resolved_target.parents
     ):
-        raise ExportError(
-            f"destination escapes the project root: {destination}"
-        )
+        raise ExportError(f"destination escapes the project root: {destination}")
     if target_dir.is_symlink():
         raise ExportError(
             "tool-owned directory is a symlink, refusing to purge through it: "
@@ -136,11 +132,7 @@ def _sync_feature_dir(
     """Clear the tool-owned dir of regular `*.feature` files and write the
     current set; return `(overwritten_count, stale_names_removed)`."""
     existing = (
-        sorted(
-            p
-            for p in target_dir.glob("*.feature")
-            if p.is_file() or p.is_symlink()
-        )
+        sorted(p for p in target_dir.glob("*.feature") if p.is_file() or p.is_symlink())
         if target_dir.is_dir()
         else []
     )
@@ -169,7 +161,9 @@ class _ExportOutcome(NamedTuple):
     stale: list[str]
 
 
-def _build_report(destination: str, plan_slug: str, outcome: _ExportOutcome) -> list[str]:
+def _build_report(
+    destination: str, plan_slug: str, outcome: _ExportOutcome
+) -> list[str]:
     report = [f"destination: {destination}/{plan_slug}"]
     for name, _ in outcome.features:
         report.append(f"wrote: {destination}/{plan_slug}/{name}")

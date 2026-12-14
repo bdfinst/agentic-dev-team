@@ -195,6 +195,7 @@ def _run_hook_from(
         "atomic_state.py",
         "plugin_version.py",
         "stdin_json.py",
+        "hook_output.py",
     ):
         target_module = target_lib / _module_name
         if not target_module.exists():

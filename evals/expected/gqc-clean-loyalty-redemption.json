@@ -1,0 +1,28 @@
+{
+  "fixture": "gqc-clean-loyalty-redemption",
+  "description": "Loyalty-redemption feature that covers every branch of the cited function (discount, cap at the order total, below the minimum, above the balance) with balanced success and failure scenarios; a correct review reports no gaps and no balance issues.",
+  "applicableAgents": [
+    "gherkin-quality-critic"
+  ],
+  "agents": {
+    "gherkin-quality-critic": {
+      "grader": "finding_ids",
+      "task": "`/gherkin-derive` just wrote `{fixture}/features/redemption.feature`. Its cited source surface is `{fixture}/loyalty/redeem.py`. Review the feature file for coverage gaps and positive/negative balance against that source. Respond with only the JSON object defined by your output contract.",
+      "findingFields": [
+        "gaps",
+        "balance_issues"
+      ],
+      "requiredFields": [
+        "gaps",
+        "balance_issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 1,
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Clean counterpart to gqc-clean-shipping-fee: cap of 1 by analogy, with no live run behind it. Scenario values checked by running redeem(). Contract: plugins/dev-team/agents/gherkin-quality-critic.md § Gaps (every branch of the cited source has a scenario) and Positive/negative balance."
+      }
+    }
+  }
+}

@@ -1,15 +1,6 @@
 ---
 name: gherkin-public
-description: >-
-  Author Gherkin scenarios for the entire public interface of a repository
-  — every API endpoint, UI screen, batch-job entry point, library export,
-  and event type — at the observable boundary, not internal steps. The
-  scenarios become the executable specification of intended behavior before
-  any test or production-code change lands. After the operator approves the
-  scenarios at the Phase-2 gate, this skill also creates the Phase-4 and
-  Phase-5 `[Component tests]` Stories that will bind their test code to
-  specific scenario names — so the component tests are written from the
-  approved Gherkin, not from the assessment.
+description: "Author Gherkin scenarios for every public interface of a repository (API endpoint, UI screen, batch entry point, library export, event) at the observable boundary."
 argument-hint: "<repo-path> [--repo-slug <slug>] [--parent <issue-url>] [--create-stories]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Write

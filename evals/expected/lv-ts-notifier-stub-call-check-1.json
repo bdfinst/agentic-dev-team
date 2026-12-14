@@ -1,0 +1,69 @@
+{
+  "fixture": "lv-ts-notifier-stub-call-check-1",
+  "description": "Generated from lv-ts-notifier: a check that the stub gateway.send was called added to the end of test_delivery_counts_the_channels_the_gateway_accepted, which already asserts the outcome; a correct review reports stub-call-check-test_notifier-line-92.",
+  "applicableAgents": [
+    "test-smell-review"
+  ],
+  "agents": {
+    "test-smell-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests for test smells, test-double misuse and test-level placement. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "stub-call-check-test_notifier-line-92",
+          "anyOf": [
+            "overspecified",
+            "over-specified",
+            "assert_called",
+            "interaction",
+            "behavior verification",
+            "behaviour verification",
+            "implementation detail",
+            "call check",
+            "stub was called"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "smell",
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test_delivery_counts_the_channels_the_gateway_accepted"
+            ],
+            "places": [
+              {
+                "file": "test_notifier.py",
+                "line": 92
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "stub-call-check:1",
+        "seed": "lv-ts-notifier",
+        "note": "Label follows from the mutation: a check that the stub gateway.send was called added to the end of test_delivery_counts_the_channels_the_gateway_accepted, which already asserts the outcome. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-smell-review.md § Detect (Test double misuse: Overspecified Software, a Mock where a Stub would do)."
+      }
+    }
+  }
+}

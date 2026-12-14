@@ -25,7 +25,9 @@ def _text(name: str) -> str:
 
 
 def _status(name: str) -> str:
-    match = re.search(r"^## Status\n\n(.*?)(?=^## )", _text(name), re.DOTALL | re.MULTILINE)
+    match = re.search(
+        r"^## Status\n\n(.*?)(?=^## )", _text(name), re.DOTALL | re.MULTILINE
+    )
     assert match, f"{name}: no Status section"
     return match.group(1)
 
@@ -34,7 +36,9 @@ def test_adr_0043_is_accepted_and_supersedes_each_old_adr_with_a_link():
     status = _status(NEW)
     assert status.lstrip().startswith("Accepted")
     for num, filename in SUPERSEDED.items():
-        assert re.search(rf"Supersedes \[{int(num)}\. [^\]]+\]\({re.escape(filename)}\)", status), num
+        assert re.search(
+            rf"Supersedes \[{int(num)}\. [^\]]+\]\({re.escape(filename)}\)", status
+        ), num
 
 
 @pytest.mark.parametrize("num", sorted(SUPERSEDED))
@@ -98,7 +102,9 @@ def _shipped_files():
     for name in ("hooks", "scripts", "skills"):
         root = _SHIPPED / name
         assert root.is_dir(), root
-        yield from (p for p in root.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+        yield from (
+            p for p in root.rglob("*") if p.is_file() and "__pycache__" not in p.parts
+        )
     yield _SHIPPED / "settings.json"
     yield _SHIPPED / "hooks" / "hooks.json"
 

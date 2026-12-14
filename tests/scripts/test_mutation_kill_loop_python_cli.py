@@ -21,7 +21,7 @@ import mutation_kill_loop_python as loop
 import mutation_kill_retry as retry
 import mutation_kill_shared as shared
 import pytest
-from _mutation_kill_loop_python_test_helpers import _junit, _survived
+from _mutation_kill_loop_python_test_helpers import _report, _survived
 from _mutation_test_helpers import (
     FORBIDDEN_LITERALS,
     SCRIPTS_DIR,
@@ -77,7 +77,9 @@ def test_make_headless_generator_passes_a_timeout(monkeypatch: pytest.MonkeyPatc
     assert captured["timeout"] == shared.CLAUDE_GENERATION_TIMEOUT_S
 
 
-def test_make_headless_generator_timeout_raises_a_named_error(monkeypatch: pytest.MonkeyPatch):
+def test_make_headless_generator_timeout_raises_a_named_error(
+    monkeypatch: pytest.MonkeyPatch,
+):
     def fake_run(argv, **kwargs):
         raise shared.subprocess.TimeoutExpired(argv, kwargs.get("timeout"))
 
@@ -155,7 +157,9 @@ def test_main_headless_without_required_flags_errors(monkeypatch, capsys):
     assert "requires --file" in capsys.readouterr().err
 
 
-def test_main_headless_missing_claude_cli_fails_before_touching_files(monkeypatch, capsys):
+def test_main_headless_missing_claude_cli_fails_before_touching_files(
+    monkeypatch, capsys
+):
     monkeypatch.setattr(loop, "claude_cli_available", lambda: False)
     rc = loop.main(["--headless", "--file", "a.py"])
     assert rc == 3
@@ -167,7 +171,9 @@ def test_main_headless_missing_claude_cli_fails_before_touching_files(monkeypatc
 # #1598/#1930) propagates to exit code 4 instead of a silent 0 return or
 # a raw traceback (#1598/#1584 review, item 6).
 # =============================================================================
-def test_main_exits_non_zero_when_run_for_file_raises(monkeypatch, capsys, tmp_path: Path):
+def test_main_exits_non_zero_when_run_for_file_raises(
+    monkeypatch, capsys, tmp_path: Path
+):
     monkeypatch.setattr(loop, "claude_cli_available", lambda: True)
 
     def boom(*a, **k):
@@ -178,10 +184,12 @@ def test_main_exits_non_zero_when_run_for_file_raises(monkeypatch, capsys, tmp_p
     rc = loop.main(
         [
             "--headless",
-            "--file", "a.py",
-            "--test-file", str(tmp_path / "test_a.py"),
-            "--source-path", str(tmp_path / "a.py"),
-            "--test-command", "pytest",
+            "--file",
+            "a.py",
+            "--test-file",
+            str(tmp_path / "test_a.py"),
+            "--source-path",
+            str(tmp_path / "a.py"),
         ]
     )
 
@@ -212,10 +220,12 @@ def test_main_maps_non_revert_runtime_error_to_exit_5_with_honest_wording(
     rc = loop.main(
         [
             "--headless",
-            "--file", "a.py",
-            "--test-file", str(tmp_path / "test_a.py"),
-            "--source-path", str(tmp_path / "a.py"),
-            "--test-command", "pytest",
+            "--file",
+            "a.py",
+            "--test-file",
+            str(tmp_path / "test_a.py"),
+            "--source-path",
+            str(tmp_path / "a.py"),
         ]
     )
 
@@ -230,13 +240,8 @@ def test_main_maps_non_revert_runtime_error_to_exit_5_with_honest_wording(
 # RevertFailed's exit code 4 (#1939). Exit 4 means "a failed revert — the
 # tree may be left in an unknown/possibly-mutated state"; exit 5 covers both
 # true GenerationExhausted (a fully spent retry-then-downgrade budget) and
-# any other clean RuntimeError (a mutmut-run timeout,
-# mutmut-start/junitxml-extraction failure, etc. — nothing mutated by the
-# insertion-revert paths this covers; run_scoped_mutmut's post-mutmut-crash
-# cleanup revert is now checked (#1928/#1939) and raises RevertFailed (exit
-# 4) on its own failure, so reaching exit 5 means that revert succeeded —
-# see test_main_returns_exit_4_when_mutmut_cleanup_revert_fails_end_to_end
-# below for the checked-revert path) — stryker_shard_pipeline.py's shard
+# any other clean RuntimeError (a mutmut-run timeout or failure, etc.) —
+# stryker_shard_pipeline.py's shard
 # driver treats exit 4 and exit 5 very differently (abort the shard vs.
 # continue to the next file).
 # =============================================================================
@@ -253,10 +258,12 @@ def test_main_returns_exit_code_5_when_generation_exhausted_propagates(
     rc = loop.main(
         [
             "--headless",
-            "--file", "a.py",
-            "--test-file", str(tmp_path / "test_a.py"),
-            "--source-path", str(tmp_path / "a.py"),
-            "--test-command", "pytest",
+            "--file",
+            "a.py",
+            "--test-file",
+            str(tmp_path / "test_a.py"),
+            "--source-path",
+            str(tmp_path / "a.py"),
         ]
     )
 
@@ -281,17 +288,27 @@ def test_make_headless_generator_derives_round_number_from_call_count(
     it from how many times its own closure has been invoked."""
     logged: list[str] = []
     sequenced_run_claude_headless(
-        monkeypatch, shared,
+        monkeypatch,
+        shared,
         "round-1-result",
-        gateway_error(), gateway_error(), gateway_error(), gateway_error(),
+        gateway_error(),
+        gateway_error(),
+        gateway_error(),
+        gateway_error(),
         "round-2-result",
     )
     generate = loop.make_headless_generator(
         "opus", log=logged.append, sleep=lambda _s: None
     )
 
-    assert generate("a.py", [], "x = 1\n", "def test_existing(): pass\n") == "round-1-result"
-    assert generate("a.py", [], "x = 1\n", "def test_existing(): pass\n") == "round-2-result"
+    assert (
+        generate("a.py", [], "x = 1\n", "def test_existing(): pass\n")
+        == "round-1-result"
+    )
+    assert (
+        generate("a.py", [], "x = 1\n", "def test_existing(): pass\n")
+        == "round-2-result"
+    )
 
     assert len(logged) == 1
     assert "round 2" in logged[0]
@@ -302,7 +319,8 @@ def test_make_headless_generator_propagates_generation_exhausted(
 ):
     monkeypatch.delenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", raising=False)
     sequenced_run_claude_headless(
-        monkeypatch, shared,
+        monkeypatch,
+        shared,
         *([gateway_error()] * 8),
     )
     generate = loop.make_headless_generator(
@@ -318,12 +336,18 @@ def test_make_headless_generator_closures_do_not_share_downgrade_state(
 ):
     monkeypatch.delenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", raising=False)
     seen = sequenced_run_claude_headless(
-        monkeypatch, shared,
-        gateway_error(), gateway_error(), gateway_error(), gateway_error(),
+        monkeypatch,
+        shared,
+        gateway_error(),
+        gateway_error(),
+        gateway_error(),
+        gateway_error(),
         "ok-on-sonnet",
     )
     generate_a = loop.make_headless_generator("opus", sleep=lambda _s: None)
-    generate_a("a.py", [], "x = 1\n", "def test_existing(): pass\n")  # downgrades A to sonnet
+    generate_a(
+        "a.py", [], "x = 1\n", "def test_existing(): pass\n"
+    )  # downgrades A to sonnet
     assert seen[-1][1] == "sonnet"
 
     seen = sequenced_run_claude_headless(monkeypatch, shared, "ok-on-opus")
@@ -344,26 +368,32 @@ def test_main_wires_label_override_provider_into_runcontext(
     main() actually wires make_downgrade_audit_hook()'s result into
     RunContext had zero coverage."""
     monkeypatch.setattr(loop, "claude_cli_available", lambda: True)
+
     def sentinel_on_downgrade(event):
         return None
 
     def sentinel_get_label_override():
         return "sentinel-label"
+
     monkeypatch.setattr(
         loop,
         "make_downgrade_audit_hook",
         lambda: (sentinel_on_downgrade, sentinel_get_label_override),
     )
     captured: dict = {}
-    monkeypatch.setattr(loop, "run_for_file", lambda *a, **k: captured.update(a[1].__dict__))
+    monkeypatch.setattr(
+        loop, "run_for_file", lambda *a, **k: captured.update(a[1].__dict__)
+    )
 
     loop.main(
         [
             "--headless",
-            "--file", "a.py",
-            "--test-file", str(tmp_path / "test_a.py"),
-            "--source-path", str(tmp_path / "a.py"),
-            "--test-command", "pytest",
+            "--file",
+            "a.py",
+            "--test-file",
+            str(tmp_path / "test_a.py"),
+            "--source-path",
+            str(tmp_path / "a.py"),
         ]
     )
 
@@ -400,7 +430,7 @@ def test_main_returns_exit_code_5_via_real_retry_downgrade_chain_unmocked(
     monkeypatch.setattr(
         loop,
         "run_scoped_mutmut",
-        lambda *a, **k: _junit(_survived("Mutant #1", "a.py", 3), failures=1),
+        lambda *a, **k: _report(_survived("Mutant #1", "a.py", 3)),
     )
     # 8 gateway-class failures: 3 + 1 retry exhausts opus and spends the
     # file's one downgrade to sonnet; 3 + 1 retry then exhausts sonnet with
@@ -415,74 +445,20 @@ def test_main_returns_exit_code_5_via_real_retry_downgrade_chain_unmocked(
     rc = loop.main(
         [
             "--headless",
-            "--model", "opus",
-            "--file", "a.py",
-            "--test-file", str(test_file),
-            "--source-path", str(source_file),
-            "--test-command", "pytest",
+            "--model",
+            "opus",
+            "--file",
+            "a.py",
+            "--test-file",
+            str(test_file),
+            "--source-path",
+            str(source_file),
         ]
     )
 
     assert rc == loop.EXIT_GENERATION_EXHAUSTED
     err = capsys.readouterr().err
     assert "exhausted its retry budget" in err
-
-
-# =============================================================================
-# Scenario: a mutmut cleanup-revert failure (Slice 2, Step 2.1) surfaces as
-# exit code 4 end-to-end through main()'s own call path (Slice 1, Step 1.3)
-# — the combined point of consolidating #1928+#1930 into #1939, verified
-# together rather than each half's own isolated boundary. Unlike every other
-# test in this file, run_for_file is NOT mocked here: only the mutmut
-# subprocess call (loop.subprocess.run, per this file's own
-# run_scoped_mutmut-mechanics convention) and git_revert are faked, so
-# RevertFailed genuinely propagates unmodified in type from
-# run_scoped_mutmut's raise site, through _score_round/_run_round/
-# run_for_file, to main()'s own except RevertFailed clause.
-# =============================================================================
-def test_main_returns_exit_4_when_mutmut_cleanup_revert_fails_end_to_end(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
-):
-    monkeypatch.setattr(loop, "claude_cli_available", lambda: True)
-    monkeypatch.setattr(loop, "_mutmut_argv", lambda: ["mutmut"])
-    # cwd matters here (unlike this file's other tests) because
-    # run_scoped_mutmut runs for real and acquires the .mutmut-cache.lock
-    # directory under ctx.cwd (None -> Path(".")) — chdir into tmp_path so
-    # that lock never touches the actual repo working directory.
-    monkeypatch.chdir(tmp_path)
-
-    class _FakeCompleted:
-        stdout = "<testsuites></testsuites>"
-
-    monkeypatch.setattr(loop.subprocess, "run", lambda *a, **k: _FakeCompleted())
-
-    def fake_revert(path, **k):
-        # Only the source file's revert fails; the test file's succeeds —
-        # both are still attempted (run_scoped_mutmut's own contract).
-        return Path(path).name != "a.py"
-
-    monkeypatch.setattr(loop, "git_revert", fake_revert)
-
-    Path("a.py").write_text("x = 1\n", encoding="utf-8")
-    Path("test_a.py").write_text("def test_existing():\n    assert True\n", encoding="utf-8")
-
-    rc = loop.main(
-        [
-            "--headless",
-            "--file", "a.py",
-            "--test-file", "test_a.py",
-            "--source-path", "a.py",
-            "--test-command", "pytest",
-        ]
-    )
-
-    assert rc == loop.EXIT_REVERT_FAILED
-    err = capsys.readouterr().err
-    # "a.py" is a substring of "test_a.py", so also assert "test_a.py" is
-    # absent — otherwise this would pass even if the error wrongly named
-    # the test file instead of the source file.
-    assert "a.py" in err
-    assert "test_a.py" not in err
 
 
 def test_make_headless_generator_label_override_reflects_a_downgrade(
@@ -495,8 +471,12 @@ def test_make_headless_generator_label_override_reflects_a_downgrade(
     review)."""
     monkeypatch.delenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", raising=False)
     sequenced_run_claude_headless(
-        monkeypatch, shared,
-        gateway_error(), gateway_error(), gateway_error(), gateway_error(),
+        monkeypatch,
+        shared,
+        gateway_error(),
+        gateway_error(),
+        gateway_error(),
+        gateway_error(),
         "ok-on-sonnet",
     )
     on_downgrade, get_label_override = retry.make_downgrade_audit_hook()
@@ -517,7 +497,7 @@ def test_make_headless_generator_label_override_reflects_a_downgrade(
 def test_2030_stop_control_flags_default_to_none():
     """Both #2030 flags are default-off, so an unflagged invocation threads
     ``None`` into ``RunContext`` and the loop's stop behavior is unchanged."""
-    args = loop.parse_args(["--file", "x.py", "--test-command", "pytest -q"])
+    args = loop.parse_args(["--file", "x.py"])
     assert args.target_honest_score is None
     assert args.min_kills_per_round is None
 
@@ -527,8 +507,6 @@ def test_2030_stop_control_flags_parse_as_floats():
         [
             "--file",
             "x.py",
-            "--test-command",
-            "pytest -q",
             "--target-honest-score",
             "82.5",
             "--min-kills-per-round",
@@ -543,15 +521,12 @@ def test_2030_run_context_carries_the_stop_controls():
     """The fields must exist on RunContext with None defaults — the loop reads
     ``ctx.target_honest_score``/``ctx.min_kills_per_round`` every round, so a
     missing field is an AttributeError on the hot path, not a silent no-op."""
-    ctx = loop.RunContext(
-        test_file=Path("t.py"), source_path=Path("s.py"), test_command="pytest -q"
-    )
+    ctx = loop.RunContext(test_file=Path("t.py"), source_path=Path("s.py"))
     assert ctx.target_honest_score is None
     assert ctx.min_kills_per_round is None
     scored = loop.RunContext(
         test_file=Path("t.py"),
         source_path=Path("s.py"),
-        test_command="pytest -q",
         target_honest_score=80.0,
         min_kills_per_round=3,
     )

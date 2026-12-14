@@ -116,7 +116,12 @@ def d5_claude_md_size(root: Path, cfg: dict) -> dict:
         return _na(f"{name} unreadable; not applicable here (see D2)")
     fix = "move detail into nested CLAUDE.md, .claude/rules/ or on-demand skills"
     if n <= soft:
-        return _score(2, _evidence(f"{name} is {n} lines", f"<= {soft} lines", "none needed", anchor))
+        return _score(
+            2,
+            _evidence(
+                f"{name} is {n} lines", f"<= {soft} lines", "none needed", anchor
+            ),
+        )
     if n <= hard:
         return _score(
             1,
@@ -155,13 +160,17 @@ def d6_layered_context(root: Path, cfg: dict) -> dict:
     found: list[str] = []
     for path in walk_files(root, excl):
         rel = path.relative_to(root).as_posix()
-        nested_md = path.name == "CLAUDE.md" and "/" in rel and rel != ".claude/CLAUDE.md"
+        nested_md = (
+            path.name == "CLAUDE.md" and "/" in rel and rel != ".claude/CLAUDE.md"
+        )
         rules_md = rel.startswith(".claude/rules/") and path.suffix == ".md"
         if (nested_md or rules_md) and _has_content(path):
             found.append(rel)
     threshold = "at least 1 non-empty nested CLAUDE.md or .claude/rules/*.md"
     if found:
-        shown = ", ".join(found[:3]) + (f" (+{len(found) - 3} more)" if len(found) > 3 else "")
+        shown = ", ".join(found[:3]) + (
+            f" (+{len(found) - 3} more)" if len(found) > 3 else ""
+        )
         return _score(2, _evidence(shown, threshold, "none needed", anchor))
     return _score(
         0,
@@ -221,9 +230,7 @@ def _package_json_bodies(text: str, names: set[str]) -> list[tuple[str, str]]:
     scripts = data.get("scripts") if isinstance(data, dict) else None
     if not isinstance(scripts, dict):
         return []
-    return [
-        (k, v) for k, v in scripts.items() if k in names and isinstance(v, str)
-    ]
+    return [(k, v) for k, v in scripts.items() if k in names and isinstance(v, str)]
 
 
 _TASK_TABLES = re.compile(

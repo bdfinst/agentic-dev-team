@@ -91,15 +91,21 @@ def test_exactly_one_review_loop_reference_file_exists():
     assert len(matches) == 1, f"expected exactly one review-loop.md, found {matches}"
 
 
-@pytest.mark.parametrize("including_file", REVIEW_LOOP_INCLUDING_FILES, ids=lambda p: p.name)
+@pytest.mark.parametrize(
+    "including_file", REVIEW_LOOP_INCLUDING_FILES, ids=lambda p: p.name
+)
 def test_review_loop_including_file_names_it_via_include_marker(including_file):
     raw = including_file.read_text(encoding="utf-8")
     match = INCLUDE_RE.search(raw)
-    assert match, f"{including_file.name} has no <!-- include: references/*.md --> marker"
+    assert match, (
+        f"{including_file.name} has no <!-- include: references/*.md --> marker"
+    )
     assert match.group(1) == "references/review-loop.md"
 
 
-@pytest.mark.parametrize("including_file", REVIEW_LOOP_INCLUDING_FILES, ids=lambda p: p.name)
+@pytest.mark.parametrize(
+    "including_file", REVIEW_LOOP_INCLUDING_FILES, ids=lambda p: p.name
+)
 def test_review_loop_including_file_does_not_duplicate_content_outside_the_include(
     including_file,
 ):
@@ -132,7 +138,9 @@ def test_review_loop_reference_file_opens_with_plain_prose_not_a_heading():
     reference files)."""
     review_loop = next(SKILL_DIR.glob("**/review-loop.md"))
     first_line = next(
-        line for line in review_loop.read_text(encoding="utf-8").splitlines() if line.strip()
+        line
+        for line in review_loop.read_text(encoding="utf-8").splitlines()
+        if line.strip()
     )
     assert not first_line.startswith("#"), (
         f"references/review-loop.md must open with plain prose, not a "
@@ -155,4 +163,6 @@ def test_review_loop_reference_file_contains_the_evidence_schema_fields():
     review_loop = next(SKILL_DIR.glob("**/review-loop.md"))
     text = review_loop.read_text(encoding="utf-8")
     for field in EVIDENCE_SCHEMA_FIELDS:
-        assert field in text, f"review-loop.md is missing evidence-schema field {field!r}"
+        assert field in text, (
+            f"review-loop.md is missing evidence-schema field {field!r}"
+        )

@@ -15,6 +15,7 @@ Usage:
 
 Emits JSON to stdout (or to <output-json> if given).
 """
+
 from __future__ import annotations
 
 import json
@@ -27,12 +28,25 @@ from pathlib import Path
 from typing import Any
 
 LANGUAGE_BY_EXT = {
-    ".py": "Python", ".js": "JavaScript", ".jsx": "JavaScript",
-    ".ts": "TypeScript", ".tsx": "TypeScript", ".go": "Go",
-    ".java": "Java", ".kt": "Kotlin", ".rb": "Ruby",
-    ".rs": "Rust", ".php": "PHP", ".cs": "C#", ".scala": "Scala",
-    ".swift": "Swift", ".sh": "Shell", ".bash": "Shell",
-    ".sql": "SQL", ".yml": "YAML", ".yaml": "YAML",
+    ".py": "Python",
+    ".js": "JavaScript",
+    ".jsx": "JavaScript",
+    ".ts": "TypeScript",
+    ".tsx": "TypeScript",
+    ".go": "Go",
+    ".java": "Java",
+    ".kt": "Kotlin",
+    ".rb": "Ruby",
+    ".rs": "Rust",
+    ".php": "PHP",
+    ".cs": "C#",
+    ".scala": "Scala",
+    ".swift": "Swift",
+    ".sh": "Shell",
+    ".bash": "Shell",
+    ".sql": "SQL",
+    ".yml": "YAML",
+    ".yaml": "YAML",
 }
 
 ENTRY_POINT_SIGNALS = [
@@ -49,19 +63,30 @@ ENTRY_POINT_SIGNALS = [
 
 SECURITY_SURFACE_PATTERNS = {
     "auth_paths": [
-        re.compile(r"\b(login|logout|jwt\.sign|jwt\.verify|oauth|passport|authenticat|authoriz|session)\b", re.IGNORECASE),
+        re.compile(
+            r"\b(login|logout|jwt\.sign|jwt\.verify|oauth|passport|authenticat|authoriz|session)\b",
+            re.IGNORECASE,
+        ),
     ],
     "network_egress": [
-        re.compile(r"\b(fetch\(|axios\.|httpx\.|requests\.(get|post|put|delete)|http\.Get\(|URLSession|urllib\.request\.)"),
+        re.compile(
+            r"\b(fetch\(|axios\.|httpx\.|requests\.(get|post|put|delete)|http\.Get\(|URLSession|urllib\.request\.)"
+        ),
     ],
     "secrets_referenced": [
-        re.compile(r"(process\.env\.[A-Z_]+|os\.environ(?:\.get)?(?:\[|\()|os\.getenv\(|ENV\[)"),
+        re.compile(
+            r"(process\.env\.[A-Z_]+|os\.environ(?:\.get)?(?:\[|\()|os\.getenv\(|ENV\[)"
+        ),
     ],
     "crypto_calls": [
-        re.compile(r"\b(crypto\.|hashlib\.|bcrypt|scrypt|argon2|ed25519|AES\.new|Cipher\(|\.encrypt\(|\.decrypt\()"),
+        re.compile(
+            r"\b(crypto\.|hashlib\.|bcrypt|scrypt|argon2|ed25519|AES\.new|Cipher\(|\.encrypt\(|\.decrypt\()"
+        ),
     ],
     "ml_models_loaded": [
-        re.compile(r"\b(onnx\.load|pickle\.loads?|joblib\.load|torch\.load|AutoModel\.from_pretrained|SafeTensors\.load)\b"),
+        re.compile(
+            r"\b(onnx\.load|pickle\.loads?|joblib\.load|torch\.load|AutoModel\.from_pretrained|SafeTensors\.load)\b"
+        ),
     ],
 }
 
@@ -85,7 +110,8 @@ def detect_package_manager(root: Path) -> str:
         "go-modules": (root / "go.mod").exists(),
         "cargo": (root / "Cargo.lock").exists(),
         "maven": (root / "pom.xml").exists(),
-        "gradle": (root / "build.gradle").exists() or (root / "build.gradle.kts").exists(),
+        "gradle": (root / "build.gradle").exists()
+        or (root / "build.gradle.kts").exists(),
     }
     present = [k for k, v in has.items() if v]
     if len(present) == 0:
@@ -123,9 +149,21 @@ def detect_monorepo(root: Path) -> tuple[bool, list[str]]:
 
 def walk_source_files(root: Path) -> list[Path]:
     """Walk the tree, skipping common junk directories."""
-    skip_dirs = {".git", "node_modules", ".venv", "venv", "__pycache__",
-                 "dist", "build", ".tox", ".mypy_cache", ".ruff_cache",
-                 "target", ".next", ".nuxt"}
+    skip_dirs = {
+        ".git",
+        "node_modules",
+        ".venv",
+        "venv",
+        "__pycache__",
+        "dist",
+        "build",
+        ".tox",
+        ".mypy_cache",
+        ".ruff_cache",
+        "target",
+        ".next",
+        ".nuxt",
+    }
     out: list[Path] = []
     for p in root.rglob("*"):
         if not p.is_file():
@@ -152,7 +190,17 @@ def enumerate_languages(files: list[Path]) -> list[dict]:
 def identify_entry_points(files: list[Path], root: Path) -> list[dict]:
     out: list[dict] = []
     for f in files:
-        if f.suffix.lower() not in {".py", ".js", ".ts", ".jsx", ".tsx", ".go", ".java", ".rb", ".sh"}:
+        if f.suffix.lower() not in {
+            ".py",
+            ".js",
+            ".ts",
+            ".jsx",
+            ".tsx",
+            ".go",
+            ".java",
+            ".rb",
+            ".sh",
+        }:
             continue
         try:
             text = f.read_text(encoding="utf-8", errors="replace")
@@ -167,12 +215,14 @@ def identify_entry_points(files: list[Path], root: Path) -> list[dict]:
                     lang = LANGUAGE_BY_EXT.get(f.suffix.lower(), "unknown")
                     # Dedupe on path
                     if not any(ep["path"] == rel for ep in out):
-                        out.append({
-                            "path": rel,
-                            "kind": kind,
-                            "rationale": rationale,
-                            "language": lang,
-                        })
+                        out.append(
+                            {
+                                "path": rel,
+                                "kind": kind,
+                                "rationale": rationale,
+                                "language": lang,
+                            }
+                        )
                     break  # one signal per file is enough
     # Package.json main
     pkg_json = root / "package.json"
@@ -183,12 +233,14 @@ def identify_entry_points(files: list[Path], root: Path) -> list[dict]:
             if main:
                 rel = main.lstrip("./")
                 if not any(ep["path"] == rel for ep in out):
-                    out.append({
-                        "path": rel,
-                        "kind": "module-index",
-                        "rationale": "Listed as 'main' in package.json",
-                        "language": "JavaScript/TypeScript",
-                    })
+                    out.append(
+                        {
+                            "path": rel,
+                            "kind": "module-index",
+                            "rationale": "Listed as 'main' in package.json",
+                            "language": "JavaScript/TypeScript",
+                        }
+                    )
         except (json.JSONDecodeError, OSError):
             pass
     return out
@@ -202,9 +254,11 @@ def identify_dependencies(root: Path) -> dict:
     if req.exists():
         try:
             text = req.read_text(encoding="utf-8")
-            pkgs = [line.split("==")[0].split(">=")[0].split("<=")[0].strip()
-                    for line in text.splitlines()
-                    if line.strip() and not line.strip().startswith("#")]
+            pkgs = [
+                line.split("==")[0].split(">=")[0].split("<=")[0].strip()
+                for line in text.splitlines()
+                if line.strip() and not line.strip().startswith("#")
+            ]
             _classify_deps(pkgs, deps)
         except OSError:
             pass
@@ -225,10 +279,45 @@ def identify_dependencies(root: Path) -> dict:
 def _classify_deps(pkgs: list[str], deps: dict):
     """Heuristic classification of deps into web/data/crypto/auth/messaging/ml."""
     buckets = {
-        "web": {"express", "fastapi", "flask", "django", "koa", "hapi", "starlette", "sanic", "bottle"},
-        "data": {"sqlalchemy", "mongodb", "mongoose", "pg", "mysql2", "redis", "psycopg2", "pymongo", "cassandra-driver"},
-        "crypto": {"pycryptodome", "cryptography", "bcrypt", "argon2", "scrypt", "jsonwebtoken", "jose"},
-        "auth": {"passport", "pyjwt", "python-jose", "authlib", "jsonwebtoken", "oauth2"},
+        "web": {
+            "express",
+            "fastapi",
+            "flask",
+            "django",
+            "koa",
+            "hapi",
+            "starlette",
+            "sanic",
+            "bottle",
+        },
+        "data": {
+            "sqlalchemy",
+            "mongodb",
+            "mongoose",
+            "pg",
+            "mysql2",
+            "redis",
+            "psycopg2",
+            "pymongo",
+            "cassandra-driver",
+        },
+        "crypto": {
+            "pycryptodome",
+            "cryptography",
+            "bcrypt",
+            "argon2",
+            "scrypt",
+            "jsonwebtoken",
+            "jose",
+        },
+        "auth": {
+            "passport",
+            "pyjwt",
+            "python-jose",
+            "authlib",
+            "jsonwebtoken",
+            "oauth2",
+        },
         "messaging": {"nats-py", "aio-pika", "kafka-python", "pika", "amqplib"},
         "ml": {"onnx", "torch", "tensorflow", "scikit-learn", "joblib", "safetensors"},
     }
@@ -246,7 +335,16 @@ def grep_security_surface(files: list[Path], root: Path) -> dict:
     out: dict[str, list[str]] = {k: [] for k in SECURITY_SURFACE_PATTERNS}
     out["csp_headers"] = []
     for f in files:
-        if f.suffix.lower() not in {".py", ".js", ".ts", ".jsx", ".tsx", ".go", ".java", ".rb"}:
+        if f.suffix.lower() not in {
+            ".py",
+            ".js",
+            ".ts",
+            ".jsx",
+            ".tsx",
+            ".go",
+            ".java",
+            ".rb",
+        }:
             continue
         try:
             text = f.read_text(encoding="utf-8", errors="replace")
@@ -273,62 +371,102 @@ def probe_git_history(root: Path, notes: list | None = None) -> dict:
     """
     out: dict[str, Any] = {
         "branches": {"current": "", "main_count": 0, "feature_count": 0, "names": []},
-        "recent_activity": {"last_commit_date": "1970-01-01T00:00:00Z", "commits_last_30d": 0, "authors_last_30d": 0},
+        "recent_activity": {
+            "last_commit_date": "1970-01-01T00:00:00Z",
+            "commits_last_30d": 0,
+            "authors_last_30d": 0,
+        },
         "sensitive_file_history": [],
     }
     if not (root / ".git").exists():
         return out
 
     try:
-        branches = subprocess.run(["git", "-C", str(root), "branch", "--list"],
-                                  capture_output=True, text=True, timeout=10, check=False).stdout.splitlines()
+        branches = subprocess.run(
+            ["git", "-C", str(root), "branch", "--list"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        ).stdout.splitlines()
         branch_names = [b.strip().lstrip("* ") for b in branches]
-        current = subprocess.run(["git", "-C", str(root), "rev-parse", "--abbrev-ref", "HEAD"],
-                                 capture_output=True, text=True, timeout=10, check=False).stdout.strip()
+        current = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--abbrev-ref", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        ).stdout.strip()
         out["branches"]["current"] = current
         out["branches"]["names"] = branch_names[:20]
-        out["branches"]["main_count"] = sum(1 for b in branch_names if b in ("main", "master", "develop"))
-        out["branches"]["feature_count"] = max(0, len(branch_names) - out["branches"]["main_count"])
+        out["branches"]["main_count"] = sum(
+            1 for b in branch_names if b in ("main", "master", "develop")
+        )
+        out["branches"]["feature_count"] = max(
+            0, len(branch_names) - out["branches"]["main_count"]
+        )
 
-        last = subprocess.run(["git", "-C", str(root), "log", "-1", "--format=%cI"],
-                              capture_output=True, text=True, timeout=10, check=False).stdout.strip()
+        last = subprocess.run(
+            ["git", "-C", str(root), "log", "-1", "--format=%cI"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        ).stdout.strip()
         if last:
             out["recent_activity"]["last_commit_date"] = last
 
-        commits = subprocess.run(
-            ["git", "-C", str(root), "log", "--since=30 days ago", "--oneline"],
-            capture_output=True, text=True, timeout=10, check=False,
-        ).stdout.strip().splitlines()
-        authors = subprocess.run(
-            ["git", "-C", str(root), "log", "--since=30 days ago", "--format=%ae"],
-            capture_output=True, text=True, timeout=10, check=False,
-        ).stdout.strip().splitlines()
+        commits = (
+            subprocess.run(
+                ["git", "-C", str(root), "log", "--since=30 days ago", "--oneline"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            .stdout.strip()
+            .splitlines()
+        )
+        authors = (
+            subprocess.run(
+                ["git", "-C", str(root), "log", "--since=30 days ago", "--format=%ae"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            .stdout.strip()
+            .splitlines()
+        )
         out["recent_activity"]["commits_last_30d"] = len(commits)
         out["recent_activity"]["authors_last_30d"] = len({a for a in authors if a})
 
         # Sensitive file history — files ever touched
         tree_files = subprocess.run(
             ["git", "-C", str(root), "log", "--all", "--name-only", "--format="],
-            capture_output=True, text=True, timeout=30, check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
         ).stdout.splitlines()
         for path in {p for p in tree_files if p}:
             for pattern in SENSITIVE_FILE_PATTERNS:
                 if pattern.search(path):
                     in_tree = (root / path).exists()
-                    out["sensitive_file_history"].append({
-                        "path": path,
-                        "in_current_tree": in_tree,
-                        "appeared_in_history": True,
-                        "first_seen_commit": None,
-                        "removed_commit": None,
-                    })
+                    out["sensitive_file_history"].append(
+                        {
+                            "path": path,
+                            "in_current_tree": in_tree,
+                            "appeared_in_history": True,
+                            "first_seen_commit": None,
+                            "removed_commit": None,
+                        }
+                    )
                     break
     except (subprocess.TimeoutExpired, subprocess.SubprocessError) as exc:
         if notes is not None:
             kind = (
-                "timed out"
-                if isinstance(exc, subprocess.TimeoutExpired)
-                else "failed"
+                "timed out" if isinstance(exc, subprocess.TimeoutExpired) else "failed"
             )
             notes.append(
                 f"DEGRADED: the git-history probe {kind}, so branch, recent-activity, "
@@ -341,9 +479,24 @@ def probe_git_history(root: Path, notes: list | None = None) -> dict:
 
 def build_architecture(files: list[Path], root: Path) -> dict:
     """Identify layers from directory naming. Summary is thin without LLM."""
-    known_layers = ["domain", "core", "adapters", "infrastructure", "ports",
-                    "handlers", "routes", "services", "repositories", "models",
-                    "controllers", "views", "backend", "frontend", "api", "worker"]
+    known_layers = [
+        "domain",
+        "core",
+        "adapters",
+        "infrastructure",
+        "ports",
+        "handlers",
+        "routes",
+        "services",
+        "repositories",
+        "models",
+        "controllers",
+        "views",
+        "backend",
+        "frontend",
+        "api",
+        "worker",
+    ]
     layer_files: dict[str, list[str]] = {}
     for f in files:
         for layer in known_layers:
@@ -356,19 +509,23 @@ def build_architecture(files: list[Path], root: Path) -> dict:
 
     layers = [
         {"name": k, "paths": sorted(set(v))[:5], "purpose": ""}
-        for k, v in layer_files.items() if len(v) >= 1
+        for k, v in layer_files.items()
+        if len(v) >= 1
     ]
 
     # Summary is deterministic but thin
     summary_parts = []
     if layers:
         layer_names = [layer["name"] for layer in layers]
-        summary_parts.append(f"Code organized into {len(layers)} identifiable layer(s): {', '.join(layer_names)}.")
+        summary_parts.append(
+            f"Code organized into {len(layers)} identifiable layer(s): {', '.join(layer_names)}."
+        )
     else:
         summary_parts.append("No conventional layer structure detected.")
 
     return {
-        "summary": " ".join(summary_parts) + " [Deterministic recon — LLM narrative skipped.]",
+        "summary": " ".join(summary_parts)
+        + " [Deterministic recon — LLM narrative skipped.]",
         "layers": layers,
         "notable_anti_patterns": [],  # Requires LLM
     }
@@ -419,7 +576,10 @@ def build_recon(root: Path) -> dict:
 
 def main() -> int:
     if len(sys.argv) < 2 or len(sys.argv) > 3:
-        print("usage: deterministic_recon.py <target-path> [<output-json>]", file=sys.stderr)
+        print(
+            "usage: deterministic_recon.py <target-path> [<output-json>]",
+            file=sys.stderr,
+        )
         return 2
 
     target = Path(sys.argv[1])

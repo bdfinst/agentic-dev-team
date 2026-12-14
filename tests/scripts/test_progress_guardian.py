@@ -23,13 +23,23 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+from examination_fixtures import exempt_from_examination, write_met_record
+from examination_repo import git_env, make_repo
+
 from _repo_root import REPO_ROOT
+
+sys.path.insert(0, str(REPO_ROOT / "plugins" / "dev-team" / "scripts" / "lib"))
+from examination_gate import RULE_NOT_APPLICABLE  # type: ignore[import-not-found]
 
 PG = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "progress_guardian.py"
 
 _GIT_SCRUB_ENV_VARS = (
     "GIT_DIR",
+    "GIT_COMMON_DIR",
     "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_NAMESPACE",
     "GIT_WORK_TREE",
     "GIT_PREFIX",
     "GIT_REFLOG_ACTION",
@@ -40,6 +50,7 @@ def _hermetic_env() -> dict:
     env = {k: v for k, v in os.environ.items() if k not in _GIT_SCRUB_ENV_VARS}
     env["GIT_CONFIG_GLOBAL"] = "/dev/null"
     env["GIT_CONFIG_SYSTEM"] = "/dev/null"
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
     return env
 
 
@@ -59,12 +70,26 @@ def make_plan(path: Path, content: str) -> None:
     path.write_text(content + "\n")
 
 
-def run_pg(plan: Path, *args: str) -> subprocess.CompletedProcess:
+def assert_pre_pr_clean(data: dict) -> None:
+    """A passing --pre-pr result: nothing but the exemption notice that
+    `run_pg(..., exempt=True)` declares for its ad-hoc repositories (info
+    issues never fail or warn)."""
+    assert data["status"] == "pass", data
+    assert all(i["severity"] == "info" for i in data["issues"]), data
+    assert [i["rule_id"] for i in data["issues"]] in ([], [RULE_NOT_APPLICABLE]), data
+
+
+def run_pg(plan: Path, *args: str, exempt: bool = False) -> subprocess.CompletedProcess:
+    """Run progress_guardian. `exempt=True` first declares the plan exempt from
+    the acceptance examination, so an ad-hoc repository needs no record."""
+    if exempt:
+        exempt_from_examination(plan)
     return subprocess.run(
         [sys.executable, str(PG), "--plan", str(plan), *args],
         capture_output=True,
         text=True,
         check=False,
+        env=_hermetic_env(),
     )
 
 
@@ -195,7 +220,7 @@ def test_3_3a_pre_pr_with_all_done_steps_matching_commits_clean_tree_exits_0(
     _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "feat: add checkbox parser")
     _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "feat: add git log check")
 
-    result = run_pg(plan, "--pre-pr", "--skip-llm")
+    result = run_pg(plan, "--pre-pr", "--skip-llm", exempt=True)
     assert result.returncode == 0
 
 
@@ -208,7 +233,7 @@ def test_3_3b_pre_pr_with_an_undone_step_exits_1(tmp_path: Path) -> None:
     _init_repo(tmp_path)
     _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "feat: add checkbox parser")
 
-    result = run_pg(plan, "--pre-pr", "--skip-llm")
+    result = run_pg(plan, "--pre-pr", "--skip-llm", exempt=True)
     assert result.returncode == 1
     data = json.loads(result.stdout)
     assert any(
@@ -470,10 +495,10 @@ def test_4_3_mirror_ac_mirror_inside_build_progress_is_skipped(tmp_path: Path) -
         "- [ ] A2: aspirational outcome 2\n"
     )
 
-    result = run_pg(plan, "--pre-pr", "--skip-llm")
+    result = run_pg(plan, "--pre-pr", "--skip-llm", exempt=True)
     assert result.returncode == 0
     data = json.loads(result.stdout)
-    assert data["issues"] == [], data
+    assert_pre_pr_clean(data)
 
 
 def test_4_3a_build_progress_done_plus_ac_undone_pre_pr_exits_0_acs_ignored(
@@ -491,10 +516,10 @@ def test_4_3a_build_progress_done_plus_ac_undone_pre_pr_exits_0_acs_ignored(
         "- [ ] A3: baz\n"
     )
 
-    result = run_pg(plan, "--pre-pr", "--skip-llm")
+    result = run_pg(plan, "--pre-pr", "--skip-llm", exempt=True)
     assert result.returncode == 0
     data = json.loads(result.stdout)
-    assert data["issues"] == [], data
+    assert_pre_pr_clean(data)
 
 
 def test_4_3b_build_progress_undone_plus_ac_undone_pre_pr_exits_1_naming_slice_not_acs(
@@ -512,7 +537,7 @@ def test_4_3b_build_progress_undone_plus_ac_undone_pre_pr_exits_1_naming_slice_n
         "- [ ] A3: baz\n"
     )
 
-    result = run_pg(plan, "--pre-pr", "--skip-llm")
+    result = run_pg(plan, "--pre-pr", "--skip-llm", exempt=True)
     assert result.returncode == 1
     data = json.loads(result.stdout)
     errs = [i for i in data["issues"] if i["severity"] == "error"]
@@ -589,10 +614,9 @@ def test_4_4_realistic_plan_with_all_three_525_patterns_passes_the_pre_pr_gate(
     )
     _write_verify_log(work, branch="feature")
 
-    result = run_pg(plan, "--pre-pr", "--skip-llm")
+    result = run_pg(plan, "--pre-pr", "--skip-llm", exempt=True)
     assert result.returncode == 0
-    data = json.loads(result.stdout)
-    assert data["issues"] == [], data
+    assert_pre_pr_clean(json.loads(result.stdout))
 
 
 # ---------------------------------------------------------------------------
@@ -722,12 +746,16 @@ def test_5_4_non_path_backtick_token_not_mis_captured_as_declared_path(
 
 # ---------------------------------------------------------------------------
 # Step 6 — issue #727: pre-PR gate requires evidence of /verify for
-# runtime-surface changes (metrics/verify-log.jsonl)
+# runtime-surface changes (.claude/metrics/verify-log.jsonl; legacy
+# metrics/verify-log.jsonl is also read)
 # ---------------------------------------------------------------------------
 
 
-def _write_verify_log(repo: Path, branch: str, outcome: str = "ran") -> None:
-    metrics_dir = repo / "metrics"
+def _write_verify_log(
+    repo: Path, branch: str, outcome: str = "ran", use_legacy_path: bool = False
+) -> None:
+    rel_dir = Path("metrics") if use_legacy_path else Path(".claude") / "metrics"
+    metrics_dir = repo / rel_dir
     metrics_dir.mkdir(parents=True, exist_ok=True)
     entry = {
         "timestamp": "2026-07-02T00:00:00Z",
@@ -743,7 +771,7 @@ def _write_verify_log(repo: Path, branch: str, outcome: str = "ran") -> None:
     # Commit it so it doesn't trip the uncommitted-changes check — the
     # scenario under test is "does a committed verify-log entry satisfy
     # the gate", isolated from check_uncommitted (issue #727).
-    _git(repo, "add", "metrics/verify-log.jsonl")
+    _git(repo, "add", "-f", str(rel_dir / "verify-log.jsonl"))
     _git(repo, "commit", "-q", "-m", "chore: record verify-log entry")
 
 
@@ -766,7 +794,7 @@ def test_6a_pre_pr_with_runtime_file_and_no_verify_log_exits_1(tmp_path: Path) -
     plan = tmp_path / "plan.md"
     plan.write_text("- [x] do thing\n\n**Files:** `a.py`\n")
 
-    result = run_pg(plan, "--pre-pr", "--skip-llm")
+    result = run_pg(plan, "--pre-pr", "--skip-llm", exempt=True)
     assert result.returncode == 1
     data = json.loads(result.stdout)
     assert any("verify-log" in i["message"] for i in data["issues"]), data
@@ -784,10 +812,50 @@ def test_6b_pre_pr_with_runtime_file_and_matching_verify_log_entry_exits_0(
     plan.write_text("- [x] do thing\n\n**Files:** `a.py`\n")
     _write_verify_log(tmp_path, branch=_current_branch(tmp_path))
 
-    result = run_pg(plan, "--pre-pr", "--skip-llm")
+    result = run_pg(plan, "--pre-pr", "--skip-llm", exempt=True)
     assert result.returncode == 0
     data = json.loads(result.stdout)
-    assert data["issues"] == [], data
+    assert_pre_pr_clean(data)
+
+
+def _runtime_branch_repo(tmp_path: Path) -> Path:
+    _init_repo(tmp_path)
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "chore: initial")
+    (tmp_path / "a.py").write_text("branch work\n")
+    _git(tmp_path, "add", "a.py")
+    _git(tmp_path, "commit", "-q", "-m", "feat: do thing")
+    plan = tmp_path / "plan.md"
+    plan.write_text("- [x] do thing\n\n**Files:** `a.py`\n")
+    return plan
+
+
+def test_6i_legacy_verify_log_matching_entry_satisfies_gate(tmp_path: Path) -> None:
+    plan = _runtime_branch_repo(tmp_path)
+    _write_verify_log(tmp_path, branch=_current_branch(tmp_path), use_legacy_path=True)
+
+    result = run_pg(plan, "--pre-pr", "--skip-llm", exempt=True)
+    assert result.returncode == 0
+    assert_pre_pr_clean(json.loads(result.stdout))
+
+
+def test_6j_legacy_verify_log_other_branch_still_fails(tmp_path: Path) -> None:
+    plan = _runtime_branch_repo(tmp_path)
+    _write_verify_log(tmp_path, branch="some-other-branch", use_legacy_path=True)
+
+    result = run_pg(plan, "--pre-pr", "--skip-llm", exempt=True)
+    assert result.returncode == 1
+    data = json.loads(result.stdout)
+    assert any("verify-log" in i["message"] for i in data["issues"]), data
+
+
+def test_6k_legacy_entries_merge_with_new_path_entries(tmp_path: Path) -> None:
+    plan = _runtime_branch_repo(tmp_path)
+    _write_verify_log(tmp_path, branch="some-other-branch")
+    _write_verify_log(tmp_path, branch=_current_branch(tmp_path), use_legacy_path=True)
+
+    result = run_pg(plan, "--pre-pr", "--skip-llm", exempt=True)
+    assert result.returncode == 0
+    assert_pre_pr_clean(json.loads(result.stdout))
 
 
 def test_6c_pre_pr_with_verify_log_for_a_different_branch_still_fails(
@@ -802,7 +870,7 @@ def test_6c_pre_pr_with_verify_log_for_a_different_branch_still_fails(
     plan.write_text("- [x] do thing\n\n**Files:** `a.py`\n")
     _write_verify_log(tmp_path, branch="some-other-branch")
 
-    result = run_pg(plan, "--pre-pr", "--skip-llm")
+    result = run_pg(plan, "--pre-pr", "--skip-llm", exempt=True)
     assert result.returncode == 1
     data = json.loads(result.stdout)
     assert any("verify-log" in i["message"] for i in data["issues"]), data
@@ -819,10 +887,10 @@ def test_6d_pre_pr_with_test_only_changes_skips_the_verify_log_check(
     plan = tmp_path / "plan.md"
     plan.write_text("- [x] add test\n\n**Files:** `a.test.js`\n")
 
-    result = run_pg(plan, "--pre-pr", "--skip-llm")
+    result = run_pg(plan, "--pre-pr", "--skip-llm", exempt=True)
     assert result.returncode == 0
     data = json.loads(result.stdout)
-    assert data["issues"] == [], data
+    assert_pre_pr_clean(data)
 
 
 def test_6e_pre_pr_with_docs_only_changes_skips_the_verify_log_check(
@@ -836,10 +904,10 @@ def test_6e_pre_pr_with_docs_only_changes_skips_the_verify_log_check(
     plan = tmp_path / "plan.md"
     plan.write_text("- [x] add notes\n\n**Files:** `notes.md`\n")
 
-    result = run_pg(plan, "--pre-pr", "--skip-llm")
+    result = run_pg(plan, "--pre-pr", "--skip-llm", exempt=True)
     assert result.returncode == 0
     data = json.loads(result.stdout)
-    assert data["issues"] == [], data
+    assert_pre_pr_clean(data)
 
 
 def test_865_1_pre_pr_with_matching_declared_scope_emits_no_warning(
@@ -856,7 +924,7 @@ def test_865_1_pre_pr_with_matching_declared_scope_emits_no_warning(
     plan.write_text("- [x] Slice 1: do thing\n\n**Files:** `a.py`\n")
     _write_verify_log(tmp_path, branch=_current_branch(tmp_path))
 
-    result = run_pg(plan, "--pre-pr", "--skip-llm")
+    result = run_pg(plan, "--pre-pr", "--skip-llm", exempt=True)
     assert result.returncode == 0
     data = json.loads(result.stdout)
     assert not any(
@@ -879,7 +947,7 @@ def test_865_2_pre_pr_with_out_of_scope_edit_emits_named_warning_not_a_gate_fail
     plan.write_text("- [x] Slice 1: do thing\n\n**Files:** `a.py`\n")
     _write_verify_log(tmp_path, branch=_current_branch(tmp_path))
 
-    result = run_pg(plan, "--pre-pr", "--skip-llm")
+    result = run_pg(plan, "--pre-pr", "--skip-llm", exempt=True)
     # Not a gate failure — exit 2 (warn) or better, never 1 (fail) for this
     # reason. (--skip-llm's existing check_scope may also warn; either way
     # returncode must never be 1 here.)
@@ -905,7 +973,7 @@ def test_865_3_pre_pr_with_no_slice_declaring_files_emits_no_warning(
     plan.write_text("- [x] Slice 1: do thing\n")
     _write_verify_log(tmp_path, branch=_current_branch(tmp_path))
 
-    result = run_pg(plan, "--pre-pr", "--skip-llm")
+    result = run_pg(plan, "--pre-pr", "--skip-llm", exempt=True)
     data = json.loads(result.stdout)
     assert not any(
         i.get("rule_id") == "declared-scope-warning" for i in data["issues"]
@@ -923,7 +991,7 @@ def test_865_4_glob_pattern_in_files_covers_matching_file(tmp_path: Path) -> Non
     plan.write_text("- [x] Slice 1: do thing\n\n**Files:** `*.py`\n")
     _write_verify_log(tmp_path, branch=_current_branch(tmp_path))
 
-    result = run_pg(plan, "--pre-pr", "--skip-llm")
+    result = run_pg(plan, "--pre-pr", "--skip-llm", exempt=True)
     data = json.loads(result.stdout)
     assert not any(
         i.get("rule_id") == "declared-scope-warning" for i in data["issues"]
@@ -945,3 +1013,374 @@ def test_6f_non_pre_pr_run_does_not_enforce_the_verify_log_check(
     assert result.returncode == 0
     data = json.loads(result.stdout)
     assert data["issues"] == [], data
+
+
+# ---------------------------------------------------------------------------
+# Acceptance examination (#2270) — the non-exempt path, with a real record
+# ---------------------------------------------------------------------------
+
+
+def _run_pg_unexempted(root: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(PG), "--plan", str(root / "plans/x.md"), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=root,
+        env=git_env(root.parent),
+    )
+
+
+def test_pre_pr_passes_with_a_current_met_record_on_a_branch_with_a_base(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for key, value in git_env(tmp_path).items():
+        monkeypatch.setenv(key, value)
+    repo = make_repo(tmp_path)
+    write_met_record(repo)
+
+    result = _run_pg_unexempted(repo, "--pre-pr", "--skip-llm")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(result.stdout)["issues"] == []
+
+
+def test_pre_pr_refuses_the_same_branch_without_a_record(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+
+    result = _run_pg_unexempted(repo, "--pre-pr", "--skip-llm")
+
+    assert result.returncode == 1
+    assert "Acceptance examination missing" in result.stdout
+
+
+# ---------------------------------------------------------------------------
+# #2275 Step 3.1 — pins for the git evidence rule moved to
+# scripts/lib/commit_evidence.py. The guardian keeps its own policy where the
+# feature record reports "unverifiable": whole-history matching with no base,
+# a warning on zero commits.
+# ---------------------------------------------------------------------------
+
+
+def _init_trunk_and_feature(cwd: Path) -> None:
+    """Repo with `main` holding one seed commit and HEAD on `feature`."""
+    _git(cwd, "init", "-q", "--initial-branch=main")
+    _git(cwd, "config", "user.email", "test@test.com")
+    _git(cwd, "config", "user.name", "Test")
+    (cwd / "seed.txt").write_text("seed\n")
+    _git(cwd, "add", "seed.txt")
+    _git(cwd, "commit", "-q", "-m", "chore: seed")
+    _git(cwd, "checkout", "-q", "-b", "feature")
+
+
+def _commit_file(cwd: Path, name: str, message: str) -> None:
+    target = cwd / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("work\n")
+    _git(cwd, "add", name)
+    _git(cwd, "commit", "-q", "-m", message)
+
+
+def test_3_1_pin_orphan_head_matches_against_whole_history(tmp_path: Path) -> None:
+    # No trunk ref: the only commit touching a.py is the root commit, which a
+    # branch-bounded range would never reach. Whole-history matching passes it.
+    _git(tmp_path, "init", "-q", "--initial-branch=dev")
+    _git(tmp_path, "config", "user.email", "test@test.com")
+    _git(tmp_path, "config", "user.name", "Test")
+    _commit_file(tmp_path, "a.py", "chore: root")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "chore: later")
+    plan = tmp_path / "plan.md"
+    plan.write_text("- [x] Slice 1: do thing\n\n**Files:** `a.py`\n")
+
+    result = run_pg(plan, "--skip-llm")
+    assert result.returncode == 0, result.stdout
+    assert json.loads(result.stdout)["issues"] == []
+
+
+def test_3_1_pin_orphan_head_subject_fallback_reaches_the_root_commit(
+    tmp_path: Path,
+) -> None:
+    _git(tmp_path, "init", "-q", "--initial-branch=dev")
+    _git(tmp_path, "config", "user.email", "test@test.com")
+    _git(tmp_path, "config", "user.name", "Test")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "feat: add the parser")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "chore: later")
+    plan = tmp_path / "plan.md"
+    plan.write_text("- [x] add the parser\n")
+
+    result = run_pg(plan, "--skip-llm")
+    assert result.returncode == 0, result.stdout
+    assert json.loads(result.stdout)["issues"] == []
+
+
+def test_3_1_pin_zero_commits_is_a_warning_not_an_error(tmp_path: Path) -> None:
+    _init_repo(tmp_path)  # no commit at all
+    plan = tmp_path / "plan.md"
+    plan.write_text("- [x] Slice 1: do thing\n\n**Files:** `a.py`\n")
+
+    result = run_pg(plan, "--skip-llm")
+    assert result.returncode == 2, result.stdout
+    issues = json.loads(result.stdout)["issues"]
+    assert [(i["severity"], i["message"]) for i in issues] == [
+        (
+            "warning",
+            "No commits found on this branch — cannot verify commit discipline.",
+        )
+    ]
+
+
+def test_3_1_pin_commit_older_than_the_branch_base_does_not_back_a_step(
+    tmp_path: Path,
+) -> None:
+    _init_trunk_and_feature(tmp_path)
+    _git(tmp_path, "checkout", "-q", "main")
+    _commit_file(tmp_path, "a.py", "feat: on main before the branch point")
+    _git(tmp_path, "checkout", "-q", "-b", "feature2")
+    _commit_file(tmp_path, "other.py", "feat: unrelated branch work")
+    plan = tmp_path / "plan.md"
+    plan.write_text("- [x] Slice 1: do thing\n\n**Files:** `a.py`\n")
+
+    result = run_pg(plan, "--skip-llm")
+    assert result.returncode == 1, result.stdout
+    errors = [
+        i for i in json.loads(result.stdout)["issues"] if i["severity"] == "error"
+    ]
+    assert len(errors) == 1
+    assert errors[0]["message"] == (
+        "Done step 'Slice 1: do thing' has no matching commit in git log. "
+        "Expected a commit on this branch that touched one of: a.py"
+    )
+
+
+def test_3_1_pin_heading_anchored_files_back_a_slice_item(tmp_path: Path) -> None:
+    _init_trunk_and_feature(tmp_path)
+    _commit_file(tmp_path, "docs/a.md", "feat: wording that never names the slice")
+    plan = tmp_path / "plan.md"
+    plan.write_text(
+        "### Slice 1: Parse\n\n**Files:** `docs/a.md`\n\n"
+        "## Build Progress\n\n- [x] Slice 1: Parse\n"
+    )
+
+    result = run_pg(plan, "--skip-llm")
+    assert result.returncode == 0, result.stdout
+    assert json.loads(result.stdout)["issues"] == []
+
+
+def test_3_1_pin_heading_anchored_files_name_the_declared_files_when_unbacked(
+    tmp_path: Path,
+) -> None:
+    _init_trunk_and_feature(tmp_path)
+    _commit_file(tmp_path, "docs/a.md", "feat: parse")
+    plan = tmp_path / "plan.md"
+    plan.write_text(
+        "### Slice 1: Parse\n\n**Files:** `docs/b.md`\n\n"
+        "## Build Progress\n\n- [x] Slice 1: Parse\n"
+    )
+
+    result = run_pg(plan, "--skip-llm")
+    assert result.returncode == 1, result.stdout
+    messages = [i["message"] for i in json.loads(result.stdout)["issues"]]
+    assert any(
+        "Done step 'Slice 1: Parse'" in m and "touched one of: docs/b.md" in m
+        for m in messages
+    ), messages
+
+
+def test_3_1_pin_check_scope_honours_a_declared_glob_and_directory(
+    tmp_path: Path,
+) -> None:
+    _init_trunk_and_feature(tmp_path)
+    _commit_file(tmp_path, "src/auth/login.py", "feat: do thing")
+    _commit_file(tmp_path, "docs/guide/intro.txt", "feat: do thing too")
+    plan = tmp_path / "plan.md"
+    plan.write_text(
+        "- [x] do thing\n- [x] do thing too\n\n"
+        "**Files:** `src/auth/*.py` and `docs/guide/`\n"
+    )
+
+    result = run_pg(plan, "--skip-llm")
+    assert result.returncode == 0, result.stdout
+    assert json.loads(result.stdout)["issues"] == []
+
+
+def test_3_1_pin_check_scope_still_flags_a_file_outside_a_declared_glob(
+    tmp_path: Path,
+) -> None:
+    _init_trunk_and_feature(tmp_path)
+    _commit_file(tmp_path, "src/auth/ok.py", "feat: do thing")
+    _commit_file(tmp_path, "src/other/x.py", "feat: stray edit")
+    plan = tmp_path / "plan.md"
+    plan.write_text("- [x] do thing\n\n**Files:** `src/auth/*.py`\n")
+
+    result = run_pg(plan, "--skip-llm")
+    assert result.returncode == 2, result.stdout
+    issues = json.loads(result.stdout)["issues"]
+    skipped = [i for i in issues if i.get("rule_id") == "llm-skipped"]
+    assert len(skipped) == 1, issues
+    assert "1 file(s) not declared in plan" in skipped[0]["message"]
+
+
+def test_3_1_pin_a_range_of_only_merge_commits_is_a_warning_not_an_error(
+    tmp_path: Path,
+) -> None:
+    # The base resolves (main moved on), but `--no-merges` leaves the range
+    # with no subject: the zero-commit warning, not a matching error.
+    _init_trunk_and_feature(tmp_path)
+    _git(tmp_path, "checkout", "-q", "main")
+    _commit_file(tmp_path, "a.py", "feat: lands on main")
+    _git(tmp_path, "checkout", "-q", "feature")
+    _git(tmp_path, "merge", "-q", "--no-ff", "-m", "Merge main", "main")
+    plan = tmp_path / "plan.md"
+    plan.write_text("- [x] Slice 1: do thing\n\n**Files:** `a.py`\n")
+
+    result = run_pg(plan, "--skip-llm")
+    assert result.returncode == 2, result.stdout
+    issues = json.loads(result.stdout)["issues"]
+    assert [(i["severity"], i["message"]) for i in issues] == [
+        (
+            "warning",
+            "No commits found on this branch — cannot verify commit discipline.",
+        )
+    ]
+
+
+def test_3_1_pin_a_branch_level_with_trunk_matches_against_whole_history(
+    tmp_path: Path,
+) -> None:
+    # Branch and trunk share HEAD, so no base diverges: whole history applies,
+    # and the declared file is in the seed commit.
+    _git(tmp_path, "init", "-q", "--initial-branch=main")
+    _git(tmp_path, "config", "user.email", "test@test.com")
+    _git(tmp_path, "config", "user.name", "Test")
+    _commit_file(tmp_path, "a.py", "chore: seed")
+    _git(tmp_path, "checkout", "-q", "-b", "feature")
+    plan = tmp_path / "plan.md"
+    plan.write_text("- [x] Slice 1: do thing\n\n**Files:** `a.py`\n")
+
+    result = run_pg(plan, "--skip-llm")
+    assert result.returncode == 0, result.stdout
+    assert json.loads(result.stdout)["issues"] == []
+
+
+def _init_orphan(cwd: Path) -> None:
+    _git(cwd, "init", "-q", "--initial-branch=dev")
+    _git(cwd, "config", "user.email", "test@test.com")
+    _git(cwd, "config", "user.name", "Test")
+    _commit_file(cwd, "other.py", "chore: root")
+    _git(cwd, "commit", "-q", "--allow-empty", "-m", "chore: later")
+
+
+def test_3_1_pin_orphan_head_with_a_declared_file_never_committed_fails(
+    tmp_path: Path,
+) -> None:
+    _init_orphan(tmp_path)
+    plan = tmp_path / "plan.md"
+    plan.write_text("- [x] Slice 1: do thing\n\n**Files:** `a.py`\n")
+
+    result = run_pg(plan, "--skip-llm")
+    assert result.returncode == 1, result.stdout
+    messages = [
+        i["message"]
+        for i in json.loads(result.stdout)["issues"]
+        if i["severity"] == "error"
+    ]
+    assert messages == [
+        (
+            "Done step 'Slice 1: do thing' has no matching commit in git log. "
+            "Expected a commit on this branch that touched one of: a.py"
+        )
+    ]
+
+
+def test_3_1_pin_orphan_head_with_a_subject_that_matches_nothing_fails(
+    tmp_path: Path,
+) -> None:
+    _init_orphan(tmp_path)
+    plan = tmp_path / "plan.md"
+    plan.write_text("- [x] add the parser\n")
+
+    result = run_pg(plan, "--skip-llm")
+    assert result.returncode == 1, result.stdout
+    messages = [
+        i["message"]
+        for i in json.loads(result.stdout)["issues"]
+        if i["severity"] == "error"
+    ]
+    assert messages == [
+        (
+            "Done step 'add the parser' has no matching commit in git log. "
+            "Expected a commit whose subject contains: 'add the parser'"
+        )
+    ]
+
+
+# ---------------------------------------------------------------------------
+# #2275 — the steps come from the feature record's Build Progress view
+# ---------------------------------------------------------------------------
+
+
+def _clean_repo_with_plan(tmp_path: Path, content: str) -> Path:
+    plan = tmp_path / "plan.md"
+    make_plan(plan, content)
+    _init_repo(tmp_path)
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "initial commit")
+    return plan
+
+
+def _messages(result: subprocess.CompletedProcess) -> list[str]:
+    return [i["message"] for i in json.loads(result.stdout)["issues"]]
+
+
+def test_2275_acceptance_criteria_mirror_is_not_read_as_steps(tmp_path: Path) -> None:
+    plan = _clean_repo_with_plan(
+        tmp_path,
+        "## Build Progress\n\n"
+        "### Acceptance Criteria\n"
+        "- [x] AC1 mirrored criterion\n\n"
+        "### Slices\n"
+        "- [ ] Slice 1: the real work\n",
+    )
+
+    result = run_pg(plan, "--skip-llm", "--pre-pr")
+
+    messages = _messages(result)
+    assert not any("mirrored criterion" in m for m in messages), messages
+    assert any("Slice 1: the real work" in m for m in messages), messages
+
+
+def test_2275_legacy_plan_without_build_progress_heading_is_read_whole(
+    tmp_path: Path,
+) -> None:
+    plan = _clean_repo_with_plan(
+        tmp_path,
+        "## Acceptance Criteria\n"
+        "- [ ] AC1 a criterion\n\n"
+        "- [ ] Step 1.1: first legacy step\n",
+    )
+
+    result = run_pg(plan, "--skip-llm", "--pre-pr")
+
+    messages = _messages(result)
+    assert any("AC1 a criterion" in m for m in messages), messages
+    assert any("first legacy step" in m for m in messages), messages
+
+
+def test_2275_build_progress_with_only_a_mirror_is_the_no_checkbox_error(
+    tmp_path: Path,
+) -> None:
+    plan = _clean_repo_with_plan(
+        tmp_path,
+        "## Build Progress\n\n### Acceptance Criteria\n- [ ] AC1 only the mirror\n",
+    )
+
+    result = run_pg(plan, "--skip-llm")
+
+    assert result.returncode == 1
+    issues = json.loads(result.stdout)["issues"]
+    assert [(i["severity"], i["message"], i["file"]) for i in issues] == [
+        (
+            "error",
+            "No checkbox steps found in plan file: plan.md",
+            str(plan.resolve()),
+        )
+    ]

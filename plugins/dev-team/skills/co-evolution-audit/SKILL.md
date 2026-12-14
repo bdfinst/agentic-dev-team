@@ -1,17 +1,10 @@
 ---
 name: co-evolution-audit
-description: >-
-  Flag production files that churn repeatedly while their paired test files do
-  not change — the "Red Queen" co-evolution gap. Uses git log --stat to compute
-  per-file change frequency over a configurable window, applies language-aware
-  pairing heuristics (Python, JS/TS, Go, Java, C#), and produces a ranked table
-  of stale-coverage pairs. Feeds test-health and test-improve as prioritization
-  input, not a standalone gate. Use when you want to find high-churn files whose
-  tests have gone stale, or before running /test-improve to identify the highest-
-  leverage targets first.
+description: "Flag production files that churn repeatedly while their paired test files do not change — the \"Red Queen\" co-evolution gap. Uses git log --stat to compute per-file change frequency over a configurable window."
 argument-hint: "[--since <date|N-days>] [--max-commits <N>] [--min-churn <N>] [--max-test-churn <N>]"
 user-invocable: true
 effort: low
+disable-model-invocation: true
 ---
 
 # Co-Evolution Audit

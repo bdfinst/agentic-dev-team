@@ -31,16 +31,16 @@ class TestBatchDispatch:
     def test_mutation_kill_dispatches_per_module_batch(self, phase_5):
         assert grep_multiline(r"once per module batch|per batch", phase_5)
 
-    def test_grouping_comes_from_the_ranking_artifact_not_a_re_derivation(self, phase_5):
+    def test_grouping_comes_from_the_ranking_artifact_not_a_re_derivation(
+        self, phase_5
+    ):
         """The module map already exists (Phase 2 computed it). Re-deriving
         one here would be a second, drift-prone source of truth."""
         assert grep(r"coverage-gap-ranking\.json", phase_5)
         assert grep_multiline(r"never by re-deriving a module map here", phase_5)
 
     def test_a_batch_is_a_contiguous_run_in_the_approved_order(self, phase_5):
-        assert grep_multiline(
-            r"maximal run of consecutive Stories", phase_5
-        )
+        assert grep_multiline(r"maximal run of consecutive Stories", phase_5)
 
     def test_batch_dispatch_keeps_max_rounds_3(self, phase_5):
         assert grep(r"--max-rounds 3", phase_5)
@@ -60,9 +60,7 @@ class TestGateSemanticsUnchanged:
         assert grep_multiline(r"\[c/r/w/q\].{0,80}applied to the batch", phase_5)
 
     def test_single_story_module_is_unchanged_behavior(self, phase_5):
-        assert grep_multiline(
-            r"single Story is a batch of one.{0,120}exactly", phase_5
-        )
+        assert grep_multiline(r"single Story is a batch of one.{0,120}exactly", phase_5)
 
     def test_go_advisory_still_applies_per_batch(self, phase_5):
         assert grep_multiline(r"advisory.{0,200}per batch", phase_5)

@@ -1,0 +1,61 @@
+{
+  "fixture": "lv-react-map-markers-react-callback-unmemoized-1",
+  "description": "Generated from lv-react-map-markers: callback passed to a memoized child is recreated on every render at MapMarkers.tsx line 100; a correct review reports react-callback-unmemoized-MapMarkers-line-100.",
+  "applicableAgents": [
+    "react-reactivity-review"
+  ],
+  "agents": {
+    "react-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "react-callback-unmemoized-MapMarkers-line-100",
+          "anyOf": [
+            "usecallback",
+            "memo",
+            "new function",
+            "every render",
+            "identity",
+            "re-render",
+            "defeat"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "MapMarkers.tsx",
+                "line": 100
+              },
+              {
+                "file": "MapMarkers.tsx",
+                "line": 103
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "react-callback-unmemoized:1",
+        "seed": "lv-react-map-markers",
+        "note": "Label follows from the mutation: callback passed to a memoized child is recreated on every render at MapMarkers.tsx line 100. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

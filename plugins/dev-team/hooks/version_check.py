@@ -2,14 +2,16 @@
 """Python port of hooks/version-check.sh (#609 / #572 Phase 3).
 
 Claude Code PostToolUse hook — checks once per day whether the plugin repo
-has upstream updates. If updates are available, prints a notice suggesting
+has upstream updates. If updates are available, delivers a notice suggesting
 `/upgrade`.
 
 Contract (docs/python-hook-contract.md):
-    Input : PostToolUse JSON on stdin (ignored)
-    Output: Update notice on stdout, or nothing if up-to-date
-    Cache : /tmp/adt-version-check-<date> — daily cache prevents repeated
-            checks; replays cached message if any
+    Input : PostToolUse JSON on stdin (`cwd` locates the once-per-day state)
+    Output: Update notice as hook JSON on stdout, shown to the model and the
+            developer once per UTC day, or nothing if up-to-date. A repeat run on
+            the same day writes nothing.
+    Cache : /tmp/adt-version-check-<UTC date> — daily cache prevents
+            repeated checks
     Exit  : Always 0 (advisory, never blocks)
 
 Stdlib-only. See docs/python-hook-contract.md.
@@ -17,11 +19,32 @@ Stdlib-only. See docs/python-hook-contract.md.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
+
+_LIB_DIR = Path(__file__).resolve().parent / "lib"
+if str(_LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(_LIB_DIR))
+
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
+from hook_output import advise, emit_advice  # type: ignore[import-not-found]
+from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 
 
 def _cache_dir() -> Path:
@@ -43,9 +66,9 @@ def _cache_dir() -> Path:
 
 
 def _today_cache_file() -> Path:
-    # Local wall-clock date for a daily cache filename, not a comparison —
-    # mirrors the ported .sh's `date +%Y-%m-%d`, which also uses local time.
-    today = datetime.now().strftime("%Y-%m-%d")  # noqa: DTZ005
+    # UTC, the same clock `advise(daily=True)` keys the notice on, so the cache
+    # file and the once-per-day suppression turn over at the same moment.
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     return _cache_dir() / f"adt-version-check-{today}"
 
 
@@ -108,37 +131,19 @@ def _commits_behind(plugin_dir: Path, branch: str) -> int:
 
 
 def main() -> int:
-    # Consume stdin (required by the hook protocol).
-    try:
-        sys.stdin.read()
-    except (OSError, ValueError):
-        pass
+    payload = read_stdin_json() or {}
 
     cache_file = _today_cache_file()
     if cache_file.is_file():
-        # Already checked today — replay cached message if any.
-        try:
-            cached = cache_file.read_text()
-        except OSError:
-            cached = ""
-        # Bash: `CACHED=$(cat "$CACHE_FILE")` strips trailing newlines the
-        # same way command substitution does. Then `[ -n "$CACHED" ] &&
-        # echo "$CACHED"` prints only when non-empty and re-adds one LF.
-        # Match both: rstrip newlines, print with a single trailing LF iff
-        # anything remains.
-        stripped = cached.rstrip("\n")
-        if stripped:
-            print(stripped)
+        # Already checked today.
         return 0
 
     plugin_dir = _plugin_dir()
 
     if not _is_git_repo(plugin_dir):
         # Not a git repo (vendored copy) — skip silently but cache.
-        try:
+        with contextlib.suppress(OSError):
             cache_file.touch()
-        except OSError:
-            pass
         return 0
 
     if not _fetch(plugin_dir):
@@ -152,22 +157,26 @@ def main() -> int:
     if behind > 0:
         msg = (
             f"📦 dev-team@bfinster: {behind} update(s) available. "
-            "Run /upgrade to update."
+            "Run /upgrade to update."  # human-facing: shown to the user
         )
-        try:
-            cache_file.write_text(msg + "\n")
-        except OSError:
-            pass
-        print(msg)
+        with contextlib.suppress(OSError):
+            cache_file.touch()
+        advise(
+            "PostToolUse",
+            [msg],
+            once_key="update",
+            notify_user=True,
+            daily=True,
+            payload=payload,
+        )
+        emit_advice()
     else:
         # Up to date — cache empty result so subsequent same-day fires skip.
-        try:
+        with contextlib.suppress(OSError):
             cache_file.touch()
-        except OSError:
-            pass
 
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(guarded(main, "version_check"))

@@ -76,7 +76,10 @@ def test_valid_choices_matches_the_option_ids():
 def test_question_headline_names_construct_and_file_count():
     q = ogate.build_question(
         "Acme.Tests",
-        [_finding("A.cs", "autofixture-auto-data"), _finding("B.cs", "autofixture-auto-data")],
+        [
+            _finding("A.cs", "autofixture-auto-data"),
+            _finding("B.cs", "autofixture-auto-data"),
+        ],
     )
     assert "2 test file" in q.headline
     assert "autofixture-auto-data" in q.headline
@@ -143,7 +146,11 @@ def test_the_detectors_own_dataclass_is_accepted_identically_to_a_dict():
     sys.path.insert(
         0,
         str(
-            _REPO_ROOT / "plugins" / "dev-team" / "skills" / "mutation-testing"
+            _REPO_ROOT
+            / "plugins"
+            / "dev-team"
+            / "skills"
+            / "mutation-testing"
             / "scripts"
         ),
     )
@@ -254,7 +261,9 @@ def test_absent_decision_reads_as_none(tmp_path):
 
 def test_decision_for_a_different_project_does_not_apply(tmp_path):
     q = ogate.build_question("Acme.Tests", [_finding("A.cs", "assert-skip")])
-    ogate.record_decision("Other.Tests", "degrade", cwd=tmp_path, fingerprint=q.fingerprint)
+    ogate.record_decision(
+        "Other.Tests", "degrade", cwd=tmp_path, fingerprint=q.fingerprint
+    )
     assert ogate.decision_for(q, cwd=tmp_path) is None
 
 
@@ -276,7 +285,9 @@ def test_recording_a_second_project_keeps_the_first(tmp_path):
     qa = ogate.build_question("A.Tests", [_finding("A.cs", "assert-skip")])
     qb = ogate.build_question("B.Tests", [_finding("B.cs", "assert-skip")])
     ogate.record_decision("A.Tests", "port", cwd=tmp_path, fingerprint=qa.fingerprint)
-    ogate.record_decision("B.Tests", "degrade", cwd=tmp_path, fingerprint=qb.fingerprint)
+    ogate.record_decision(
+        "B.Tests", "degrade", cwd=tmp_path, fingerprint=qb.fingerprint
+    )
     assert ogate.decision_for(qa, cwd=tmp_path)["choice"] == "port"
     assert ogate.decision_for(qb, cwd=tmp_path)["choice"] == "degrade"
 
@@ -424,8 +435,17 @@ def _cli(args: list[str], cwd) -> subprocess.CompletedProcess:
 
 def test_cli_record_and_check_round_trip(tmp_path):
     rec = _cli(
-        ["record", "--project", "Acme.Tests", "--choice", "exclude", "--file", "A.cs",
-         "--fingerprint", "deadbeefdeadbeef"],
+        [
+            "record",
+            "--project",
+            "Acme.Tests",
+            "--choice",
+            "exclude",
+            "--file",
+            "A.cs",
+            "--fingerprint",
+            "deadbeefdeadbeef",
+        ],
         tmp_path,
     )
     assert rec.returncode == 0, rec.stderr
@@ -444,8 +464,7 @@ def test_cli_check_without_a_decision_exits_nonzero(tmp_path):
 
 def test_cli_record_rejects_an_unknown_choice(tmp_path):
     rec = _cli(
-        ["record", "--project", "T", "--choice", "nonsense",
-         "--fingerprint", "abc"],
+        ["record", "--project", "T", "--choice", "nonsense", "--fingerprint", "abc"],
         tmp_path,
     )
     assert rec.returncode != 0

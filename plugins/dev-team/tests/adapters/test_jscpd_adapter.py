@@ -20,7 +20,11 @@ import pytest
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 ADAPTER = (
-    PLUGIN_ROOT / "skills" / "static-analysis-integration" / "adapters" / "jscpd-adapter.py"
+    PLUGIN_ROOT
+    / "skills"
+    / "static-analysis-integration"
+    / "adapters"
+    / "jscpd-adapter.py"
 )
 SCHEMA = PLUGIN_ROOT / "knowledge" / "schemas" / "unified-finding-v1.json"
 
@@ -30,12 +34,16 @@ FRAGMENT = "function alpha(a,b){\n  const x = a + b;\n  return x;\n}"
 def report(**overrides) -> str:
     duplicate = {
         "firstFile": {
-            "name": "src/one.js", "start": 1, "end": 7,
+            "name": "src/one.js",
+            "start": 1,
+            "end": 7,
             "startLoc": {"column": 14, "line": 1, "position": 14},
             "endLoc": {"column": 1, "line": 7, "position": 113},
         },
         "secondFile": {
-            "name": "src/two.js", "start": 12, "end": 18,
+            "name": "src/two.js",
+            "start": 12,
+            "end": 18,
             "startLoc": {"column": 13, "line": 12, "position": 13},
             "endLoc": {"column": 1, "line": 18, "position": 112},
         },
@@ -130,7 +138,9 @@ def test_a_clone_missing_its_anchor_name_is_skipped_not_fabricated():
 
 
 def test_a_nonnumeric_range_is_skipped_without_failing():
-    result = run_adapter(report(firstFile={"name": "src/one.js", "start": "x", "end": 7}))
+    result = run_adapter(
+        report(firstFile={"name": "src/one.js", "start": "x", "end": 7})
+    )
     assert result.returncode == 0
     assert findings_from(result) == []
 
@@ -148,8 +158,12 @@ def test_a_null_anchor_name_is_skipped_rather_than_anchored_at_the_empty_path():
 @pytest.mark.parametrize(
     "payload",
     [
-        '[]', '"a string"', 'null', '123',
-        '{"duplicates": null}', '{"duplicates": [{}]}',
+        "[]",
+        '"a string"',
+        "null",
+        "123",
+        '{"duplicates": null}',
+        '{"duplicates": [{}]}',
         # `duplicates` present but not a list: iterating a dict yields its
         # KEYS, so `dup.get(...)` hit AttributeError and crashed the lane —
         # the pipeline failure the graceful-degradation contract forbids.

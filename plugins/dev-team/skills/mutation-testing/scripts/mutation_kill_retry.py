@@ -121,6 +121,7 @@ def _anchorable(text: str) -> str:
     """
     return _CAMEL_SPLIT_RE.sub("_", text)
 
+
 # 3 consecutive gateway-class failures on the same model earn exactly one
 # same-model retry before a downgrade is considered (#1908).
 _GATEWAY_FAILURE_THRESHOLD = 3
@@ -243,7 +244,9 @@ class DowngradeEvent:
 def _format_downgrade_message(event: DowngradeEvent) -> str:
     source_file = " ".join(str(event.source_file).split())
     if event.exhausted:
-        model_label = event.from_model if event.from_model is not None else "unspecified"
+        model_label = (
+            event.from_model if event.from_model is not None else "unspecified"
+        )
         # #1952: branch on the reason the caller actually computed, not on
         # whether from_model happens to be a ladder name. `fable` is a VALID
         # --model / DEV_TEAM_MUTATION_FALLBACK_MODEL override that deliberately
@@ -379,7 +382,9 @@ def _retry_once_then_maybe_downgrade(
         return ctx.invoke(prompt, state.model)
     except RuntimeError as retry_exc:
         error_class = (
-            "gateway-class" if is_gateway_class_error(retry_exc) else "non-gateway-class"
+            "gateway-class"
+            if is_gateway_class_error(retry_exc)
+            else "non-gateway-class"
         )
         from_model = state.model
         to_model = (
@@ -500,7 +505,9 @@ def make_retrying_headless_call(
     :func:`mutation_kill_shared.resolve_fallback_model` reference.
     """
     state = _RetryState(model=initial_model)
-    ctx = _RetryCallContext(cwd=cwd, log=log, on_downgrade=on_downgrade, call_headless=call_headless)
+    ctx = _RetryCallContext(
+        cwd=cwd, log=log, on_downgrade=on_downgrade, call_headless=call_headless
+    )
 
     def call(prompt: str, source_file: str, round_num: int | None = None) -> str:
         while True:
@@ -550,9 +557,9 @@ def _format_downgrade_label(event: DowngradeEvent) -> str:
     )
 
 
-def make_downgrade_audit_hook() -> (
-    tuple[Callable[[DowngradeEvent], None], Callable[[], str | None]]
-):
+def make_downgrade_audit_hook() -> tuple[
+    Callable[[DowngradeEvent], None], Callable[[], str | None]
+]:
     """Return an ``(on_downgrade, get_label_override)`` pair that carries a
     downgrade event into the commit-message audit trail (#1908 Step 3.2b).
 

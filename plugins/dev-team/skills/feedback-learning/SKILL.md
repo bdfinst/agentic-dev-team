@@ -1,6 +1,6 @@
 ---
 name: feedback-learning
-description: Capture amend/learn/remember/forget keywords from the user and update agent or skill configurations. Invoke immediately when the user issues any of these trigger words — parse the change, preview a diff, apply it, and log it to the audit trail.
+description: "Capture amend/learn/remember/forget keywords from the user and update agent or skill configurations. Use when the user says amend, learn, remember, or forget."
 role: orchestrator
 user-invocable: true
 ---

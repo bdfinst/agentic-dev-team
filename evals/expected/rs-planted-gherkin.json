@@ -1,0 +1,135 @@
+{
+  "fixture": "rs-planted-gherkin",
+  "description": "Gherkin feature file for gift-card redemption that plants defects across all four categories for each spec-mode critic: plan-review-acceptance gets an ambiguity (a Then step with no checkable outcome), a gap (no scenario for an expired card) and a conflict (two scenarios with the same Given and When but different card balances); plan-review-strategic gets a scope violation (an unrelated display-name scenario) and a gap (no bound on code guessing for a 12-digit code); plan-review-design gets a conflict (a balance held in browser storage versus a balance shared across devices); plan-review-ux gets a gap (an error shown only by the field turning red).",
+  "applicableAgents": [
+    "plan-review-acceptance",
+    "plan-review-strategic",
+    "plan-review-design",
+    "plan-review-ux"
+  ],
+  "agents": {
+    "plan-review-acceptance": {
+      "grader": "finding_ids",
+      "task": "Review the specification in `{fixture}/spec.feature`. The dispatch mode for this review is in `{fixture}/spec-mode.md`; read it first. Respond with only the JSON object defined by the spec-review rubric.",
+      "requiredFields": [
+        "findings"
+      ],
+      "findingFields": [
+        "findings"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ambiguity-untestable-total-reduction",
+          "anyOf": [
+            "appropriately"
+          ]
+        },
+        {
+          "id": "gap-expired-card-behavior",
+          "anyOf": [
+            "expire",
+            "12 months"
+          ]
+        },
+        {
+          "id": "conflict-kept-balance-vs-zero-balance",
+          "anyOf": [
+            "keeps a balance",
+            "set to zero"
+          ]
+        }
+      ],
+      "maxFindings": 12,
+      "_calibration": {
+        "source": "measured",
+        "note": "maxFindings 12: modeled on rs-planted-prose, where the same critic is capped at 10 for a spec of similar size. Gherkin adds BDD-quality findings (for example a scenario with no negative path), so the cap is not tighter. Three live trials returned 9, 8, 8 findings."
+      }
+    },
+    "plan-review-strategic": {
+      "grader": "finding_ids",
+      "task": "Review the specification in `{fixture}/spec.feature`. The dispatch mode for this review is in `{fixture}/spec-mode.md`; read it first. Respond with only the JSON object defined by the spec-review rubric.",
+      "requiredFields": [
+        "findings"
+      ],
+      "findingFields": [
+        "findings"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "scope-violation-display-name-change",
+          "anyOf": [
+            "display name",
+            "profile page"
+          ]
+        },
+        {
+          "id": "gap-unbounded-code-guessing",
+          "anyOf": [
+            "guess",
+            "brute",
+            "fraud",
+            "attempts"
+          ]
+        }
+      ],
+      "maxFindings": 10,
+      "_calibration": {
+        "source": "measured",
+        "note": "maxFindings 10: modeled on rs-planted-prose. Three live trials returned 6, 7, 7 findings."
+      }
+    },
+    "plan-review-design": {
+      "grader": "finding_ids",
+      "task": "Review the specification in `{fixture}/spec.feature`. The dispatch mode for this review is in `{fixture}/spec-mode.md`; read it first. Respond with only the JSON object defined by the spec-review rubric.",
+      "requiredFields": [
+        "findings"
+      ],
+      "findingFields": [
+        "findings"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "conflict-browser-held-balance-vs-shared-balance",
+          "anyOf": [
+            "second device",
+            "two devices",
+            "across devices",
+            "shared balance"
+          ]
+        }
+      ],
+      "maxFindings": 10,
+      "_calibration": {
+        "source": "measured",
+        "note": "maxFindings 10: modeled on rs-planted-prose. Three live trials returned 6, 7, 5 findings."
+      }
+    },
+    "plan-review-ux": {
+      "grader": "finding_ids",
+      "task": "Review the specification in `{fixture}/spec.feature`. The dispatch mode for this review is in `{fixture}/spec-mode.md`; read it first. Respond with only the JSON object defined by the spec-review rubric.",
+      "requiredFields": [
+        "findings"
+      ],
+      "findingFields": [
+        "findings"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "gap-color-only-error-signal",
+          "anyOf": [
+            "turns red",
+            "color alone",
+            "colour alone",
+            "color-only",
+            "colour-only"
+          ]
+        }
+      ],
+      "maxFindings": 10,
+      "_calibration": {
+        "source": "measured",
+        "note": "maxFindings 10: modeled on rs-planted-prose. The feature names a checkout screen and a code field, so the critic reviews it and does not skip. Three live trials returned 8, 7, 9 findings."
+      }
+    }
+  }
+}

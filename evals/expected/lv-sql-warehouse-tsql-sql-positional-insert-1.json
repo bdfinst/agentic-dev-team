@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-sql-warehouse-tsql-sql-positional-insert-1",
+  "description": "Generated from lv-sql-warehouse-tsql: INSERT without a column list, so values map to columns by position at stock.sql line 61; a correct review reports sql-positional-insert-stock-line-61.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sql-positional-insert-stock-line-61",
+          "anyOf": [
+            "column list",
+            "positional",
+            "by position",
+            "column order",
+            "column count",
+            "name the columns",
+            "sql.schema.positional-insert"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "stock.sql",
+                "line": 61
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-positional-insert:1",
+        "seed": "lv-sql-warehouse-tsql",
+        "note": "Label follows from the mutation: INSERT without a column list, so values map to columns by position at stock.sql line 61. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/sql-review.md § Detect."
+      }
+    }
+  }
+}

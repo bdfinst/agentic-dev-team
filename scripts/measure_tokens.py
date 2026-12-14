@@ -87,7 +87,9 @@ def _heuristic_note(suffix: str) -> str:
     place so ``detect_tokenizer`` and ``run_verify`` can't drift apart on the
     "byte-count heuristic (UTF-8 bytes / N) — ..." wording; each supplies
     only its own differing tail."""
-    return f"byte-count heuristic (UTF-8 bytes / {HEURISTIC_BYTES_PER_TOKEN}) — {suffix}"
+    return (
+        f"byte-count heuristic (UTF-8 bytes / {HEURISTIC_BYTES_PER_TOKEN}) — {suffix}"
+    )
 
 
 def detect_tokenizer() -> tuple[TokenizerName, str]:
@@ -101,7 +103,9 @@ def detect_tokenizer() -> tuple[TokenizerName, str]:
     except ImportError:
         return (
             "heuristic",
-            _heuristic_note("APPROXIMATE. Install tiktoken for better accuracy: pip install tiktoken"),
+            _heuristic_note(
+                "APPROXIMATE. Install tiktoken for better accuracy: pip install tiktoken"
+            ),
         )
     return "tiktoken", "tiktoken cl100k_base (approximation of Claude tokenizer)"
 
@@ -301,7 +305,9 @@ def parse_registry_rows(section_text: str) -> tuple[list[tuple[str, str, int]], 
     section error so a degraded row never vanishes from the report with no
     trace.
     """
-    table_lines = [line for line in section_text.splitlines() if line.strip().startswith("|")]
+    table_lines = [
+        line for line in section_text.splitlines() if line.strip().startswith("|")
+    ]
     data_lines = table_lines[2:]  # skip header row + separator row
 
     rows: list[tuple[str, str, int]] = []
@@ -344,7 +350,9 @@ TokenizerName = Literal["tiktoken", "heuristic"]
 # bare `str`) makes this the single canonical definition of the valid set,
 # instead of re-typing the same four-going-on-five string literals at each
 # assignment site and in compute_verify_exit_code's membership check.
-VerifyStatus = Literal["ok", "deviated", "exempt", "missing_file", "unsupported_glob", "escapes_base"]
+VerifyStatus = Literal[
+    "ok", "deviated", "exempt", "missing_file", "unsupported_glob", "escapes_base"
+]
 
 
 @dataclass
@@ -379,18 +387,24 @@ def _build_verify_row(
         # pass (a known, documented limitation, not a defect). Reported
         # visibly as "unsupported_glob" rather than silently dropped, and
         # excluded from the --verify exit code by compute_verify_exit_code.
-        return VerifyRow(section, name, file_path, declared_n, None, None, "unsupported_glob")
+        return VerifyRow(
+            section, name, file_path, declared_n, None, None, "unsupported_glob"
+        )
 
     resolved = (base_dir / file_path).resolve()
     if not resolved.is_relative_to(base_dir.resolve()):
         # A registry row whose File cell contains ".." or an absolute path
         # could otherwise resolve outside base_dir — reject before ever
         # probing the filesystem at that path.
-        return VerifyRow(section, name, file_path, declared_n, None, None, "escapes_base")
+        return VerifyRow(
+            section, name, file_path, declared_n, None, None, "escapes_base"
+        )
 
     target = base_dir / file_path
     if not target.is_file():
-        return VerifyRow(section, name, file_path, declared_n, None, None, "missing_file")
+        return VerifyRow(
+            section, name, file_path, declared_n, None, None, "missing_file"
+        )
 
     measured_n = count_tokens(target, tokenizer)
     # Normalized against measured_n, not declared_n: the module treats the
@@ -412,7 +426,9 @@ def _build_verify_row(
     else:
         status = "ok"
 
-    return VerifyRow(section, name, file_path, declared_n, measured_n, deviation_pct, status, reason)
+    return VerifyRow(
+        section, name, file_path, declared_n, measured_n, deviation_pct, status, reason
+    )
 
 
 def verify_registry(
@@ -449,7 +465,9 @@ def verify_registry(
 
         section_rows, skipped_unparseable = parse_registry_rows(block)
         if not section_rows:
-            section_errors.append(f"'## {section}' found but zero rows parsed — check table format")
+            section_errors.append(
+                f"'## {section}' found but zero rows parsed — check table format"
+            )
             continue
         if skipped_unparseable:
             section_errors.append(
@@ -457,7 +475,17 @@ def verify_registry(
             )
 
         for name, file_path, declared_n in section_rows:
-            rows.append(_build_verify_row(section, name, file_path, declared_n, base_dir, tokenizer, exceptions))
+            rows.append(
+                _build_verify_row(
+                    section,
+                    name,
+                    file_path,
+                    declared_n,
+                    base_dir,
+                    tokenizer,
+                    exceptions,
+                )
+            )
 
     return rows, section_errors
 
@@ -536,9 +564,13 @@ def run_verify(repo_root: Path) -> int:
     registry_path = base_dir / "knowledge" / "agent-registry.md"
 
     tokenizer: TokenizerName = "heuristic"
-    tokenizer_note = _heuristic_note("forced for --verify regardless of environment (see run_verify docstring)")
+    tokenizer_note = _heuristic_note(
+        "forced for --verify regardless of environment (see run_verify docstring)"
+    )
 
-    rows, section_errors = verify_registry(base_dir, registry_path, tokenizer, VERIFY_EXCEPTIONS)
+    rows, section_errors = verify_registry(
+        base_dir, registry_path, tokenizer, VERIFY_EXCEPTIONS
+    )
     print_verify_report(registry_path, tokenizer_note, rows, section_errors)
     return compute_verify_exit_code(rows, section_errors)
 

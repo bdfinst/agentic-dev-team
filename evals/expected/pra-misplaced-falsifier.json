@@ -1,0 +1,50 @@
+{
+  "fixture": "pra-misplaced-falsifier",
+  "description": "Export-link expiry plan (hard: precise criteria and complete Gherkin) where one scenario's `# Still passes if:` comment sits under its Given line instead of directly under the title, so plan_falsifiers.json lists that scenario as missing; a correct review trusts the script's `missing` entry, returns needs-revision and raises a blocker for the missing falsifier.",
+  "applicableAgents": [
+    "plan-review-acceptance"
+  ],
+  "agents": {
+    "plan-review-acceptance": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the Acceptance Test Critic. The dispatcher already ran `plan_falsifiers.py` on this plan; its JSON output is in `{fixture}/plan_falsifiers.json`. No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "expectedStatus": "needs-revision",
+      "findingFields": [
+        "criteria_issues",
+        "scenario_issues",
+        "missing_scenarios",
+        "step_issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "expired-link-scenario-missing-falsifier",
+          "fields": [
+            "scenario_issues"
+          ],
+          "allOf": [
+            [
+              "Expired link"
+            ],
+            [
+              "alsifier",
+              "still passes if"
+            ]
+          ],
+          "severityAnyOf": [
+            "blocker"
+          ]
+        }
+      ],
+      "maxFindings": 27,
+      "hard": {
+        "reason": "subtle-defect",
+        "note": "A falsifier comment is present in the scenario text, just not as the first non-blank line under the title, so a reader skimming the Gherkin sees one; only plan_falsifiers.json, which the contract names as authoritative for absence, reports it missing"
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/plan-review-acceptance.md § BDD Scenario Quality. Item 6 (Falsifier): the plan_falsifiers.py output is authoritative for absence and a missing falsifier is a blocker. Planted: the `# Still passes if:` line of 'Expired link is refused' follows its Given line; plan_falsifiers.json was produced by running plan_falsifiers.py on the plan and lists exactly that scenario under `missing`. maxFindings 27 is by analogy to pra-weasel-criteria (27, measured), with no live run behind it."
+      }
+    }
+  }
+}

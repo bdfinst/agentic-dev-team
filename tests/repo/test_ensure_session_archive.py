@@ -58,12 +58,7 @@ def _scaffold_repo(root: Path, *, in_repo: bool = True) -> None:
         # that real dependency too, not just the script itself.
         session_log_dir = scripts_dir / "lib" / "session_log"
         shutil.copytree(
-            REPO_ROOT
-            / "plugins"
-            / "dev-team"
-            / "scripts"
-            / "lib"
-            / "session_log",
+            REPO_ROOT / "plugins" / "dev-team" / "scripts" / "lib" / "session_log",
             session_log_dir,
             ignore=shutil.ignore_patterns("__pycache__"),
         )
@@ -214,6 +209,8 @@ def test_hook_is_registered_in_settings_json() -> None:
     practice -- it never runs. Pin the registration alongside its siblings."""
     settings = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text())
     commands = [
-        h["command"] for h in settings["hooks"]["SessionStart"][0]["hooks"]
+        h["command"]
+        for group in settings["hooks"]["SessionStart"]
+        for h in group["hooks"]
     ]
     assert any("ensure_session_archive.py" in c for c in commands)

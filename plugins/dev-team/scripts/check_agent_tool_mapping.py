@@ -61,7 +61,7 @@ from review_agent_registry import default_agents_dir
 
 # Tiers ---------------------------------------------------------------------
 NARROW = list(BASE_MCP_TOOLS)
-RATIONALE = BASE_MCP_TOOLS + [GET_WHY]
+RATIONALE = [*BASE_MCP_TOOLS, GET_WHY]
 _GRAPHIFY_BASH = "Bash(graphify *)"
 
 # The canonical non-review mapping. Each agent → the tool names its tier requires
@@ -70,7 +70,7 @@ TIER_CONFIG = {
     "software-engineer": NARROW,
     "mutation-kill": NARROW,
     "qa-engineer": NARROW,
-    "data-flow-tracer": NARROW + [_GRAPHIFY_BASH],
+    "data-flow-tracer": [*NARROW, _GRAPHIFY_BASH],
     "adr-author": RATIONALE,
     "architect": RATIONALE,
     "security-engineer": RATIONALE,
@@ -118,11 +118,16 @@ def swept_agents(agents_dir: Path) -> list[str]:
 
 
 def _targets(agents_dir: Path) -> dict[str, tuple[Path, list[str]]]:
-    return {name: (agents_dir / f"{name}.md", required) for name, required in TIER_CONFIG.items()}
+    return {
+        name: (agents_dir / f"{name}.md", required)
+        for name, required in TIER_CONFIG.items()
+    }
 
 
 def _unclassified(covered: list[str]) -> list[str]:
-    return sorted(name for name in covered if name not in TIER_CONFIG and name not in EXCLUSIONS)
+    return sorted(
+        name for name in covered if name not in TIER_CONFIG and name not in EXCLUSIONS
+    )
 
 
 def evaluate(agents_dir: Path) -> dict:
@@ -150,7 +155,9 @@ def apply_fixes(agents_dir: Path) -> dict[str, list[str]]:
     Unclassified agents are not auto-fixed (they need a human classification
     decision) — the caller reports them and exits non-zero.
     """
-    _offenders, fixed, _unfixable = run_grants_check(_targets(agents_dir), apply_fix=True)
+    _offenders, fixed, _unfixable = run_grants_check(
+        _targets(agents_dir), apply_fix=True
+    )
     return fixed
 
 
@@ -168,7 +175,9 @@ def main(argv=None) -> int:
 
     swept = swept_agents(agents_dir)
     covered = sorted(set(TIER_CONFIG) | set(swept))
-    offenders, fixed, unfixable = run_grants_check(_targets(agents_dir), apply_fix=args.fix)
+    offenders, fixed, unfixable = run_grants_check(
+        _targets(agents_dir), apply_fix=args.fix
+    )
     unclassified = _unclassified(covered)
     rc = 1 if (offenders or unclassified) else 0
 
@@ -198,10 +207,14 @@ def main(argv=None) -> int:
         print("FAIL: non-review agents missing their tier's code-intelligence tools:")
         for name, missing in offenders.items():
             print(f"  - {name}: missing {', '.join(missing)}")
-        print("\nRun: python3 plugins/dev-team/scripts/check_agent_tool_mapping.py --fix")
+        print(
+            "\nRun: python3 plugins/dev-team/scripts/check_agent_tool_mapping.py --fix"
+        )
     if unclassified:
-        print("FAIL: team agents in neither the mapping nor the exclusion list "
-              "(classify each into TIER_CONFIG or EXCLUSIONS):")
+        print(
+            "FAIL: team agents in neither the mapping nor the exclusion list "
+            "(classify each into TIER_CONFIG or EXCLUSIONS):"
+        )
         for name in unclassified:
             print(f"  - {name}")
     if rc == 0:

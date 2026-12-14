@@ -290,7 +290,9 @@ def test_runner_ephemeral_worktree_torn_down(case: Path, tmp_path: Path) -> None
 
     def _count() -> int:
         try:
-            return sum(1 for p in scratch_tmpdir.iterdir() if p.name.startswith("int-demo-"))
+            return sum(
+                1 for p in scratch_tmpdir.iterdir() if p.name.startswith("int-demo-")
+            )
         except FileNotFoundError:
             return 0
 

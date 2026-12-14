@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-sec-webhook-receiver-sec-rename-local",
+  "description": "Generated from lv-sec-webhook-receiver: local `rule` of matches_rule renamed to `wanted`; a correct review reports nothing.",
+  "applicableAgents": [
+    "security-review"
+  ],
+  "agents": {
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sec-rename-local",
+        "seed": "lv-sec-webhook-receiver",
+        "note": "Label follows from the mutation: local `rule` of matches_rule renamed to `wanted`. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

@@ -125,14 +125,20 @@ def test_edit_between_only_some_repeats_still_blocks_once_they_go_unbroken(
     assert b"[BLOCK]" in r3.stdout
 
 
-def test_threshold_zero_suppresses_block_but_still_warns(tmp_path: Path) -> None:
-    """AC3: DEV_TEAM_VERIFY_THRESHOLD=0 continues to suppress the block —
-    the advisory-only legacy behavior (warn on every run) is unchanged."""
+def _warn_decisions(tmp: Path) -> list[str]:
+    ledger = tmp / ".claude" / "metrics" / "boundary-events.jsonl"
+    if not ledger.is_file():
+        return []
+    rows = (json.loads(line) for line in ledger.read_text().splitlines())
+    return [row["decision"] for row in rows if row["hook"] == "verify_guard"]
+
+
+def test_threshold_zero_suppresses_the_block_and_says_nothing(tmp_path: Path) -> None:
+    """DEV_TEAM_VERIFY_THRESHOLD=0 opts out: no block, no text, one warn event."""
     payload = {"session_id": "s0", "tool_input": {"command": "pytest"}}
     r = _run(payload, tmp=tmp_path, threshold="0")
-    assert r.returncode == 0
-    assert b"consecutive times" in r.stdout
-    assert b"[BLOCK]" not in r.stdout
+    assert (r.returncode, r.stdout, r.stderr) == (0, b"", b"")
+    assert _warn_decisions(tmp_path) == ["warn"]
 
 
 def test_different_command_resets_counter(tmp_path: Path) -> None:
@@ -162,12 +168,12 @@ def test_threshold_override(tmp_path: Path) -> None:
     assert b"1 consecutive" in r.stdout
 
 
-def test_threshold_zero_always_warns(tmp_path: Path) -> None:
-    """Bash's `-ge 0` fires the warning on every run when THRESHOLD=0 — the
-    docstring is misleading but that IS the .sh behavior. Port matches."""
+def test_threshold_zero_records_a_warn_event_on_every_run(tmp_path: Path) -> None:
     payload = {"session_id": "s", "tool_input": {"command": "pytest"}}
+    _run(payload, tmp=tmp_path, threshold="0")
     r = _run(payload, tmp=tmp_path, threshold="0")
-    assert b"consecutive times" in r.stdout
+    assert r.stdout == b""
+    assert _warn_decisions(tmp_path) == ["warn", "warn"]
 
 
 def test_missing_command_silent(tmp_path: Path) -> None:

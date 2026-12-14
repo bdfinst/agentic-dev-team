@@ -1,0 +1,61 @@
+{
+  "fixture": "lv-nm-pet-boarding-opposite-name-1",
+  "description": "Generated from lv-nm-pet-boarding: `is_expired` in check_vaccination is renamed `is_current`, the opposite of what it holds; a correct review reports opposite-name-pet_boarding-line-42.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "opposite-name-pet_boarding-line-42",
+          "anyOf": [
+            "misleading",
+            "opposite",
+            "contradict"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "is_current",
+              "is_expired",
+              "check_vaccination"
+            ],
+            "places": [
+              {
+                "file": "pet_boarding.py",
+                "line": 42
+              },
+              {
+                "file": "pet_boarding.py",
+                "line": 43
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "opposite-name:1",
+        "seed": "lv-nm-pet-boarding",
+        "note": "Label follows from the mutation: `is_expired` in check_vaccination is renamed `is_current`, the opposite of what it holds. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Severity Anchors (name signals the opposite of the value)."
+      }
+    }
+  }
+}

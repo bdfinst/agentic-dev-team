@@ -1,0 +1,37 @@
+$ /contract-testing "<tmp>" --component "orders" --yes
+[1 component] detected: orders; matched --component orders
+[4 artifact] openapi.json parses; reused unchanged; examples in any artifact: True
+[spec lint] 16 findings in 6 rules
+response-schemas-closed (3)
+  #/components/schemas/Customer
+  #/components/schemas/Order
+  #/components/schemas/Order/properties/shipping
+  Fix: set additionalProperties: false on this schema.
+required-fields-listed (2)
+  #/components/schemas/NewCustomer
+  #/components/schemas/Order/properties/shipping
+  Fix: add a required list that names each field that is always present.
+optional-fields-state-nullable (4)
+  #/components/schemas/Customer/properties/email
+  #/components/schemas/Customer/properties/phone
+  #/components/schemas/NewOrder/properties/coupon
+  #/components/schemas/Order/properties/note
+  Fix: add nullable: true or nullable: false to <name>.
+operations-list-error-responses (2)
+  #/paths/~1customers~1{id}/get/responses
+  #/paths/~1orders~1{id}/get/responses
+  Fix: add a 4xx or default response with a body schema.
+operation-bodies-have-examples (3)
+  #/paths/~1customers/post/requestBody/content/application~1json
+  #/paths/~1orders/post/requestBody/content/application~1json
+  #/paths/~1orders/post/responses/201/content/application~1json
+  Fix: add an examples entry with a value to this media type.
+request-schemas-stay-open (2)
+  #/components/schemas/NewCustomer
+  #/components/schemas/NewOrder
+  Fix: remove additionalProperties: false from this schema.
+  Fix: add a non-empty reason string to x-contract-testing-reject-unknown-fields.
+The skill wrote no test. The spec breaks 6 rules.
+Next: /contract-testing "<tmp>" --component "orders"
+  git status --porcelain: (clean)
+contract-testing-result: blocked

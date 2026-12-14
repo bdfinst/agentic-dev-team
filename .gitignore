@@ -20,6 +20,9 @@ _mkdocs_src/
 .claude/memory/test-improve/
 .claude/memory/archive/
 .claude/memory/recon-*
+# Acceptance examination records (#2270), their .lock sidecars and atomic_write temp files — SubagentStop-written, per-branch, never committed.
+.claude/memory/acceptance-examination-*.json*
+.claude/memory/.acceptance-examination-*.tmp
 # /repo-review's own per-run drift state (#1735) — regeneratable, and
 # un-ignored would make it committable, which combined with an unvalidated
 # read would be a hostile-PR delivery vector (see repo-review/SKILL.md § 2).
@@ -85,12 +88,6 @@ _mkdocs_src/
 # it does not reintroduce commit-time gating (pre_commit_review.py stays a
 # documented no-op per #1886).
 !**/metrics/gate-bypass-audit.jsonl
-# verify-log.jsonl is deliberately exempt from the .claude/-nested migration
-# (AC3) and stays permanently at the bare top-level metrics/verify-log.jsonl —
-# already denied by the **/metrics/* catch-all above; this explicit line
-# guards against that catch-all being narrowed or removed later under the
-# mistaken assumption that all metrics/ content has fully relocated.
-metrics/verify-log.jsonl
 
 # Effort-band model routing (per-user, never checked in)
 # - ladder: optional ordered model list (.claude/model-ladder.json), hand-written by users behind restricted endpoints
@@ -225,6 +222,8 @@ plans/
 .claude/plans/
 # …but keep parity-fixture reports (see #574 / #572).
 !plugins/dev-team/tests/hooks/parity/fixtures/**/reports/
+# …and the checked-in plan fixtures for the examination parser tests (#2270).
+!plugins/dev-team/tests/hooks/fixtures/plans/
 
 # Scratch files
 xx
@@ -261,3 +260,16 @@ docs/experiments/data/refactor-granularity-test-after-*.jsonl
 # dev-team hygiene — machine-specific MCP config (absolute-path pollution — issues #1376, #1416)
 .mcp.json
 memory/
+
+# Personal scratchpad for exploratory notes and drafts — never committed.
+/scratchpad/
+
+# mutmut 3 working copy
+mutants/
+.mutants-saved-*/
+.mutmut.lock/
+
+# lens-validation spend estimates (--estimate-only); approvals under approvals/ are committed
+evals/lens-validation/estimates/
+# Impact-selection map (scripts/impact_tests.py build); machine-local, regenerable.
+.cache/

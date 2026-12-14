@@ -102,6 +102,7 @@ class Report(dict):
 # package.json helpers
 # ---------------------------------------------------------------------------
 
+
 def _load_package_json(root: Path) -> dict | None:
     path = root / "package.json"
     if not path.is_file():
@@ -114,7 +115,12 @@ def _load_package_json(root: Path) -> dict | None:
 
 def _all_deps(pkg: dict) -> dict:
     deps: dict = {}
-    for key in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
+    for key in (
+        "dependencies",
+        "devDependencies",
+        "peerDependencies",
+        "optionalDependencies",
+    ):
         section = pkg.get(key)
         if isinstance(section, dict):
             deps.update(section)
@@ -152,7 +158,10 @@ def detect_runner(root: Path, pkg: dict | None) -> str | None:
 # Config source resolution
 # ---------------------------------------------------------------------------
 
-def resolve_config_source(root: Path, runner: str, pkg: dict | None) -> tuple[str | None, str]:
+
+def resolve_config_source(
+    root: Path, runner: str, pkg: dict | None
+) -> tuple[str | None, str]:
     """Return (config_source, config_kind).
 
     config_source is a repo-relative filename, the sentinel "package.json#jest",
@@ -188,11 +197,16 @@ def detect_vitest_provider(pkg: dict | None) -> str | None:
 # Reporter / scope detection
 # ---------------------------------------------------------------------------
 
+
 def _reporters_from_obj(config: dict, runner: str) -> list | None:
     if runner == "jest":
         reporters = config.get("coverageReporters")
         return reporters if isinstance(reporters, list) else None
-    coverage = (config.get("test") or {}).get("coverage") if isinstance(config.get("test"), dict) else None
+    coverage = (
+        (config.get("test") or {}).get("coverage")
+        if isinstance(config.get("test"), dict)
+        else None
+    )
     if isinstance(coverage, dict):
         reporter = coverage.get("reporter")
         return reporter if isinstance(reporter, list) else None
@@ -201,7 +215,9 @@ def _reporters_from_obj(config: dict, runner: str) -> list | None:
 
 def _scope_from_obj(config: dict, runner: str) -> bool:
     if runner == "jest":
-        return isinstance(config.get("collectCoverageFrom"), list) and bool(config["collectCoverageFrom"])
+        return isinstance(config.get("collectCoverageFrom"), list) and bool(
+            config["collectCoverageFrom"]
+        )
     test = config.get("test")
     coverage = test.get("coverage") if isinstance(test, dict) else None
     return isinstance(coverage, dict) and bool(coverage.get("include"))
@@ -214,7 +230,9 @@ _SCOPE_VITEST = re.compile(r"include\s*:")
 
 
 def _has_json_summary_text(text: str) -> bool:
-    return bool(re.search(r"['\"]json-summary['\"]", text)) and bool(_REPORTER_KEY.search(text))
+    return bool(re.search(r"['\"]json-summary['\"]", text)) and bool(
+        _REPORTER_KEY.search(text)
+    )
 
 
 def _has_scope_text(text: str, runner: str) -> bool:
@@ -253,6 +271,7 @@ def assess_source(
 # Patch (JSON configs only)
 # ---------------------------------------------------------------------------
 
+
 def _add_reporter_to_config(config: dict, runner: str) -> bool:
     """Add json-summary to the config dict in place. Return True if changed."""
     if runner == "jest":
@@ -262,7 +281,9 @@ def _add_reporter_to_config(config: dict, runner: str) -> bool:
         if JSON_SUMMARY in reporters:
             return False
         # Preserve any existing reporters; Istanbul writes all of them.
-        config["coverageReporters"] = reporters + [JSON_SUMMARY] if reporters else ["text", JSON_SUMMARY]
+        config["coverageReporters"] = (
+            [*reporters, JSON_SUMMARY] if reporters else ["text", JSON_SUMMARY]
+        )
         return True
     test = config.setdefault("test", {})
     coverage = test.setdefault("coverage", {})
@@ -271,7 +292,9 @@ def _add_reporter_to_config(config: dict, runner: str) -> bool:
         reporter = []
     if JSON_SUMMARY in reporter:
         return False
-    coverage["reporter"] = reporter + [JSON_SUMMARY] if reporter else ["text", JSON_SUMMARY]
+    coverage["reporter"] = (
+        [*reporter, JSON_SUMMARY] if reporter else ["text", JSON_SUMMARY]
+    )
     return True
 
 
@@ -297,6 +320,7 @@ def patch_json_config(root: Path, runner: str, config_source: str) -> bool:
 # ---------------------------------------------------------------------------
 # Hints for the caller's confirmed-edit path (JS/TS configs)
 # ---------------------------------------------------------------------------
+
 
 def _reporter_hint(runner: str, config_source: str) -> str:
     if runner == "jest":
@@ -327,6 +351,7 @@ def _scope_hint(runner: str, config_source: str | None) -> str:
 # Orchestration
 # ---------------------------------------------------------------------------
 
+
 def build_report(root: Path, patch: bool) -> Report:
     report = Report(
         runner=None,
@@ -350,14 +375,18 @@ def build_report(root: Path, patch: bool) -> Report:
     runner = detect_runner(root, pkg)
     report["runner"] = runner
     if runner is None:
-        report.note("No Jest or Vitest runner detected; coverage-baseline readiness is not applicable.")
+        report.note(
+            "No Jest or Vitest runner detected; coverage-baseline readiness is not applicable."
+        )
         return report
 
     config_source, config_kind = resolve_config_source(root, runner, pkg)
     report["config_source"] = config_source
     report["config_kind"] = config_kind
 
-    has_json_summary, has_scope = assess_source(root, runner, config_source, config_kind)
+    has_json_summary, has_scope = assess_source(
+        root, runner, config_source, config_kind
+    )
 
     if patch and not has_json_summary and config_kind == "json":
         try:
@@ -391,7 +420,7 @@ def build_report(root: Path, patch: bool) -> Report:
     # Readiness needs a parseable summary AND, for Vitest, an installed provider.
     report["ready"] = has_json_summary and report["has_provider"]
     report["meaningful"] = has_scope
-    report["patchable"] = (config_kind == "json")
+    report["patchable"] = config_kind == "json"
 
     if not has_json_summary:
         if config_kind == "none":

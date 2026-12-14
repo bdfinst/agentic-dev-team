@@ -87,9 +87,7 @@ def _git(args: list[str], repo_root: Path) -> str:
 
 
 def repo_root() -> Path:
-    return Path(
-        _git(["rev-parse", "--show-toplevel"], Path.cwd()).strip()
-    ).resolve()
+    return Path(_git(["rev-parse", "--show-toplevel"], Path.cwd()).strip()).resolve()
 
 
 def _tracked_and_untracked(root: Path) -> list[str]:
@@ -101,9 +99,9 @@ def _tracked_and_untracked(root: Path) -> list[str]:
     and caches are not inputs.
     """
     tracked = _git(["ls-files", "-z"], root).split("\0")
-    untracked = _git(
-        ["ls-files", "-z", "--others", "--exclude-standard"], root
-    ).split("\0")
+    untracked = _git(["ls-files", "-z", "--others", "--exclude-standard"], root).split(
+        "\0"
+    )
     return sorted({f for f in (*tracked, *untracked) if f})
 
 

@@ -47,7 +47,11 @@ def test_phase_8_mutation_target_reads_per_tristate_mode():
     # scrambled mode→reading mapping cannot pass.
     assert grep_multiline(r"`off`.{0,160}not enabled", s, ignore_case=True)
     assert grep_multiline(r"`kill-loop`.{0,160}final[- ]surviv", s, ignore_case=True)
-    assert grep_multiline(r"`baseline\+kill-loop`.{0,160}baseline[- ]delta|`baseline\+kill-loop`.{0,160}baseline-to-achieved", s, ignore_case=True)
+    assert grep_multiline(
+        r"`baseline\+kill-loop`.{0,160}baseline[- ]delta|`baseline\+kill-loop`.{0,160}baseline-to-achieved",
+        s,
+        ignore_case=True,
+    )
 
 
 def test_phase_8_surfaces_coverage_lt_90_re_run_prompt_with_y_n_shape():

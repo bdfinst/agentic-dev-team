@@ -140,7 +140,11 @@ def test_session_learning_trigger_no_lost_increments(tmp_path):
         "DEV_TEAM_SESSION_LEARNING_TEST_DELAY_MS": str(_DELAY_MS),
     }
     cmds = [
-        ([sys.executable, str(_HOOKS_DIR / "session_learning_trigger.py")], payload, env)
+        (
+            [sys.executable, str(_HOOKS_DIR / "session_learning_trigger.py")],
+            payload,
+            env,
+        )
         for _ in range(_WORKERS)
     ]
     results = _run_concurrently(cmds)

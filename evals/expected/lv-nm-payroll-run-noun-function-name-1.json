@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-nm-payroll-run-noun-function-name-1",
+  "description": "Generated from lv-nm-payroll-run: `calculate_net_pay` is renamed `net_pay`, a noun; a correct review reports noun-function-name-payroll_run-line-42.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "noun-function-name-payroll_run-line-42",
+          "anyOf": [
+            "noun",
+            "a verb",
+            "verb-",
+            "verb phrase",
+            "action verb"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "calculate_net_pay",
+              "net_pay"
+            ],
+            "places": [
+              {
+                "file": "payroll_run.py",
+                "line": 42
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "noun-function-name:1",
+        "seed": "lv-nm-payroll-run",
+        "note": "Label follows from the mutation: `calculate_net_pay` is renamed `net_pay`, a noun. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Severity Anchors (noun used as function name)."
+      }
+    }
+  }
+}

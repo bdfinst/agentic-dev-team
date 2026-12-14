@@ -1,12 +1,6 @@
 ---
 name: test-audit-disable
-description: >-
-  Standalone worker. Audits the existing test suite for
-  tests that cannot fail — no assertions, assertions on constants, expect-true,
-  swallowed exceptions, self-equality — and disables each one by skip-and-tag
-  (never deletes). Records each disabled test plus its reason in a JSON log
-  under `.claude/memory/<workflow>/<slug>/` so a later phase can repair them. Pairs with
-  `/coverage-baseline` to produce a true baseline coverage number.
+description: "Audit the test suite for tests that cannot fail (no assertions, constant assertions, expect-true, swallowed exceptions) and disable each by skip-and-tag. Use when: \"audit my tests\", \"find tests that cannot fail\"."
 argument-hint: "<repo-path> [--repo-slug <slug>] [--dry-run]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Edit, Write

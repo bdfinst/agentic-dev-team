@@ -30,6 +30,13 @@ import pytest
 
 from _repo_root import REPO_ROOT
 
+_TESTS_LIB = REPO_ROOT / "plugins" / "dev-team" / "tests" / "lib"
+if str(_TESTS_LIB) not in sys.path:
+    sys.path.insert(0, str(_TESTS_LIB))
+from review_panel import (
+    full_review_panel,  # type: ignore[import-not-found]
+)
+
 COMMIT_HOOK = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "pre_commit_review.py"
 PR_HOOK = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "pre_pr_review.py"
 LIB_DIR = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib"
@@ -50,7 +57,9 @@ def _git_env() -> dict:
 @pytest.fixture
 def work(tmp_path: Path) -> Path:
     env = _git_env()
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "init", "-q", "-b", "main"], cwd=tmp_path, env=env, check=True
+    )
     subprocess.run(
         ["git", "config", "user.email", "t@t.dev"], cwd=tmp_path, env=env, check=True
     )
@@ -59,8 +68,12 @@ def work(tmp_path: Path) -> Path:
     )
     (tmp_path / "base.txt").write_text("base\n")
     subprocess.run(["git", "add", "base.txt"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "initial"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "initial"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True
+    )
     return tmp_path
 
 
@@ -107,7 +120,7 @@ def _write_gate(cwd: Path) -> None:
 
 
 def _write_dispatch_evidence(cwd: Path) -> None:
-    """Seed .claude/metrics/boundary-events.jsonl with 2 distinct genuine
+    """Seed .claude/metrics/boundary-events.jsonl with the full lens panel of genuine
     review-agent dispatches (#1461/#1886), bound to the CURRENT branch-diff
     hash."""
     subject_hash = _rgh.branch_diff_gate_hash("main", cwd=cwd)
@@ -115,7 +128,7 @@ def _write_dispatch_evidence(cwd: Path) -> None:
     log.parent.mkdir(parents=True, exist_ok=True)
     now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     with log.open("a", encoding="utf-8") as fh:
-        for agent in ("security-review", "structure-review"):
+        for agent in full_review_panel():
             fh.write(
                 json.dumps(
                     {
@@ -138,7 +151,10 @@ def test_baseline_gate_written_for_current_branch_diff_allows_pr_create(
     (work / "a.ts").write_text("v1\n")
     subprocess.run(["git", "add", "a.ts"], cwd=work, env=_git_env(), check=True)
     subprocess.run(
-        ["git", "commit", "-q", "-m", "feature work"], cwd=work, env=_git_env(), check=True
+        ["git", "commit", "-q", "-m", "feature work"],
+        cwd=work,
+        env=_git_env(),
+        check=True,
     )
     _write_dispatch_evidence(work)
     _write_gate(work)
@@ -152,11 +168,16 @@ def test_collision_a_second_agent_overwriting_pr_review_passed_falsely_blocks_th
     (work / "a.ts").write_text("v1\n")
     subprocess.run(["git", "add", "a.ts"], cwd=work, env=_git_env(), check=True)
     subprocess.run(
-        ["git", "commit", "-q", "-m", "feature work"], cwd=work, env=_git_env(), check=True
+        ["git", "commit", "-q", "-m", "feature work"],
+        cwd=work,
+        env=_git_env(),
+        check=True,
     )
     _write_gate(work)  # agent A passed review for its branch diff
     gate_path = work / ".claude" / "memory" / ".pr-review-passed"
-    gate_path.write_text("a-different-agents-hash\n")  # agent B (same tree) overwrote it
+    gate_path.write_text(
+        "a-different-agents-hash\n"
+    )  # agent B (same tree) overwrote it
     res = _pr_create_hook(work)  # A opens its PR for its still-current branch
     assert res.returncode == 2  # ...and is blocked despite having passed
     assert "BLOCKED" in res.stdout

@@ -31,26 +31,32 @@ BANNER = PLUGIN_ROOT / "hooks" / "pending_review_notify.py"
 # ---------------------------------------------------------------------------
 
 
+# contract-pin: path: pending_review_notify.py reads the .claude/metrics/pending-review.jsonl queue session-review appends to
 def test_session_review_references_pending_review_jsonl():
     assert "pending-review.jsonl" in SESSION_REVIEW.read_text()
 
 
+# contract-pin: schema-field: session_learning_trigger.py emits queued_at on each pending-review.jsonl entry
 def test_session_review_references_queued_at_schema_field():
     assert "queued_at" in SESSION_REVIEW.read_text()
 
 
+# contract-pin: schema-field: pending_review_notify.py drops queue entries that carry reviewed_at
 def test_feedback_learning_references_reviewed_at_field():
     assert "reviewed_at" in FEEDBACK_LEARNING.read_text()
 
 
+# contract-pin: schema-field: approved_by stamped by feedback-learning on an approved pending-review.jsonl entry
 def test_feedback_learning_references_approved_by_field():
     assert "approved_by" in FEEDBACK_LEARNING.read_text()
 
 
+# contract-pin: schema-field: pending_review_notify.py drops queue entries that carry rejected_at
 def test_feedback_learning_references_rejected_at_field():
     assert "rejected_at" in FEEDBACK_LEARNING.read_text()
 
 
+# contract-pin: schema-field: rejected_by stamped by feedback-learning on a rejected pending-review.jsonl entry
 def test_feedback_learning_references_rejected_by_field():
     assert "rejected_by" in FEEDBACK_LEARNING.read_text()
 

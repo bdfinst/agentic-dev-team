@@ -13,7 +13,8 @@ a file `path`, and Glob with a literal `pattern` pass silently.
 
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin
-    Output: warning on stderr when exploration is detected
+    Output: when exploration is detected, a warning as hook JSON on stdout,
+            once per session; in careful mode the block reason on stderr.
     Exit  : 0 = allow (silent or warn). 2 = block (careful mode only).
 
 Posture: fail-open. Any internal error → exit 0. The hook is a nudge,
@@ -33,7 +34,24 @@ _LIB_DIR = _HOOK_DIR / "lib"
 
 sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
 import artifact_paths  # type: ignore[import-not-found]
+from hook_output import advise, block, emit_advice  # type: ignore[import-not-found]
 
 try:
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
@@ -41,6 +59,7 @@ except ImportError:  # pragma: no cover
 
     def read_stdin_json() -> dict | None:  # type: ignore[misc]
         return None
+
 
 try:
     from turn_identity import (  # type: ignore[import-not-found]
@@ -50,7 +69,6 @@ try:
         transcript_id,
     )
 except ImportError:  # pragma: no cover
-
     SENTINEL_RELATIVE_PATH = Path(".claude") / "code-intelligence-turn-state.json"  # type: ignore[misc]
 
     def transcript_id(path: str) -> str:  # type: ignore[misc]
@@ -230,11 +248,14 @@ def _careful_active(careful_path: Path) -> bool:
     try:
         data = json.loads(careful_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
+        queue_fail_open("gate-state-unreadable")
         return False
     return data.get("active") is True
 
 
 def main() -> int:
+    # It blocks only in careful mode, which it finds from the payload's `cwd`,
+    # so an unreadable payload is not recorded.
     payload = read_stdin_json()
     if payload is None:
         return 0
@@ -279,15 +300,14 @@ def main() -> int:
         "hooks", "careful-state.json", root=cwd, migrate=False
     )
     if _careful_active(careful_path):
-        print(f"{message} [blocked by /careful]", file=sys.stderr)
-        return 2
+        return block(
+            [f"{message} [blocked by /careful]"], stdout=False, user_remedy=True
+        )
 
-    print(message, file=sys.stderr)
+    advise("PreToolUse", [message], once_key="nudge", payload=payload)
+    emit_advice()
     return 0
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception:  # noqa: BLE001 -- fail-open on any unexpected error; the hook is a nudge, never a gate
-        sys.exit(0)
+    sys.exit(guarded(main, "code_intelligence_nudge", on_error=0))

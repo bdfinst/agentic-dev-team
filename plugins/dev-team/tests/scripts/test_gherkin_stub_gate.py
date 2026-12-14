@@ -73,7 +73,7 @@ def test_detects_java_pending_marker(tmp_path):
     f = tmp_path / "ASteps.java"
     f.write_text(
         "public class ASteps {\n"
-        "  @Given(\"a thing\")\n"
+        '  @Given("a thing")\n'
         "  public void aThing() {\n"
         "    throw new io.cucumber.java.PendingException();\n"
         "  }\n"
@@ -88,7 +88,7 @@ def test_detects_java_pending_marker(tmp_path):
 def test_detects_csharp_current_pending_marker(tmp_path):
     f = tmp_path / "ASteps.cs"
     f.write_text(
-        "[Given(@\"a thing\")]\n"
+        '[Given(@"a thing")]\n'
         "public void GivenAThing()\n"
         "{\n"
         "    throw new PendingStepException();\n"
@@ -106,7 +106,7 @@ def test_detects_csharp_deprecated_pending_marker(tmp_path):
     # be a false negative.
     f = tmp_path / "ASteps.cs"
     f.write_text(
-        "[Given(@\"a thing\")]\n"
+        '[Given(@"a thing")]\n'
         "public void GivenAThing()\n"
         "{\n"
         "    _scenarioContext.StepIsPending();\n"
@@ -120,11 +120,7 @@ def test_detects_csharp_deprecated_pending_marker(tmp_path):
 
 def test_detects_go_pending_marker(tmp_path):
     f = tmp_path / "a_steps.go"
-    f.write_text(
-        "func aThing() error {\n"
-        "\treturn godog.ErrPending\n"
-        "}\n"
-    )
+    f.write_text("func aThing() error {\n\treturn godog.ErrPending\n}\n")
     pending = gherkin_stub_gate.find_pending_stubs([f])
     assert len(pending) == 1
     assert pending[0]["language"] == "Go"
@@ -163,7 +159,9 @@ def test_main_exits_zero_when_clean(tmp_path):
 def test_main_exits_one_and_names_offenders(tmp_path, capsys):
     steps = tmp_path / "steps"
     steps.mkdir()
-    (steps / "a_steps.js").write_text("Given('x', function () { return this.pending(); });\n")
+    (steps / "a_steps.js").write_text(
+        "Given('x', function () { return this.pending(); });\n"
+    )
     rc = gherkin_stub_gate.main(["--dir", str(steps)])
     out = capsys.readouterr().out
     assert rc == 1
@@ -238,7 +236,9 @@ def test_main_strips_control_characters_from_file_path_in_text_output(tmp_path, 
     assert "\x1b" not in out
 
 
-def test_main_strips_control_characters_from_pending_marker_text_in_text_output(tmp_path, capsys):
+def test_main_strips_control_characters_from_pending_marker_text_in_text_output(
+    tmp_path, capsys
+):
     """Security regression (issue #1526 review round 3): the pending-marker
     line itself (`entry['text']`) is a separate `_safe_for_terminal` call
     site from the file-path guard above — untrusted step-definition source
@@ -254,7 +254,9 @@ def test_main_strips_control_characters_from_pending_marker_text_in_text_output(
     assert "this.pending()" in out
 
 
-def test_main_strips_control_characters_from_dirs_display_when_dir_is_missing(tmp_path, capsys):
+def test_main_strips_control_characters_from_dirs_display_when_dir_is_missing(
+    tmp_path, capsys
+):
     """--dir is composed by gherkin-derive from a probe of the target repo,
     not always typed by a human — the WARN branch's dirs_display needs the
     same guard as a scanned file's path, since it's the same untrusted-path

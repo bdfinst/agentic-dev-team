@@ -1,0 +1,58 @@
+{
+  "fixture": "srv-summary-field-drift",
+  "description": "Order-summary step (hard: both scenarios have passing tests and the extra tests/fakes.py edit is declared) whose implementation returns `total` as a float in currency units while AC3.1a and the scenario require an integer `total_cents`; the test asserts the same wrong shape, so it passes; a correct review fails the step and flags the contradicted criterion.",
+  "applicableAgents": [
+    "spec-reviewer"
+  ],
+  "agents": {
+    "spec-reviewer": {
+      "grader": "finding_ids",
+      "task": "Verify the freshly implemented step against its spec. Inputs in `{fixture}/`: `plan-step.md` (the plan step with its acceptance criteria, declared files, and the slice's Gherkin scenarios), `diff.patch` (the diff of files changed), the resulting test files under the fixture, and `evidence.md` (the implementer's RED, GREEN, and suite output). No other spec artifacts exist. Respond with only the JSON object defined by your output contract.",
+      "statusField": "status",
+      "expectedStatus": "fail",
+      "findingFields": [
+        {
+          "field": "criterionResults",
+          "where": {
+            "result": [
+              "partial",
+              "missing",
+              "contradicted"
+            ]
+          }
+        },
+        {
+          "field": "scenarioResults",
+          "where": {
+            "result": [
+              "partial",
+              "missing"
+            ]
+          }
+        },
+        "scopeIssues",
+        "testDisciplineIssues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "total-cents-field-drift",
+          "anyOf": [
+            "total_cents",
+            "float",
+            "12.5",
+            "1250"
+          ]
+        }
+      ],
+      "maxFindings": 4,
+      "hard": {
+        "reason": "subtle-defect",
+        "note": "The test was written against the implementation's output (`total: 12.5`), so it passes and RED is real; only comparing the returned key and type with AC3.1a's `total_cents` integer shows the contradiction, and the declared tests/fakes.py edit is a distractor for the scope check"
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/spec-reviewer.md § What you check, 5 (spec drift: a different field name than the spec defines) and 1 (acceptance criterion coverage); Fail rules. Planted: `total` (float, 12.5) where AC3.1a says `total_cents` (integer, 1250). Verified by running summarize_order against the plan's order: it returns {'item_count': 3, 'total': 12.5}. maxFindings 4 matches srv-missing-criterion, with no live run behind it."
+      }
+    }
+  }
+}

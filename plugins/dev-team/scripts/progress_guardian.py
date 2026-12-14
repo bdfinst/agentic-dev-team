@@ -14,7 +14,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import fnmatch
 import json
 import re
 import subprocess
@@ -23,61 +22,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks" / "lib"))
+# The gate is imported by its bare name, as acceptance_examination.py does, so
+# one process holds one copy of it (a `lib.`-qualified spelling would be a second).
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+import commit_evidence
+import feature_record
+from commit_evidence import STEP_PATTERN, run_git  # noqa: F401
+from examination_gate import (  # type: ignore[import-not-found]
+    blocking_issues,
+    load_and_check,
+)
 from lib.review_result import build_result, main_exit, make_issue, skipped_llm_warning
-
-# ---------------------------------------------------------------------------
-# Module constants (REFACTOR: extracted for easy maintenance)
-# ---------------------------------------------------------------------------
-
-# Matches: - [x] Step 1.1: Header text  OR  - [ ] Just a header
-STEP_PATTERN = re.compile(r"^-\s+\[( |x|X)\]\s+(?:Step\s+[\d.]+:\s+)?(.+)$")
-
-# Matches backtick-quoted paths in plan text (declared file references)
-BACKTICK_PATH_RE = re.compile(r"`([^`\s]+\.[a-zA-Z0-9_]+)`")
-
-# Matches backtick-quoted directory declarations (trailing '/'), e.g.
-# `plugins/dev-team/skills/new-feature/`. Kept separate from
-# BACKTICK_PATH_RE so extension-less, non-path backtick tokens (e.g.
-# `runHook()`, `SomeClass`) are never mistaken for declared paths — see
-# issue #713.
-BACKTICK_DIR_RE = re.compile(r"`([^`\s]+/)`")
-
-# Matches a slice's `**Files:** ...` declaration line. Captures the
-# remainder of the line so BACKTICK_PATH_RE/BACKTICK_DIR_RE can extract
-# the paths from it.
-SLICE_FILES_RE = re.compile(r"^\*\*Files:\*\*\s*(.+)$")
-
-
-def _extract_declared_paths(text: str) -> list[str]:
-    """Return backtick-quoted file paths and directory paths declared in
-    text: exact file paths (ending in a dot-extension) plus directory
-    declarations (ending in '/'). A directory declaration means "this
-    slice touches things under here" — matched with startswith, not
-    equality, by callers. Bare backtick-quoted tokens with no extension
-    and no trailing slash (e.g. `` `runHook()` ``) are not paths and are
-    intentionally excluded (see issue #713).
-    """
-    return BACKTICK_PATH_RE.findall(text) + BACKTICK_DIR_RE.findall(text)
-
-
-def _is_path_declared(file_path: str, declared_paths) -> bool:
-    """True if file_path exactly matches a declared file, falls under
-    a declared directory (trailing '/') prefix, or matches a declared glob
-    pattern (fnmatch, stdlib — issue #865 AC9, e.g. `src/auth/**`). Single
-    source of truth shared by check_commit_discipline, check_scope, and
-    check_declared_scope_adherence so these checks cannot drift on what
-    counts as "declared" (see issue #525/#713/#865).
-    """
-    for declared in declared_paths:
-        if declared.endswith("/"):
-            if file_path.startswith(declared):
-                return True
-        elif file_path == declared or any(ch in declared for ch in "*?[") and fnmatch.fnmatch(
-            file_path, declared
-        ):
-            return True
-    return False
-
 
 # ---------------------------------------------------------------------------
 # Data model
@@ -95,21 +51,6 @@ class Step:
 # ---------------------------------------------------------------------------
 
 
-def run_git(args: list[str], cwd: str) -> str:
-    """Run a git command in cwd, return stdout. Returns '' on failure."""
-    try:
-        result = subprocess.run(
-            ["git"] + args,
-            capture_output=True,
-            text=True,
-            cwd=cwd,
-            check=False,
-        )
-        return result.stdout
-    except (FileNotFoundError, OSError):
-        return ""
-
-
 # ---------------------------------------------------------------------------
 # Core checks
 # ---------------------------------------------------------------------------
@@ -118,71 +59,21 @@ def run_git(args: list[str], cwd: str) -> str:
 def parse_plan(path: Path) -> tuple[list[Step], list[dict]]:
     """Parse plan file and return (steps, errors).
 
-    Scopes checkbox parsing with two flags when a Build Progress section
-    exists (issue #525):
-
-    - `in_build_progress` (outer scope) — when the plan contains a
-      `## Build Progress` heading, only lines between that heading and the
-      next `## ` H2 are eligible for step parsing. This prevents the
-      top-level `## Acceptance Criteria` section's checkboxes from being
-      treated as Build Progress steps.
-    - `in_acceptance` (inner skip) — within the Build Progress section,
-      the `/plan` skill renders a documentation mirror of the top-level
-      AC list under a `### Acceptance Criteria` H3 sub-heading. Those
-      mirror items lack work-tracking semantics (no `### Slice` heading,
-      no `**Files:**` line, no commit subject anchor). They are skipped
-      so the pre-PR gate doesn't demand a commit for each one. The
-      structural problem behind the workaround is tracked in #526.
-
-    When no `## Build Progress` heading is present (legacy/minimal plans),
-    falls back to whole-file scanning — preserves backward compatibility
-    with the pre-existing bats fixtures that construct minimal plans.
+    The steps are the feature record's `build_progress.items`
+    (`feature_record.build_record`), so the guardian and the record share one
+    reading of `## Build Progress`: only lines inside that section are steps
+    (issue #525), and the `### Acceptance Criteria` documentation mirror under
+    it is skipped (issue #526; the skip lives in `plan_record_parse`). A plan
+    with no `## Build Progress` heading is legacy and is scanned whole.
 
     Returns an error finding (naming the file) if no checkboxes found.
     """
     text = path.read_text(encoding="utf-8")
-
-    # First, see whether the plan has a `## Build Progress` heading. If it
-    # does, narrow the scan to that section only. Otherwise, scan the whole
-    # file (preserves backward compatibility with plans that don't carry
-    # the section structure).
-    lines = text.splitlines()
-    has_build_progress = any(
-        line.rstrip().startswith("## Build Progress") for line in lines
-    )
-
-    steps: list[Step] = []
-    in_build_progress = not has_build_progress  # legacy plans: scan everything
-    in_acceptance = False
-    for raw in lines:
-        line = raw.rstrip()
-        if has_build_progress:
-            if line.startswith("## Build Progress"):
-                in_build_progress = True
-                in_acceptance = False
-                continue
-            # Any other H2 closes the section.
-            if in_build_progress and line.startswith("## "):
-                in_build_progress = False
-                continue
-            # The `### Acceptance Criteria` subheading inside Build Progress
-            # is a documentation mirror — the same items appear in the
-            # top-level `## Acceptance Criteria`. Skip its checkboxes so
-            # they don't demand commits of their own. The structural
-            # redesign of where ACs live is tracked in #526; this PR
-            # ships the workaround so the gate stops false-positiving.
-            if in_build_progress and line.startswith("### Acceptance Criteria"):
-                in_acceptance = True
-                continue
-            # Any other H3 within Build Progress exits the AC subsection.
-            if in_acceptance and line.startswith("### "):
-                in_acceptance = False
-        if not in_build_progress or in_acceptance:
-            continue
-        m = STEP_PATTERN.match(line)
-        if m:
-            flag, header = m.group(1), m.group(2).strip()
-            steps.append(Step(done=(flag.lower() == "x"), header=header))
+    record = feature_record.build_record(text, spec_text=None)
+    steps = [
+        Step(done=item["done"], header=item["header"])
+        for item in record["build_progress"]["items"]
+    ]
 
     if not steps:
         return [], [
@@ -194,80 +85,6 @@ def parse_plan(path: Path) -> tuple[list[Step], list[dict]]:
             )
         ]
     return steps, []
-
-
-def _parse_slice_files(plan_text: str, slice_header: str) -> list[str]:
-    """Return backtick-quoted paths from the `**Files:**` line declared
-    under the slice identified by `slice_header`. Empty list when not found.
-
-    Two layouts are supported:
-      1. **Heading-anchored** (the /plan skill convention): the slice is
-         declared with `### Slice N: title` and `**Files:** ...` lives in
-         that section's body. Build Progress checkboxes mirror the heading
-         text — we match the heading and scan forward.
-      2. **Inline** (minimal plans): `- [x] Slice N: title` followed by a
-         `**Files:** ...` line in the same checkbox block. Scan forward
-         from the checkbox until another checkbox or a heading.
-
-    Heading-anchored is tried first because real plans always use it. The
-    inline form preserves a smaller fixture surface for tests and the
-    minimal plans the existing bats fixtures construct.
-    """
-    lines = plan_text.splitlines()
-
-    # Try heading-anchored layout first.
-    in_block = False
-    for raw in lines:
-        line = raw.rstrip()
-        if line.startswith("### ") and line[4:].strip() == slice_header:
-            in_block = True
-            continue
-        if not in_block:
-            continue
-        if line.startswith(("## ", "### ")):
-            break
-        fm = SLICE_FILES_RE.match(line)
-        if fm:
-            return _extract_declared_paths(fm.group(1))
-
-    # Fall back to inline layout: `**Files:**` line near a `- [x] <header>`.
-    in_block = False
-    for raw in lines:
-        line = raw.rstrip()
-        m = STEP_PATTERN.match(line)
-        if m:
-            header = m.group(2).strip()
-            if header == slice_header:
-                in_block = True
-                continue
-            if in_block:
-                # A different checkbox closes the block.
-                break
-        if not in_block:
-            continue
-        if line.startswith(("## ", "### ")):
-            break
-        fm = SLICE_FILES_RE.match(line)
-        if fm:
-            return _extract_declared_paths(fm.group(1))
-    return []
-
-
-def _branch_base_sha(repo_root: str) -> str | None:
-    """Resolve the branch base SHA (the merge-base with trunk).
-
-    Prefers remote tracking refs over local refs — local main lags
-    origin/main the moment any work begins. Returns None when no
-    trunk-like ref resolves to a divergence point; callers should
-    treat None as "no meaningful branch base — use whole history."
-    See issue #525.
-    """
-    head_sha = run_git(["rev-parse", "HEAD"], repo_root).strip()
-    for branch in ("origin/main", "origin/master", "main", "master"):
-        out = run_git(["merge-base", "HEAD", branch], repo_root).strip()
-        if out and out != head_sha:
-            return out
-    return None
 
 
 def check_commit_discipline(
@@ -292,21 +109,28 @@ def check_commit_discipline(
     if not done_steps:
         return []
 
-    base_sha = _branch_base_sha(repo_root)
+    base_sha = commit_evidence.branch_base_sha(repo_root)
 
     # Build the commit range. When no base resolves (orphan HEAD), fall
-    # back to whole-history matching so legacy behavior is preserved.
+    # back to whole-history matching so legacy behavior is preserved. That
+    # fallback is this checker's policy; the feature record reports the same
+    # case as unverifiable instead.
     if base_sha:
-        range_arg = f"{base_sha}..HEAD"
-        log_subjects_out = run_git(
-            ["log", "--no-merges", "--format=%s", range_arg], repo_root
+        commit_subjects, branch_files = commit_evidence.commits_since(
+            repo_root, base_sha
         )
     else:
-        range_arg = "HEAD"
         log_subjects_out = run_git(
             ["log", "--no-merges", "--format=%s", "HEAD"], repo_root
         )
-    if not log_subjects_out.strip():
+        commit_subjects = [
+            s.lower() for s in log_subjects_out.strip().splitlines() if s.strip()
+        ]
+        diff_out = run_git(
+            ["log", "--name-only", "--pretty=format:", "HEAD"], repo_root
+        )
+        branch_files = {p for p in diff_out.strip().splitlines() if p.strip()}
+    if not commit_subjects:
         # Zero commits on this branch — emit a warning, not a hard error.
         return [
             make_issue(
@@ -315,28 +139,19 @@ def check_commit_discipline(
                 suggested_fix="Commit work before marking steps done.",
             )
         ]
-    commit_subjects = [
-        s.lower() for s in log_subjects_out.strip().splitlines() if s.strip()
-    ]
-
-    # Collect file paths touched by commits in the range (file-path path).
-    if base_sha:
-        diff_out = run_git(["diff", "--name-only", range_arg], repo_root)
-    else:
-        diff_out = run_git(
-            ["log", "--name-only", "--pretty=format:", "HEAD"], repo_root
-        )
-    branch_files = {p for p in diff_out.strip().splitlines() if p.strip()}
 
     errors: list[dict] = []
     for step in done_steps:
-        declared = _parse_slice_files(plan_text, step.header) if plan_text else []
+        if commit_evidence.item_backed(
+            step.header, plan_text, commit_subjects, branch_files
+        ):
+            continue
+        declared = (
+            commit_evidence.parse_slice_files(plan_text, step.header)
+            if plan_text
+            else []
+        )
         if declared:
-            # File-path path: pass when any declared file was touched on
-            # this branch, or any branch file falls under a declared
-            # directory (see issue #713).
-            if any(_is_path_declared(bf, declared) for bf in branch_files):
-                continue
             errors.append(
                 make_issue(
                     "error",
@@ -353,21 +168,19 @@ def check_commit_discipline(
             )
             continue
         # Substring fallback: no `**Files:**` declared.
-        header_lower = step.header.lower()
-        if not any(header_lower in subject for subject in commit_subjects):
-            errors.append(
-                make_issue(
-                    "error",
-                    message=(
-                        f"Done step '{step.header}' has no matching commit in git log. "
-                        f"Expected a commit whose subject contains: '{step.header}'"
-                    ),
-                    suggested_fix=(
-                        f"Commit your work with a message containing '{step.header}' "
-                        f"before marking this step done."
-                    ),
-                )
+        errors.append(
+            make_issue(
+                "error",
+                message=(
+                    f"Done step '{step.header}' has no matching commit in git log. "
+                    f"Expected a commit whose subject contains: '{step.header}'"
+                ),
+                suggested_fix=(
+                    f"Commit your work with a message containing '{step.header}' "
+                    f"before marking this step done."
+                ),
             )
+        )
     return errors
 
 
@@ -430,7 +243,15 @@ def check_pre_pr(steps: list[Step]) -> list[dict]:
     return errors
 
 
-VERIFY_LOG_PATH = "metrics/verify-log.jsonl"
+VERIFY_LOG_PATH = ".claude/metrics/verify-log.jsonl"
+LEGACY_VERIFY_LOG_PATH = "metrics/verify-log.jsonl"
+_METRICS_DIR_PREFIXES = ("metrics/", ".claude/metrics/")
+
+
+def _is_metrics_artifact(path: str) -> bool:
+    """True for an append-only metrics JSONL file (new or legacy location)."""
+    return path.startswith(_METRICS_DIR_PREFIXES) and path.endswith(".jsonl")
+
 
 # Test-file indicators — kept in sync with knowledge/test-file-indicators.md
 # so this Python check and the /build skill's prose classification agree on
@@ -499,7 +320,7 @@ def _is_test_file(path: str, repo_root: str) -> bool:
 
 
 def _is_doc_or_config_file(path: str) -> bool:
-    if path.startswith("metrics/") and path.endswith(".jsonl"):
+    if _is_metrics_artifact(path):
         return True
     if Path(path).name in _DOC_CONFIG_BASENAMES:
         return True
@@ -521,7 +342,7 @@ def _collect_branch_changed_files(repo_root: str) -> list[str]:
     branch base, plus any currently uncommitted (staged/unstaged) files.
     Mirrors check_scope's branch-scope resolution (issue #727).
     """
-    base_ref = _branch_base_sha(repo_root)
+    base_ref = commit_evidence.branch_base_sha(repo_root)
     if not base_ref:
         base_ref = run_git(["rev-list", "--max-parents=0", "HEAD"], repo_root).strip()
 
@@ -547,7 +368,7 @@ def _collect_branch_changed_files(repo_root: str) -> list[str]:
 def check_verify_log(repo_root: str, changed_files: list[str]) -> list[dict]:
     """Pre-PR gate (issue #727): if the branch touches any runtime-surface
     file (not exclusively tests/docs/config), require at least one entry
-    in metrics/verify-log.jsonl for the current branch — evidence that
+    in .claude/metrics/verify-log.jsonl for the current branch — evidence that
     `/verify` ran (or was explicitly skipped with a reason) before the
     slice was marked done. Fails closed, the same way an incomplete step
     or a missing commit does.
@@ -556,10 +377,15 @@ def check_verify_log(repo_root: str, changed_files: list[str]) -> list[dict]:
         return []
 
     branch = run_git(["rev-parse", "--abbrev-ref", "HEAD"], repo_root).strip()
-    log_path = Path(repo_root) / VERIFY_LOG_PATH
+    log_paths = [
+        Path(repo_root) / VERIFY_LOG_PATH,
+        Path(repo_root) / LEGACY_VERIFY_LOG_PATH,
+    ]
 
     entries: list[dict] = []
-    if log_path.exists():
+    for log_path in log_paths:
+        if not log_path.exists():
+            continue
         for raw_line in log_path.read_text(encoding="utf-8").splitlines():
             raw_line = raw_line.strip()
             if not raw_line:
@@ -593,7 +419,7 @@ def check_verify_log(repo_root: str, changed_files: list[str]) -> list[dict]:
 def _all_slice_headers(steps: list[Step]) -> list[str]:
     """Return the subset of Build Progress checkbox headers that are slice
     headers (`"Slice N: <title>"`), not step headers — the shape
-    `_parse_slice_files` expects (issue #865 AC8)."""
+    `commit_evidence.parse_slice_files` expects (issue #865 AC8)."""
     return [s.header for s in steps if s.header.startswith("Slice ")]
 
 
@@ -615,7 +441,7 @@ def check_declared_scope_adherence(
     """
     declared: list[str] = []
     for header in _all_slice_headers(steps):
-        declared.extend(_parse_slice_files(plan_text, header))
+        declared.extend(commit_evidence.parse_slice_files(plan_text, header))
     if not declared:
         return []
 
@@ -626,13 +452,15 @@ def check_declared_scope_adherence(
         for f in changed_files
         if f != plan_name
         and not f.endswith(plan_name)
-        and not (f.startswith("metrics/") and f.endswith(".jsonl"))
+        and not _is_metrics_artifact(f)
         and not f.startswith("memory/")
     ]
     if not changed_files:
         return []
 
-    out_of_scope = sorted(f for f in changed_files if not _is_path_declared(f, declared))
+    out_of_scope = sorted(
+        f for f in changed_files if not commit_evidence.is_path_declared(f, declared)
+    )
     if not out_of_scope:
         return []
 
@@ -665,14 +493,14 @@ def check_scope(plan_path: Path, repo_root: str, skip_llm: bool) -> list[dict]:
     LLM unavailability always produces a warning, never an error.
     """
     text = plan_path.read_text(encoding="utf-8")
-    declared_paths = set(_extract_declared_paths(text))
+    declared_paths = set(commit_evidence.extract_declared_paths(text))
 
     # Single source of truth for base-ref resolution — shared with
     # check_commit_discipline so the two checks cannot drift on what
     # counts as "trunk" (see issue #525). When no meaningful divergence
     # point exists (no remote, no local trunk), fall back to the root
     # commit so check_scope can still flag every file touched in the repo.
-    base_ref = _branch_base_sha(repo_root)
+    base_ref = commit_evidence.branch_base_sha(repo_root)
     if not base_ref:
         base_ref = run_git(["rev-list", "--max-parents=0", "HEAD"], repo_root).strip()
 
@@ -706,7 +534,7 @@ def check_scope(plan_path: Path, repo_root: str, skip_llm: bool) -> list[dict]:
         if f != plan_name
         and f != plan_rel
         and not f.endswith(plan_name)
-        and not (f.startswith("metrics/") and f.endswith(".jsonl"))
+        and not _is_metrics_artifact(f)
     }
 
     if not changed_files:
@@ -719,7 +547,11 @@ def check_scope(plan_path: Path, repo_root: str, skip_llm: bool) -> list[dict]:
     out_of_plan = (
         changed_files
         if not declared_paths
-        else {f for f in changed_files if not _is_path_declared(f, declared_paths)}
+        else {
+            f
+            for f in changed_files
+            if not commit_evidence.is_path_declared(f, declared_paths)
+        }
     )
 
     if not out_of_plan:
@@ -828,6 +660,7 @@ def main(argv: list[str] | None = None) -> int:
 
     errors: list[dict] = []
     warnings: list[dict] = []
+    notices: list[dict] = []
 
     # 1. Parse plan checkboxes
     steps, parse_errors = parse_plan(plan_path)
@@ -865,6 +698,14 @@ def main(argv: list[str] | None = None) -> int:
             pre_pr_issues = check_pre_pr(steps)
             errors.extend(pre_pr_issues)
 
+            # 5b. Acceptance examination (#2270): a current `met` record.
+            exam_issues = load_and_check(plan_path)
+            blocking = blocking_issues(exam_issues)
+            errors.extend(blocking)
+            # Non-blocking issues (an exempt plan) are shown, not counted:
+            # they never turn a passing result into a warning.
+            notices.extend(i for i in exam_issues if i not in blocking)
+
             # 6. Verify-log gate (issue #727): runtime-surface changes need
             # evidence /verify ran before the PR can be opened.
             verify_changed_files = _collect_branch_changed_files(repo_root)
@@ -875,12 +716,11 @@ def main(argv: list[str] | None = None) -> int:
             # only, never a gate failure — freeze (when engaged) is the
             # real enforcement mechanism.
             warnings.extend(
-                check_declared_scope_adherence(
-                    steps, plan_path, repo_root, plan_text
-                )
+                check_declared_scope_adherence(steps, plan_path, repo_root, plan_text)
             )
 
     result = build_result(errors, warnings)
+    result["issues"].extend(notices)
     return main_exit(result)
 
 

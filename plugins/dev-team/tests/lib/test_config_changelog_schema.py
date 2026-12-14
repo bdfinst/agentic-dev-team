@@ -37,7 +37,11 @@ _FULL_GATED_ENTRY = {
     "failure_mode_targeted": "sec-xss-vulnerable flapping",
     "predicted_improvement": "sec-xss-vulnerable stops flapping; no other pair regresses",
     "eval_pre": {"passed": 20, "total": 21, "source": "baseline"},
-    "eval_post": {"passed": 21, "total": 21, "transcript": ".claude/evals/transcripts/x.json"},
+    "eval_post": {
+        "passed": 21,
+        "total": 21,
+        "transcript": ".claude/evals/transcripts/x.json",
+    },
     "eval_verdict": "improved",
     "adoption_status": "adopted",
     "rollback_pointer": "previous_value above",
@@ -171,7 +175,9 @@ def test_overridden_entry_with_rationale_is_valid():
     entry = dict(_FULL_GATED_ENTRY)
     entry["eval_verdict"] = "regressed"
     entry["adoption_status"] = "overridden"
-    entry["override_rationale"] = "bryan.finster@gmail.com: accepted minor tradeoff for perf"
+    entry["override_rationale"] = (
+        "bryan.finster@gmail.com: accepted minor tradeoff for perf"
+    )
     assert schema.validate_entry(entry, FIXTURED) == []
 
 
@@ -257,6 +263,5 @@ def test_overridden_without_rationale_error_has_exact_text():
     entry.pop("override_rationale", None)
     errors = schema.validate_entry(entry, FIXTURED)
     assert (
-        "adoption_status is 'overridden' but override_rationale "
-        "is missing or empty"
+        "adoption_status is 'overridden' but override_rationale is missing or empty"
     ) in errors

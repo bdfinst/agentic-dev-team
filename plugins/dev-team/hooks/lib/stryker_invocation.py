@@ -79,10 +79,7 @@ def _segment_is_stryker(segment: list[str]) -> bool:
     # The wrapper, invoked directly or via an interpreter (`bash <path>`,
     # `sh <path>`) — only the program and its immediate first argument can
     # be the wrapper path, so later arguments are never checked.
-    for tok in segment[:2]:
-        if _WRAPPER_NAME_RE.match(Path(tok).name):
-            return True
-    return False
+    return any(_WRAPPER_NAME_RE.match(Path(tok).name) for tok in segment[:2])
 
 
 def is_stryker_invocation(command: str) -> bool:

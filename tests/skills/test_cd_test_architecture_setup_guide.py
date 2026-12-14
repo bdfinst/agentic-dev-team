@@ -13,7 +13,7 @@ purpose, doc link, configuration steps, example prompt, closing
 `/apply-test-doubles <path>` command), the three per-component
 classification cases (testcontainers / virtual-service-library /
 hand-rolled fallback), the Downstream-service no-posed-sub-question fallback
-default, and the "no off-gate components → no file" rule.
+default, and the "no adapter-double components → no file" rule.
 
 Every assertion below is scoped to the new `### Companion: test-double
 setup guide` subsection (via the shared
@@ -28,6 +28,7 @@ from __future__ import annotations
 
 from skill_doc_helpers import (
     PLUGIN_ROOT,
+    cd_test_architecture_full_text,
     cd_test_architecture_setup_guide_section,
     collapsed,
     grep,
@@ -38,7 +39,7 @@ SKILL = PLUGIN_ROOT / "skills" / "cd-test-architecture" / "SKILL.md"
 
 
 def _text() -> str:
-    return SKILL.read_text(encoding="utf-8")
+    return cd_test_architecture_full_text()
 
 
 def _section() -> str:
@@ -200,7 +201,9 @@ def test_hand_rolled_fallback_section_omits_doc_link_keeps_other_elements():
         ignore_case=True,
     )
     assert grep(
-        r"see that branch above, not restated here", hand_rolled_bullet, ignore_case=True
+        r"see that branch above, not restated here",
+        hand_rolled_bullet,
+        ignore_case=True,
     )
     assert not grep(
         r"no protocol-appropriate library exists for the component's "
@@ -266,10 +269,10 @@ def test_two_components_sharing_a_tool_each_get_their_own_section():
     )
 
 
-def test_non_off_gate_component_gets_no_section():
+def test_non_adapter_double_component_gets_no_section():
     sec = _section()
     assert grep(
-        r"A non-off-gate component \(no adapter-double recommendation at "
+        r"A non-adapter-double component \(no adapter-double recommendation at "
         r"all\) gets no section",
         sec,
         ignore_case=True,
@@ -303,7 +306,7 @@ def test_every_section_ends_with_apply_test_doubles_command_using_report_path():
     assert grep(r"\.dev-team-reports/cd-test-architecture-<app>\.md", sec)
     assert grep(r"never the setup guide's own path", sec, ignore_case=True)
     assert grep(
-        r"per `\.\./apply-test-doubles/SKILL\.md`'s own Parse Arguments "
+        r"per `\.\./\.\./apply-test-doubles/SKILL\.md`'s own Parse Arguments "
         r"section, not restated here",
         sec,
         ignore_case=True,
@@ -335,17 +338,15 @@ def test_chat_only_case_apply_test_doubles_has_no_path_to_substitute():
         sec,
         ignore_case=True,
     )
-    assert grep(
-        r"plain `?/apply-test-doubles`?", sec, ignore_case=True
-    )
+    assert grep(r"plain `?/apply-test-doubles`?", sec, ignore_case=True)
 
 
-def test_no_off_gate_components_means_no_setup_guide_written():
+def test_no_adapter_double_components_means_no_setup_guide_written():
     # Positive companion: assert the section states this explicitly, not
     # just an absence check on the section text.
     sec = _section()
     assert grep(
-        r"When no component in the run falls into this off-gate "
+        r"When no component in the run falls into this "
         r"adapter-double decision space, write no setup-guide file or chat "
         r"section at all",
         sec,

@@ -55,8 +55,8 @@ return a contract-valid result after one retry. Emitted via
 (with the same plugin-prefix normalization as `record`) — an unregistered
 name is silently not recorded. Unlike `record`, `dispatch-failure` is
 consumed only as NEGATIVE evidence: the gate veto in
-`hooks/lib/review_gate_corroboration.py` / `hooks/pre_pr_review.py` (#1886;
-`_dispatch_failure_verdict`, #1763) treats it as a reason to reject a
+`hooks/lib/review_gate_corroboration.py` / `hooks/lib/pr_review_evidence.py`
+(#1886; `_dispatch_failure_verdict`, #1763) treats it as a reason to reject a
 `.pr-review-passed` write, never as corroboration for one. A forged/hand-run
 `dispatch-failure` event can only
 ever cause a false rejection, never a false pass — the opposite forgery
@@ -86,13 +86,33 @@ PRE-resolution exits (unreadable transcript, unresolvable `subagent_type`,
 an unregistered or registered-but-non-review `subagent_type`) stay silent —
 those are legitimate no-ops, not degenerate states.
 
+Extended again with an eighth decision, `fail-open` — also **non-verdict,
+observational**. It notes that a hook failed and the action went ahead
+unchecked: the hook crashed, or an inner catch weakened a gate and carried on.
+`hooks/lib/hook_runner.py::guarded` writes one row per failure with the `hook`
+name, the `tool` (`unknown` when the payload is unreadable), the `session_id`
+when the payload has one, and a `matched_rule` that is the builtin exception
+class name (`ZeroDivisionError`), `other` for any other class, or a lowercase
+dash-separated token that an inner catch queues with
+`hook_runner.queue_fail_open`. The queued tokens are `import-fallback` (a
+library failed to import and a stand-in took over), `gate-state-unreadable`
+(a gate's state file or HEAD content could not be read), `probe-failed` (a
+`git` or detector probe failed), `payload-unreadable` (a hook that can block
+could not read its input), and `internal-error` (a catch that already swallows
+every error and records its own audit line). A custom exception class always records as
+`other`, so a class name cannot carry a path or other free text. The row never
+holds an exception message, command text, or a path. A deliberate allow or
+block records nothing. Recording is best effort: a failure to write the row
+changes no stdout, stderr, or exit code. A consumer counting verdicts must
+exclude `fail-open` rows, as for `record`.
+
 | Field | Type | Values / source |
 | --- | --- | --- |
 | `ts` | string | ISO-8601 UTC `%Y-%m-%dT%H:%M:%SZ` |
 | `hook` | string | Emitting hook's module name, e.g. `destructive_guard`, `verify_guard`, `pre_pr_review` (the review-corroboration gate, #1886; `pre_commit_review` is now a documented no-op and emits nothing), `telemetry`, `agent_dispatch_ledger` — or `code-review` for the CLI-emitted events (`--event doc-only`/`single-agent`/`dispatch-failure`), which carry the invoking skill's name rather than a hook module name |
-| `tool` | string | Hooked tool/event: `Bash`, `Write`, `Edit`, `Skill`, `Agent`, `UserPromptSubmit`, `SubagentStop` (#2188) |
-| `decision` | string enum | `block` \| `warn` \| `bypass` \| `intervention` \| `revert` \| `record` \| `dispatch-failure` |
-| `matched_rule` | string | Rule ID from a closed vocabulary (pattern ID, hook-defined constant, bypass flag name, intervention keyword, or — for `record`/`dispatch-failure` — the dispatched review-agent's registered name, or — for `subagent_completion_guard.py`'s `record` rows — `empty-final-turn`/`truncated-final-turn`, #2188, or — for `review_verdict_recorder.py`'s `record` rows — `missing-scope-marker`/`unparseable-result`, #2166 Fix #3, or — for `boundary_events_write_guard.py`'s `block` rows — `ledger-write-blocked`, #2171) — never free text |
+| `tool` | string | Hooked tool/event: `Bash`, `Write`, `Edit`, `MultiEdit`, `Skill`, `Agent`, `UserPromptSubmit`, `SubagentStop` (#2188) |
+| `decision` | string enum | `block` \| `warn` \| `bypass` \| `intervention` \| `revert` \| `record` \| `dispatch-failure` \| `fail-open` |
+| `matched_rule` | string | Rule ID from a closed vocabulary (pattern ID, hook-defined constant, bypass flag name, intervention keyword, or — for `record`/`dispatch-failure` — the dispatched review-agent's registered name, or — for `subagent_completion_guard.py`'s `record` rows — `empty-final-turn`/`truncated-final-turn`, #2188, or — for `review_verdict_recorder.py`'s `record` rows — `missing-scope-marker`/`unparseable-result`, #2166 Fix #3, or — for `acceptance_examination_recorder.py`'s `record` rows — `missing-plan-marker`/`examiner-forbidden-read`, #2270, or — for `boundary_events_write_guard.py`'s `block` rows — `ledger-write-blocked`, #2171, or — for `pr_gate_write_guard.py`'s `block` rows — `gate-file-write-blocked` (the PR review gate file) / `round-ledger-write-blocked` (the review round ledger), or — for `feature_record_guard.py`'s `block` rows — `feature-record-violation`, #2275, or — for `post_lint.py`'s rows — `lint-findings` (`block`) / `block-cap` (`warn`), or — for `fail-open` rows — a builtin exception class name such as `ZeroDivisionError`, `other` for any other class, or a lowercase dash-separated token an inner catch queues) — never free text, and never an exception message |
 | `plugin_version` | string | From `.claude-plugin/plugin.json` |
 | `session_id` | string, optional | Opaque per-session ID, when present in the hook payload — enables joins with `session-digest.jsonl` |
 | `subject_hash` | string, optional | `review_gate_hash()` value (#1461) binding this event to the staged content it corroborates. A hex digest, not free text |
@@ -109,7 +129,7 @@ PR-creation time, against the branch's cumulative diff, does not have that
 problem. `hooks/pre_pr_review.py` never emits this event. Existing rows in
 `boundary-events.jsonl` from before the migration remain valid history.
 
-- **Emitter:** `hooks/lib/boundary_events.py::emit_boundary_event()`, called from `destructive_guard.py`, `verify_guard.py`, `pre_pr_review.py` (#1886), `telemetry.py` (intervention keywords), `agent_dispatch_ledger.py` (decision `record`, #1461), `subagent_completion_guard.py` (decision `record`, `tool` `SubagentStop`, #2188), `review_verdict_recorder.py` (decision `record`, `tool` `SubagentStop`, `matched_rule` `missing-scope-marker`\|`unparseable-result`, #2166 Fix #3), `boundary_events_write_guard.py` (decision `block`, `tool` `Write`\|`Edit`\|`Bash`, `matched_rule` `ledger-write-blocked` — the PreToolUse guard blocking a direct Write/Edit/Bash write to this same ledger, #2171), the mechanically-adopted guards (`pre_tool_guard.py`, `bash_retry_guard.py`, `refactor_test_freeze_guard.py`, `refactor_test_bash_guard.py`, `refactor_test_revert_guard.py` (decision `revert`, #906), `contract_version_guard.py`, `mutation_testing_smoke_gate.py`, `mutation_gate.py`, `tdd_guard.py`), and `boundary_events.py`'s own CLI (`--event dispatch-failure`, decision `dispatch-failure`, #1763) invoked from `skills/code-review/SKILL.md` Step 4. `--event gate-ran --verdict {allow,block,errored}` (decision `record`, `matched_rule` of `gate-ran-<verdict>`, #2037) is invoked from the repo-root `.husky/pre-commit` git hook — the real, git-native pre-commit gate (distinct from `pre_pr_review.py`, a Claude-Code-level PreToolUse hook gating `gh pr create`) — at every exit point, success or failure alike, so `${CLAUDE_PLUGIN_ROOT}/scripts/session_report.py --profile maintainer` can correlate a commit-attempt Bash record against a nearby `gate_ran` event and classify the previously-unmeasured "the gate silently never ran" population (`gate_ran_absent`) apart from a genuine internal failure (`gate_ran_errored`). This event carries no `session_id` in practice — a real git hook has no Claude Code session_id to attach — so correlation is by time proximity, not session join; see `session_report.py`'s "gate-run correlation (#2037)" section.
+- **Emitter:** `hooks/lib/boundary_events.py::emit_boundary_event()`, called from `destructive_guard.py`, `verify_guard.py`, `pre_pr_review.py` (#1886), `telemetry.py` (intervention keywords), `agent_dispatch_ledger.py` (decision `record`, #1461), `subagent_completion_guard.py` (decision `record`, `tool` `SubagentStop`, #2188), `review_verdict_recorder.py` (decision `record`, `tool` `SubagentStop`, `matched_rule` `missing-scope-marker`\|`unparseable-result`, #2166 Fix #3), `acceptance_examination_recorder.py` (decision `record`, `tool` `SubagentStop`, `matched_rule` `missing-plan-marker`\|`examiner-forbidden-read`, #2270; neither event carries path or command text), `boundary_events_write_guard.py` (decision `block`, `tool` `Write`\|`Edit`\|`Bash`, `matched_rule` `ledger-write-blocked` — the PreToolUse guard blocking a direct Write/Edit/Bash write to this same ledger, #2171), `pr_gate_write_guard.py` (decision `block`, `tool` `Write`\|`Edit`\|`MultiEdit`\|`NotebookEdit`\|`Bash`, `matched_rule` `gate-file-write-blocked` — the PreToolUse guard blocking a direct write to `.claude/memory/.pr-review-passed`, which only `write_pr_review_gate.py` writes — or `round-ledger-write-blocked` — the same guard blocking a direct write to or delete of `.claude/memory/review-round-state.json`, which only `finding_signature.py` writes; neither event carries path or command text), `feature_record_guard.py` (decision `block`, `tool` `Write`\|`Edit`, `matched_rule` `feature-record-violation` — the PreToolUse guard refusing a plan or spec write that introduces a feature-record violation, #2275), `post_lint.py` (opt-in, `DEVTEAM_POST_LINT=1`; decision `block`, `matched_rule` `lint-findings` when it blocks an edit on ESLint findings, or decision `warn`, `matched_rule` `block-cap` when the 3-block cap releases the run; `tool` `Edit`\|`Write`\|`MultiEdit`; carries no path or finding text), the mechanically-adopted guards (`pre_tool_guard.py`, `bash_retry_guard.py`, `refactor_test_freeze_guard.py`, `refactor_test_bash_guard.py`, `refactor_test_revert_guard.py` (decision `revert`, #906), `contract_version_guard.py`, `mutation_testing_smoke_gate.py`, `mutation_gate.py`, `tdd_guard.py`), `hook_runner.py` (decision `fail-open`, any registered hook that crashes or weakens a gate; carries no message, command text, or path), and `boundary_events.py`'s own CLI (`--event dispatch-failure`, decision `dispatch-failure`, #1763) invoked from `skills/code-review/SKILL.md` Step 4. `--event gate-ran --verdict {allow,block,errored}` (decision `record`, `matched_rule` of `gate-ran-<verdict>`, #2037) is invoked from the repo-root `.husky/pre-commit` git hook — the real, git-native pre-commit gate (distinct from `pre_pr_review.py`, a Claude-Code-level PreToolUse hook gating `gh pr create`) — at every exit point, success or failure alike, so `${CLAUDE_PLUGIN_ROOT}/scripts/session_report.py --profile maintainer` can correlate a commit-attempt Bash record against a nearby `gate_ran` event and classify the previously-unmeasured "the gate silently never ran" population (`gate_ran_absent`) apart from a genuine internal failure (`gate_ran_errored`). This event carries no `session_id` in practice — a real git hook has no Claude Code session_id to attach — so correlation is by time proximity, not session join; see `session_report.py`'s "gate-run correlation (#2037)" section.
 - **Consent:** ALWAYS-ON — not gated by `DEV_TEAM_TELEMETRY`. Local-only, rule-IDs-only safety/accountability channel; no observability holes by design.
 - **Fail-open:** every exception in the emit helper is swallowed — never changes the calling hook's exit code, stdout, or stderr.
 - **Consumers:** `skills/session-review/SKILL.md`, `skills/harness-audit/SKILL.md`, `agents/session-analysis.md`, `skills/cost-report/`, `skills/run-report/SKILL.md` (#1167), `hooks/lib/review_gate_corroboration.py` (#1461 `record` rows; #1763 also reads `dispatch-failure` rows as negative evidence for the gate veto), future `agent-telemetry` cross-machine aggregation (#178).
@@ -681,22 +701,56 @@ are re-measured every convergence iteration.
 
 ---
 
+## `model-tiers.jsonl`
+
+Model-tier escalation log (`scripts/lib/tier_log.py` owns the schema; the kind
+of a row is derived from its exact key set). Three row kinds:
+
+| Kind | Writer | Keys |
+|---|---|---|
+| decision | `scripts/escalate_tier.py decide` | `ts`, `run_id`, `task_type`, `dispatch_key`, `agent`, `start_tier`, `dispatch_tier`, `failed_attempt_tier`, `escalatable`, `mode`, `verdict`, `signals`, `signal_errors` |
+| outcome | `scripts/escalate_tier.py record-outcome` | `ts`, `run_id`, `task_type`, `tier`, `result` |
+| recorder | `hooks/tier_dispatch_recorder.py` (`SubagentStop`) | `dispatch_key`, `failed_calls`, `edits_by_file`, `no_change_turns` |
+
+`mode` is `on` or `off`, the escalation flag at decision time. `verdict` is `ok`
+or `stop` (a stop signal fired and the dispatch was refused). `signals` holds
+one `{id, evidence, kind, shadow, ignored}` object per fired signal. An
+outcome row's `tier` is the tier the attempt ran at.
+
+The recorder reads the dispatch key from a line `Tier dispatch key: <key>` in
+the dispatch prompt (the subagent's first turn). A dispatch without that line
+writes no row. Counts only: no tool output or file content is recorded, and
+`edits_by_file` holds file paths. Consent: unconditional (local file, never
+leaves the machine).
+
+**Consumer:** `scripts/tier_report.py` prints each signal's fire rate, start and
+dispatch tiers, escalated-attempt pass rate, and estimated added cost (joined to
+`cost-metering.jsonl`). It reports build rows only (`:build` and
+`:test-writing` task types) and counts other skills' rows apart. Add `--json`
+for data.
+
 ## Benefit-measurement streams (#2201)
 
-**Added by #2201** (epic #2200, slice 0). Four observational JSONL streams that
+**Added by #2201** (epic #2200, slice 0). Observational JSONL streams that
 make post-merge benefit numbers for epics #2164 and #2172 exist. Each row is
 written fail-open by `hooks/lib/instrument_log.py` (never affects stdout, exit
 code, or control flow) and carries `ts`, `plugin_version`, and, when the
-emitter has one, `session_id`. They are **separate from `boundary-events.jsonl`**
+emitter has one, `session_id`. Hook emitters read `session_id` from the hook
+payload. The CLI emitters (`verdict_scope.py`, `checkpoint_abort.py`, `render_tiered_findings.py`) read it
+from `CLAUDE_CODE_SESSION_ID`, then `CLAUDE_SESSION_ID`, and omit the field when
+neither is set. They are **separate from `boundary-events.jsonl`**
 on purpose: a `record` row there is read by the review-gate corroboration path,
 so measurement rows must not share it. Counts, enums and lens/agent names only.
 
 | Stream | Emitter | Fields | Answers |
 |---|---|---|---|
-| `subagent-stops.jsonl` | `hooks/subagent_completion_guard.py` (every `SubagentStop`) | `classification` (`clean` \| `empty-final-turn` \| `truncated-final-turn` \| `unreadable`) | The completion-guard divergence rate's denominator. `boundary-events.jsonl` only carries the two non-clean classes, so a rate was not computable before. |
+| `subagent-stops.jsonl` | `hooks/subagent_completion_guard.py` (every `SubagentStop`) | `classification` (`clean` \| `empty-final-turn` \| `truncated-final-turn` \| `unreadable`), `agent_id` (when the payload carries one) | The completion-guard divergence rate's denominator. `boundary-events.jsonl` only carries the two non-clean classes, so a rate was not computable before. |
 | `skill-injection.jsonl` | `hooks/subagent_skill_context.py` (when a hint is injected) | `agent_type`, `skills` (list), `added_chars` | Injection overhead (`added_chars`) and the denominator for uptake; uptake itself is read from `Skill` tool calls in the subagent transcripts (`scripts/lib/session_log`). |
-| `ledger-skips.jsonl` | `scripts/verdict_scope.py` (every CLI consult) and `hooks/checkpoint_dispatch_instrument.py` (every scope-marked review-lens dispatch, `source: "dispatch-hook"`) | `candidate_pairs`, `skipped_pairs`, `fully_skipped_lenses` (list) | Realized delta-scoping skip rate = `skipped_pairs / candidate_pairs` over `source: "consult"` rows only. `dispatch-hook` rows are written for every scope-marked dispatch, but the marker already lists only the files the consult left to dispatch, so they count pairs the ledger could still have cleared (consult missed or stale); never use them as the skip rate and never sum across sources. Previously only printed to stdout. |
-| `checkpoint-aborts.jsonl` | `scripts/checkpoint_abort.py`, and `hooks/review_verdict_recorder.py` (one `source: "stop-hook"` row per parsed lens result: whether that result alone trips the abort rule; `deferred_lenses` is always empty there) | `mode: "abort"`: `aborted`, `triggering_agent`, `deferred_lenses`. `mode: "outcome"`: `aborted`, `redispatched`, `findings`, `blocking_findings`, `outcome` | Abort frequency, deferred-lens yield (`outcome` rows with `aborted` and `redispatched`), previously only printed. Filter on `source`: `checkpoint` rows carry the round's real `deferred_lenses`; `stop-hook` rows are per-result with `deferred_lenses` always empty, so use them only for per-result trip frequency. |
+| `ledger-skips.jsonl` | `scripts/verdict_scope.py` (every CLI consult) and `hooks/checkpoint_dispatch_instrument.py` (every scope-marked review-lens dispatch, `source: "dispatch-hook"`) | `candidate_pairs`, `skipped_pairs`, `fully_skipped_lenses` (list), `session_id` | Realized delta-scoping skip rate = `skipped_pairs / candidate_pairs` over `source: "consult"` rows only. `dispatch-hook` rows are written for every scope-marked dispatch, but the marker already lists only the files the consult left to dispatch, so they count pairs the ledger could still have cleared (consult missed or stale); never use them as the skip rate and never sum across sources. Previously only printed to stdout. |
+| `checkpoint-aborts.jsonl` | `scripts/checkpoint_abort.py`, and `hooks/review_verdict_recorder.py` (one `source: "stop-hook"` row per parsed lens result: whether that result alone trips the abort rule; `deferred_lenses` is always empty there) | `mode: "abort"`: `aborted`, `triggering_agent`, `deferred_lenses`. `mode: "outcome"`: `aborted`, `redispatched`, `findings`, `blocking_findings`, `outcome`. Both modes: `session_id` | Abort frequency, deferred-lens yield (`outcome` rows with `aborted` and `redispatched`), previously only printed. Filter on `source`: `checkpoint` rows carry the round's real `deferred_lenses`; `stop-hook` rows are per-result with `deferred_lenses` always empty, so use them only for per-result trip frequency. |
+| `review-report-sizes.jsonl` | `skills/code-review/scripts/render_tiered_findings.py` (every successful render, `--expand` or not; re-renders of one round write identical rows). `session_id` comes from `--session`, else `$CLAUDE_CODE_SESSION_ID`, else `$CLAUDE_SESSION_ID`; when none is set the row has no `session_id` key and the metric leaves it out. | `findings`, `untiered_bytes`, `tiered_bytes` (UTF-8 bytes of the untiered report, full message and suggested fix inline, and of the Tier-1 report) | Tiered-findings report-size cut = `(untiered_bytes - tiered_bytes) / untiered_bytes` per round, leaving out `findings: 0` rounds. Two rows in one session with identical findings and sizes count once. Previously measured by hand once. |
+| `tiered-renders.jsonl` | `skills/code-review/scripts/render_tiered_findings.py` (every successful render of a report with at least one finding; `session_id` from `--session`, else `CLAUDE_CODE_SESSION_ID`, else `CLAUDE_SESSION_ID`) | `report` (12-hex digest of the round's finding ids, no paths or text), `findings`, `expand` (`none` \| `one` \| `all`) | Expand rate = reports with any `expand` other than `none` over distinct (`session_id`, `report`) pairs. Renders of one report share its key, so a report counts once however often it is re-rendered. Confound: the key hashes only finding ids, so two rounds in one session with identical finding sets count as one report. |
+| `regulator-decisions.jsonl` | `hooks/bash_regulator.py` (every Bash call while `DEV_TEAM_REGULATOR` is on) | `mode` (`advisory` \| `enforce`), `decision` (`allow` \| `ask` \| `deny` \| `fall-through`), `rules` (deciding rule ids, no command text), `agent_type` (`main` for the main session), `permission_mode` | Share auto-allowed = `allow` rows over all rows. `fall-through` means no rule decided and normal permissions applied. |
 
 ### Instrument audit (#2201)
 
@@ -707,13 +761,56 @@ maintainer's machine after these emitters ship.
 | Instrument | Finding | Action |
 |---|---|---|
 | `review-verdicts.jsonl` | Rows are written only when the dispatch prompt carries the scope marker (`review_verdict_recorder.py`; the marker may sit anywhere on its line, and the recorder reads the subagent's own transcript, located from the payload's `agent_id`, because the payload's `transcript_path` is the parent session's); a dispatch without it emits a `boundary-events.jsonl` `record` row with `matched_rule: "missing-scope-marker"`. | None; count those `boundary-events.jsonl` rows as the ledger-coverage gap. |
+| `acceptance-examination-<plan>.json` (`.claude/memory/`) | The record is written only when the first user turn of an `acceptance-examiner` transcript carries the plan marker (`acceptance_examination_recorder.py`; the recorder reads the subagent's own transcript, located from the payload's `agent_id`). A dispatch without the marker writes no record and emits a `boundary-events.jsonl` `record` row with `matched_rule: "missing-plan-marker"`. A forbidden read or state-changing command (found by pattern) emits one `record` row with `matched_rule: "examiner-forbidden-read"`. | None; count the `missing-plan-marker` rows as the record-coverage gap. The gate refuses when the record is absent. |
 | `ledgerSkipped` / `fullySkippedLenses` | Returned on stdout only; the model-run consult can silently not happen. | New `ledger-skips.jsonl`, also written by the dispatch hook so the stream does not depend on the model. |
 | `checkpoint_abort.py` | Outcomes printed only; the model-run check can silently not happen. | New `checkpoint-aborts.jsonl`, also written per lens result by the recorder hook. |
 | `subagent_skill_context.py` | No signal of injection or of a skill being loaded. | New `skill-injection.jsonl`; "loaded" is derived from subagent transcripts. |
+| `render_tiered_findings.py` | Report sizes printed only; one round measured by hand. | New `review-report-sizes.jsonl`, one row per successful render. |
 | `subagent_completion_guard.py` | Emits `empty-final-turn` / `truncated-final-turn` to `boundary-events.jsonl` (`decision: "record"`); `clean`/`unreadable` silent. | New `subagent-stops.jsonl` with every classification. |
+| `render_tiered_findings.py --expand` | Expansions printed only; nothing counted how often a reader expanded a Tier-1 line. | New `tiered-renders.jsonl`, one row per render, so the rate has its denominator. |
 
 Consent gating: none beyond the existing per-project `.claude/metrics/`
 location; rows are local files and are never transmitted.
+
+---
+
+## `review-findings.jsonl`
+
+One row per review finding recorded at a `/build` inline checkpoint. It ranks
+`(lens, category)` by frequency and first-pass-fix rate, and feeds
+`scripts/lint_candidates.py`.
+
+| Field | Type | Values / source |
+| --- | --- | --- |
+| `ts` | string | ISO-8601 UTC |
+| `lens` | string | Review agent name |
+| `category` | string | Finding category (a taxonomy tag, not message text) |
+| `severity` | string | `error` \| `warning` \| `suggestion` \| `unknown` |
+| `iteration` | integer | Checkpoint fix-loop iteration, starting at 1 |
+| `fixed` | boolean | Whether the finding was fixed in that iteration |
+
+- **Emitter:** `scripts/review_findings_log.py append`, called from `skills/build/SKILL.md`'s checkpoint step. Fail-open: a write error never blocks the phase.
+- **Consent:** unconditional (counts and enums only).
+- **Consumers:** `scripts/review_findings_log.py report`; `scripts/lint_candidates.py` (see `skills/code-review/SKILL.md`, "Lint candidate finder").
+
+---
+
+## `post-lint.jsonl`
+
+One row per run of the opt-in post-edit lint hook (`DEVTEAM_POST_LINT=1`; see
+[`docs/post-edit-lint-hook.md`](../docs/post-edit-lint-hook.md)). A hook that is off writes nothing.
+
+| Field | Type | Values / source |
+| --- | --- | --- |
+| `ts` | string | ISO-8601 UTC |
+| `session` | string | Claude Code session id, or `unknown` when the hook input has none |
+| `ext` | string | Lower-case extension of the edited file (for example `.js`), empty when unknown |
+| `wall_ms` | integer | Wall time of the whole hook run, in milliseconds |
+| `outcome` | string | `blocked`, `clean`, `skipped`, `failed-open`, or `capped` |
+
+- **Emitter:** `hooks/post_lint.py::record_metrics()` (locked append; a write failure never changes the hook verdict).
+- **Consent:** unconditional once the hook is enabled. Rows carry no file paths, findings, or messages.
+- **Consumers:** none automated yet; the p50/p95 `wall_ms` per `ext` backs the typed-lint latency budget.
 
 ---
 
@@ -732,63 +829,10 @@ location; rows are local files and are never transmitted.
 
 ---
 
-## `autoship-log.jsonl`
-
-One record per `/autoship` dispatch-unit outcome (a solo issue or a batch),
-plus one `round_summary` event per round. Every record is appended via the
-shared `hooks/lib/autoship_log.py` appender (its `--json`/`--json-file`
-CLI), which stamps `logged_at` regardless of which of the three shapes
-below the caller passes it — the library itself is schema-agnostic; the
-shape is entirely determined by `/autoship`'s own SKILL.md (Steps 3f/4).
-
-**Solo entry** — one record per solo-dispatched issue:
-
-| Field | Type | Values / source |
-| --- | --- | --- |
-| `logged_at` | string | ISO-8601 (UTC) — stamped by `autoship_log.py` |
-| `round_id` | string | ISO-8601 timestamp generated once at round start (before Step 1) |
-| `issue` | integer | The dispatched issue number |
-| `status` | string enum | `shipped` \| `failed` \| `unrecognized` \| `blocked` |
-| `blocked_reason` | string, nullable | The extracted stakeholder question (`blocked`), the Step-3d.1-synthesized classifier-verdict string (`failed`/`unrecognized`), or `null` for `shipped` |
-
-**Batch entry** — one record per batch dispatch unit, never one per member
-issue, applying identically across every outcome (`shipped`, `blocked`,
-`failed`, and `unrecognized` alike):
-
-| Field | Type | Values / source |
-| --- | --- | --- |
-| `logged_at` | string | ISO-8601 (UTC) — stamped by `autoship_log.py` |
-| `round_id` | string | Same round-start timestamp as any solo entry logged the same round |
-| `batch_id` | string | e.g. `grp-101` — `autoship_group.py`'s deterministic batch id |
-| `issues` | array of integer | Every member issue number |
-| `status` | string enum | `shipped` \| `failed` \| `unrecognized` \| `blocked` |
-| `blocked_reason` | string, nullable | Same convention as the solo entry's field, applied to the whole batch |
-
-**`round_summary` event** — one per round, appended after Step 3's
-per-dispatch-unit loop ends (skipped in `--dry-run`):
-
-| Field | Type | Values / source |
-| --- | --- | --- |
-| `logged_at` | string | ISO-8601 (UTC) — stamped by `autoship_log.py` |
-| `round_id` | string | Same round-start timestamp as this round's solo/batch entries |
-| `event` | string | Always `"round_summary"` — distinguishes this record from a solo/batch entry above |
-| `processed_units` / `processed_issues` | integer | Dispatch units Step 3c actually dispatched this round / their total member-issue count |
-| `discovered_units` / `discovered_issues` | integer | Every dispatch unit `autoship_queue.py` produced this round (`queue` + `deferred` combined) / their total member-issue count |
-| `deferred_units` / `deferred_issues` | integer | Dispatch units left in `deferred` / their total member-issue count (a solo unit counts as 1) |
-| `blocked_pending_confirmation_units` / `blocked_pending_confirmation_issues` | integer | Proposed batches Step 2c actually blocked pending human confirmation this round / their total member-issue count — always present, `0` when Step 2b/2c never ran or blocked nothing |
-| `cost_usd` | number | Accumulated round cost |
-| `status` | string enum | `complete` \| `cost_cap_reached` \| `dry_run` \| `no_eligible_issues` \| `no_unit_fits_cap` \| `blocked_pending_confirmation` |
-
-- **Emitter:** `hooks/lib/autoship_log.py` called from the `/autoship` skill (Step 3f for solo/batch entries, Step 4 for the `round_summary` event).
-- **Consent:** unconditional (cost/count aggregates and enum values only — no prompt text or file contents).
-- **Consumers:** `/cost-report`, `/telemetry` (aggregate reporting).
-
----
-
 ## `workflow-states.jsonl`
 
 **Added by #1166.** Event-sourced workflow lifecycle stream for orchestrated
-flows (`/ship`, `/autoship`, `/build`): persists only state-*transition*
+flows (`/ship`, `/build`): persists only state-*transition*
 events. Current state and per-state dwell time are always **derived** by
 replaying the stream for a given `session_id` — never stored — per the
 event-sourcing discipline in the competitive analysis this issue is drawn
@@ -798,13 +842,13 @@ BUILD -> REVIEW -> COMMIT -> PR`.
 | Field | Type | Values / source |
 | --- | --- | --- |
 | `ts` | string | ISO-8601 UTC `%Y-%m-%dT%H:%M:%SZ` |
-| `workflow` | string | Orchestrated flow name, e.g. `ship`, `autoship`, `build` |
+| `workflow` | string | Orchestrated flow name, e.g. `ship`, `build` |
 | `prior_state` | string, optional (`null` for the initial transition) | State the workflow was in before this transition |
 | `new_state` | string | State the workflow is entering |
 | `plugin_version` | string | From `.claude-plugin/plugin.json` |
 | `session_id` | string, optional | Opaque per-session ID — enables joins with `boundary-events.jsonl` and `cost-metering.jsonl` |
 
-- **Emitter:** `hooks/lib/workflow_state.py::emit_state_transition()`, invoked via its `record` CLI subcommand as a model-authored append at each phase boundary in `/ship`, `/autoship`, and `/build` (same convention as `review-value.jsonl`/`verify-log.jsonl`).
+- **Emitter:** `hooks/lib/workflow_state.py::emit_state_transition()`, invoked via its `record` CLI subcommand as a model-authored append at each phase boundary in `/ship` and `/build` (same convention as `review-value.jsonl`/`verify-log.jsonl`).
 - **Consent:** unconditional (workflow/state names + counts only — no prompt text or file contents).
 - **Derivation:** `hooks/lib/workflow_state.py::derive_current_state()` and `compute_dwell_times()` (also exposed via the `report` CLI subcommand) replay a session's transitions — never a stored snapshot.
 - **Consumers:** `skills/run-report/SKILL.md` (#1167), `skills/session-review/SKILL.md`, `skills/harness-audit/SKILL.md`, `skills/cost-report/SKILL.md`.
@@ -813,8 +857,8 @@ BUILD -> REVIEW -> COMMIT -> PR`.
 
 ## `iteration-journal.jsonl`
 
-**Added by #1168.** Hard per-iteration decision journal for the autonomous
-`/autoship`/`/ship` loops: one entry per round/iteration recording what was
+**Added by #1168.** Hard per-phase decision journal for the autonomous
+`/ship` run: one entry per phase recording what was
 attempted, its outcome, and the next action — the accountability record an
 autonomous run needs to be debuggable after the fact. Unlike
 `workflow-states.jsonl`'s phase transitions, this stream is not derived; each
@@ -823,17 +867,17 @@ entry is a durable, once-written decision note.
 | Field | Type | Values / source |
 | --- | --- | --- |
 | `ts` | string | ISO-8601 UTC `%Y-%m-%dT%H:%M:%SZ` |
-| `round_id` | string | Identifier for the current round/iteration (`/autoship`'s round_id, or `/ship`'s issue identifier) |
+| `round_id` | string | Identifier for the current round/iteration (`/ship`'s issue identifier) |
 | `attempted` | string | Short structured note — what was attempted this iteration (deliberate, agent-authored rationale, not incidental free text — same precedent as `config-changelog.jsonl`'s `description`) |
 | `outcome` | string | Short structured note — what happened |
 | `next_action` | string | Short structured note — what happens next |
 | `plugin_version` | string | From `.claude-plugin/plugin.json` |
 | `session_id` | string, optional | Opaque per-session ID — enables joins with `boundary-events.jsonl` / `cost-metering.jsonl` |
 
-- **Emitter:** `hooks/lib/iteration_journal_gate.py::record_iteration_entry()`, invoked via its `record` CLI subcommand as a model-authored append in `/autoship`'s per-issue loop (Step 3) and `/ship`'s per-phase loop, before the corresponding `check` subcommand gates advancement.
-- **Gate:** `hooks/lib/iteration_journal_gate.py::check_iteration_journal()` (`check` CLI subcommand) hard-blocks advancement to the next issue/iteration — exit 1 — unless >=1 entry exists for the current `round_id`; a block also emits a `boundary-events.jsonl` event (`hook: iteration_journal_gate`, `decision: block`, `matched_rule: iteration-journal-missing`). This is a skill-level check-before-advance (mirroring `verify-log.jsonl`'s `progress_guardian.py --pre-pr` pattern), not a `settings.json` PreToolUse/PostToolUse registration — `/autoship`'s and `/ship`'s loop advancement is model-authored control flow inside a skill, not a tool call the harness intercepts at a distinct boundary. Complements, does not replace, the advisory plan-step-keyed `progress-guardian` agent.
-- **Consent:** unconditional (a deliberate per-iteration accountability record, not passive usage telemetry).
-- **Consumers:** `skills/autoship/SKILL.md`, `skills/ship/SKILL.md`, joinable with `skills/run-report/SKILL.md` (#1167) via `round_id`/`session_id`.
+- **Emitter:** `hooks/lib/iteration_journal_gate.py::record_iteration_entry()`, invoked via its `record` CLI subcommand as a model-authored append in `/ship`'s per-phase loop, before the corresponding `check` subcommand gates advancement.
+- **Gate:** `hooks/lib/iteration_journal_gate.py::check_iteration_journal()` (`check` CLI subcommand) hard-blocks advancement to the next `/ship` phase — exit 1 — unless >=1 entry exists for the current `round_id`; a block also emits a `boundary-events.jsonl` event (`hook: iteration_journal_gate`, `decision: block`, `matched_rule: iteration-journal-missing`). This is a skill-level check-before-advance (mirroring `verify-log.jsonl`'s `progress_guardian.py --pre-pr` pattern), not a `settings.json` PreToolUse/PostToolUse registration — `/ship`'s phase advancement is model-authored control flow inside a skill, not a tool call the harness intercepts at a distinct boundary. Complements, does not replace, the advisory plan-step-keyed `progress-guardian` agent.
+- **Consent:** unconditional (a deliberate per-phase accountability record, not passive usage telemetry).
+- **Consumers:** `skills/ship/SKILL.md`, joinable with `skills/run-report/SKILL.md` (#1167) via `round_id`/`session_id`.
 
 ---
 

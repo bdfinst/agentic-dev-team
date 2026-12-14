@@ -114,7 +114,7 @@ Per agent, per fixture, per trial:
 
 ## Batch for budget — per agent, highest-recall first
 
-A full 3–5-trial run of all ~20 agents is hundreds of model dispatches and
+A full 3–5-trial run of every agent in the eval set is hundreds of model dispatches and
 exceeds a small budget. **Run per-agent batches**, recall-critical agents first
 (security, arch, domain), at `--trials 5`. The variance trend accumulates across
 batches, so you do not need one giant run.

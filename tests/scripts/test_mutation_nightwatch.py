@@ -61,7 +61,9 @@ def test_detect_javascript_tolerates_malformed_package_json(tmp_path: Path) -> N
 
 
 def test_detect_python_via_requirements_dev(tmp_path: Path) -> None:
-    (tmp_path / "requirements-dev.txt").write_text("mutmut<3\npytest\n", encoding="utf-8")
+    (tmp_path / "requirements-dev.txt").write_text(
+        "mutmut>=3.9\npytest\n", encoding="utf-8"
+    )
     assert stacks_lib._detect_python(tmp_path) is True
 
 
@@ -85,7 +87,9 @@ def test_detect_csharp_absent_without_manifest(tmp_path: Path) -> None:
 
 
 def test_detect_java_via_pom_xml(tmp_path: Path) -> None:
-    (tmp_path / "pom.xml").write_text("<project><plugin>pitest</plugin></project>", encoding="utf-8")
+    (tmp_path / "pom.xml").write_text(
+        "<project><plugin>pitest</plugin></project>", encoding="utf-8"
+    )
     assert stacks_lib._detect_java(tmp_path) is True
 
 
@@ -149,7 +153,9 @@ def test_mechanical_repair_reports_note_on_npm_ci_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        stacks_lib, "_run_logged", lambda cmd, cwd, log_path, **k: subprocess.CompletedProcess(cmd, 1)
+        stacks_lib,
+        "_run_logged",
+        lambda cmd, cwd, log_path, **k: subprocess.CompletedProcess(cmd, 1),
     )
     note = stacks_lib.mechanical_repair("javascript", tmp_path, tmp_path)
     assert note is not None
@@ -203,7 +209,11 @@ def _write_stryker_report(path: Path) -> None:
                                 "location": {"start": {"line": 42}},
                                 "replacement": "x >= 0",
                             },
-                            {"id": "2", "mutatorName": "ArithmeticOperator", "status": "Killed"},
+                            {
+                                "id": "2",
+                                "mutatorName": "ArithmeticOperator",
+                                "status": "Killed",
+                            },
                         ]
                     }
                 }
@@ -217,7 +227,9 @@ def test_measure_javascript_scores_the_written_report(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        stacks_lib, "_run_logged", lambda cmd, cwd, log_path, **k: subprocess.CompletedProcess(cmd, 1)
+        stacks_lib,
+        "_run_logged",
+        lambda cmd, cwd, log_path, **k: subprocess.CompletedProcess(cmd, 1),
     )
     _write_stryker_report(tmp_path / "reports" / "mutation" / "mutation.json")
     result = stacks_lib.measure_javascript(tmp_path, tmp_path)
@@ -242,7 +254,9 @@ def test_measure_javascript_errors_when_report_missing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        stacks_lib, "_run_logged", lambda cmd, cwd, log_path, **k: subprocess.CompletedProcess(cmd, 0)
+        stacks_lib,
+        "_run_logged",
+        lambda cmd, cwd, log_path, **k: subprocess.CompletedProcess(cmd, 0),
     )
     result = stacks_lib.measure_javascript(tmp_path, tmp_path)
     assert result.status == "error"
@@ -257,39 +271,58 @@ def test_measure_javascript_errors_when_tool_missing(
     assert result.status == "error"
 
 
-def test_measure_python_parses_mutmut_junitxml(
+def _fake_mutmut(monkeypatch: pytest.MonkeyPatch, returncode: int, meta=None):
+    monkeypatch.setattr(stacks_lib.mutmut3, "version_problem", lambda: None)
+
+    def run_logged(cmd, cwd, log_path, **_kwargs):
+        if meta is not None:
+            (cwd / "mutants").mkdir()
+            (cwd / "mutants" / "calc.py.meta").write_text(json.dumps(meta))
+        return subprocess.CompletedProcess(cmd, returncode)
+
+    monkeypatch.setattr(stacks_lib, "_run_logged", run_logged)
+
+
+def test_measure_python_scores_mutmut_results(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    junit_xml = """<?xml version="1.0"?>
-<testsuite>
-  <testcase name="mut1" file="calc.py" line="10">
-    <failure message="bad_survived"/>
-  </testcase>
-  <testcase name="mut2" file="calc.py" line="20"/>
-</testsuite>"""
+    (tmp_path / "calc.py").touch()
+    _fake_mutmut(
+        monkeypatch,
+        0,
+        {"exit_code_by_key": {"calc.x_f__mutmut_1": 0, "calc.x_f__mutmut_2": 1}},
+    )
 
-    monkeypatch.setattr(
-        stacks_lib, "_run_logged", lambda cmd, cwd, log_path, **k: subprocess.CompletedProcess(cmd, 1)
-    )
-    monkeypatch.setattr(
-        stacks_lib.subprocess,
-        "run",
-        lambda cmd, **k: subprocess.CompletedProcess(cmd, 0, stdout=junit_xml, stderr=""),
-    )
     result = stacks_lib.measure_python(tmp_path, tmp_path)
+
     assert result.status == "measured"
-    assert result.summary.killed == 1
-    assert result.summary.survived == 1
+    assert (result.summary.killed, result.summary.survived) == (1, 1)
     assert result.survivors[0]["file"] == "calc.py"
-    assert result.survivors[0]["status"] == "survived"
+    assert not (tmp_path / "mutants").exists()
 
 
-def test_measure_python_errors_when_run_does_not_execute(
+@pytest.mark.parametrize(
+    ("returncode", "detail"), [(1, "run failed"), (0, "no results")]
+)
+def test_measure_python_errors_without_a_usable_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, returncode, detail
+) -> None:
+    _fake_mutmut(monkeypatch, returncode)
+
+    result = stacks_lib.measure_python(tmp_path, tmp_path)
+
+    assert result.status == "error"
+    assert detail in result.detail
+
+
+def test_measure_python_errors_on_unsupported_version(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(stacks_lib, "_run_logged", lambda *a, **k: None)
+    monkeypatch.setattr(stacks_lib.mutmut3, "version_problem", lambda: "too old")
+
     result = stacks_lib.measure_python(tmp_path, tmp_path)
-    assert result.status == "error"
+
+    assert (result.status, result.detail) == ("error", "too old")
 
 
 def test_measure_csharp_skips_without_unique_sln(tmp_path: Path) -> None:
@@ -403,13 +436,20 @@ def test_sleep_inhibitor_windows_calls_set_thread_execution_state(
     inhibitor = nightwatch.SleepInhibitor(system_name="Windows")
     with inhibitor:
         assert inhibitor.method == "SetThreadExecutionState"
-    assert len(calls) == 2  # one on enter (with ES_SYSTEM_REQUIRED), one on exit (reset)
+    assert (
+        len(calls) == 2
+    )  # one on enter (with ES_SYSTEM_REQUIRED), one on exit (reset)
 
 
-def test_sleep_inhibitor_unknown_platform_without_tools_notes() -> None:
+def test_sleep_inhibitor_unknown_platform_without_tools_names_the_platform_in_its_note() -> (
+    None
+):
     inhibitor = nightwatch.SleepInhibitor(system_name="Plan9", which=lambda name: None)
     with inhibitor:
-        assert inhibitor.note is not None
+        assert inhibitor.method is None
+        assert inhibitor.note and inhibitor.note.startswith(
+            "NOTE: sleep inhibition unavailable on Plan9"
+        )
 
 
 # =============================================================================
@@ -426,7 +466,12 @@ def test_write_reports_mirrors_into_latest_dir(tmp_path: Path) -> None:
             "stryker",
             "measured",
             summary=mutation_report.ScoreSummary(
-                killed=1, survived=1, timeout=0, no_coverage=0, honest_score=50.0, reported_score=50.0
+                killed=1,
+                survived=1,
+                timeout=0,
+                no_coverage=0,
+                honest_score=50.0,
+                reported_score=50.0,
             ),
             survivors=[
                 {
@@ -460,7 +505,11 @@ def test_write_reports_includes_notes_and_no_survivor_message(tmp_path: Path) ->
     run_dir = tmp_path / "run"
     latest_dir = tmp_path / "LATEST"
     nightwatch.write_reports(
-        run_dir, latest_dir, [], "2026-08-04T00:00:00Z", ["NOTE: sleep inhibition unavailable"]
+        run_dir,
+        latest_dir,
+        [],
+        "2026-08-04T00:00:00Z",
+        ["NOTE: sleep inhibition unavailable"],
     )
     summary = (run_dir / "MORNING-SUMMARY.md").read_text(encoding="utf-8")
     assert "NOTE: sleep inhibition unavailable" in summary
@@ -520,7 +569,8 @@ def test_run_nightwatch_autodetects_when_stacks_not_given(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (tmp_path / "package.json").write_text(
-        json.dumps({"devDependencies": {"@stryker-mutator/core": "^8.0.0"}}), encoding="utf-8"
+        json.dumps({"devDependencies": {"@stryker-mutator/core": "^8.0.0"}}),
+        encoding="utf-8",
     )
     monkeypatch.setattr(
         stacks_lib,
@@ -539,7 +589,9 @@ def test_run_nightwatch_autodetects_when_stacks_not_given(
         inhibit_sleep=False,
         started_at="2026-08-04T03:00:00Z",
     )
-    survivors_json = json.loads((run_dir / "SURVIVORS.json").read_text(encoding="utf-8"))
+    survivors_json = json.loads(
+        (run_dir / "SURVIVORS.json").read_text(encoding="utf-8")
+    )
     assert survivors_json["survivors"] == []
 
 
@@ -578,6 +630,19 @@ def test_run_nightwatch_refreshes_reports_after_each_stack(
     assert seen["javascript_already_written"] is True
 
 
+def _summary_section_bullets(summary: str, heading: str) -> list[str]:
+    """Bullet texts under `heading` in MORNING-SUMMARY.md, up to the next
+    heading or the stack table."""
+    lines = summary.splitlines()
+    bullets: list[str] = []
+    for line in lines[lines.index(heading) + 1 :]:
+        if line.startswith(("#", "|")):
+            break
+        if line.startswith("- "):
+            bullets.append(line[2:])
+    return bullets
+
+
 def test_run_nightwatch_skip_mechanical_repair_never_invokes_repair(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -593,7 +658,9 @@ def test_run_nightwatch_skip_mechanical_repair_never_invokes_repair(
     monkeypatch.setattr(
         stacks_lib,
         "mechanical_repair",
-        lambda *a, **k: pytest.fail("mechanical_repair must not be called when skipped"),
+        lambda *a, **k: pytest.fail(
+            "mechanical_repair must not be called when skipped"
+        ),
     )
 
     run_dir = nightwatch.run_nightwatch(
@@ -606,8 +673,13 @@ def test_run_nightwatch_skip_mechanical_repair_never_invokes_repair(
     )
 
     summary = (run_dir / "MORNING-SUMMARY.md").read_text(encoding="utf-8")
-    assert "mechanical repair skipped" in summary
-    assert "--skip-mechanical-repair" in summary
+    notes = _summary_section_bullets(summary, "## Notes")
+    assert any(
+        note.startswith(
+            "NOTE: mechanical repair skipped for javascript (--skip-mechanical-repair)"
+        )
+        for note in notes
+    )
 
 
 def test_run_nightwatch_default_still_runs_mechanical_repair(
@@ -752,7 +824,9 @@ def test_run_nightwatch_drafts_nothing_when_no_files_flagged(
     report_path = tmp_path / "reports" / "mutation" / "mutation.json"
     report_path.parent.mkdir(parents=True)
     report_path.write_text(
-        json.dumps({"files": {"src/Real.ts": {"mutants": [{"status": "Killed"}] * 10}}}),
+        json.dumps(
+            {"files": {"src/Real.ts": {"mutants": [{"status": "Killed"}] * 10}}}
+        ),
         encoding="utf-8",
     )
 
@@ -795,7 +869,9 @@ def test_relaunch_detached_strips_detach_flag_and_uses_start_new_session(
         return FakeProc()
 
     log_path = tmp_path / "detached-launch.log"
-    pid = nightwatch.relaunch_detached(["--detach", "--repo-root", "."], log_path, popen=fake_popen)
+    pid = nightwatch.relaunch_detached(
+        ["--detach", "--repo-root", "."], log_path, popen=fake_popen
+    )
 
     assert pid == 4321
     assert "--detach" not in captured["cmd"]
@@ -835,7 +911,9 @@ def test_parse_args_stacks_override() -> None:
 def test_main_detach_path_calls_relaunch_and_returns_zero(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
-    monkeypatch.setattr(nightwatch, "relaunch_detached", lambda argv, log_path, **k: 999)
+    monkeypatch.setattr(
+        nightwatch, "relaunch_detached", lambda argv, log_path, **k: 999
+    )
     rc = nightwatch.main(["--detach", "--repo-root", str(tmp_path)])
     assert rc == 0
     assert "999" in capsys.readouterr().out
@@ -845,7 +923,9 @@ def test_main_runs_nightwatch_and_returns_zero(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
     monkeypatch.setattr(
-        nightwatch, "run_nightwatch", lambda repo_root, output_dir, **k: tmp_path / "run"
+        nightwatch,
+        "run_nightwatch",
+        lambda repo_root, output_dir, **k: tmp_path / "run",
     )
     rc = nightwatch.main(["--repo-root", str(tmp_path), "--no-sleep-inhibit"])
     assert rc == 0

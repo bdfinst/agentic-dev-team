@@ -23,9 +23,7 @@ def test_all_passing_invariants_returns_every_result():
 
 
 def test_stops_at_first_failure_and_names_it():
-    results = run_invariants.run_invariants(
-        ["true", "false", "true"], repo_root="."
-    )
+    results = run_invariants.run_invariants(["true", "false", "true"], repo_root=".")
     # Stops after the failing command — the third command never runs.
     assert [r.command for r in results] == ["true", "false"]
     assert results[-1].returncode != 0
@@ -42,9 +40,7 @@ def test_runs_from_the_given_repo_root(tmp_path):
 def test_invariants_for_slice_extracts_declared_commands(tmp_path):
     plan = tmp_path / "plan.md"
     plan.write_text(
-        "### Slice 1: alpha\n"
-        "**Depends-on:** none\n"
-        "**Invariants:** `true`, `echo ok`\n"
+        "### Slice 1: alpha\n**Depends-on:** none\n**Invariants:** `true`, `echo ok`\n"
     )
     commands = run_invariants.invariants_for_slice(plan, "1")
     assert commands == ["true", "echo ok"]
@@ -61,9 +57,7 @@ def test_invariants_for_slice_empty_when_undeclared(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_main_returns_0_and_reports_no_invariants_when_none_declared(
-    capsys, tmp_path
-):
+def test_main_returns_0_and_reports_no_invariants_when_none_declared(capsys, tmp_path):
     plan = tmp_path / "plan.md"
     plan.write_text("### Slice 1: alpha\n**Depends-on:** none\n")
     exit_code = run_invariants.main(["--plan", str(plan), "--slice", "1"])
@@ -84,6 +78,6 @@ def test_main_requires_slice_with_plan(tmp_path):
     plan.write_text("### Slice 1: alpha\n**Depends-on:** none\n")
     try:
         run_invariants.main(["--plan", str(plan)])
-        assert False, "expected SystemExit from argparse.error"
+        raise AssertionError("expected SystemExit from argparse.error")
     except SystemExit as exc:
         assert exc.code != 0

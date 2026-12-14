@@ -58,12 +58,16 @@ def _lenses_for(*files, added=None):
 
 
 class TestTokenEfficiencyAndAiProvenanceAreNotCodeReviewLenses:
-    @pytest.mark.parametrize("agent", ["token-efficiency-review", "ai-provenance-review"])
+    @pytest.mark.parametrize(
+        "agent", ["token-efficiency-review", "ai-provenance-review"]
+    )
     def test_declares_scope_on_demand(self, agent):
         text = (AGENTS_DIR / f"{agent}.md").read_text(encoding="utf-8")
         assert select_lenses.parse_scope(text) == select_lenses.SCOPE_ON_DEMAND
 
-    @pytest.mark.parametrize("agent", ["token-efficiency-review", "ai-provenance-review"])
+    @pytest.mark.parametrize(
+        "agent", ["token-efficiency-review", "ai-provenance-review"]
+    )
     def test_is_not_a_non_review_agent(self, agent):
         """It has a real per-file Scope: declaration (`on-demand`), so it
         must not also be exempted via NON_REVIEW_AGENTS — that set is for
@@ -117,7 +121,9 @@ class TestComponentArchitectureReviewIsAddedOnlyPerDiff:
 
 class TestRepoReviewSkillDispatchesTheFullRoster:
     def test_the_skill_exists_and_is_user_invocable(self):
-        assert SKILL.is_file(), "removing agents from the panel must not remove the capability"
+        assert SKILL.is_file(), (
+            "removing agents from the panel must not remove the capability"
+        )
         frontmatter = SKILL.read_text(encoding="utf-8").split("---", 2)[1]
         assert "user-invocable: true" in frontmatter
         assert "Agent" in frontmatter, "needs the Agent tool to dispatch review agents"
@@ -137,19 +143,13 @@ class TestRepoReviewSkillDispatchesTheFullRoster:
         section = self._dispatch_section(SKILL.read_text(encoding="utf-8"))
         assert f"`{agent}`" in section
 
+    # contract-pin: path: .pr-review-passed, the gate file hooks/pre_pr_review.py reads; /repo-review must never write it
     def test_the_skill_is_report_only_no_gate_file(self):
         text = SKILL.read_text(encoding="utf-8")
         # The skill legitimately *names* .pr-review-passed once, to explain
         # it never writes one — a bare substring check would flag that
         # sentence.
         assert "no `.pr-review-passed` write" in text
-        assert "never gates a commit" in text
-
-    def test_the_skill_explains_the_separation(self):
-        """Whoever next wonders why these agents are not in /code-review's
-        panel should find the answer where they are looking."""
-        text = SKILL.read_text(encoding="utf-8")
-        assert "#1733" in text
 
 
 class TestRubricNeverEscalatesARepoReviewOnlyAgent:
@@ -169,5 +169,7 @@ class TestRubricNeverEscalatesARepoReviewOnlyAgent:
         Category Weights table would silently falsify repo-review/SKILL.md
         step 5's claim that the table 'does not apply here' (ai-provenance-
         review) — this pins the coupling so that edit fails loudly instead."""
-        section = self._category_weights_table(REVIEW_RUBRIC.read_text(encoding="utf-8"))
+        section = self._category_weights_table(
+            REVIEW_RUBRIC.read_text(encoding="utf-8")
+        )
         assert agent not in section

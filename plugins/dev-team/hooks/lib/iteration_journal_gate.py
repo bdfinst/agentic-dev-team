@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""iteration_journal_gate.py — hard per-iteration journal gate (#1168).
+"""iteration_journal_gate.py — hard per-phase journal gate (#1168).
 
-`/autoship`'s per-issue loop and `/ship`'s per-phase loop are model-authored
-control flow inside a skill, not a tool call the PreToolUse/PostToolUse
-harness intercepts — there is no hook-registration point distinct from any
-other `Skill` invocation to gate specifically. This mirrors the same
+`/ship`'s per-phase loop is model-authored control flow inside a skill, not a
+tool call the PreToolUse/PostToolUse harness intercepts — there is no
+hook-registration point distinct from any other `Skill` invocation to gate
+specifically. This mirrors the same
 constraint `workflow_state.py` (#1166) already documents for its
 model-authored `record` append: enforcement lives in a library the skill's
 prose invokes via CLI before it may advance, not in `settings.json`.
@@ -19,7 +19,7 @@ Two operations:
               exists for the given `--round-id`. Exit 0 (allowed) otherwise.
 
 Complements, does not replace, `progress-guardian` (advisory, plan-step-keyed).
-This gate is per-iteration, hard-blocking, and scoped to `/autoship`/`/ship`.
+This gate is per-phase, hard-blocking, and scoped to `/ship`.
 
 Stdlib only. See ADR 0014 / ADR 0015.
 """
@@ -27,6 +27,7 @@ Stdlib only. See ADR 0014 / ADR 0015.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import sys
 from datetime import datetime, timezone
@@ -72,7 +73,7 @@ def record_iteration_entry(
         cwd: Directory whose `.claude/metrics/` subdirectory receives the
             entry.
         round_id: Identifier for the current round/iteration (e.g.
-            `/autoship`'s round_id, `/ship`'s issue identifier).
+            `/ship`'s issue identifier).
         attempted: Short structured string — what was attempted this
             iteration.
         outcome: Short structured string — what happened.
@@ -96,7 +97,9 @@ def record_iteration_entry(
             payload["session_id"] = session_id
 
         append_line_locked(
-            log, json.dumps(payload, separators=(",", ":")) + "\n", delay_env_var=_DELAY_ENV_VAR
+            log,
+            json.dumps(payload, separators=(",", ":")) + "\n",
+            delay_env_var=_DELAY_ENV_VAR,
         )
     except Exception:  # noqa: BLE001, S110 — fail-open by design, see module docstring
         pass
@@ -152,7 +155,8 @@ def cmd_check(args) -> int:
     if allowed:
         return 0
 
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         emit_boundary_event(
             args.cwd,
             hook="iteration_journal_gate",
@@ -161,8 +165,6 @@ def cmd_check(args) -> int:
             matched_rule="iteration-journal-missing",
             session_id=args.session,
         )
-    except Exception:  # noqa: BLE001, S110 — fail-open by design
-        pass
     return 1
 
 

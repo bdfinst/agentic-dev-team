@@ -48,13 +48,7 @@ def test_is_transcript_path_rejects_workflow_journal():
 def test_is_transcript_path_workflow_agent_nested_deeper():
     assert discovery.is_transcript_path(
         ROOT,
-        ROOT
-        / "proj"
-        / "sess"
-        / "subagents"
-        / "workflows"
-        / "run1"
-        / "agent-xyz.jsonl",
+        ROOT / "proj" / "sess" / "subagents" / "workflows" / "run1" / "agent-xyz.jsonl",
     )
 
 
@@ -68,13 +62,7 @@ def test_is_subagent_transcript_true_for_any_nesting_depth():
     )
     assert discovery.is_subagent_transcript(
         ROOT,
-        ROOT
-        / "proj"
-        / "sess"
-        / "subagents"
-        / "workflows"
-        / "run1"
-        / "agent-abc.jsonl",
+        ROOT / "proj" / "sess" / "subagents" / "workflows" / "run1" / "agent-abc.jsonl",
     )
 
 

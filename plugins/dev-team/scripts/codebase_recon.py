@@ -20,6 +20,7 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import subprocess
@@ -29,6 +30,7 @@ from typing import Any
 
 # Allow importing sibling lib modules regardless of cwd
 sys.path.insert(0, str(Path(__file__).parent))
+
 from lib import deterministic_recon
 from lib.review_result import build_result, main_exit
 from lib.slug import derive_slug
@@ -305,10 +307,8 @@ def write_atomically(path: Path, data: dict) -> None:
             json.dump(data, fh, indent=2)
         os.replace(str(tmp_path), str(path))
     except Exception:
-        try:
+        with contextlib.suppress(OSError):
             tmp_path.unlink()
-        except OSError:
-            pass
         raise
 
 

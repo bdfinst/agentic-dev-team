@@ -83,9 +83,7 @@ def test_nested_include_recovered_when_shared_file_uses_h4(tmp_path):
         "<!-- include: references/shared.md -->\n"
         "Phase X own text after.\n"
     )
-    (references / "shared.md").write_text(
-        "#### Shared Heading\nShared body text.\n"
-    )
+    (references / "shared.md").write_text("#### Shared Heading\nShared body text.\n")
 
     resolved = _resolve(skill_text, depth=0, root=tmp_path)
 
@@ -124,11 +122,9 @@ def test_nested_include_with_h3_shared_file_raises(tmp_path):
         "<!-- include: references/shared.md -->\n"
         "Phase X own text after.\n"
     )
-    (references / "shared.md").write_text(
-        "### Shared Heading\nShared body text.\n"
-    )
+    (references / "shared.md").write_text("### Shared Heading\nShared body text.\n")
 
-    with pytest.raises(NestedHeadingLevelError, match="references/shared.md"):
+    with pytest.raises(NestedHeadingLevelError, match=r"references/shared\.md"):
         _resolve(skill_text, depth=0, root=tmp_path)
 
 
@@ -158,7 +154,7 @@ def test_nested_include_with_h3_heading_mid_body_raises(tmp_path):
         "More shared body text.\n"
     )
 
-    with pytest.raises(NestedHeadingLevelError, match="references/shared.md"):
+    with pytest.raises(NestedHeadingLevelError, match=r"references/shared\.md"):
         _resolve(skill_text, depth=0, root=tmp_path)
 
 
@@ -197,7 +193,7 @@ def test_direct_include_with_h3_heading_at_depth_zero_raises(tmp_path):
         "### Offending Heading\nPhase X body text.\n"
     )
 
-    with pytest.raises(NestedHeadingLevelError, match="references/phase-x.md"):
+    with pytest.raises(NestedHeadingLevelError, match=r"references/phase-x\.md"):
         _resolve(skill_text, depth=0, root=tmp_path)
 
 
@@ -212,7 +208,7 @@ def test_dangling_include_marker_raises_file_not_found(tmp_path):
         "Phase Y content.\n"
     )
 
-    with pytest.raises(FileNotFoundError, match="references/does-not-exist.md"):
+    with pytest.raises(FileNotFoundError, match=r"references/does-not-exist\.md"):
         _resolve(skill_text, depth=0, root=tmp_path)
 
 
@@ -247,8 +243,7 @@ def test_legitimate_chain_at_exactly_max_include_depth_resolves_without_raising(
     references.mkdir()
     for level in range(1, _MAX_INCLUDE_DEPTH):
         (references / f"level{level}.md").write_text(
-            f"Level {level} text.\n"
-            f"<!-- include: references/level{level + 1}.md -->\n"
+            f"Level {level} text.\n<!-- include: references/level{level + 1}.md -->\n"
         )
     (references / f"level{_MAX_INCLUDE_DEPTH}.md").write_text(
         f"Level {_MAX_INCLUDE_DEPTH} leaf text.\n"

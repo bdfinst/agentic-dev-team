@@ -66,6 +66,11 @@ if str(_HOOKS_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_HOOKS_LIB_DIR))
 
 try:
+    from stdin_guard import read_stdin_or_exit  # type: ignore[import-not-found]
+except ImportError:  # pragma: no cover - degraded fallback, hooks/lib unreachable
+    read_stdin_or_exit = None
+
+try:
     import artifact_paths  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded fallback, hooks/lib unreachable
     # Same guarded-import shape as the sibling scripts in this directory, which
@@ -89,7 +94,11 @@ def _git(args, cwd: Path) -> str:
     try:
         result = subprocess.run(
             ["git", "-c", "core.quotePath=false", *args],
-            cwd=str(cwd), capture_output=True, text=True, timeout=60, check=False,
+            cwd=str(cwd),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
         )
     except (OSError, subprocess.SubprocessError):
         return ""
@@ -119,7 +128,9 @@ def number_lines(text: str) -> str:
     can cite `file:line` from the pack without re-opening the file to count."""
     lines = text.splitlines()
     width = len(str(len(lines))) if lines else 1
-    return "\n".join(f"{str(i).rjust(width)}\t{line}" for i, line in enumerate(lines, 1))
+    return "\n".join(
+        f"{str(i).rjust(width)}\t{line}" for i, line in enumerate(lines, 1)
+    )
 
 
 def select_bodies(files, cwd: Path, max_bytes: int, max_file_bytes: int):
@@ -140,7 +151,9 @@ def select_bodies(files, cwd: Path, max_bytes: int, max_file_bytes: int):
         body = number_lines(text)
         size = len(body.encode("utf-8"))
         if size > max_file_bytes:
-            omitted.append({"file": rel, "reason": f"exceeds per-file cap ({size} bytes)"})
+            omitted.append(
+                {"file": rel, "reason": f"exceeds per-file cap ({size} bytes)"}
+            )
             continue
         if used + size > max_bytes:
             omitted.append({"file": rel, "reason": "pack byte budget exhausted"})
@@ -181,8 +194,17 @@ def render_pack(*, changed, diff_text, included, omitted, base_ref) -> str:
     else:
         parts.append("_(no change list — full-repository scope)_")
     parts += ["", "## Diff", ""]
-    parts += [f"_(vs `{base_ref}`)_", "", "```diff", diff_text.rstrip("\n") or "(empty)", "```"] \
-        if diff_text.strip() else ["_(no diff — full-repository scope)_"]
+    parts += (
+        [
+            f"_(vs `{base_ref}`)_",
+            "",
+            "```diff",
+            diff_text.rstrip("\n") or "(empty)",
+            "```",
+        ]
+        if diff_text.strip()
+        else ["_(no diff — full-repository scope)_"]
+    )
 
     parts += ["", "## File bodies", ""]
     if not included:
@@ -213,19 +235,31 @@ def _pack_dir(cwd: Path) -> Path:
 
 
 def build(
-    *, files, cwd: Path, base_ref: str, max_bytes: int, max_file_bytes: int,
-    diff_text: str | None = None, changed=None,
+    *,
+    files,
+    cwd: Path,
+    base_ref: str,
+    max_bytes: int,
+    max_file_bytes: int,
+    diff_text: str | None = None,
+    changed=None,
 ) -> dict:
     ordered = sorted(dict.fromkeys(files))
     if changed is None:
         changed = [(path, "") for path in ordered]
     if diff_text is None:
-        diff_text = _git(["-c", "diff.relative=false", "diff", base_ref, "--", *ordered], cwd) \
-            if ordered else ""
+        diff_text = (
+            _git(["-c", "diff.relative=false", "diff", base_ref, "--", *ordered], cwd)
+            if ordered
+            else ""
+        )
     included, omitted = select_bodies(ordered, cwd, max_bytes, max_file_bytes)
     text = render_pack(
-        changed=changed or [], diff_text=diff_text, included=included,
-        omitted=omitted, base_ref=base_ref,
+        changed=changed or [],
+        diff_text=diff_text,
+        included=included,
+        omitted=omitted,
+        base_ref=base_ref,
     )
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
     out_dir = _pack_dir(cwd)
@@ -265,10 +299,15 @@ def parse_name_status(lines) -> list[tuple[str, str]]:
     return out
 
 
-def _read_file_list(source: str | None) -> list[str]:
+def _read_file_list(source: str | None, flag: str) -> list[str]:
     if not source:
         return []
-    text = sys.stdin.read() if source == "-" else Path(source).read_text(encoding="utf-8")
+    if source != "-":
+        text = Path(source).read_text(encoding="utf-8")
+    elif read_stdin_or_exit is None:  # pragma: no cover - degraded fallback
+        text = sys.stdin.read()
+    else:
+        text = read_stdin_or_exit(flag)
     return [line.strip() for line in text.splitlines() if line.strip()]
 
 
@@ -276,11 +315,17 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="Build one shared context pack for a review panel (#2006)."
     )
-    parser.add_argument("--files-from", default="-",
-                        help="file with one changed path per line, or '-' for stdin")
-    parser.add_argument("--name-status-from", default=None,
-                        help="file of `git diff --name-status` lines (or '-'), "
-                             "so the pack can label each path A/M/D/R/C")
+    parser.add_argument(
+        "--files-from",
+        default="-",
+        help="file with one changed path per line, or '-' for stdin",
+    )
+    parser.add_argument(
+        "--name-status-from",
+        default=None,
+        help="file of `git diff --name-status` lines (or '-'), "
+        "so the pack can label each path A/M/D/R/C",
+    )
     parser.add_argument("--base", default="HEAD", dest="base_ref")
     parser.add_argument("--cwd", default=None)
     parser.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
@@ -288,15 +333,26 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     cwd = Path(args.cwd) if args.cwd else Path.cwd()
-    changed = parse_name_status(_read_file_list(args.name_status_from)) \
-        if args.name_status_from else None
-    files = [p for p, _ in changed] if changed else _read_file_list(args.files_from)
+    changed = (
+        parse_name_status(_read_file_list(args.name_status_from, "--name-status-from"))
+        if args.name_status_from
+        else None
+    )
+    files = (
+        [p for p, _ in changed]
+        if changed is not None
+        else _read_file_list(args.files_from, "--files-from")
+    )
     if not files:
         print(json.dumps({"error": "no files given", "path": None}))
         return 1
     manifest = build(
-        files=files, cwd=cwd, base_ref=args.base_ref, changed=changed,
-        max_bytes=args.max_bytes, max_file_bytes=args.max_file_bytes,
+        files=files,
+        cwd=cwd,
+        base_ref=args.base_ref,
+        changed=changed,
+        max_bytes=args.max_bytes,
+        max_file_bytes=args.max_file_bytes,
     )
     print(json.dumps(manifest, indent=2, sort_keys=True))
     return 0

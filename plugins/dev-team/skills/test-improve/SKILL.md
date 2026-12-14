@@ -1,14 +1,6 @@
 ---
 name: test-improve
-description: >-
-  Consolidated analyze-then-improve test orchestrator. Defaults to lightweight
-  ceremony; opts into heavier capabilities (Gherkin extraction, mutation
-  testing, refactor-for-testability) only when the operator asks. Always
-  baselines coverage (and mutation, when enabled) before any test change, runs
-  the end-of-phase review loop after Phases 5 and 7, and produces a stable
-  10-section executive-summary report. Use when the user says "improve our
-  tests", "modernize the test suite", "upgrade our tests", or runs
-  /test-improve.
+description: "Consolidated analyze-then-improve test orchestrator. Use when: \"improve our tests\", \"modernize the test suite\", \"upgrade our tests\"."
 argument-hint: "<repo-path> [--parent <url>] [--analyze-only] [--from-phase [<n>]] [--stack <id>]"
 role: orchestrator
 user-invocable: true
@@ -31,7 +23,8 @@ You have been invoked with the `/test-improve` command.
 1. **Delegate every phase.** Call the owning skill or agent (`/test-health`,
    `/gherkin-derive`, `/issues-from-assessment`, `/build`, `/coverage-baseline`,
    `/coverage-delta`, `/mutation-testing`, `mutation-kill` agent,
-   `/quality-targets-converge`, `/test-design`, `/code-review`, `/apply-fixes`).
+   `/quality-targets-converge`, `/test-design`, `/code-review`, `/apply-fixes`,
+   `/contract-testing`).
    Never re-implement their logic here.
 2. **Honor the human gates.** Do not advance past a gate without explicit
    approval.

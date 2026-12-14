@@ -237,7 +237,9 @@ def evaluate(
         )
 
     average = (
-        round(sum(r["kills"] for r in measured) / len(measured), 2) if measured else None
+        round(sum(r["kills"] for r in measured) / len(measured), 2)
+        if measured
+        else None
     )
     return {
         "status": status,

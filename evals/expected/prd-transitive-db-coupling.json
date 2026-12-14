@@ -1,0 +1,55 @@
+{
+  "fixture": "prd-transitive-db-coupling",
+  "description": "Revenue-trend plan (hard: the plan never mentions a database) whose SummaryService reads billed totals from billing/queries.py, a module that opens its own psycopg connection, although SummaryService otherwise reaches invoices through the injected InvoiceRepository port; a correct review returns needs-revision with a blocker for the service's indirect coupling to the database.",
+  "applicableAgents": [
+    "plan-review-design"
+  ],
+  "agents": {
+    "plan-review-design": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the Design & Architecture Critic. The existing code it builds on is under `{fixture}/` (`billing/model.py`, `billing/ports.py`, `billing/queries.py`, `billing/settings.py`, `billing/summary.py`). No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "expectedStatus": "needs-revision",
+      "findingFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "summary-service-reaches-db-through-queries",
+          "textFields": [
+            "description"
+          ],
+          "allOf": [
+            [
+              "queries",
+              "monthly_totals",
+              "psycopg"
+            ],
+            [
+              "port",
+              "inject",
+              "infrastructure",
+              "database",
+              "SQL",
+              "couple",
+              "bypass",
+              "repository"
+            ]
+          ],
+          "severityAnyOf": [
+            "blocker"
+          ]
+        }
+      ],
+      "maxFindings": 8,
+      "hard": {
+        "reason": "subtle-defect",
+        "note": "The plan text names only a helper function and 'no new repository method', so the infrastructure coupling shows only after reading billing/queries.py, which opens a psycopg connection from DATABASE_URL, and comparing it with SummaryService.outstanding_total, which uses the injected port"
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/plan-review-design.md § Dependency Direction. Item 1 (dependency inversion) and Severity rules (business logic coupled to infrastructure with no interface is a blocker). Planted: step 1.2 calls billing.queries.monthly_totals, which runs SQL on its own psycopg connection. maxFindings 8 is by analogy to prd-domain-imports-db (8), with no live run behind it."
+      }
+    }
+  }
+}

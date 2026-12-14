@@ -1,11 +1,6 @@
 ---
 name: plan
-description: >-
-  Create a structured implementation plan with goal, acceptance criteria,
-  incremental Code-First Small Batches steps, and a pre-PR quality gate. Use this for tasks that
-  need a plan but not the full three-phase orchestration, or when the user
-  says "plan this", "make a plan", "break this down", or "how should I
-  implement this".
+description: "Create a structured implementation plan with goal, acceptance criteria, incremental Code-First Small Batches steps, and a pre-PR quality gate. Use when: \"plan this\", \"make a plan\", \"break this down\", \"how should I implement this\"."
 argument-hint: "<task-description> [--output <path>] [--yes] [--spec-issue <url>]"
 user-invocable: true
 allowed-tools: Read, Write, Glob, Grep, Bash(mkdir *), Bash(date *), Bash(git branch *), Bash(test *), Bash(gh issue view *), AskUserQuestion
@@ -63,7 +58,7 @@ When authoring each slice's Gherkin, cover:
 - **Edge cases** — empty collections, boundary values, concurrent access, idempotency.
 - **Error scenarios** — specify observable error behavior, not just "should fail".
 
-Keep scenarios implementation-independent (no databases, selectors, or internal data structures in step text) and deterministic. Every acceptance criterion from the spec must be covered by at least one scenario across the slices. Each step traces back to one or more scenarios in its slice.
+Keep scenarios implementation-independent (no databases, selectors, or internal data structures in step text) and deterministic. Every acceptance criterion from the spec must be covered by at least one scenario across the slices. Each step traces back to one or more scenarios in its slice. Every scenario also carries, as the first line under its title, one `# Still passes if: <change>` comment naming a mutation the scenario does not detect — never the negation of its `Then` clause.
 
 **Depth-audit finding (issue #1450): no behavior change here.** `/gherkin-derive` was made to mandatorily analyze controllers, handlers, services, domain logic, workflows, validation rules, error handling, and business processes in depth, because it derives scenarios directly from a codebase with no prior scoping. This step does not: slice authoring here is deliberately spec-scoped (the spec's Intent/Architecture/Acceptance Criteria are the primary source — step 2 above) and exploration-bounded ("this is planning, not research" — step 2 above). Widening this step into full controller/service/domain-logic discovery would contradict its own designed scope and duplicate work the spec phase already did.
 
@@ -97,8 +92,8 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan_waves.py" <plan-file>
 
 Render the `## Parallelization` Mermaid DAG + wave table and the wave-grouped
 `## Build Progress` from its JSON (`waves`, per-slice `wave`). If it exits non-zero
-(cycle, missing `Depends-on`, or unknown reference) or reports a `collisions` entry,
-fix the plan and re-run before the human gate — those defeat safe concurrent build.
+(cycle, missing `Depends-on`, or unknown reference) or reports a `collisions` entry, fix the plan and re-run before the human gate — those defeat safe concurrent build.
+Then run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan_lint.py" <plan-file>`. Exit 2 means a non-numeric step id, a step naming no files, a line citation into an earlier step's file, or a wrong stated step count; fix each named step first.
 
 **`scope_mismatches` (#865) is fix-or-acknowledge, not fix-before-gate.** For a slice
 declaring slice-level `**Files:**`, this JSON array compares it against the union of
@@ -144,7 +139,7 @@ plugin-side resolution step.
 | Strategic Critic | `plan-review-strategic` | Problem fit, scope, slice boundaries, risk, opportunity cost |
 | Parallelization Critic | `plan-review-parallelization` | Same-wave independence: file-overlap collisions (from `scripts/plan_waves.py`), disjoint-file behavioral coupling, residual cycles/mis-layering |
 
-Pass each reviewer the full plan content. Also pass the Parallelization Critic the `scripts/plan_waves.py` JSON for this plan (its `collisions` array is the deterministic input). Each returns a structured verdict (`approve` or `needs-revision`) with issues. The Acceptance Test Critic is the gate for the scenarios authored in step 2 — it validates the per-slice Gherkin the same way `feature-file-validation` would, so no separate scenario-review pass is needed before the human gate. It is the one reviewer that always runs (every tier). A `needs-revision` from the Parallelization Critic triggers plan revision (re-wave the colliding slices) before the human sees the plan.
+Pass each reviewer the full plan content. Also pass the Parallelization Critic the `scripts/plan_waves.py` JSON for this plan (its `collisions` array is the deterministic input). Each returns a structured verdict (`approve` or `needs-revision`) with issues. The Acceptance Test Critic is the gate for the scenarios authored in step 2 — it validates the per-slice Gherkin the same way `feature-file-validation` would, so no separate scenario-review pass is needed before the human gate. It is the one reviewer that always runs (every tier). A `needs-revision` from the Parallelization Critic triggers plan revision (re-wave the colliding slices) before the human sees the plan. Also pass the Acceptance Test Critic the output of `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan_falsifiers.py" <plan-file>`, run on the current plan file on each review pass (its `missing` array is the deterministic input for the Falsifier check).
 
 **If any reviewer returns `needs-revision`**: Address all `blocker` issues by revising the plan. Re-run only the reviewers that flagged blockers. Repeat until all pass (max 2 iterations — escalate to user if still failing).
 

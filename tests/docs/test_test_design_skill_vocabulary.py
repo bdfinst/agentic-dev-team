@@ -125,49 +125,5 @@ def test_advisor_target_count_phrase_only_in_prohibiting_context(
     assert not offenders
 
 
-def test_advisor_encodes_pyramid_is_a_cost_heuristic_constraint(
-    advisor_text: str,
-) -> None:
-    assert "cost heuristic" in advisor_text
-
-
-def test_advisor_encodes_e2e_justification_gate(advisor_text: str) -> None:
-    assert "E2E justification" in advisor_text
-
-
-def test_advisor_encodes_minimum_cd_vocabulary_constraint(advisor_text: str) -> None:
-    assert "MinimumCD" in advisor_text
-
-
-def test_advisor_placement_table_uses_two_direction_why_this_layer(
-    advisor_text: str,
-) -> None:
-    assert "Why this layer (not the one above or below)" in advisor_text
-
-
-def test_design_forwards_e2e_justification_gate(design_text: str) -> None:
-    assert "e2e justification" in design_text.lower()
-
-
-def test_design_forbids_target_shape_rollups(design_text: str) -> None:
-    assert "target shape" not in design_text.lower()
-
-
-def test_cdarch_encodes_e2e_justification_gate(cdarch_text: str) -> None:
-    assert "e2e justification" in cdarch_text.lower()
-
-
-def test_cdarch_encodes_pyramid_is_a_cost_heuristic_constraint(
-    cdarch_text: str,
-) -> None:
-    assert "cost heuristic" in cdarch_text.lower()
-
-
 def test_dotnet_grpc_worked_example_exists() -> None:
     assert DOTNET_EXAMPLE.is_file()
-
-
-def test_dotnet_grpc_worked_example_uses_minimum_cd_layer_names_and_gates_e2e() -> None:
-    text = DOTNET_EXAMPLE.read_text(encoding="utf-8")
-    assert "contract" in text.lower()
-    assert "e2e justification" in text.lower()

@@ -123,9 +123,7 @@ def test_every_hook_command_in_settings_json_resolves_to_a_shipped_file() -> Non
         if not match:
             continue
         path = match.group(0)
-        rel = (
-            path.removeprefix("${CLAUDE_PLUGIN_ROOT}/")
-        )
+        rel = path.removeprefix("${CLAUDE_PLUGIN_ROOT}/")
         if not (PLUGIN / rel).is_file():
             missing.append(f"{rel}  (registered in settings.json but not present)")
 

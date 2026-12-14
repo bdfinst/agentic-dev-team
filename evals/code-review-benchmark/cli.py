@@ -8,6 +8,8 @@ Usage:
     python3 cli.py --dataset defects4j --project Lang --bug-ids 36,44,7
     python3 cli.py --dataset defects4j --max-cost-usd 50
     python3 cli.py --report-only
+    python3 cli.py --dataset defects4j --escalation-arm off
+    python3 cli.py --dataset defects4j --escalation-arm on
 
 Both dataset homes are auto-provisioned into a gitignored
 `evals/code-review-benchmark/.cache/` on first use — see README.md — unless
@@ -18,6 +20,7 @@ at an existing checkout, in which case that's used as-is.
 from __future__ import annotations
 
 import argparse
+import functools
 import os
 import random
 import sys
@@ -30,16 +33,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import report
 import runner
 import scheduler
-
+import scorer
 from adapters import bootstrap, bugsjs_adapter, defects4j_adapter, recorded_diff_adapter
 
 DEFAULT_RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
-# #1000: conservative, hardcoded per-case cost estimate for the pre-sweep
+# #1000: conservative, hardcoded per-dispatch cost estimate for the pre-sweep
 # warning — rounded up from the $4.48 real-case high measured in #974, not
 # extrapolated from live cases (see the plan's Decisions & Assumptions for
 # why extrapolation was deferred).
-DEFAULT_COST_PER_CASE_ESTIMATE_USD = 4.50
+DEFAULT_COST_PER_DISPATCH_ESTIMATE_USD = 4.50
+
+# Revisions the adapters' `checkout(revision=...)` accepts.
+_BUGGY_REVISION = "buggy"
+_FIXED_REVISION = "fixed"
 
 
 def _positive_float(raw: str) -> float:
@@ -115,6 +122,7 @@ def _make_checkout_fn(
     home: str,
     defects4j_bin: str = "defects4j",
     defects4j_env: dict[str, str] | None = None,
+    revision: str = _BUGGY_REVISION,
 ):
     if dataset == "defects4j":
         return lambda workdir: defects4j_adapter.checkout(
@@ -123,8 +131,11 @@ def _make_checkout_fn(
             defects4j_home=home,
             defects4j_bin=defects4j_bin,
             env=defects4j_env,
+            revision=revision,
         )
-    return lambda workdir: bugsjs_adapter.checkout(case, workdir, bugsjs_home=home)
+    return lambda workdir: bugsjs_adapter.checkout(
+        case, workdir, bugsjs_home=home, revision=revision
+    )
 
 
 def _make_ground_truth_fn(dataset: str, case: Any):
@@ -213,7 +224,7 @@ def _run_recorded_diff(args: argparse.Namespace, results_dir: Path) -> int:
     )
 
     pending = [(case, case.to_dict()) for case in cases]
-    estimate = len(pending) * DEFAULT_COST_PER_CASE_ESTIMATE_USD
+    estimate = len(pending) * DEFAULT_COST_PER_DISPATCH_ESTIMATE_USD
     print(
         f"code-review-benchmark: about to dispatch {len(pending)} "
         f"recorded-diff case(s); conservative estimate ${estimate:.2f} "
@@ -258,9 +269,7 @@ def run(args: argparse.Namespace) -> int:
         )
 
     if args.report_only:
-        path = report.write_report(results_dir)
-        print(f"Wrote {path}")
-        return 0
+        return report.write_report_and_status(results_dir)
 
     if args.dataset == "recorded-diff":
         return _run_recorded_diff(args, results_dir)
@@ -336,13 +345,24 @@ def run(args: argparse.Namespace) -> int:
         )
         return 1
 
-    already = runner.already_processed(results_dir) if args.resume else set()
+    already = (
+        runner.already_processed(results_dir, args.escalation_arm)
+        if args.resume
+        else set()
+    )
     dispatch_fn = runner.make_isolated_dispatch_fn(
         model=args.model,
         timeout=args.timeout,
         retry_on_unparseable=not args.no_json_retry,
         retry_timeout=args.json_retry_timeout,
         plugin_path=dev_team_plugin_path,
+        escalation=args.escalation_arm,
+    )
+    # Stamping every appended record is what lets the report tell the arms apart.
+    append_fn = (
+        functools.partial(runner.append_result, escalation_arm=args.escalation_arm)
+        if args.escalation_arm
+        else None
     )
 
     pending = []
@@ -353,11 +373,19 @@ def run(args: argparse.Namespace) -> int:
         pending.append((case, case_dict))
 
     if pending:
-        estimate = len(pending) * DEFAULT_COST_PER_CASE_ESTIMATE_USD
+        estimate = (
+            len(pending)
+            * DEFAULT_COST_PER_DISPATCH_ESTIMATE_USD
+            * runner.dispatches_per_case(not args.no_fixed_review)
+        )
+        fixed_review_note = (
+            "" if args.no_fixed_review else " (includes the fixed-revision review)"
+        )
         print(
             f"code-review-benchmark: about to dispatch {len(pending)} case(s); "
-            "prior measured per-case cost $1.29-$4.48 (#974) — conservative "
-            f"estimate ${estimate:.2f} total. Use --max-cost-usd to cap spend.",
+            "prior measured per-dispatch cost $1.29-$4.48 (#974) — conservative "
+            f"estimate ${estimate:.2f} total{fixed_review_note}. "
+            "Use --max-cost-usd to cap spend.",
             file=sys.stderr,
         )
 
@@ -366,6 +394,15 @@ def run(args: argparse.Namespace) -> int:
             "checkout_fn": _make_checkout_fn(
                 args.dataset, case, home, defects4j_bin, defects4j_env
             ),
+            "fixed_checkout_fn": _make_checkout_fn(
+                args.dataset,
+                case,
+                home,
+                defects4j_bin,
+                defects4j_env,
+                revision=_FIXED_REVISION,
+            ),
+            "review_fixed": not args.no_fixed_review,
             "ground_truth_fn": _make_ground_truth_fn(args.dataset, case),
             "test_fn": _make_test_fn(
                 args.dataset,
@@ -385,10 +422,14 @@ def run(args: argparse.Namespace) -> int:
         results_dir=results_dir,
         workers=args.workers,
         max_cost_usd=args.max_cost_usd,
+        append_fn=append_fn,
     )
 
     path = report.write_report(results_dir)
     print(f"Wrote {path} (total cost: ${total_cost:.2f})")
+    # One arm is run at a time, so the first arm's own run is not a failure;
+    # only `--report-only` exits nonzero for a missing arm.
+    report.report_missing_arms(results_dir)
     return 0
 
 
@@ -400,9 +441,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument(
-        "--dataset", choices=["defects4j", "bugsjs", "recorded-diff"]
-    )
+    parser.add_argument("--dataset", choices=["defects4j", "bugsjs", "recorded-diff"])
     parser.add_argument("--project", help="Filter to a single project.")
     parser.add_argument(
         "--sample", type=int, help="Random sample of N bugs per project."
@@ -431,8 +470,11 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--tolerance",
         type=int,
-        default=runner.scorer.DEFAULT_TOLERANCE,
-        help="Line-range tolerance for hit scoring.",
+        default=scorer.DEFAULT_TOLERANCE,
+        help=(
+            "Line-range tolerance for hit scoring. Also applies to flagging "
+            "fixed-revision findings on the fix's new lines."
+        ),
     )
     parser.add_argument(
         "--model",
@@ -492,6 +534,16 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--no-fixed-review",
+        action="store_true",
+        help=(
+            "Review only the buggy revision of each case. By default each "
+            "case's fixed revision is reviewed as well, to measure "
+            "fixed-revision false positives; that roughly doubles the "
+            "per-case cost."
+        ),
+    )
+    parser.add_argument(
         "--no-json-retry",
         action="store_true",
         help=(
@@ -544,6 +596,17 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Only (re)generate report.md from existing results.",
     )
     parser.add_argument(
+        "--escalation-arm",
+        choices=[report.ARM_ON, report.ARM_OFF],
+        help=(
+            "Run one arm of the tier-escalation comparison: `on` dispatches "
+            "with DEV_TEAM_TIER_ESCALATION=on, `off` without it. Records are "
+            "stamped with the arm; run both arms into the same --results-dir, "
+            "then --report-only prints the on/off deltas and exits nonzero "
+            "while an arm is missing."
+        ),
+    )
+    parser.add_argument(
         "--dev-team-plugin-path",
         help=(
             "Override the dev-team plugin content the isolated /code-review "
@@ -565,6 +628,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.report_only and not args.dataset:
         parser.error("--dataset is required unless --report-only is set")
+    if args.escalation_arm and args.dataset == "recorded-diff":
+        parser.error("--escalation-arm does not apply to --dataset recorded-diff")
 
     return run(args)
 

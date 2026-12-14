@@ -1,0 +1,55 @@
+{
+  "fixture": "lv-doc-cart-pricing-doc-wrong-type-1",
+  "description": "Generated from lv-doc-cart-pricing: docstring states a parameter type the signature does not have at cart.py line 100; a correct review reports doc-wrong-type-cart-line-100.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-wrong-type-cart-line-100",
+          "anyOf": [
+            "type",
+            "annotation"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "apply_discount"
+            ],
+            "places": [
+              {
+                "file": "cart.py",
+                "line": 100
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-wrong-type:1",
+        "seed": "lv-doc-cart-pricing",
+        "note": "Label follows from the mutation: docstring states a parameter type the signature does not have at cart.py line 100. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § API documentation."
+      }
+    }
+  }
+}

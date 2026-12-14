@@ -1,0 +1,63 @@
+{
+  "fixture": "lv-dm-library-lending-rule-inlined-in-caller-1",
+  "description": "Generated from lv-dm-library-lending: `checkout.renewals_left` in the adapters layer of library/api/dto.py becomes `checkout.MAX_RENEWALS - checkout.renewals_used`; a correct review reports rule-inlined-in-caller-dto-line-13.",
+  "applicableAgents": [
+    "domain-review"
+  ],
+  "agents": {
+    "domain-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "rule-inlined-in-caller-dto-line-13",
+          "anyOf": [
+            "business rule",
+            "domain rule",
+            "domain logic",
+            "inlined",
+            "belongs in the",
+            "belongs on the",
+            "belongs to the",
+            "reimplement",
+            "re-implement",
+            "duplicates the rule"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "to_checkout_dto"
+            ],
+            "places": [
+              {
+                "file": "library/api/dto.py",
+                "line": 13
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "rule-inlined-in-caller:1",
+        "seed": "lv-dm-library-lending",
+        "note": "Label follows from the mutation: `checkout.renewals_left` in the adapters layer of library/api/dto.py becomes `checkout.MAX_RENEWALS - checkout.renewals_used`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/domain-review.md § Detect (Business logic placement)."
+      }
+    }
+  }
+}

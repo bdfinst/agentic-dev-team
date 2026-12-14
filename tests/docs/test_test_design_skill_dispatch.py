@@ -8,11 +8,14 @@ bats -> pytest).
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from _repo_root import REPO_ROOT
 
-SKILL = REPO_ROOT / "plugins" / "dev-team" / "skills" / "test-design" / "SKILL.md"
+PLUGIN = REPO_ROOT / "plugins" / "dev-team"
+SKILL = PLUGIN / "skills" / "test-design" / "SKILL.md"
 
 
 @pytest.fixture(scope="module")
@@ -23,18 +26,14 @@ def text() -> str:
 def test_test_design_advisor_dispatched_with_skill_tool_not_agent(
     text: str,
 ) -> None:
-    assert "Skill(test-design-advisor" in text
+    called = set(re.findall(r"Skill\(([\w-]+)", text))
+    assert (PLUGIN / "skills" / "test-design-advisor" / "SKILL.md").is_file()
+    assert not (PLUGIN / "agents" / "test-design-advisor.md").exists()
+    assert called & {"test-design-advisor"}
 
 
 def test_farley_score_dispatched_with_skill_tool_not_agent(text: str) -> None:
-    assert "Skill(farley-score" in text
-
-
-def test_test_design_advisor_not_dispatched_with_bare_invoke_wording(
-    text: str,
-) -> None:
-    assert "invoke the `test-design-advisor`" not in text.lower()
-
-
-def test_farley_score_not_dispatched_with_bare_invoke_wording(text: str) -> None:
-    assert "invoke the `farley-score`" not in text.lower()
+    called = set(re.findall(r"Skill\(([\w-]+)", text))
+    assert (PLUGIN / "skills" / "farley-score" / "SKILL.md").is_file()
+    assert not (PLUGIN / "agents" / "farley-score.md").exists()
+    assert called & {"farley-score"}

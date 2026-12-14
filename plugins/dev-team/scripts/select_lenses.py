@@ -57,6 +57,8 @@ _HOOKS_LIB_DIR = _HERE.parent / "hooks" / "lib"
 if str(_HOOKS_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_HOOKS_LIB_DIR))
 
+from stdin_guard import read_stdin_or_exit  # type: ignore[import-not-found]
+
 # No `except ImportError` fallback (#1968). The fallback this replaced was a
 # hand-written second copy of `is_functional_config`, and nothing could catch
 # it drifting: the guard that claimed to (`test_select_lenses.py`'s
@@ -116,6 +118,9 @@ MANIFEST_GOVERNED = {
     "angular-reactivity-review",
 }
 
+DEFAULT_AGENTS_DIR = _HERE.parent / "agents"
+DEFAULT_REGISTRY = _HERE.parent / "knowledge" / "agent-registry.md"
+
 _SCOPE_RE = review_roster.SCOPE_LINE_RE
 _MODEL_RE = re.compile(r"^\s*model\s*:\s*(.*)$")
 _BULLET_RE = re.compile(r"^\s*-\s*(\S+)")
@@ -169,7 +174,7 @@ _REVIEW_AGENTS_HEADING_MARKER = "review agent"
 # an all-non-executable diff, so dispatching an opus, high-effort model
 # just to hear "skip" is pure waste.
 #
-# Deliberately ONE member today, not "every opus-tier always lens" —
+# Deliberately ONE member today, not "every expensive always lens" —
 # `security-review`, `arch-review`, and `domain-review` were considered and
 # REJECTED: their own Skip clauses do not authorize this. security-review's
 # clause covers only "static assets, images, or documentation", not
@@ -210,9 +215,11 @@ _REVIEW_AGENTS_HEADING_MARKER = "review agent"
 # convention for these shared-literal-shaped tables: this allowlist governs
 # which review lenses may be dropped, so it must not be mutable by any
 # importer after module load.
-NON_EXECUTABLE_SKIP_ELIGIBLE = frozenset({
-    "correctness-review",
-})
+NON_EXECUTABLE_SKIP_ELIGIBLE = frozenset(
+    {
+        "correctness-review",
+    }
+)
 
 # Extensions/basenames the NON_EXECUTABLE_SKIP_ELIGIBLE lens(es) above would
 # only ever self-report `{"status": "skip"}` against. Deliberately
@@ -234,16 +241,38 @@ NON_EXECUTABLE_SKIP_ELIGIBLE = frozenset({
 # correctness-review — no other lens reads this constant), but re-check it
 # against `change_shape.py` before adding a second name to the allowlist
 # above, per that constant's own MAINTENANCE note.
-NON_EXECUTABLE_EXTENSIONS = frozenset({
-    ".md", ".mdx", ".rst", ".txt",
-    ".json", ".toml", ".ini", ".cfg",
-    ".svg", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".pdf",
-    ".lock",
-})
-NON_EXECUTABLE_BASENAMES = frozenset({
-    "LICENSE", "LICENSE.txt", ".gitignore", ".editorconfig", ".gitattributes",
-    "pnpm-lock.yaml",
-})
+NON_EXECUTABLE_EXTENSIONS = frozenset(
+    {
+        ".md",
+        ".mdx",
+        ".rst",
+        ".txt",
+        ".json",
+        ".toml",
+        ".ini",
+        ".cfg",
+        ".svg",
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".gif",
+        ".ico",
+        ".webp",
+        ".pdf",
+        ".lock",
+    }
+)
+NON_EXECUTABLE_BASENAMES = frozenset(
+    {
+        "LICENSE",
+        "LICENSE.txt",
+        ".gitignore",
+        ".editorconfig",
+        ".gitattributes",
+        "pnpm-lock.yaml",
+    }
+)
+
 
 def _is_non_executable_file(file_path: str) -> bool:
     """True if ``file_path`` is a static asset, inert config/data,
@@ -272,14 +301,16 @@ def _should_skip_non_executable(name: str, changed_files) -> bool:
     non-executable — mirrors ``_added_only_eligible``'s role below for the
     added-only branch, hoisting a compound condition out of the
     ``applicable_lenses`` dispatcher's own branch body."""
-    return name in NON_EXECUTABLE_SKIP_ELIGIBLE and _is_all_non_executable(changed_files)
+    return name in NON_EXECUTABLE_SKIP_ELIGIBLE and _is_all_non_executable(
+        changed_files
+    )
 
 
 def _consume_bullet_block(lines, start_index):
     """Collect a contiguous ``- <glob>`` bullet block starting after
     ``start_index``; stop at the first non-bullet line. Returns the globs."""
     globs = []
-    for nxt in lines[start_index + 1:]:
+    for nxt in lines[start_index + 1 :]:
         b = _BULLET_RE.match(nxt)
         if not b:
             break
@@ -367,9 +398,11 @@ def _added_only_eligible(globs, changed_files, added_files) -> bool:
     ambiguity in this module already resolves toward. A supplied set (even
     empty) narrows eligibility to only files present in it.
     """
-    eligible = changed_files if added_files is None else [
-        f for f in changed_files if f in added_files
-    ]
+    eligible = (
+        changed_files
+        if added_files is None
+        else [f for f in changed_files if f in added_files]
+    )
     return bool(eligible) and _scope_matches(globs, eligible)
 
 
@@ -532,10 +565,62 @@ def build_review_roster(agents_dir: Path, registry_path: Path):
     return roster, warnings
 
 
-def _read_lines_from(path_or_dash: str):
+TAG_DEFAULT = "default"
+TAG_ON_DEMAND = "on-demand"
+
+
+def validation_roster(
+    agents_dir: Path = DEFAULT_AGENTS_DIR, registry_path: Path = DEFAULT_REGISTRY
+) -> tuple[tuple[str, str], ...]:
+    """Every lens the selector can return, as ``(name, tag)`` sorted by name.
+
+    The registry roster (on-demand lenses included) plus ``MANIFEST_GOVERNED``.
+    ``tag`` is ``"on-demand"`` when the agent declares ``Scope: on-demand``,
+    otherwise ``"default"`` — an undeclared or unreadable scope stays
+    ``default``, matching the resolver's include-biased fail-open rule.
+    """
+    roster, _ = build_review_roster(agents_dir, registry_path)
+    scopes = {name: scope for name, scope, _ in roster}
+    for name in MANIFEST_GOVERNED:
+        try:
+            text = (agents_dir / f"{name}.md").read_text(encoding="utf-8")
+        except OSError:
+            scopes[name] = None
+        else:
+            scopes[name] = parse_scope(text)
+    return tuple(
+        (name, TAG_ON_DEMAND if scope == SCOPE_ON_DEMAND else TAG_DEFAULT)
+        for name, scope in sorted(scopes.items())
+    )
+
+
+def resolve_lenses(
+    changed_files, added_files=None, root=None, agents_dir=None, registry=None
+):
+    """Resolve the lens roster for a changeset: ``(lenses, warnings)``.
+
+    The one entry point shared by this CLI and the PR-time review gate, so
+    both compute the same roster for the same diff. ``root`` is the checkout
+    the test-file classifier reads; defaults to the current directory.
+    """
+    roster, roster_warnings = build_review_roster(
+        agents_dir or _HERE.parent / "agents",
+        registry or _HERE.parent / "knowledge" / "agent-registry.md",
+    )
+    lenses, warnings = applicable_lenses(
+        changed_files,
+        roster,
+        added_files=added_files,
+        test_files=test_file_subset(changed_files, root=root),
+    )
+    return lenses, roster_warnings + warnings
+
+
+def _read_lines_from(path_or_dash: str, flag: str):
     """Read newline-separated, non-blank lines from a file or stdin (``-``).
 
-    Returns ``(lines, error)``. Never raises — a missing or unreadable file
+    Returns ``(lines, error)``. Never raises (except that a ``-`` stdin that never reaches EOF exits 2 via
+    ``stdin_guard``) — a missing or unreadable file
     contributes no lines, matching `changed_file_list.py`'s identical helper
     — but unlike that helper, the failure is reported back via ``error``
     (``None`` on success, including a genuinely empty readable source) so
@@ -546,7 +631,7 @@ def _read_lines_from(path_or_dash: str):
     """
     try:
         if path_or_dash == "-":
-            text = sys.stdin.read()
+            text = read_stdin_or_exit(flag)
         else:
             with open(path_or_dash, encoding="utf-8") as handle:
                 text = handle.read()
@@ -559,7 +644,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Resolve applicable review lenses.")
     parser.add_argument("--files", nargs="*", default=[], help="Changed file paths")
     parser.add_argument(
-        "--files-from", default=None,
+        "--files-from",
+        default=None,
         help=(
             "Read newline-separated changed-file paths from this file "
             "('-' for stdin), combined with --files. Prefer this for a "
@@ -573,7 +659,9 @@ def main(argv=None) -> int:
         ),
     )
     parser.add_argument(
-        "--added", nargs="*", default=None,
+        "--added",
+        nargs="*",
+        default=None,
         help=(
             "Paths that are newly added (git change-type A) in this "
             "changeset, e.g. from changed_file_list.py's 'added' list. "
@@ -584,19 +672,16 @@ def main(argv=None) -> int:
         ),
     )
     parser.add_argument(
-        "--added-from", default=None,
+        "--added-from",
+        default=None,
         help=(
             "Read newline-separated added-file paths from this file "
             "('-' for stdin), combined with --added. Same caveat as "
             "--files-from."
         ),
     )
-    parser.add_argument("--agents-dir", type=Path, default=_HERE.parent / "agents")
-    parser.add_argument(
-        "--registry",
-        type=Path,
-        default=_HERE.parent / "knowledge" / "agent-registry.md",
-    )
+    parser.add_argument("--agents-dir", type=Path, default=DEFAULT_AGENTS_DIR)
+    parser.add_argument("--registry", type=Path, default=DEFAULT_REGISTRY)
     args = parser.parse_args(argv)
     if args.files_from == "-" and args.added_from == "-":
         parser.error(
@@ -604,13 +689,11 @@ def main(argv=None) -> int:
             "the second read gets nothing, silently. Use a file path or "
             "process substitution for at least one."
         )
-    roster, roster_warnings = build_review_roster(args.agents_dir, args.registry)
-
     resolver_warnings: list[str] = []
 
     files = list(args.files)
     if args.files_from:
-        extra, error = _read_lines_from(args.files_from)
+        extra, error = _read_lines_from(args.files_from, "--files-from")
         files.extend(extra)
         if error:
             resolver_warnings.append(f"unreadable-files-from:{args.files_from}")
@@ -619,7 +702,7 @@ def main(argv=None) -> int:
     if args.added is not None or args.added_from:
         added_files = set(args.added or [])
         if args.added_from:
-            extra, error = _read_lines_from(args.added_from)
+            extra, error = _read_lines_from(args.added_from, "--added-from")
             added_files.update(extra)
             if error:
                 resolver_warnings.append(f"unreadable-added-from:{args.added_from}")
@@ -628,11 +711,10 @@ def main(argv=None) -> int:
     # change-type only the caller's diff knows), test-ness is derivable from
     # the checkout this process can already see, so requiring a flag for it
     # would add a way for a caller to get it wrong for no information gain.
-    lenses, warnings = applicable_lenses(
-        files, roster, added_files=added_files, test_files=test_file_subset(files)
+    lenses, warnings = resolve_lenses(
+        files, added_files, agents_dir=args.agents_dir, registry=args.registry
     )
-    all_warnings = roster_warnings + resolver_warnings + warnings
-    print(json.dumps({"lenses": lenses, "warnings": all_warnings}))
+    print(json.dumps({"lenses": lenses, "warnings": resolver_warnings + warnings}))
     return 0
 
 

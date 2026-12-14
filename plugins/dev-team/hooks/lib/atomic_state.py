@@ -64,6 +64,7 @@ Stdlib-only.
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import errno
 import os
 import sys
@@ -127,6 +128,25 @@ _LOCK_CONTENTION_ERRNOS = frozenset(
     )
     if e is not None
 )
+
+
+_notices_quiet: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "atomic_state_notices_quiet", default=False
+)
+
+
+@contextlib.contextmanager
+def quiet_lock_notices() -> Iterator[None]:
+    """Suppress `locked_state`'s fail-open stderr notice inside the block. For
+    a caller whose own write must leave stdout, stderr, and the exit code
+    exactly as they were (`hook_runner` recording a failed hook). Lock
+    behavior is unchanged; only the diagnostic is dropped, and `strict=True`
+    still raises."""
+    token = _notices_quiet.set(True)
+    try:
+        yield
+    finally:
+        _notices_quiet.reset(token)
 
 
 class LockAcquisitionError(RuntimeError):
@@ -200,6 +220,32 @@ def atomic_write(path: Path, text: str, *, fail_open: bool = True) -> None:
         with contextlib.suppress(OSError):
             os.unlink(tmp_name)
         _reraise_unless_fail_open(exc, fail_open)
+
+
+def purge_stale(directory: Path, ttl_seconds: float) -> None:
+    """Delete `*.json` files in `directory` last modified more than
+    `ttl_seconds` ago, so a per-session state directory does not accumulate one
+    file per session forever. A `*.json.lock` file goes only once its `.json`
+    is gone and it is itself older than `ttl_seconds` — never by age alone
+    while the state file exists. A missing directory or an unremovable file is
+    skipped."""
+    if not directory.is_dir():
+        return
+    now = time.time()
+    for path in directory.glob("*.json"):
+        try:
+            if now - path.stat().st_mtime > ttl_seconds:
+                path.unlink()
+        except OSError:
+            pass
+    for lock in directory.glob("*.json.lock"):
+        try:
+            if lock.with_suffix("").exists():
+                continue
+            if now - lock.stat().st_mtime > ttl_seconds:
+                lock.unlink()
+        except OSError:
+            pass
 
 
 def _lock_acquire_budget_seconds() -> float:
@@ -296,13 +342,12 @@ def _refuse_or_warn(
     section unlocked.
     """
     if strict:
-        message = (
-            f"{reason}; refusing to run the critical section unlocked for {path}"
-        )
+        message = f"{reason}; refusing to run the critical section unlocked for {path}"
         if exc is not None:
             raise LockAcquisitionError(message) from exc
         raise LockAcquisitionError(message)
-    print(f"{reason}; proceeding WITHOUT lock for {path}", file=sys.stderr)
+    if not _notices_quiet.get():
+        print(f"{reason}; proceeding WITHOUT lock for {path}", file=sys.stderr)
 
 
 @contextlib.contextmanager
@@ -420,10 +465,8 @@ def locked_state(path: Path, *, strict: bool = False) -> Iterator[None]:
             yield
         finally:
             if locked:
-                try:
+                with contextlib.suppress(OSError):
                     _release(handle)
-                except OSError:
-                    pass
 
 
 def _write_maybe_delayed(handle, line: str, delay_env_var: str | None) -> None:
@@ -551,7 +594,5 @@ def race_window_delay(env_var: str) -> None:
     raw = os.environ.get(env_var)
     if not raw:
         return
-    try:
+    with contextlib.suppress(ValueError, OSError):
         time.sleep(min(int(raw), _MAX_RACE_WINDOW_DELAY_MS) / 1000)
-    except (ValueError, OSError):
-        pass

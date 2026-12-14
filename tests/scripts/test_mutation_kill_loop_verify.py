@@ -91,7 +91,7 @@ def test_dotnet_build_timeout_is_treated_as_a_build_failure(
 
 
 def test_dotnet_build_returns_false_on_nonzero_returncode(
-    monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ):
     """dotnet_build's own failure-path logic (a non-zero exit, no timeout
     involved) — direct coverage, not mocked away at the orchestration level
@@ -108,7 +108,7 @@ def test_dotnet_build_returns_false_on_nonzero_returncode(
 
 
 def test_dotnet_build_stops_after_the_first_failing_target(
-    monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ):
     """dotnet_build's per-target loop short-circuits on the first failure —
     a second, later-configured test-project target must never be built once
@@ -134,7 +134,7 @@ def test_dotnet_build_stops_after_the_first_failing_target(
 
 
 def test_dotnet_test_returns_false_on_nonzero_returncode_even_with_zero_failed(
-    monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ):
     """A non-zero `dotnet test` exit fails the round even when the "Failed:"
     line itself parses to 0 (e.g. the process crashed before reporting) —
@@ -151,7 +151,7 @@ def test_dotnet_test_returns_false_on_nonzero_returncode_even_with_zero_failed(
 
 
 def test_dotnet_test_accumulates_failed_count_across_multiple_assemblies(
-    monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ):
     """A single `dotnet test` invocation spanning multiple test assemblies
     prints one "Failed: N" line per assembly. The scan must SUM them, not
@@ -177,7 +177,7 @@ def test_dotnet_test_accumulates_failed_count_across_multiple_assemblies(
 
 
 def test_dotnet_test_trailing_lowercase_rollup_line_does_not_flip_a_clean_run(
-    monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ):
     """Newer `dotnet test` SDKs (7/8) also print a final, lowercase rollup
     line ("Test summary: total: ... failed: 0 ...") after the per-assembly
@@ -203,7 +203,7 @@ def test_dotnet_test_trailing_lowercase_rollup_line_does_not_flip_a_clean_run(
 
 
 def test_dotnet_test_stops_after_the_first_failing_target(
-    monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ):
     """dotnet_test's per-target loop short-circuits on the first failure —
     a second, later-configured test-project target must never be tested once
@@ -223,7 +223,9 @@ def test_dotnet_test_stops_after_the_first_failing_target(
 
     monkeypatch.setattr(loop.subprocess, "run", fake_run)
 
-    assert loop.dotnet_test(["Foo.Tests.csproj", "Bar.Tests.csproj"], "FooTests") is False
+    assert (
+        loop.dotnet_test(["Foo.Tests.csproj", "Bar.Tests.csproj"], "FooTests") is False
+    )
     assert len(calls) == 1
     assert calls[0][2] == "Foo.Tests.csproj"
 

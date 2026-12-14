@@ -98,9 +98,7 @@ _CONSTRUCTS: list[Construct] = [
         name="async-lifetime-valuetask",
         # v3's IAsyncLifetime uses ValueTask InitializeAsync/DisposeAsync;
         # v2 uses Task. Mechanically translatable but changes signatures.
-        pattern=re.compile(
-            r"\bValueTask\s+(?:InitializeAsync|DisposeAsync)\s*\("
-        ),
+        pattern=re.compile(r"\bValueTask\s+(?:InitializeAsync|DisposeAsync)\s*\("),
         compile_ability=CLEAN_TRANSLATABLE,
         coverage_impact=COVERAGE_BEARING,
         note="v3's IAsyncLifetime returns ValueTask (and extends IAsyncDisposable); "

@@ -13,10 +13,13 @@ the staged baseline `/build` captured at the TEST→REFACTOR transition
   baseline) is removed — no unreviewed test file is silently left in place.
 - Fails OPEN on unreadable/malformed state or git failure: never reverts on
   fail-open, one audit line in `metrics/refactor-freeze.jsonl`.
+- Each revert or removal is delivered every time as hook JSON on stdout, to
+  the model and to the developer.
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
 import sys
@@ -25,7 +28,24 @@ from pathlib import Path
 _LIB_DIR = Path(__file__).resolve().parent / "lib"
 sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
 from boundary_events import emit_boundary_event as _emit_boundary_event
+from hook_output import advise, emit_advice
 from refactor_test_freeze_guard import audit
 from stdin_json import read_stdin_json
 from test_file_classify import is_test_file, read_build_phase
@@ -37,10 +57,9 @@ def emit_boundary_event(*args, **kwargs) -> None:
     error, no extra output) on a tree that predates #859/PR #887 and lacks
     the boundary-events channel — attempt-and-degrade, same pattern #862
     uses."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
 
 
 RECOVERY = (
@@ -53,7 +72,7 @@ def _git(project_dir: Path, args: list[str]) -> str | None:
     """Run git in the project dir; stdout on success, None on any failure."""
     try:
         result = subprocess.run(
-            ["git"] + args,
+            ["git", *args],
             cwd=str(project_dir),
             capture_output=True,
             text=True,
@@ -72,7 +91,7 @@ def evaluate(
     now: float | None = None,
     session_id: str | None = None,
 ) -> tuple[int, list[str]]:
-    """Return (exit_code, stdout_lines). Always exits 0 — advisory only."""
+    """Return (exit_code, advisory_lines). Always exits 0 — advisory only."""
     state, error = read_build_phase(project_dir, now=now)
     if error is not None:
         audit(project_dir, "revert", "fail-open", reason=error)
@@ -85,7 +104,7 @@ def evaluate(
     # Post-baseline drift on baseline files: the index IS the baseline.
     baseline = state.get("test_files_staged", [])
     if baseline:
-        diff_out = _git(project_dir, ["diff", "--name-only", "--"] + baseline)
+        diff_out = _git(project_dir, ["diff", "--name-only", "--", *baseline])
         if diff_out is None:
             audit(
                 project_dir,
@@ -158,8 +177,7 @@ def evaluate(
             session_id,
         )
         lines.append(
-            f"ADVISORY: removed test file '{rel}' created during REFACTOR "
-            f"({RECOVERY})."
+            f"ADVISORY: removed test file '{rel}' created during REFACTOR ({RECOVERY})."
         )
     return 0, lines
 
@@ -175,12 +193,15 @@ def main() -> int:
     try:
         exit_code, lines = evaluate(project_dir, session_id=session_id)
     except Exception as exc:  # noqa: BLE001 - fail open — never revert, never block
+        queue_fail_open("internal-error")
         audit(project_dir, "revert", "fail-open", reason=f"internal error: {exc}")
         return 0
+    # The edit was already reverted, so the developer is told as well.
     for line in lines:
-        print(line)
+        advise("PostToolUse", [line], notify_user=True)
+    emit_advice()
     return exit_code
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "refactor_test_revert_guard"))

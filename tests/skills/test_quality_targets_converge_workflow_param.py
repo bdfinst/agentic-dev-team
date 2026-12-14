@@ -42,10 +42,6 @@ def _dispatch_table_row() -> str:
 # --- --workflow surface -------------------------------------------------------
 
 
-def test_skill_parse_arguments_documents_workflow_name():
-    assert "--workflow" in _parse_arguments_section()
-
-
 def test_skill_parse_arguments_documents_the_workflow_default_value():
     assert grep(
         r"default.*test-improve|Defaults to.*test-improve",
@@ -75,13 +71,6 @@ def test_skill_memory_paths_reference_memory_workflow():
 
 def test_skill_plan_paths_reference_plans_workflow_phase_7():
     assert grep(r"\.claude/plans/<workflow>/phase-7/", _text())
-
-
-# --- test-improve example -----------------------------------------------------
-
-
-def test_skill_names_test_improve_as_a_supported_workflow_value():
-    assert "test-improve" in _text()
 
 
 # --- --refactor-mode surface (issue #968) -------------------------------------

@@ -61,7 +61,9 @@ def _run_cli(args: list[str], cwd: Path | None = None) -> subprocess.CompletedPr
 # ---------------------------------------------------------------------------
 
 
-def test_detect_tokenizer_falls_back_to_heuristic_when_tiktoken_unimportable(monkeypatch):
+def test_detect_tokenizer_falls_back_to_heuristic_when_tiktoken_unimportable(
+    monkeypatch,
+):
     # Force ImportError regardless of whether tiktoken happens to be
     # pip-installed in this environment — sys.modules[name] = None makes
     # `import tiktoken` raise ImportError deterministically.
@@ -99,7 +101,9 @@ def test_count_tokens_heuristic_uses_utf8_byte_length_not_char_length(tmp_path):
 
     byte_based = len(text.encode("utf-8")) // 4
     char_based = len(text) // 4
-    assert byte_based != char_based, "fixture must actually exercise byte/char divergence"
+    assert byte_based != char_based, (
+        "fixture must actually exercise byte/char divergence"
+    )
 
     tokens = mt.count_tokens(f, "heuristic")
 
@@ -193,7 +197,9 @@ def _build_fixture_repo(tmp_path: Path) -> Path:
     (skills_dir / "build").mkdir(parents=True)
     (skills_dir / "build" / "SKILL.md").write_text("skill b", encoding="utf-8")
     # A non-SKILL.md file under skills/ must not be picked up.
-    (skills_dir / "build" / "references.md").write_text("not a skill entry", encoding="utf-8")
+    (skills_dir / "build" / "references.md").write_text(
+        "not a skill entry", encoding="utf-8"
+    )
 
     knowledge_dir = plugin_root / "knowledge"
     knowledge_dir.mkdir(parents=True)
@@ -267,7 +273,9 @@ def test_zero_args_cli_measures_repo_default_file_set():
 # ---------------------------------------------------------------------------
 
 
-_DEFAULT_KNOWLEDGE_ROW = "| Placeholder | `knowledge/placeholder-fixture/*.md` | ~1 | desc |"
+_DEFAULT_KNOWLEDGE_ROW = (
+    "| Placeholder | `knowledge/placeholder-fixture/*.md` | ~1 | desc |"
+)
 _DEFAULT_SKILLS_ROW = "| Placeholder | `skills/placeholder-fixture/*.md` | ~1 | desc |"
 
 
@@ -332,7 +340,9 @@ def _build_registry_md(
             "| Skill | File | ~Tokens | Used By |",
             "| ------- | ------ | --------- | --------- |",
         ]
-        lines += [line for line in skills_rows.splitlines() if line] or [_DEFAULT_SKILLS_ROW]
+        lines += [line for line in skills_rows.splitlines() if line] or [
+            _DEFAULT_SKILLS_ROW
+        ]
         lines += [""]
     if include_knowledge:
         lines += [
@@ -351,15 +361,7 @@ def test_verify_exceptions_module_constant_defaults_empty():
 
 
 def test_extract_table_block_stops_at_next_heading():
-    text = (
-        "## Team Agents\n"
-        "\n"
-        "row1\n"
-        "row2\n"
-        "## Review Agents\n"
-        "\n"
-        "should not be included"
-    )
+    text = "## Team Agents\n\nrow1\nrow2\n## Review Agents\n\nshould not be included"
 
     block = mt.extract_table_block(text, "Team Agents")
 
@@ -487,7 +489,9 @@ def test_verify_exempted_row_via_exceptions_param_does_not_fail(tmp_path):
     )
 
     exceptions = {"agents/foo.md": "intentionally stale — refreshed in a follow-up"}
-    rows, section_errors = mt.verify_registry(tmp_path, registry, "heuristic", exceptions)
+    rows, section_errors = mt.verify_registry(
+        tmp_path, registry, "heuristic", exceptions
+    )
 
     assert rows[0].status == "exempt"
     assert rows[0].reason == exceptions["agents/foo.md"]
@@ -574,12 +578,17 @@ def test_verify_row_escaping_base_dir_rejected_before_read(tmp_path, monkeypatch
 @pytest.mark.parametrize(
     "declared_n, expected_status",
     [
-        (90, "ok"),  # exactly 10% deviation relative to measured_n (100) — inclusive boundary
+        (
+            90,
+            "ok",
+        ),  # exactly 10% deviation relative to measured_n (100) — inclusive boundary
         (89, "deviated"),  # just over 10% deviation relative to measured_n (100)
     ],
     ids=["exactly-10pct-ok", "just-over-10pct-deviated"],
 )
-def test_verify_deviation_threshold_boundary_relative_to_measured_n(tmp_path, declared_n, expected_status):
+def test_verify_deviation_threshold_boundary_relative_to_measured_n(
+    tmp_path, declared_n, expected_status
+):
     """Fix #6: deviation is normalized against measured_n (the ground
     truth, per DEVIATION_THRESHOLD_PCT's own comment), not declared_n — pin
     the exact 10% boundary: exactly 10% stays "ok", just over becomes
@@ -673,7 +682,9 @@ def test_verify_bare_integer_declared_value_parses_same_as_tilde():
     assert mt.parse_declared_value("320") == mt.parse_declared_value("~320") == 320
 
 
-def test_verify_never_reads_claude_md_sources_from_registry_alone(tmp_path, monkeypatch):
+def test_verify_never_reads_claude_md_sources_from_registry_alone(
+    tmp_path, monkeypatch
+):
     """Scenario 9 (the actual regression case): a fixture CLAUDE.md with no
     Baseline Budget section sits alongside a populated fixture registry.
     --verify must never read the CLAUDE.md fixture at all and must succeed
@@ -895,7 +906,10 @@ def test_run_verify_uses_heuristic_tokenizer_even_when_detect_tokenizer_selects_
     monkeypatch.setattr(
         mt,
         "detect_tokenizer",
-        lambda: ("tiktoken", "tiktoken cl100k_base (approximation of Claude tokenizer)"),
+        lambda: (
+            "tiktoken",
+            "tiktoken cl100k_base (approximation of Claude tokenizer)",
+        ),
     )
 
     fake_tiktoken = types.ModuleType("tiktoken")
@@ -931,11 +945,15 @@ def test_print_verify_report_includes_every_row_and_section_errors(tmp_path, cap
     section error — nothing is silently dropped from the printed table."""
     rows = [
         mt.VerifyRow("Team Agents", "Foo", "agents/foo.md", 50, 100, 100.0, "deviated"),
-        mt.VerifyRow("Team Agents", "Bar", "agents/bar.md", 10, None, None, "missing_file"),
+        mt.VerifyRow(
+            "Team Agents", "Bar", "agents/bar.md", 10, None, None, "missing_file"
+        ),
     ]
     section_errors = ["section not found: ## Skills Registry"]
 
-    mt.print_verify_report(tmp_path / "agent-registry.md", "heuristic note", rows, section_errors)
+    mt.print_verify_report(
+        tmp_path / "agent-registry.md", "heuristic note", rows, section_errors
+    )
 
     out = capsys.readouterr().out
     assert "Foo" in out
@@ -1006,7 +1024,13 @@ def test_compute_verify_exit_code_fails_safe_on_unknown_status(tmp_path):
     proving the implementation is the stated allowlist and not a denylist
     that would default a future unrecognized status to passing."""
     hypothetical_row = mt.VerifyRow(
-        "Team Agents", "Mystery", "agents/mystery.md", 100, 100, 0.0, "some_future_status"  # type: ignore[arg-type]
+        "Team Agents",
+        "Mystery",
+        "agents/mystery.md",
+        100,
+        100,
+        0.0,
+        "some_future_status",  # type: ignore[arg-type]
     )
 
     assert mt.compute_verify_exit_code([hypothetical_row], []) == 1
@@ -1037,7 +1061,9 @@ def test_verify_unparseable_declared_value_reported_as_section_error(tmp_path):
 
     # The unparseable "TBD" row is reported...
     assert any(
-        "Team Agents" in err and "1 row(s) skipped" in err and "unparseable declared value" in err
+        "Team Agents" in err
+        and "1 row(s) skipped" in err
+        and "unparseable declared value" in err
         for err in section_errors
     ), section_errors
     # ...but the legitimate empty-File-cell summary row is never counted

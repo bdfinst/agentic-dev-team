@@ -70,6 +70,19 @@ _LIB_DIR = _HOOK_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
 import artifact_paths
 import telemetry_consent
 from atomic_state import append_line_locked
@@ -114,7 +127,9 @@ def _ensure_metrics_dir(cwd: Path) -> Path:
 
 
 def _now_iso() -> str:
-    return datetime.datetime.now(tz=datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.datetime.now(tz=datetime.timezone.utc).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
 
 
 def _today() -> str:
@@ -151,9 +166,7 @@ def _write_task_completion(cwd: Path, scratch: dict, payload: dict) -> None:
     if stop_reason:
         entry["stop_reason"] = stop_reason
 
-    log_path = artifact_paths.resolve_file(
-        "metrics", f"{_today()}-task-log.jsonl", cwd
-    )
+    log_path = artifact_paths.resolve_file("metrics", f"{_today()}-task-log.jsonl", cwd)
     log_path.parent.mkdir(parents=True, exist_ok=True)
     _append_jsonl(log_path, entry)
 
@@ -213,4 +226,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(guarded(main, "task_completion_metrics"))

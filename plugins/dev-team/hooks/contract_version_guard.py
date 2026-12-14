@@ -26,6 +26,7 @@ Refs: #572 (bash → Python migration epic).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -38,18 +39,35 @@ _LIB_DIR = Path(__file__).resolve().parent / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
 from atomic_state import append_line_locked
 from boundary_events import emit_boundary_event as _emit_boundary_event
+from hook_output import block
 from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 
 
 def emit_boundary_event(*args, **kwargs) -> None:
     """Local safety net (#859): even a misbehaving helper must never affect
     this hook's exit code, stdout, or stderr."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
+
 
 # Matches the .sh's SCRIPT_DIR / REPO_ROOT resolution.
 _SCRIPT_DIR = Path(__file__).resolve().parent
@@ -180,6 +198,7 @@ def _head_content() -> str:
             check=False,
         )
         if result.returncode != 0:
+            queue_fail_open("gate-state-unreadable")
             return ""
         show = subprocess.run(
             ["git", "-C", str(_REPO_ROOT), "show", f"HEAD:{_CONTRACT_PATH}"],
@@ -190,6 +209,7 @@ def _head_content() -> str:
             return ""
         return show.stdout.decode("utf-8", errors="replace")
     except (OSError, subprocess.SubprocessError):
+        queue_fail_open("gate-state-unreadable")
         return ""
 
 
@@ -269,8 +289,24 @@ def _normalize_path(file_path: str) -> str:
     return file_path
 
 
+def _block_and_record(
+    message: str, rule_id: str, tool_name: str, session_id: str | None
+) -> int:
+    """Write the block reason, then record the block in the boundary ledger."""
+    exit_code = block([message], stdout=False)
+    emit_boundary_event(
+        _REPO_ROOT,
+        "contract_version_guard",
+        tool_name,
+        "block",
+        rule_id,
+        session_id,
+    )
+    return exit_code
+
+
 def main() -> int:
-    payload = read_stdin_json() or {}
+    payload = read_stdin_json(gate=True) or {}
     tool_input = (
         payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
     )
@@ -314,12 +350,12 @@ def main() -> int:
         if tool_name == "Write":
             new_version = _extract_version(new_content)
             if not new_version:
-                sys.stderr.write(_msg_initial_add() + "\n")
-                emit_boundary_event(
-                    _REPO_ROOT, "contract_version_guard", tool_name, "block",
-                    "contract-version-missing", session_id,
+                return _block_and_record(
+                    _msg_initial_add(),
+                    "contract-version-missing",
+                    tool_name,
+                    session_id,
                 )
-                return 2
         return 0
 
     head_version = _extract_version(head_content)
@@ -333,12 +369,12 @@ def main() -> int:
     new_version = _extract_version(new_content)
 
     if not new_version:
-        sys.stderr.write(_msg_removed_version() + "\n")
-        emit_boundary_event(
-            _REPO_ROOT, "contract_version_guard", tool_name, "block",
-            "contract-version-removed", session_id,
+        return _block_and_record(
+            _msg_removed_version(),
+            "contract-version-removed",
+            tool_name,
+            session_id,
         )
-        return 2
 
     head_body = _body_digest(head_content)
     new_body = _body_digest(new_content)
@@ -348,15 +384,15 @@ def main() -> int:
         return 0
 
     if head_version == new_version:
-        sys.stderr.write(_msg_missing_bump(head_version, new_version) + "\n")
-        emit_boundary_event(
-            _REPO_ROOT, "contract_version_guard", tool_name, "block",
-            "contract-version-missing-bump", session_id,
+        return _block_and_record(
+            _msg_missing_bump(head_version, new_version),
+            "contract-version-missing-bump",
+            tool_name,
+            session_id,
         )
-        return 2
 
     return 0
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "contract_version_guard"))

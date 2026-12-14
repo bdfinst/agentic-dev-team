@@ -39,7 +39,7 @@ def test_claude_md_with_5001_chars_exits_1_and_reports_char_count(
     content = header + "x" * (5001 - len(header))
     (tmp_path / "CLAUDE.md").write_text(content)
 
-    result = run_review("--files", str(tmp_path / "CLAUDE.md"))
+    result = run_review("--skip-llm", "--files", str(tmp_path / "CLAUDE.md"))
     assert result.returncode == 1
     data = json.loads(result.stdout)
     assert data["status"] == "fail", f"Expected fail, got {data['status']}"
@@ -71,7 +71,7 @@ def test_claude_md_with_201_top_level_bullet_items_exits_1(tmp_path: Path) -> No
     lines = ["# Title", ""] + [f"- item {i}" for i in range(201)]
     (tmp_path / "CLAUDE.md").write_text("\n".join(lines) + "\n")
 
-    result = run_review("--files", str(tmp_path / "CLAUDE.md"))
+    result = run_review("--skip-llm", "--files", str(tmp_path / "CLAUDE.md"))
     assert result.returncode == 1
     data = json.loads(result.stdout)
     assert data["status"] == "fail", f"Expected fail, got {data['status']}"
@@ -185,7 +185,7 @@ def test_output_json_contains_all_required_issue_fields(tmp_path: Path) -> None:
     content = header + "x" * (5001 - len(header))
     (tmp_path / "CLAUDE.md").write_text(content)
 
-    result = run_review("--files", str(tmp_path / "CLAUDE.md"))
+    result = run_review("--skip-llm", "--files", str(tmp_path / "CLAUDE.md"))
     data = json.loads(result.stdout)
     required_fields = {
         "severity",

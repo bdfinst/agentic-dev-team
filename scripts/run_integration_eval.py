@@ -44,6 +44,9 @@ if str(_PLUGIN_SCRIPTS_DIR) not in sys.path:
 
 import coverage_config
 
+sys.path.insert(0, str(SCRIPTS / "lib"))
+from model_effort.pair_contract import pair_key
+
 # Hard ceiling per declared testCommand so a hung fixture test (deadlock,
 # server that never exits) can't block the harness indefinitely. Fixture
 # specs are trusted (evals/expected/*.json), but "trusted" isn't "always
@@ -162,8 +165,12 @@ def _tokens_from_claude_json(stdout: str) -> int:
     usage = payload.get("usage") if isinstance(payload, dict) else None
     if isinstance(usage, dict):
         total = 0
-        for key in ("input_tokens", "output_tokens", "cache_creation_input_tokens",
-                    "cache_read_input_tokens"):
+        for key in (
+            "input_tokens",
+            "output_tokens",
+            "cache_creation_input_tokens",
+            "cache_read_input_tokens",
+        ):
             val = usage.get(key)
             if isinstance(val, (int, float)):
                 total += int(val)
@@ -231,8 +238,16 @@ def dispatch_orchestrator(
     # ephemeral and torn down unconditionally, so bypass the permission prompts
     # for this dispatch. (#integration-eval-perms)
     proc = subprocess.run(
-        ["claude", "-p", prompt, "--model", model, "--output-format", "json",
-         "--dangerously-skip-permissions"],
+        [
+            "claude",
+            "-p",
+            prompt,
+            "--model",
+            model,
+            "--output-format",
+            "json",
+            "--dangerously-skip-permissions",
+        ],
         cwd=str(workdir),
         env=env,
         capture_output=True,
@@ -382,7 +397,7 @@ def main(argv: list[str]) -> int:
             if only and target not in only:
                 continue
             print(
-                f"· integration {stem}::{target} "
+                f"· integration {pair_key(stem, target)} "
                 f"({'no-dispatch' if args.skip_dispatch else 'dispatch'})",
                 file=sys.stderr,
             )

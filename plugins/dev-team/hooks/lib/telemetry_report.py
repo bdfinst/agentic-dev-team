@@ -71,8 +71,10 @@ def main(argv: list[str]) -> int:
 
     log = Path(args.log)
     if not log.is_file():
-        print("Telemetry is off (or no events recorded): "
-              f"{log} does not exist. Nothing has left the machine.")
+        print(
+            "Telemetry is off (or no events recorded): "
+            f"{log} does not exist. Nothing has left the machine."
+        )
         return 0
 
     summary = aggregate(log)
@@ -96,9 +98,11 @@ def main(argv: list[str]) -> int:
     print("\n## Gate bypass rates")
     if summary["gates"]:
         for name, g in summary["gates"].items():
-            print(f"  {name}: {g['bypassed']} bypassed / "
-                  f"{g['fired'] + g['bypassed']} attempts "
-                  f"({g['bypass_rate'] * 100:.1f}% bypassed)")
+            print(
+                f"  {name}: {g['bypassed']} bypassed / "
+                f"{g['fired'] + g['bypassed']} attempts "
+                f"({g['bypass_rate'] * 100:.1f}% bypassed)"
+            )
     else:
         print("  (none)")
     return 0

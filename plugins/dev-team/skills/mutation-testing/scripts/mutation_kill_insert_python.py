@@ -68,7 +68,9 @@ def append_at_end_of_file(test_file: Path, new_tests: str, text: str) -> None:
         )
 
     body = new_tests.strip()
-    separator = "" if text.endswith("\n\n") else ("\n" if text.endswith("\n") else "\n\n")
+    separator = (
+        "" if text.endswith("\n\n") else ("\n" if text.endswith("\n") else "\n\n")
+    )
     test_file.write_text(text + separator + body + "\n", encoding="utf-8")
 
 
@@ -96,7 +98,9 @@ _UNSAFE_PATTERNS: dict[str, re.Pattern[str]] = {
     ),
     "environment": re.compile(r"\b(os\s*\.\s*environ|os\s*\.\s*getenv)\b"),
     "reflection": re.compile(r"\b(importlib\s*\.\s*import_module|__import__)\b"),
-    "interop": re.compile(r"\b(eval|exec)\s*\(|\bctypes\s*\.|\bpickle\s*\.\s*loads\s*\("),
+    "interop": re.compile(
+        r"\b(eval|exec)\s*\(|\bctypes\s*\.|\bpickle\s*\.\s*loads\s*\("
+    ),
 }
 
 

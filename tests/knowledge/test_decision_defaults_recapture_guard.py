@@ -33,6 +33,7 @@ def recapture_section(text: str) -> str:
     return _section(text, _HEADING, boundary_pattern=r"^## ")
 
 
+# contract-pin: anchor: heading cited by name from coverage-baseline and test-improve phase docs
 def test_recapture_axis_heading_exists(text: str) -> None:
     assert "Re-capture: keep vs. overwrite an existing tracked artifact" in text
 

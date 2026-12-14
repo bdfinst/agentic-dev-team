@@ -553,7 +553,10 @@ def dotnet_test(
         )
         if result is None:
             return False
-        if result.returncode != 0 or _sum_failed_counts(result.stdout + result.stderr) > 0:
+        if (
+            result.returncode != 0
+            or _sum_failed_counts(result.stdout + result.stderr) > 0
+        ):
             return False
     return True
 
@@ -674,7 +677,9 @@ def _score_round(
     # survivor_count == 0 here with zero mutants ever actually having run.
     # Without this check that would be indistinguishable from a genuine
     # "no survivors — done" convergence.
-    total_mutants = summary.killed + summary.survived + summary.timeout + summary.no_coverage
+    total_mutants = (
+        summary.killed + summary.survived + summary.timeout + summary.no_coverage
+    )
     if total_mutants == 0:
         ctx.log(
             "  zero mutants generated — this is NOT convergence. Stryker "
@@ -703,7 +708,9 @@ def _score_round(
     return survivors, survivor_count
 
 
-def _revert_or_raise(ctx: RunContext, reason: str, *, after_commit: bool = False) -> None:
+def _revert_or_raise(
+    ctx: RunContext, reason: str, *, after_commit: bool = False
+) -> None:
     """Revert ``ctx.test_file``, raising if the revert itself fails.
 
     ``after_commit=True`` routes through :func:`git_reset_and_revert`
@@ -745,14 +752,18 @@ def _verify_and_commit(
         ctx.log("  build failed — reverting")
         _revert_or_raise(ctx, "a failed build")
         return None
-    if not dotnet_test(dotnet_test_project_targets(ctx.config), ctx.test_file.stem, cwd=ctx.cwd):
+    if not dotnet_test(
+        dotnet_test_project_targets(ctx.config), ctx.test_file.stem, cwd=ctx.cwd
+    ):
         ctx.log("  tests failed — reverting")
         _revert_or_raise(ctx, "a failed test run")
         return None
 
     ctx.log("  green — committing")
     label_override = (
-        ctx.label_override_provider() if ctx.label_override_provider is not None else None
+        ctx.label_override_provider()
+        if ctx.label_override_provider is not None
+        else None
     )
     committed = git_commit(
         _commit_message(
@@ -791,7 +802,9 @@ def _run_round(
     Returns this round's survivor count (to seed the next round's
     no-improvement check), or ``None`` when the file is done.
     """
-    scored = _score_round(round_num, source_file, ctx, prev_survivor_count=prev_survivor_count)
+    scored = _score_round(
+        round_num, source_file, ctx, prev_survivor_count=prev_survivor_count
+    )
     if scored is None:
         return None
     survivors, survivor_count = scored
@@ -850,7 +863,11 @@ def run_for_file(
     prev_survivor_count: int | None = None
     for round_num in range(1, max_rounds + 1):
         prev_survivor_count = _run_round(
-            round_num, source_file, ctx, generate, prev_survivor_count=prev_survivor_count
+            round_num,
+            source_file,
+            ctx,
+            generate,
+            prev_survivor_count=prev_survivor_count,
         )
         if prev_survivor_count is None:
             return

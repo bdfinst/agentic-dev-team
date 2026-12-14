@@ -1,11 +1,6 @@
 ---
 name: agent-audit
-description: >-
-  Audit code-review agents, skills, and hooks for structural compliance.
-  Use this when adding or modifying any agent, skill, or hook file, or for
-  a periodic health check of the toolkit. Trigger phrases: "audit the
-  agents", "check compliance", "validate the skills", "are the agents
-  correct", or any time agent/skill files change.
+description: "Audit code-review agents, skills, and hooks for structural compliance. Use when: \"audit the agents\", \"check compliance\", \"validate the skills\"."
 argument-hint: "[file-path | --all] [--fix]"
 user-invocable: true
 allowed-tools: >-
@@ -15,7 +10,8 @@ allowed-tools: >-
        python3 plugins/dev-team/scripts/verify_tier.py *,
        python3 -m pytest tests/agents/test_agent_knowledge_anchor.py,
        python3 "${CLAUDE_PLUGIN_ROOT}/scripts/claude_setup_review.py" *,
-       python3 "${CLAUDE_PLUGIN_ROOT}/scripts/token_efficiency_review.py" *)
+       python3 "${CLAUDE_PLUGIN_ROOT}/scripts/token_efficiency_review.py" *,
+       python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check_detect_tags.py" *)
 ---
 
 # Agent Audit
@@ -86,6 +82,16 @@ review agents. Check:
 3. **Detection rules**: Does the agent list what it detects?
    - MUST have a section listing specific patterns/issues to flag
    - WARN if detection rules are vague or missing
+   - For `esm-enforcer`, `js-fp-review`, `naming-review`, and
+     `structure-review`: run
+     `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/check_detect_tags.py`. Each
+     `## Detect` bullet MUST carry exactly one `[MECHANICAL]` or `[JUDGMENT]`
+     tag, and each `[MECHANICAL]` bullet MUST name a lint rule
+     (`rule: <id>`) or give a reason (`no rule: <reason>`). The id MUST be in
+     `templates/eslint/rule-ids.json` (`enabled` or `planned`). A bullet
+     converted to a lint pointer MUST say "otherwise judge fully" and name a
+     rule listed as `convertible` there. FAIL on any offender. The same check runs as `detect-bullets-tagged` in
+     `repo_invariants.py`.
 
 4. **Scope boundaries**: Does the agent declare what it ignores?
    - Review agents SHOULD state what other agents handle
@@ -431,10 +437,10 @@ operator-authored hook code; see [`docs/python-hook-contract.md`](../../../../do
 # Agent Audit Report
 
 ## Agents
-| Agent | Output Format | Severity | Detection | Scope | Self-Describing | File Scope | Skip | Model Tier | Context Needs | Skills-Tool | No-Colon Desc | Status |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| test-review | PASS | PASS | PASS | PASS | PASS | N/A | PASS | PASS | PASS | PASS | PASS | OK |
-| js-fp-review | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N/A | PASS | OK |
+| Agent | Output Format | Severity | Detection | Scope | Self-Describing | File Scope | Skip | Context Needs | Skills-Tool | No-Colon Desc | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| test-review | PASS | PASS | PASS | PASS | PASS | N/A | PASS | PASS | PASS | PASS | OK |
+| js-fp-review | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N/A | PASS | OK |
 | ... | | | | | | | | | | |
 
 ## Skills

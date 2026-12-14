@@ -10,8 +10,9 @@ inline defaults when the commands config is absent.
 
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin with tool_input.command
-    Output: exit 0 = allow (optionally with CAUTION warning on stdout)
-            exit 2 = block; stdout contains the block message
+    Output: exit 0 = allow (optionally with a CAUTION warning as hook JSON on
+            stdout, shown to the model and the developer)
+            exit 2 = block; stdout and stderr contain the block message
 
 Stdlib-only (json/pathlib/sys). See ADR 0014.
 
@@ -32,6 +33,7 @@ Refs: #572 (bash → Python migration epic).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -45,18 +47,36 @@ _LIB_DIR = _SCRIPT_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
 import artifact_paths
 from boundary_events import emit_boundary_event as _emit_boundary_event
+from hook_output import advise, block, emit_advice
 from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 
 
 def emit_boundary_event(*args, **kwargs) -> None:
     """Local safety net (#859): even a misbehaving helper must never affect
     this hook's exit code, stdout, or stderr."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
+
+
 _COMMANDS_FILE = _SCRIPT_DIR / "destructive-commands.json"
 
 _PROBE_TIMEOUT_SECONDS = 1.0
@@ -90,11 +110,18 @@ _DEFAULT_SAFE_PATTERNS = [
 ]
 
 
-def _load_json(path: Path) -> dict | None:
+def _load_json(path: Path, *, gate: bool = False) -> dict | None:
+    """Parse `path` as a JSON object, else None. With `gate`, a file that
+    exists but cannot be read or parsed is recorded as a weakened gate; a
+    missing file is not."""
     try:
         with path.open("r", encoding="utf-8") as fh:
             data = json.load(fh)
+    except FileNotFoundError:
+        return None
     except (OSError, json.JSONDecodeError, ValueError):
+        if gate:
+            queue_fail_open("gate-state-unreadable")
         return None
     return data if isinstance(data, dict) else None
 
@@ -107,9 +134,11 @@ def _extract_command(payload: dict) -> str:
     return cmd if isinstance(cmd, str) else ""
 
 
-def _careful_active(careful_path: Path) -> bool:
-    """Read careful-state.json's `active` boolean. False on any error."""
-    data = _load_json(careful_path)
+def _careful_active(careful_path: Path, *, gate: bool = True) -> bool:
+    """Read careful-state.json's `active` boolean. False on any error. An
+    unreadable file is recorded as a weakened gate unless `gate` is False, for
+    a caller that cannot block on it."""
+    data = _load_json(careful_path, gate=gate)
     if data is None:
         return False
     value = data.get("active")
@@ -248,11 +277,6 @@ def _first_match(cmd_lower: str, groups: list[tuple[list[str], str]]) -> str | N
     return None
 
 
-def _emit(text: str) -> None:
-    """Print with trailing newline — matches the .sh's `echo` behavior."""
-    sys.stdout.write(text + "\n")
-
-
 def _matched_pattern_text(match: str) -> str:
     """Recover the raw pattern text from a `_first_match` "category: pattern" label."""
     _, _, pattern = match.partition(": ")
@@ -269,7 +293,7 @@ def _load_escalations() -> list[dict[str, Any]]:
     keeps a JSON config without an "escalations" key byte-compatible with
     pre-#862 behavior (no rules -> no escalation lookups ever succeed).
     """
-    data = _load_json(_COMMANDS_FILE)
+    data = _load_json(_COMMANDS_FILE, gate=True)
     if data is None:
         return []
     raw = data.get("escalations")
@@ -350,7 +374,9 @@ def _rule_escalates(
         command, command_lower, pattern, current_branch, default_branch
     ):
         return False
-    if when.get("current_branch") == "default" and not _condition_current_branch_default(
+    if when.get(
+        "current_branch"
+    ) == "default" and not _condition_current_branch_default(
         current_branch, default_branch
     ):
         return False
@@ -366,13 +392,15 @@ def _override_active() -> bool:
 
 
 def main() -> int:
-    payload = read_stdin_json() or {}
+    payload = read_stdin_json(gate=True) or {}
     command = _extract_command(payload)
     if not command:
         return 0
 
     raw_cwd = payload.get("cwd")
-    cwd = raw_cwd if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd else "."
+    cwd = (
+        raw_cwd if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd else "."
+    )
     session_id = payload.get("session_id")
 
     lower_command = command.lower()
@@ -409,12 +437,19 @@ def main() -> int:
 
     careful = _careful_active(careful_path)
     if careful:
-        _emit(f"BLOCKED: Destructive command detected ({match}).")
-        _emit(f"Command: {command}")
-        _emit("Careful mode is active. This command has been blocked.")
-        _emit("Use /careful off to disable careful mode, or confirm with the user.")
-        emit_boundary_event(cwd, "destructive_guard", "Bash", "block", match, session_id)
-        return 2
+        exit_code = block(
+            [
+                f"BLOCKED: Destructive command detected ({match}).",
+                f"Command: {command}",
+                "Careful mode is active. This command has been blocked.",
+                "Use /careful off to disable careful mode, or confirm with the user.",
+            ],
+            user_remedy=True,
+        )
+        emit_boundary_event(
+            cwd, "destructive_guard", "Bash", "block", match, session_id
+        )
+        return exit_code
 
     # Escalation evaluator (#862) — only consulted for matched commands, and
     # only probes git/environment state when the matched pattern carries an
@@ -449,22 +484,36 @@ def main() -> int:
         )
 
     if escalated and not override:
-        _emit(f"BLOCKED: Destructive command detected ({match}).")
-        _emit(f"Command: {command}")
-        _emit(
-            f"This command targets the default branch ({default_branch}); "
-            "force-push, reset, and branch-delete are hard-blocked on the "
-            "default branch regardless of careful mode."
+        return block(
+            [
+                f"BLOCKED: Destructive command detected ({match}).",
+                f"Command: {command}",
+                (
+                    f"This command targets the default branch ({default_branch}); "
+                    "force-push, reset, and branch-delete are hard-blocked on the "
+                    "default branch regardless of careful mode."
+                ),
+                (
+                    f"Set {_OVERRIDE_ENV_VAR}=1 for this single command to override, "
+                    "or confirm with the user."
+                ),
+            ],
+            user_remedy=True,
         )
-        _emit(
-            f"Set {_OVERRIDE_ENV_VAR}=1 for this single command to override, "
-            "or confirm with the user."
-        )
-        return 2
 
-    _emit(f"CAUTION: Destructive command detected ({match}).")
-    _emit(f"Command: {command}")
-    _emit("This action is hard to reverse. Confirm with the user before proceeding.")
+    advise(
+        "PreToolUse",
+        [
+            f"CAUTION: Destructive command detected ({match}).",
+            f"Command: {command}",
+            (
+                "This command was not held. The action is hard to reverse. "
+                "Tell the user what changed."
+            ),
+        ],
+        notify_user=True,
+    )
+    emit_advice()
     # An escalated-and-overridden match already emitted its own "bypass"
     # event above; only emit "warn" here for the plain, non-escalated case
     # so one decision never produces two events.
@@ -474,4 +523,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "destructive_guard"))

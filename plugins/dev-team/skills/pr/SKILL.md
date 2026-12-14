@@ -1,13 +1,9 @@
 ---
 name: pr
-description: >-
-  Run a pre-PR quality gate (tests, typecheck, lint, code review) and then
-  create a pull request with a structured summary. Use when the user says
-  "create a PR", "open a PR", "submit for review", or "I'm done with this
-  feature".
+description: "Run a pre-PR quality gate (tests, typecheck, lint, code review) and then create a pull request with a structured summary. Use when: \"create a PR\", \"open a PR\"."
 argument-hint: "[--skip-review] [--draft] [--base <branch>]"
 user-invocable: true
-allowed-tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(gh *), Bash(npm *), Bash(npx *), Bash(pnpm *), Bash(yarn *), Bash(make *), Bash(pytest *), Bash(go *), Bash(cargo *), Bash(dotnet *), Skill(code-review *)
+allowed-tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(gh *), Bash(npm *), Bash(npx *), Bash(pnpm *), Bash(yarn *), Bash(make *), Bash(pytest *), Bash(go *), Bash(mvn *), Bash(gradle *), Bash(./gradlew *), Bash(cargo *), Bash(dotnet *), Skill(code-review *), Skill(dev-team:code-review *)
 ---
 
 # Pull Request
@@ -26,7 +22,7 @@ You have been invoked with the `/pr` command.
 
 Arguments: $ARGUMENTS
 
-- `--skip-review`: Skip the `/code-review` step (not recommended)
+- `--skip-review`: Skip the `/dev-team:code-review` step (not recommended)
 - `--draft`: Create a draft PR
 - `--base <branch>`: Target branch (default: `main`)
 - `--no-auto-merge`: Do not enable auto-merge (the default is to enable it; see Step 5)
@@ -47,7 +43,7 @@ If a plan file is present (check `plans/` for the most recently modified approve
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/progress_guardian.py" --pre-pr --plan <plan-file>
 ```
 
-A non-zero exit means incomplete steps remain; stop and surface the findings — do not open the PR until all steps are `[x]`.
+A non-zero exit means incomplete steps remain, or an acceptance-examination refusal with all steps `[x]`; stop and surface the findings — do not open the PR until the gate exits 0 (all steps `[x]` and a current `met` acceptance examination, or a declared exemption). The gate refuses without a current `met` acceptance examination for the plan, unless the plan declares `**Examination**: not-applicable`; run `/build <plan>` (Step 7.6 examines the plan), then run `/pr` again.
 
 ### 2. Run quality gate
 
@@ -56,6 +52,8 @@ Run each check sequentially. Stop on first failure:
 1. **Tests**: Detect and run the project's test suite
    - `package.json` scripts: `npm test` or `pnpm test` or `yarn test`
    - `pytest.ini` / `pyproject.toml`: `pytest`
+   - `pom.xml`: `mvn test`
+   - `build.gradle` / `build.gradle.kts`: `./gradlew test` (or `gradle test` without a wrapper)
    - `go.mod`: `go test ./...`
    - `Cargo.toml`: `cargo test`
    - `*.csproj`: `dotnet test`
@@ -71,7 +69,7 @@ Run each check sequentially. Stop on first failure:
    - `golangci-lint` available: `golangci-lint run`
 
 4. **Code review** (unless `--skip-review`):
-   - Scope the review to this branch's diff against the base branch, not the whole repo. At PR time the working tree is clean (Step 1 requires it), so a bare `/code-review --json` would auto-scope to the **full repository** — expensive, wrongly scoped, and on a large repo it can trigger the sliced-review path. Compute the merge base:
+   - Scope the review to this branch's diff against the base branch, not the whole repo. At PR time the working tree is clean (Step 1 requires it), so a bare `/dev-team:code-review --json` would auto-scope to the **full repository** — expensive, wrongly scoped, and on a large repo it can trigger the sliced-review path. Compute the merge base:
 
      ```bash
      BASE=$(git merge-base HEAD "origin/<base>")   # <base> defaults to main, or the --base arg
@@ -79,7 +77,7 @@ Run each check sequentially. Stop on first failure:
      BRANCH=$(git branch --show-current)
      ```
 
-   - **Gate-retry scoping (#2087).** `/code-review`'s own round ledger (`finding_signature.py`, see `../code-review/SKILL.md` step 6a) only scopes findings *within* a single `/code-review` invocation — every fresh top-level call restarts at round 1 with the full branch diff. Left unmanaged, a second `/pr` run after a human fixes findings from the first pays full review cost again, even though only the fix delta is unreviewed. `${CLAUDE_PLUGIN_ROOT}/skills/pr/scripts/gate_retry_state.py` is the deterministic transition function that closes that gap by persisting phase/round state across `/pr` invocations. Drive it with this bounded loop — **never more than two `/code-review` calls in one `/pr` invocation**:
+   - **Gate-retry scoping (#2087).** `/dev-team:code-review`'s own round ledger (`finding_signature.py`, see `../code-review/SKILL.md` step 6a) only scopes findings *within* a single `/dev-team:code-review` invocation — every fresh top-level call restarts at round 1 with the full branch diff. Left unmanaged, a second `/pr` run after a human fixes findings from the first pays full review cost again, even though only the fix delta is unreviewed. `${CLAUDE_PLUGIN_ROOT}/skills/pr/scripts/gate_retry_state.py` is the deterministic transition function that closes that gap by persisting phase/round state across `/pr` invocations. Drive it with this bounded loop — **never more than two `/dev-team:code-review` calls in one `/pr` invocation**:
 
      ```bash
      # Call 1: decide this call's scope (no --last-outcome yet).
@@ -91,12 +89,12 @@ Run each check sequentially. Stop on first failure:
 
      if [ "$ESCALATE" = "true" ]; then
        # Retry budget exhausted for this PR's gate — stop, do not call
-       # /code-review again. Surface this and fall into the same
+       # /dev-team:code-review again. Surface this and fall into the same
        # proceed-anyway-or-fix branching as a `fail` below, noting that
        # further retries need `--reset` (a fresh look), since automatic
        # narrow-scoping is exhausted.
      else
-       RESULT=$(/code-review --since "$SINCE_REF" --json)
+       RESULT=$(/dev-team:code-review --since "$SINCE_REF" --json)
        # gate_retry_state.py only knows pass|warn|fail; a doc-only
        # short-circuit (`status: "skipped"`) converges the round exactly
        # like a pass — map it before recording.
@@ -113,10 +111,10 @@ Run each check sequentially. Stop on first failure:
        # since_ref here (one mandatory full-branch pass before the gate can
        # close, issue #2087 requirement 3) — run it once, immediately, in
        # this same invocation, then record it. Do not loop: this is the
-       # ONLY place a third /code-review call can happen, and it never
+       # ONLY place a third /dev-team:code-review call can happen, and it never
        # triggers a fourth.
        if [ "$SINCE_REF" != "null" ]; then
-         RESULT=$(/code-review --since "$SINCE_REF" --json)
+         RESULT=$(/dev-team:code-review --since "$SINCE_REF" --json)
          OVERALL=$(echo "$RESULT" | jq -r 'if .status == "skipped" then "pass" else .overall end')
          DECISION=$(python3 "${CLAUDE_PLUGIN_ROOT}/skills/pr/scripts/gate_retry_state.py" \
            --state .claude/memory/pr-gate-state.json \
@@ -126,14 +124,14 @@ Run each check sequentially. Stop on first failure:
      fi
      ```
 
-     `/code-review --since <ref> --json` itself is unchanged: `/pr` owns the human gate, so code-review still runs non-interactively (skips its own "fix or report?" prompt, applies its fix loop automatically up to 5 iterations) and returns an aggregated status — only the `--since` ref is now computed by the gate-retry decision above instead of always being `$BASE`.
+     `/dev-team:code-review --since <ref> --json` itself is unchanged: `/pr` owns the human gate, so code-review still runs non-interactively (skips its own "fix or report?" prompt, applies its fix loop automatically up to 5 iterations) and returns an aggregated status — only the `--since` ref is now computed by the gate-retry decision above instead of always being `$BASE`.
 
    - Read `DECISION`'s final `phase` and the last `OVERALL` computed:
 
      | `phase` / outcome | Meaning | Action |
      | --- | --- | --- |
      | `phase: "done"` | Gate closed — either a full-branch pass on round 1, or the mandatory confirm pass after a narrowed fix-diff pass | Continue to step 3 |
-     | `escalate: true` | Retry budget (`PR_GATE_MAX_ROUNDS`) exhausted across `/pr` invocations for this PR | Stop; do not call `/code-review` again this invocation. Surface that the retry budget is exhausted and further retries need `--reset` for a fresh full-branch look |
+     | `escalate: true` | Retry budget (`PR_GATE_MAX_ROUNDS`) exhausted across `/pr` invocations for this PR | Stop; do not call `/dev-team:code-review` again this invocation. Surface that the retry budget is exhausted and further retries need `--reset` for a fresh full-branch look |
      | last `OVERALL` is `fail`, not escalated | Actionable findings remain after code-review's own internal fix loop | Show the remaining findings and ask the user whether to proceed anyway or stop and fix — and tell them re-running `/pr` will scope the next check to only what changed since this attempt (the fix delta), not the whole branch, unless the base moved |
      | last `OVERALL` is `pass` / `warn`, or `status` is `skipped` (doc-only short-circuit, checked before any of the above) | Nothing further to review | Continue to step 3 |
 
@@ -158,13 +156,13 @@ Analyze the diff against the base branch (`git diff <base>...HEAD`) and commit h
   loop, from the run's artifacts: the plan's `## Approval` auto-approval record and
   any auto-passed gate lines from the build output; the plan's stated stances on
   `knowledge/decision-defaults.md` axes; the spec's `## Ambiguity Log` entries
-  classified `inferable`; `assumptions` entries from software-engineer step outputs;
+  classified `inferable`; `assumptions` entries in `.claude/memory/decisions-<plan-slug>.md` (written by `/build`; `<plan-slug>` is the basename without `.md` of the plan whose branch is the current `build/<slug>` branch, as `/build` computes it, else ask which plan; a missing file means no assumptions recorded);
   auto-applied review fixes with `confidence: medium`; and deferred follow-ups.
   Omit the section only when every gate had an interactive human approval.
 - **Evidence bundle**: Assemble per `${CLAUDE_PLUGIN_ROOT}/knowledge/evidence-bundle.md`
   from the Step 2 quality-gate results plus on-disk pipeline data — **no new
   checks, no re-execution**:
-  - **Checks run**: the exact Step 2 commands (test/typecheck/lint/`/code-review
+  - **Checks run**: the exact Step 2 commands (test/typecheck/lint/`/dev-team:code-review
     --since <base> --json`) and their results.
   - **Scope notes**: gates skipped as not-applicable in Step 2 (e.g. no
     `tsconfig.json` → type check skipped), plus `--skip-review` if passed.

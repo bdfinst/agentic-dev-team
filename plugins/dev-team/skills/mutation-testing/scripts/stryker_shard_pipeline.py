@@ -201,7 +201,9 @@ def make_timeout_callback(
 # ── git worktree management ─────────────────────────────────────────────────────
 
 
-def _git(cmd: Sequence[str], repo_root: Path, check: bool) -> subprocess.CompletedProcess:
+def _git(
+    cmd: Sequence[str], repo_root: Path, check: bool
+) -> subprocess.CompletedProcess:
     """Run a git command in ``repo_root``.
 
     ``check`` is deliberately POSITIONAL, not keyword-only. This is the default
@@ -492,7 +494,9 @@ def launch_survivor_fix(
             return FixOutcome(
                 ok=False, exhausted=exhausted, unresolved=unresolved, no_report=False
             )
-    return FixOutcome(ok=True, exhausted=exhausted, unresolved=unresolved, no_report=False)
+    return FixOutcome(
+        ok=True, exhausted=exhausted, unresolved=unresolved, no_report=False
+    )
 
 
 # ── Resume (skip-existing wins over max-age) ────────────────────────────────────
@@ -743,7 +747,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Generation model for the forced-headless survivor-fix loop.",
     )
     parser.add_argument(
-        "--max-rounds", type=int, default=3, help="Survivor-fix rounds per file (default: 3)"
+        "--max-rounds",
+        type=int,
+        default=3,
+        help="Survivor-fix rounds per file (default: 3)",
     )
     parser.add_argument(
         "--skip-agent", action="store_true", help="Run shards only; skip survivor-fix"

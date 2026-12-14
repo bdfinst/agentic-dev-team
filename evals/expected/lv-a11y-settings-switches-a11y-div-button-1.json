@@ -1,0 +1,59 @@
+{
+  "fixture": "lv-a11y-settings-switches-a11y-div-button-1",
+  "description": "Generated from lv-a11y-settings-switches: button replaced by a clickable div at settings.html line 51; a correct review reports a11y-div-button-settings-line-51.",
+  "applicableAgents": [
+    "a11y-review"
+  ],
+  "agents": {
+    "a11y-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "a11y-div-button-settings-line-51",
+          "anyOf": [
+            "div",
+            "button",
+            "keyboard",
+            "focus",
+            "semantic",
+            "tabindex",
+            "clickable",
+            "interactive",
+            "operable"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "settings.html",
+                "line": 51
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "a11y-div-button:1",
+        "seed": "lv-a11y-settings-switches",
+        "note": "Label follows from the mutation: button replaced by a clickable div at settings.html line 51. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/a11y-review.md § Detect."
+      }
+    }
+  }
+}

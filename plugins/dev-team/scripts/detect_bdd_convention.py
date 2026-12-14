@@ -57,7 +57,7 @@ _CONVENTIONAL_FEATURE_DIR_NAMES = frozenset(
 def _common_directory(paths: Iterable[Path]) -> Path:
     """Longest common ancestor of relative paths ('.' when they share none)."""
     common: list[str] = []
-    for components in zip(*(p.parts for p in paths)):
+    for components in zip(*(p.parts for p in paths), strict=False):
         if len(set(components)) != 1:
             break
         common.append(components[0])
@@ -133,7 +133,10 @@ CSPROJ_FEATURES_SUBDIR = "Features"
 MANIFEST_RULES: tuple[ManifestRule, ...] = (
     ManifestRule("cucumber-js", ("package.json",), ("@cucumber/cucumber",), "features"),
     ManifestRule(
-        "pytest-bdd", ("pyproject.toml", "requirements*.txt"), ("pytest-bdd",), "features"
+        "pytest-bdd",
+        ("pyproject.toml", "requirements*.txt"),
+        ("pytest-bdd",),
+        "features",
     ),
     ManifestRule(
         "behave", ("pyproject.toml", "requirements*.txt"), ("behave",), "features"
@@ -184,10 +187,14 @@ def scan_manifests(root: Path) -> list[tuple[str, str]]:
     hits: list[tuple[str, str]] = []
     for path in _iter_files(root):
         for rule in MANIFEST_RULES:
-            if not any(fnmatch.fnmatch(path.name, glob) for glob in rule.manifest_globs):
+            if not any(
+                fnmatch.fnmatch(path.name, glob) for glob in rule.manifest_globs
+            ):
                 continue
             declares = (
-                _package_json_declares if path.name == "package.json" else _text_declares
+                _package_json_declares
+                if path.name == "package.json"
+                else _text_declares
             )
             if not any(declares(path, token) for token in rule.tokens):
                 continue

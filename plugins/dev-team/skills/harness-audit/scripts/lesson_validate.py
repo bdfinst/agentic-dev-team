@@ -235,10 +235,14 @@ def validate_lesson(
     after_window = after[:window]
 
     before_vals = [
-        v for v in (resolve_metric(r, metric_name) for r in before_window) if v is not None
+        v
+        for v in (resolve_metric(r, metric_name) for r in before_window)
+        if v is not None
     ]
     after_vals = [
-        v for v in (resolve_metric(r, metric_name) for r in after_window) if v is not None
+        v
+        for v in (resolve_metric(r, metric_name) for r in after_window)
+        if v is not None
     ]
 
     if len(before_vals) < window or len(after_vals) < window:
@@ -279,8 +283,7 @@ def build_validation_entry(
         "type": "validation",
         "trigger": "system",
         "description": (
-            f"Lesson validation for entry {entry['timestamp']}: "
-            f"{result['verdict']}"
+            f"Lesson validation for entry {entry['timestamp']}: {result['verdict']}"
         ),
         "references_timestamp": entry["timestamp"],
         "verdict": result["verdict"],
@@ -291,7 +294,9 @@ def build_validation_entry(
     }
 
 
-def build_rollback_proposal(entry: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+def build_rollback_proposal(
+    entry: dict[str, Any], result: dict[str, Any]
+) -> dict[str, Any]:
     """Build a rollback *proposal* for a harmful verdict. Carries everything
     `/feedback-learning`'s existing rollback flow needs, but this is never
     applied automatically — a human must approve it."""
@@ -346,7 +351,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--changelog", required=True, type=Path)
     parser.add_argument("--digest", required=True, type=Path)
-    parser.add_argument("--apply", action="store_true", help="Append validation entries")
+    parser.add_argument(
+        "--apply", action="store_true", help="Append validation entries"
+    )
     parser.add_argument("-o", "--output", type=Path, help="Write JSON report here")
     args = parser.parse_args(argv)
 

@@ -18,6 +18,7 @@ import pytest
 from _repo_root import REPO_ROOT
 
 SCRIPT = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "codebase_recon.py"
+HARNESS_TIMEOUT_SECONDS = 30
 
 
 def _hermetic_git_env(home: Path) -> dict:
@@ -53,11 +54,17 @@ def _hermetic_git_env(home: Path) -> dict:
 def repo(tmp_path: Path) -> Path:
     env = _hermetic_git_env(tmp_path)
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True, env=env)
-    subprocess.run(["git", "config", "user.email", "t@t.com"], cwd=tmp_path, check=True, env=env)
-    subprocess.run(["git", "config", "user.name", "T"], cwd=tmp_path, check=True, env=env)
+    subprocess.run(
+        ["git", "config", "user.email", "t@t.com"], cwd=tmp_path, check=True, env=env
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "T"], cwd=tmp_path, check=True, env=env
+    )
     (tmp_path / "README.md").touch()
     subprocess.run(["git", "add", "."], cwd=tmp_path, check=True, env=env)
-    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=tmp_path, check=True, env=env)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "init"], cwd=tmp_path, check=True, env=env
+    )
     return tmp_path
 
 
@@ -93,25 +100,32 @@ def test_5_1b_harness_runs_with_skip_llm_on_a_minimal_git_repo(repo: Path) -> No
     assert result.returncode in (0, 1)
 
 
-def test_5_1c_harness_does_not_hang_and_produces_output_with_skip_llm(
+def test_5_1c_harness_does_not_hang_with_skip_llm(
     repo: Path,
 ) -> None:
-    result = subprocess.run(
-        [
-            "timeout",
-            "30",
-            sys.executable,
-            str(SCRIPT),
-            str(repo),
-            "--skip-llm",
-            "--output-dir",
-            str(repo / "out"),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode != 124  # 124 = timeout killed
+    # Python's own timeout, not the GNU `timeout` binary: macOS ships no
+    # `timeout`, so the binary made this test fail on every Mac.
+    try:
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                str(repo),
+                "--skip-llm",
+                "--output-dir",
+                str(repo / "out"),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=HARNESS_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        pytest.fail(
+            f"harness hung: no exit within {HARNESS_TIMEOUT_SECONDS}s with --skip-llm"
+        )
+    # Exit 0 = pass, 1 = errors found; anything else is a crash.
+    assert result.returncode in (0, 1), result.stderr
 
 
 def test_5_1d_missing_jsonschema_degrades_to_a_warning_not_a_crash(repo: Path) -> None:
@@ -365,8 +379,17 @@ def _deterministic_recon_module():
     scripts import their siblings (sys.path insert, not a package)."""
     import importlib.util
 
-    path = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "lib" / "deterministic_recon.py"
-    spec = importlib.util.spec_from_file_location("deterministic_recon_under_test", path)
+    path = (
+        REPO_ROOT
+        / "plugins"
+        / "dev-team"
+        / "scripts"
+        / "lib"
+        / "deterministic_recon.py"
+    )
+    spec = importlib.util.spec_from_file_location(
+        "deterministic_recon_under_test", path
+    )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.path.insert(0, str(path.parent))

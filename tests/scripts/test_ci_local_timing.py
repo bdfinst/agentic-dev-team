@@ -101,9 +101,15 @@ PER_CHECK_RE = re.compile(r"^\s*(\S.*?)\s+(\d+\.\d{2})s\s*$")
 
 def _render_helper(rundir: Path, *labels: str) -> str:
     """Source ci-timing.sh and invoke the pure renderer against a seeded rundir."""
-    script = f'source "{CI_TIMING_LIB}"; ci_render_timing "{rundir}" ' + " ".join(labels)
+    script = f'source "{CI_TIMING_LIB}"; ci_render_timing "{rundir}" ' + " ".join(
+        labels
+    )
     proc = subprocess.run(
-        ["bash", "-c", script], env=_base_env(), capture_output=True, text=True, check=False
+        ["bash", "-c", script],
+        env=_base_env(),
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert proc.returncode == 0, proc.stderr
     return proc.stdout
@@ -158,7 +164,9 @@ def test_two_concurrent_checks_appear_once_in_declared_order(tmp_path: Path) -> 
         if m
     }
     assert oe_label in per_check and re.fullmatch(r"\d+\.\d{2}", per_check[oe_label])
-    assert semver_label in per_check and re.fullmatch(r"\d+\.\d{2}", per_check[semver_label])
+    assert semver_label in per_check and re.fullmatch(
+        r"\d+\.\d{2}", per_check[semver_label]
+    )
 
     total_match = TOTAL_RE.search(section)
     assert total_match is not None and float(total_match.group(1)) > 0.0
@@ -168,6 +176,7 @@ def test_check_set_and_order_identical_with_and_without_flag() -> None:
     off = _run_ci_local("--only=chk_oe_staleness,chk_eval_semver", timing=None)
     on = _run_ci_local("--only=chk_oe_staleness,chk_eval_semver", timing="1")
     assert off.returncode == on.returncode == 0
+
     # The section headers (one per check, printed by the aggregation loop) are the
     # check set + order; they must be identical whether or not timing is enabled.
     def headers(text):
@@ -229,13 +238,17 @@ def test_helper_shows_skipped_sentinel_and_still_times_failures(tmp_path: Path) 
     human, _, machine = out.partition("-- machine-readable --")
 
     assert re.search(r"^\s*chk_a\s+1\.00s$", human, re.MULTILINE)
-    assert re.search(r"^\s*chk_b\s+2\.00s$", human, re.MULTILINE)  # failing, still timed
+    assert re.search(
+        r"^\s*chk_b\s+2\.00s$", human, re.MULTILINE
+    )  # failing, still timed
     assert re.search(r"^\s*chk_c\s+skipped$", human, re.MULTILINE)  # not 0.00s
     assert "0.00" not in human
     assert "chk_c\tskipped" in machine
 
 
-def test_helper_normalizes_seconds_and_falls_back_to_question_mark(tmp_path: Path) -> None:
+def test_helper_normalizes_seconds_and_falls_back_to_question_mark(
+    tmp_path: Path,
+) -> None:
     # Pin the renderer's reason to exist — %R normalization to exactly two
     # decimals — and its sentinel/robustness branches:
     #   index 0: under-precision "1.2"      -> "1.20s"
@@ -259,7 +272,9 @@ def test_helper_normalizes_seconds_and_falls_back_to_question_mark(tmp_path: Pat
     assert re.search(r"^\s*chk_b\s+0\.01s$", human, re.MULTILINE)  # rounded
     assert re.search(r"^\s*chk_c\s+\?$", human, re.MULTILINE)  # garbage -> ?
     assert re.search(r"^\s*chk_d\s+\?$", human, re.MULTILINE)  # missing -> ?
-    assert re.search(r"^\s*total\s+3\.50s$", human, re.MULTILINE)  # tail -1 of a stray line
+    assert re.search(
+        r"^\s*total\s+3\.50s$", human, re.MULTILINE
+    )  # tail -1 of a stray line
     assert "chk_c\t?" in machine
     assert "chk_d\t?" in machine
 

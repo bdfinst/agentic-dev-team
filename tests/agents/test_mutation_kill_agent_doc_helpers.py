@@ -25,12 +25,17 @@ def _doc_test_filenames() -> tuple[str, ...]:
     doc_test_dir = Path(__file__).parent
     return tuple(
         sorted(
-            p.name for p in doc_test_dir.glob("test_mutation_kill_*.py") if p.name != this_file
+            p.name
+            for p in doc_test_dir.glob("test_mutation_kill_*.py")
+            if p.name != this_file
         )
     )
 
+
 # Exact pattern named in the Acceptance Criteria (both quote styles).
-_HAND_ROLLED_REPLACE_PATTERN = re.compile(r"""\.replace\(\s*['"]\\n['"]\s*,\s*['"] ['"]\s*\)""")
+_HAND_ROLLED_REPLACE_PATTERN = re.compile(
+    r"""\.replace\(\s*['"]\\n['"]\s*,\s*['"] ['"]\s*\)"""
+)
 
 # A bare, unqualified `section(` call -- i.e. a call to skill_doc_helpers.section
 # imported under the plain name `section`, not `required_section(` (the `\b`
@@ -129,8 +134,12 @@ def test_bare_section_call_pattern_matches_bare_call() -> None:
 
 
 def test_bare_section_call_pattern_does_not_match_required_section_call() -> None:
-    assert not _BARE_SECTION_CALL_PATTERN.search("result = required_section(text, r'^## Foo')")
+    assert not _BARE_SECTION_CALL_PATTERN.search(
+        "result = required_section(text, r'^## Foo')"
+    )
 
 
 def test_bare_section_call_pattern_does_not_match_qualified_call() -> None:
-    assert not _BARE_SECTION_CALL_PATTERN.search("result = skill_doc_helpers.section(text, r'^## Foo')")
+    assert not _BARE_SECTION_CALL_PATTERN.search(
+        "result = skill_doc_helpers.section(text, r'^## Foo')"
+    )

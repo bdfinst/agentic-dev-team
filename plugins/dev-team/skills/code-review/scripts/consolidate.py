@@ -62,6 +62,12 @@ def _bucket(severity: str) -> str:
     return _SEVERITY.get(severity, _SEVERITY[_DEFAULT_SEVERITY])[1]
 
 
+#: Public names for ``refute_pass.py``, so the single-pass path ranks and
+#: buckets severities with the same table as the sliced path.
+severity_rank = _rank
+totals_bucket = _bucket
+
+
 def _findings_of(container: dict) -> list:
     """Return the findings list from ``container`` tolerating key drift (#1261).
 
@@ -142,7 +148,9 @@ def _tally_severity(totals: dict, severity: str) -> None:
     totals[_bucket(severity)] += 1
 
 
-def _tally_theme(theme_slices: dict, theme_counts: dict, agent: str | None, slice_id) -> None:
+def _tally_theme(
+    theme_slices: dict, theme_counts: dict, agent: str | None, slice_id
+) -> None:
     """Record one finding's contribution to the recurring-theme rollup for ``agent``."""
     if agent is None:
         return
@@ -159,12 +167,13 @@ def consolidate(sections: list[dict]) -> dict:
     the reporting review dimension. Returns the aggregated object; an empty input
     yields an empty (but well-formed) aggregate.
     """
-    merged: dict = {}          # (file, line) -> consolidated finding
-    order: list = []           # first-seen order of keys, for stable output
-    theme_slices: dict = {}    # agent -> set of slice ids
-    theme_counts: dict = {}    # agent -> total findings
+    merged: dict = {}  # (file, line) -> consolidated finding
+    order: list = []  # first-seen order of keys, for stable output
+    theme_slices: dict = {}  # agent -> set of slice ids
+    theme_counts: dict = {}  # agent -> total findings
     reduced_panel_slices: list = []
     dispatch_failures: list = []
+    escalations: list = []
     totals = {"errors": 0, "warnings": 0, "suggestions": 0}
 
     for section in sections:
@@ -174,6 +183,9 @@ def consolidate(sections: list[dict]) -> dict:
         section_dispatch_failures = section.get("dispatchFailures")
         if isinstance(section_dispatch_failures, list):
             dispatch_failures.extend(section_dispatch_failures)
+        section_escalations = section.get("escalations")
+        if isinstance(section_escalations, list):
+            escalations.extend(section_escalations)
         for finding in _findings_of(section):
             severity = finding.get("severity", _DEFAULT_SEVERITY)
             _tally_severity(totals, severity)
@@ -181,10 +193,16 @@ def consolidate(sections: list[dict]) -> dict:
             _merge_finding(merged, order, finding)
 
     top_findings = [merged[k] for k in order]
-    top_findings.sort(key=lambda f: (-_rank(f["severity"]), str(f["file"]), f["line"] or 0))
+    top_findings.sort(
+        key=lambda f: (-_rank(f["severity"]), str(f["file"]), f["line"] or 0)
+    )
 
     recurring_themes = [
-        {"agent": agent, "slices": _sorted_ids(slices), "occurrences": theme_counts[agent]}
+        {
+            "agent": agent,
+            "slices": _sorted_ids(slices),
+            "occurrences": theme_counts[agent],
+        }
         for agent, slices in theme_slices.items()
         if len(slices) >= _THEME_MIN_SLICES
     ]
@@ -206,6 +224,7 @@ def consolidate(sections: list[dict]) -> dict:
         "recurringThemes": recurring_themes,
         "reducedPanelSlices": _sorted_ids(reduced_panel_slices),
         "dispatchFailures": dispatch_failures,
+        "escalations": escalations,
         "summary": (
             f"{overall.upper()} across {len(sections)} slices — "
             f"{totals['errors']} errors, {totals['warnings']} warnings, "

@@ -1,0 +1,36 @@
+{
+  "scenarios": [
+    {
+      "slice": "1",
+      "scenario": "Saving below and at the cap",
+      "falsifier": "the 201 body omits the new search's id"
+    },
+    {
+      "slice": "1",
+      "scenario": "Limit error carries its code",
+      "falsifier": "the human-readable message wording changes"
+    },
+    {
+      "slice": "1",
+      "scenario": "Deleting frees a slot",
+      "falsifier": "the deleted search is soft-deleted in storage"
+    },
+    {
+      "slice": "1",
+      "scenario": "Invalid names are rejected before the limit is checked",
+      "falsifier": "the name check trims surrounding spaces first"
+    },
+    {
+      "slice": "1",
+      "scenario": "Existing over-limit user keeps everything",
+      "falsifier": "listing is sorted by name instead of date"
+    }
+  ],
+  "missing": [],
+  "scanned_slices": [
+    "1"
+  ],
+  "skipped_slices": [],
+  "skipped_with_scenarios": [],
+  "error": null
+}

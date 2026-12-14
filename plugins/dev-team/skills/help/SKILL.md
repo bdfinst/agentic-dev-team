@@ -1,11 +1,10 @@
 ---
 name: help
-description: >-
-  List the main dev-team workflows, with an option to show every
-  user-invocable slash command.
+description: "List the main dev-team workflows, with an option to show every user-invocable slash command."
 argument-hint: "[--all]"
 user-invocable: true
 allowed-tools: Glob, Read
+disable-model-invocation: true
 ---
 
 # Help
@@ -50,6 +49,7 @@ edit to this file.
 | `/triage` | Investigate a bug and write a TDD fix plan |
 | `/fix` | Investigate a bug, prove it, fix it RED/GREEN, then delegate to `/pr` |
 | `/setup` | Provision a repo for the dev-team plugin |
+| `/doctor` | Diagnose the plugin install and this repo's dev-team configuration |
 | `/continue` | Resume work from a prior session |
 | `/help` | Show this list — pass `--all` for every command |
 

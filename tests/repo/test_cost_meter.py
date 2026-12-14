@@ -156,8 +156,9 @@ def test_meter_main_loop_spend_lands_in_main_and_dimension_sums_to_totals(
 ) -> None:
     data = _agent_report(agent_case)
     assert data["by_agent_type"]["main"]["input_tokens"] == 1000
-    assert sum(b["input_tokens"] for b in data["by_agent_type"].values()) == (
-        data["totals"]["input_tokens"]
+    assert (
+        sum(b["input_tokens"] for b in data["by_agent_type"].values())
+        == (data["totals"]["input_tokens"])
     )
 
 
@@ -408,9 +409,9 @@ def test_settings_json_registers_cost_meter_py_on_stop_and_subagentstop() -> Non
 #
 # `unpriced_models` was computed, warned about in `report`, and persisted to the
 # incremental state file — but omitted from the jsonl line every downstream
-# consumer actually reads (/autoship's `--max-cost-usd` gate, /cost-report's
-# regression and pace). A model with no pricing entry therefore contributed
-# $0.00 to a budget ceiling with nothing anywhere to say so.
+# consumer actually reads (/cost-report's regression and pace). A model with no
+# pricing entry therefore contributed $0.00 to any budget ceiling built on that
+# line, with nothing anywhere to say so.
 # ---------------------------------------------------------------------------
 
 UNPRICED_TRANSCRIPT = (
@@ -428,7 +429,7 @@ UNPRICED_TRANSCRIPT = (
 
 
 def test_record_line_names_unpriced_models(tmp_path: Path) -> None:
-    """The durable log line is what /autoship's cost cap reads. Without this
+    """The durable log line is what any budget ceiling reads. Without this
     field an unpriced model is indistinguishable from a genuinely free one."""
     transcript = tmp_path / "t.jsonl"
     transcript.write_text(UNPRICED_TRANSCRIPT)
@@ -527,9 +528,7 @@ def test_regression_surfaces_an_unpriced_model_from_the_log(tmp_path: Path) -> N
 # The pricing table is the named instrument — it must know the models in use
 # ---------------------------------------------------------------------------
 
-PRICING_PATH = (
-    REPO_ROOT / "plugins" / "dev-team" / "knowledge" / "model-pricing.json"
-)
+PRICING_PATH = REPO_ROOT / "plugins" / "dev-team" / "knowledge" / "model-pricing.json"
 
 
 def _pricing() -> dict:
@@ -574,10 +573,13 @@ def test_pace_warns_only_for_unpriced_models_inside_the_window(tmp_path: Path) -
 @pytest.mark.parametrize(
     "model_id",
     [
+        "claude-opus-5-5",
         "claude-opus-5",
         "claude-opus-4-8",
+        "claude-sonnet-5-5",
         "claude-sonnet-5",
         "claude-haiku-4-5",
+        "claude-haiku-5-5",
         "claude-fable-5",
         "claude-mythos-5",
     ],
@@ -653,7 +655,21 @@ def test_the_opus_alias_points_at_the_current_default_opus() -> None:
     """The alias is what a bare `opus` in a transcript resolves to; leaving it
     on a superseded snapshot silently prices new spend at the old model."""
     pricing = _pricing()
-    assert pricing["aliases"]["opus"] == "claude-opus-5"
+    assert pricing["aliases"]["opus"] == "claude-opus-5-5"
+
+
+def test_the_sonnet_alias_points_at_the_current_default_sonnet() -> None:
+    """The alias is what a bare `sonnet` in a transcript resolves to; leaving it
+    on a superseded snapshot silently prices new spend at the old model."""
+    pricing = _pricing()
+    assert pricing["aliases"]["sonnet"] == "claude-sonnet-5-5"
+
+
+def test_the_haiku_alias_points_at_the_current_default_haiku() -> None:
+    """The alias is what a bare `haiku` in a transcript resolves to; leaving it
+    on a superseded snapshot silently prices new spend at the old model."""
+    pricing = _pricing()
+    assert pricing["aliases"]["haiku"] == "claude-haiku-5-5"
 
 
 def test_regression_and_pace_tolerate_pre_existing_log_lines_with_no_unpriced_key(
@@ -669,9 +685,21 @@ def test_regression_and_pace_tolerate_pre_existing_log_lines_with_no_unpriced_ke
     recent = (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
     pre_existing_lines = [
         # No `unpriced_models` key at all — the pre-fix shape.
-        {"timestamp": recent, "transcript": "old1.jsonl", "total": {"cost_usd": 1.0, "messages": 1}},
-        {"timestamp": recent, "transcript": "old2.jsonl", "total": {"cost_usd": 1.2, "messages": 1}},
-        {"timestamp": recent, "transcript": "old3.jsonl", "total": {"cost_usd": 0.9, "messages": 1}},
+        {
+            "timestamp": recent,
+            "transcript": "old1.jsonl",
+            "total": {"cost_usd": 1.0, "messages": 1},
+        },
+        {
+            "timestamp": recent,
+            "transcript": "old2.jsonl",
+            "total": {"cost_usd": 1.2, "messages": 1},
+        },
+        {
+            "timestamp": recent,
+            "transcript": "old3.jsonl",
+            "total": {"cost_usd": 0.9, "messages": 1},
+        },
     ]
 
     log = tmp_path / "log.jsonl"

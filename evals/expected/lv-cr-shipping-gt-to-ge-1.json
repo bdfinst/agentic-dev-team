@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-cr-shipping-gt-to-ge-1",
+  "description": "Generated from lv-cr-shipping: `>` at shipping.py line 25 becomes `>=`; a correct review reports gt-to-ge-shipping-line-25.",
+  "applicableAgents": [
+    "correctness-review"
+  ],
+  "agents": {
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "gt-to-ge-shipping-line-25",
+          "anyOf": [
+            ">=",
+            "off-by-one",
+            "boundary",
+            "inclusive",
+            "greater than or equal"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "weight_charge"
+            ],
+            "places": [
+              {
+                "file": "shipping.py",
+                "line": 25
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "gt-to-ge:1",
+        "seed": "lv-cr-shipping",
+        "note": "Label follows from the mutation: `>` at shipping.py line 25 becomes `>=`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/correctness-review.md § Detect. Category 4, boundary-condition / off-by-one omission."
+      }
+    }
+  }
+}

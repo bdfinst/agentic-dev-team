@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-fp-inventory-stock-fp-reword-comment",
+  "description": "Generated from lv-fp-inventory-stock: clean rewrite of inventory.ts line 1, behavior kept; a correct review reports nothing.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-reword-comment",
+        "seed": "lv-fp-inventory-stock",
+        "note": "Label follows from the mutation: clean rewrite of inventory.ts line 1, behavior kept. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

@@ -37,6 +37,22 @@ _LIB_DIR = _SCRIPT_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
 from artifact_paths import project_root
 from banned_scripts_policy import (
     ALLOWED_RELATIVE_PATHS,
@@ -44,6 +60,7 @@ from banned_scripts_policy import (
     SCOPED_PREFIX,
     looks_like_monorepo_checkout,
 )
+from hook_output import block
 from stdin_json import read_stdin_json
 
 # `>|` is tolerated between the operator and its target (bash's
@@ -102,7 +119,9 @@ def _redirect_targets(command: str) -> list[str]:
     return targets
 
 
-def _match_long_target_directory(args: list[str], i: int, n: int) -> tuple[int, str | None]:
+def _match_long_target_directory(
+    args: list[str], i: int, n: int
+) -> tuple[int, str | None]:
     """`--target-directory=DIR` or the detached `--target-directory DIR`.
 
     Returns `(tokens_consumed, target_dir)` — `(0, None)` on no match, the
@@ -116,7 +135,9 @@ def _match_long_target_directory(args: list[str], i: int, n: int) -> tuple[int, 
     return 0, None
 
 
-def _match_abbreviated_long_option(args: list[str], i: int, n: int) -> tuple[int, str | None]:
+def _match_abbreviated_long_option(
+    args: list[str], i: int, n: int
+) -> tuple[int, str | None]:
     """An unambiguous abbreviation of `--target-directory=` (e.g.
     `--target-dir=DIR`) — cp/mv define no other `--target-*` long option,
     so any prefix is unambiguous (mirrors GNU getopt_long's own
@@ -131,7 +152,9 @@ def _match_abbreviated_long_option(args: list[str], i: int, n: int) -> tuple[int
     return 0, None
 
 
-def _match_attached_short_option(args: list[str], i: int, n: int) -> tuple[int, str | None]:
+def _match_attached_short_option(
+    args: list[str], i: int, n: int
+) -> tuple[int, str | None]:
     """GNU's attached-value form: the value is glued directly onto a
     short-option cluster ending in `t`, with no space (`-tDIR`, `-rtDIR`) —
     distinct from the detached `-t DIR` form (#1904 item 13)."""
@@ -144,7 +167,9 @@ def _match_attached_short_option(args: list[str], i: int, n: int) -> tuple[int, 
     return 0, None
 
 
-def _match_clustered_short_option(args: list[str], i: int, n: int) -> tuple[int, str | None]:
+def _match_clustered_short_option(
+    args: list[str], i: int, n: int
+) -> tuple[int, str | None]:
     """A single-dash cluster ending in `t` (`-t`, `-rt`, `-at`, `-vt`, ...)
     is GNU coreutils' clustered-short-option form of `-t DIR` — the
     unclustered `-t` alone was the only form recognized before, so
@@ -336,6 +361,7 @@ def _copy_move_tee_targets(command: str) -> list[str]:
     try:
         tokens = _tokenize_command(command)
     except ValueError:
+        queue_fail_open("probe-failed")
         return targets
     for segment in _segment_simple_commands(tokens):
         segment = _strip_redirects(segment)
@@ -390,7 +416,7 @@ def find_banned_write(command: str, cwd: Path, root: Path) -> str | None:
 
 
 def main() -> int:
-    payload = read_stdin_json() or {}
+    payload = read_stdin_json(gate=True) or {}
 
     tool_input = payload.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
@@ -419,10 +445,8 @@ def main() -> int:
         "documented bootstrap-shim exceptions (plugins/dev-team/install.sh, "
         "plugins/dev-team/hooks/py.sh)."
     )
-    sys.stdout.write(message + "\n")
-    sys.stderr.write(message + "\n")
-    return 2
+    return block([message], user_remedy=True)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(guarded(main, "scan_bash_command_for_banned_scripts"))

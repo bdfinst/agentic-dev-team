@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-fp-route-planner-fp-nondeterministic-1",
+  "description": "Generated from lv-fp-route-planner: a clock or random read replaces a declared input at routes.ts line 83; a correct review reports fp-nondeterministic-routes-line-83.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-nondeterministic-routes-line-83",
+          "anyOf": [
+            "date.now",
+            "new date",
+            "math.random",
+            "non-determin",
+            "nondetermin",
+            "impure",
+            "clock",
+            "random",
+            "declared input",
+            "parameter"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "routes.ts",
+                "line": 83
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-nondeterministic:1",
+        "seed": "lv-fp-route-planner",
+        "note": "Label follows from the mutation: a clock or random read replaces a declared input at routes.ts line 83. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

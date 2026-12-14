@@ -1,0 +1,59 @@
+{
+  "fixture": "lv-cr-shipping-lt-to-le-1",
+  "description": "Generated from lv-cr-shipping: `<` at shipping.py line 37 becomes `<=`; a correct review reports lt-to-le-shipping-line-37.",
+  "applicableAgents": [
+    "correctness-review"
+  ],
+  "agents": {
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "lt-to-le-shipping-line-37",
+          "anyOf": [
+            "<=",
+            "off-by-one",
+            "boundary",
+            "inclusive",
+            "less than or equal"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "shipping_cost",
+              "order_total"
+            ],
+            "places": [
+              {
+                "file": "shipping.py",
+                "line": 37
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "lt-to-le:1",
+        "seed": "lv-cr-shipping",
+        "note": "Label follows from the mutation: `<` at shipping.py line 37 becomes `<=`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/correctness-review.md § Detect. Category 4, boundary-condition / off-by-one omission."
+      }
+    }
+  }
+}

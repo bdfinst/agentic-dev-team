@@ -8,7 +8,9 @@ import sys
 from pathlib import Path
 
 _HOOK = (
-    Path(__file__).resolve().parent.parent.parent / "hooks" / "task_completion_metrics.py"
+    Path(__file__).resolve().parent.parent.parent
+    / "hooks"
+    / "task_completion_metrics.py"
 )
 
 
@@ -175,7 +177,9 @@ class TestScratchFile:
         (dot_claude / "session-metrics.json").write_text(json.dumps(scratch))
 
         _run(json.dumps({}), cwd=tmp_path)
-        assert not (tmp_path / ".claude" / "metrics" / "config-changelog.jsonl").exists()
+        assert not (
+            tmp_path / ".claude" / "metrics" / "config-changelog.jsonl"
+        ).exists()
 
 
 class TestFailOpen:
@@ -194,7 +198,9 @@ class TestFailOpen:
         dot_claude = tmp_path / ".claude"
         dot_claude.mkdir()
         (dot_claude / "metrics").write_text("file")
-        (dot_claude / "session-metrics.json").write_text(json.dumps({"task_type": "fix"}))
+        (dot_claude / "session-metrics.json").write_text(
+            json.dumps({"task_type": "fix"})
+        )
         result = _run(
             json.dumps({"stop_reason": "end_turn"}),
             env=_consent_env(tmp_path),

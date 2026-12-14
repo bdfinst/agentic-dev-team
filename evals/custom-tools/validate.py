@@ -10,6 +10,7 @@ For each custom script, runs it against its fixture directory and asserts:
 
 Exits non-zero on any failure.
 """
+
 from __future__ import annotations
 
 import json
@@ -42,8 +43,12 @@ def run_tool(script: Path, target: Path) -> dict[str, Any]:
 
 
 def assert_sarif_shape(sarif: dict, tool_name: str) -> None:
-    assert sarif.get("version") == "2.1.0", f"{tool_name}: missing or wrong SARIF version"
-    assert "runs" in sarif and isinstance(sarif["runs"], list), f"{tool_name}: missing runs[]"
+    assert sarif.get("version") == "2.1.0", (
+        f"{tool_name}: missing or wrong SARIF version"
+    )
+    assert "runs" in sarif and isinstance(sarif["runs"], list), (
+        f"{tool_name}: missing runs[]"
+    )
     for run in sarif["runs"]:
         driver = run.get("tool", {}).get("driver", {})
         assert driver.get("name") == tool_name, f"{tool_name}: driver.name mismatch"
@@ -76,10 +81,20 @@ def main() -> int:
 
     # entropy-check
     print("[entropy-check]")
-    sarif = run_tool(TOOLS_DIR / "entropy-check.py", FIXTURE_DIR / "entropy-check/fixture")
+    sarif = run_tool(
+        TOOLS_DIR / "entropy-check.py", FIXTURE_DIR / "entropy-check/fixture"
+    )
     assert_sarif_shape(sarif, "entropy-check")
     try:
-        assert_rule_ids(sarif, {"short-secret", "low-entropy-secret", "weak-placeholder", "cross-env-reuse"})
+        assert_rule_ids(
+            sarif,
+            {
+                "short-secret",
+                "low-entropy-secret",
+                "weak-placeholder",
+                "cross-env-reuse",
+            },
+        )
         print("  [OK] all 4 expected rule_ids fired on fixture")
     except AssertionError as e:
         print(f"  [FAIL] {e}")
@@ -94,7 +109,9 @@ def main() -> int:
 
     # model-hash-verify
     print("\n[model-hash-verify]")
-    sarif = run_tool(TOOLS_DIR / "model-hash-verify.py", FIXTURE_DIR / "model-hash-verify/fixture")
+    sarif = run_tool(
+        TOOLS_DIR / "model-hash-verify.py", FIXTURE_DIR / "model-hash-verify/fixture"
+    )
     assert_sarif_shape(sarif, "model-hash-verify")
     try:
         assert_rule_ids(sarif, {"integrity-failure", "no-provenance"})
@@ -113,7 +130,9 @@ def main() -> int:
     if fail:
         print(f"\nFAIL: {fail} check(s) failed")
         return 1
-    print("\nOK: custom scripts emit valid SARIF that the shared parser consumes cleanly")
+    print(
+        "\nOK: custom scripts emit valid SARIF that the shared parser consumes cleanly"
+    )
     return 0
 
 

@@ -14,7 +14,7 @@
 ## Expected Body Properties
 
 1. **Line count**: ≤ 40 lines (all content after closing `---` of frontmatter, inclusive)
-2. **Required sections** (in order): `# Unused Import Review`, Output JSON block, Status/Severity/Confidence lines, `Model tier:`, `Context needs:`, `## Skip`, `## Detect`, `## Ignore`
+2. **Required sections** (in order): `# Unused Import Review`, Output JSON block, Status/Severity/Confidence lines, `Context needs:`, `## Skip`, `## Detect`, `## Ignore`
 3. **No "You are a/an" opener**: no line matches `^You are an? ` (case-insensitive)
 4. **No description restatement**: body does not contain "Detects unused import statements" verbatim (whitespace-normalized)
 5. **No placeholder text**: no `your-agent-name`, `One-sentence description`, `# Agent Name`
