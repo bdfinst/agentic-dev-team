@@ -1163,7 +1163,10 @@ _TOKEN_SITES = "\n\n".join(_table(*source) for source in TABLE_SOURCES)
 
 
 def _first_changed_line(text: str, site: TableSite) -> int:
-    """The first line of the seed the site's one hunk touches or pushes down."""
+    """The first line of the seed the site's one hunk touches or pushes down.
+
+    It reads the diff hunk, unlike `_targets.changed_line`, which skips the leading lines the site keeps.
+    """
     matcher = difflib.SequenceMatcher(
         None,
         text.splitlines(keepends=True),

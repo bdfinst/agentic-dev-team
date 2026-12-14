@@ -19,15 +19,23 @@ from eval_fixture_gen_lib.mutations_code._site_table import TableSite
 from eval_fixture_gen_lib.mutations_code._targets import Defect
 
 MUTATIONS_DIR = Path(_targets.__file__).parent
-SINGLE_FILE_FAMILIES = (
-    "a11y_family",
-    "provenance_family",
-    "reactivity",
-    "sql_family",
-    "surface",
-    "refactor_family",
-    "token_family",
+PACKAGE = "eval_fixture_gen_lib"
+DOC_DEFECT = Defect(
+    "doc-test", surface.DOC, "a test defect", "kernel", ("error",), "Detect"
 )
+# Modules that do not build targets through `site_targets`, each with the reason.
+EXEMPT = {
+    "__init__": "imports the families so they register; builds no target",
+    "_edit": "defines the edit types; its own count rechecks one edit when it applies",
+    "_site_table": "holds the table types only; builds no target",
+    "_sites": "finds sites in a parse tree; builds no target",
+    "_targets": "is the kernel: the one place that counts a site's old text",
+    "comparison": "swaps operators with `operator_swap_targets`; has no site table",
+    "design": "walks an AST; its `text.count(site.old)` guards one separate site",
+    "runtime": "builds targets from a finder's rewrites with `make_target`",
+    "smell": "builds targets from a finder's changes, as `tests_family` does",
+    "tests_family": "builds targets from a finder's changes with `make_target`",
+}
 OWN_TARGET_LOOP_CALLS = {"make_target", "finding_ids"}
 
 
@@ -62,21 +70,105 @@ def _copies_of_the_kernel_rules(source: str) -> list[str]:
     return found
 
 
-@pytest.mark.parametrize("module", SINGLE_FILE_FAMILIES)
-def test_a_single_file_family_keeps_no_copy_of_the_occurrence_rule(module):
+def _takes_site_targets(source: str) -> bool:
+    return any(
+        isinstance(node, ast.ImportFrom)
+        and any(alias.name == "site_targets" for alias in node.names)
+        for node in ast.walk(ast.parse(source))
+    )
+
+
+def _modules_by_use_of_the_kernel() -> tuple[list[str], list[str]]:
+    users, others = [], []
+    for path in sorted(MUTATIONS_DIR.glob("*.py")):
+        source = path.read_text(encoding="utf-8")
+        (users if _takes_site_targets(source) else others).append(path.stem)
+    return users, others
+
+
+KERNEL_USERS, NON_USERS = _modules_by_use_of_the_kernel()
+
+
+@pytest.mark.parametrize("module", KERNEL_USERS)
+def test_a_family_built_on_the_kernel_keeps_no_copy_of_the_occurrence_rule(module):
     source = (MUTATIONS_DIR / f"{module}.py").read_text(encoding="utf-8")
 
     assert _copies_of_the_kernel_rules(source) == []
 
 
-def test_the_scan_finds_a_copy_of_the_occurrence_rule():
+@pytest.mark.parametrize("module", NON_USERS)
+def test_a_module_that_skips_the_kernel_is_named_in_the_exempt_set(module):
+    assert module in EXEMPT, f"{module} builds no targets through site_targets"
+
+
+def test_every_exempt_module_exists_and_skips_the_kernel():
+    assert sorted(EXEMPT) == NON_USERS
+
+
+def test_the_scan_finds_a_count_copy_and_a_loop_over_sites():
     copy = (
         "def defect_targets(defect, path, text, sites):\n"
         "    for site in sites:\n"
         "        found = text.count(site.old)\n"
     )
 
-    assert len(_copies_of_the_kernel_rules(copy)) == 2
+    found = _copies_of_the_kernel_rules(copy)
+
+    assert "line 3: counts the old text of a site" in found
+    assert "line 2: defect_targets loops over sites" in found
+
+
+# --- the kernel's modules import in one direction only ---
+
+KERNEL_MAY_IMPORT = {"core", "_edit", "_sites", "_site_table"}
+
+
+def _package_modules_imported(source: str) -> set[str]:
+    """The package modules a source imports, by module name, relative or absolute."""
+    found = set()
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        parts = (node.module or "").split(".") if node.module else []
+        if node.level == 0:
+            if parts[:1] != [PACKAGE]:
+                continue
+            parts = parts[1:]
+            if parts[:1] == ["mutations_code"]:
+                parts = parts[1:]
+        found.update(parts[:1] or [alias.name for alias in node.names])
+    return found
+
+
+def _kernel_module(name: str) -> str:
+    return (MUTATIONS_DIR / f"{name}.py").read_text(encoding="utf-8")
+
+
+def test_the_site_table_imports_nothing_from_the_package():
+    assert _package_modules_imported(_kernel_module("_site_table")) == set()
+
+
+@pytest.mark.parametrize("module", ["_targets", "_edit"])
+def test_the_kernel_imports_no_family_module(module):
+    imported = _package_modules_imported(_kernel_module(module))
+
+    assert imported - KERNEL_MAY_IMPORT == set()
+
+
+def test_the_import_scan_names_a_family_a_kernel_module_reaches_for():
+    offending = (
+        "from ..core import Target\n"
+        "from ._sites import line_of\n"
+        "from .surface import Defect\n"
+        "from . import reactivity\n"
+        "from eval_fixture_gen_lib.mutations_code.sql_family import DEFECTS\n"
+        "from eval_fixture_gen_lib.core import MutationError\n"
+        "from pathlib import Path\n"
+    )
+
+    imported = _package_modules_imported(offending)
+
+    assert imported - KERNEL_MAY_IMPORT == {"surface", "reactivity", "sql_family"}
 
 
 # --- each family's hook reaches the names of its targets ---
@@ -122,11 +214,10 @@ TWO_SITES = [
 
 
 def test_surface_names_are_the_function_holding_each_site_in_a_python_file():
-    defect = Defect(
-        "doc-test", surface.DOC, "a test defect", "kernel", ("error",), "Detect"
-    )
 
-    first, second = surface.defect_targets(defect, "mod.py", TWO_FUNCTIONS, TWO_SITES)
+    first, second = surface.defect_targets(
+        DOC_DEFECT, "mod.py", TWO_FUNCTIONS, TWO_SITES
+    )
 
     assert (
         first.near.names
@@ -142,26 +233,20 @@ def test_surface_names_are_the_function_holding_each_site_in_a_python_file():
 
 
 def test_surface_names_in_a_readme_are_the_functions_the_site_calls():
-    defect = Defect(
-        "doc-test", surface.DOC, "a test defect", "kernel", ("error",), "Detect"
-    )
     text = "Call fetch_rows(page) to read a page.\n"
     site = TableSite("fetch_rows(page)", "fetch_all(page)")
 
-    (target,) = surface.defect_targets(defect, "README.md", text, [site])
+    (target,) = surface.defect_targets(DOC_DEFECT, "README.md", text, [site])
 
     assert target.near.names == surface.site_names("README.md", text, site, 1) != ()
 
 
 def test_surface_blocks_a_python_mutant_that_does_not_parse_but_not_a_readme_one():
-    defect = Defect(
-        "doc-test", surface.DOC, "a test defect", "kernel", ("error",), "Detect"
-    )
     text = "x = sum(rows)\n"
     site = TableSite("sum(rows)", "sum(rows")
 
-    (python,) = surface.defect_targets(defect, "mod.py", text, [site])
-    (readme,) = surface.defect_targets(defect, "README.md", text, [site])
+    (python,) = surface.defect_targets(DOC_DEFECT, "mod.py", text, [site])
+    (readme,) = surface.defect_targets(DOC_DEFECT, "README.md", text, [site])
 
     assert "does not parse" in python.blocked
     assert readme.blocked is None

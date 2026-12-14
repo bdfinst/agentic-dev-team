@@ -2,36 +2,66 @@
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
 import ab_harness_path  # noqa: F401  (puts scripts/ and scripts/lib on sys.path)
+import pytest
 from eval_fixture_gen_lib.mutations_code import _site_table, _targets, surface
 from eval_fixture_gen_lib.mutations_code._site_table import TableSite
 from eval_fixture_gen_lib.mutations_code._targets import Defect, site_targets
 
 MOVED_TYPES = {"Defect": _targets, "TableSite": _site_table, "SeedSpec": _site_table}
+MUTATIONS_DIR = Path(surface.__file__).parent
 
 
-def test_the_shared_site_types_are_defined_in_the_kernel_not_in_surface():
-    for name, home in MOVED_TYPES.items():
-        assert getattr(home, name).__module__ == home.__name__
-        # `surface` may import a type to use it, but it must not define its own.
-        assert getattr(surface, name).__module__ == home.__name__
+@pytest.mark.parametrize("name", sorted(MOVED_TYPES))
+def test_a_shared_site_type_is_defined_in_the_kernel_not_in_surface(name):
+    home = MOVED_TYPES[name]
+
+    assert getattr(home, name).__module__ == home.__name__
 
 
-def test_no_module_imports_a_moved_type_from_surface():
-    import ast
-    from pathlib import Path
+def _moved_types_taken_from_surface(source: str) -> list[str]:
+    """Moved types a module pulls from `surface`: by name, or as `surface.<Type>`."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").endswith("surface"):
+            found += [alias.name for alias in node.names if alias.name in MOVED_TYPES]
+        if (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "surface"
+            and node.attr in MOVED_TYPES
+        ):
+            found.append(node.attr)
+    return found
 
-    importers = []
-    for path in Path(surface.__file__).parent.glob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.ImportFrom) and node.module == "surface":
-                importers += [
-                    f"{path.name}: {alias.name}"
-                    for alias in node.names
-                    if alias.name in MOVED_TYPES
-                ]
 
-    assert importers == []
+def test_no_module_takes_a_moved_type_from_surface():
+    importers = {
+        path.name: found
+        for path in MUTATIONS_DIR.glob("*.py")
+        if (found := _moved_types_taken_from_surface(path.read_text(encoding="utf-8")))
+    }
+
+    assert importers == {}
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("from .surface import Defect, parse_sites\n", ["Defect"]),
+        (
+            "from eval_fixture_gen_lib.mutations_code.surface import TableSite\n",
+            ["TableSite"],
+        ),
+        ("from . import surface\nx = surface.SeedSpec\n", ["SeedSpec"]),
+        ("from .surface import parse_sites\n", []),
+    ],
+)
+def test_the_surface_import_scan_finds_each_way_to_take_a_moved_type(source, expected):
+    assert _moved_types_taken_from_surface(source) == expected
 
 
 # --- site_targets: one rule for turning sites into planted-edit targets ---
@@ -59,7 +89,7 @@ def test_a_site_whose_old_text_occurs_once_is_open_on_its_own_line():
 def test_a_site_whose_old_text_is_absent_is_blocked_with_no_edit():
     (target,) = build([("mod.py", PY_TEXT, TableSite("missing = 9", "missing = 8"))])
 
-    assert target.blocked
+    assert "0 occurrences" in target.blocked
     assert target.edits == ()
 
 
@@ -68,7 +98,7 @@ def test_a_site_whose_old_text_occurs_twice_is_blocked_and_the_reason_states_the
 
     (target,) = build([("mod.py", text, TableSite("x = 1", "x = 2"))])
 
-    assert "2" in target.blocked
+    assert "2 occurrences" in target.blocked
 
 
 def test_a_sites_own_block_wins_over_the_occurrence_count():

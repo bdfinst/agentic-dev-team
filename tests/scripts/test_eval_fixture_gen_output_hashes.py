@@ -29,6 +29,7 @@ DATA = Path(__file__).parent / "data" / "eval_fixture_gen_output_hashes.json"
 FIXTURES = REPO_ROOT / "evals" / "fixtures"
 EXPECTED = REPO_ROOT / "evals" / "expected"
 DIGEST_LENGTH = 16
+MAX_REPORTED = 20
 # Seed -> the step that changes its output on purpose. A seed outside this map must
 # not move, and a seed in it must; empty while the generator is only refactored.
 EXPECTED_CHANGED: dict[str, str] = {}
@@ -133,9 +134,30 @@ def gate_problems(
     return problems
 
 
+def problem_report(problems: list[str]) -> str:
+    """The first `MAX_REPORTED` problems and the total, with where the hashes live and how to renew them."""
+    shown = "\n".join(problems[:MAX_REPORTED])
+    return (
+        f"{len(problems)} problems (first {min(len(problems), MAX_REPORTED)} shown):\n"
+        f"{shown}\n"
+        f"If the change is intended, regenerate {DATA.relative_to(REPO_ROOT)} with "
+        "`python3 tests/scripts/test_eval_fixture_gen_output_hashes.py --write`."
+    )
+
+
 def test_generated_output_and_every_whole_target_match_the_stored_hashes():
     problems = gate_problems(stored_hashes(), current_hashes(), EXPECTED_CHANGED)
-    assert not problems, f"{len(problems)} problems:\n" + "\n".join(problems)
+    assert not problems, problem_report(problems)
+
+
+def test_the_report_caps_the_listed_problems_and_states_the_total_and_the_fix():
+    report = problem_report([f"lv_a/kind/{n}: output changed" for n in range(50)])
+
+    assert "50 problems" in report
+    assert "lv_a/kind/19: output changed" in report
+    assert "lv_a/kind/20: output changed" not in report
+    assert "tests/scripts/data/eval_fixture_gen_output_hashes.json" in report
+    assert "test_eval_fixture_gen_output_hashes.py --write" in report
 
 
 def hashes(**per_key: str) -> dict[str, dict[str, str]]:

@@ -16,6 +16,8 @@ class TableSite:
 
 @dataclass
 class SeedSpec:
+    """One seed's fixture files and its site tables, keyed by mutation kind."""
+
     stem: str
     code: str
     readme: str | None
