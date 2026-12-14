@@ -61,7 +61,7 @@ from eval_fixture_gen_lib.mutations_code import (
     sql_family,
     surface,
     tests_family,
-    token_family,
+    token_sites,
 )
 from eval_graders.finding_ids import grade_finding_ids
 
@@ -2256,7 +2256,7 @@ def test_the_real_corpus_holds_generated_fixtures_from_every_clean_seed() -> Non
         }
         | {spec.stem for spec in surface.parse_surface_sites(a11y_family._A11Y_SITES)}
         | set(provenance_family.seed_specs())
-        | {spec.stem for spec in surface.parse_surface_sites(token_family._TOKEN_SITES)}
+        | {spec.stem for spec in surface.parse_surface_sites(token_sites.TOKEN_SITES)}
         | {
             spec.stem
             for table in (
