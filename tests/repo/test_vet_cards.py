@@ -157,3 +157,12 @@ def test_card_references_ship_with_vet_and_are_indexed(card):
     for name in bp.card_references(card.path):
         assert (bp.REFERENCE_DIR / f"{name}.md").is_file(), name
         assert index.get(f"{name}.md"), name
+
+
+def test_dev_team_gate_maps_each_vet_card_to_its_partitions_vetter():
+    """dev-team's PR gate (`review_engine.VET_LENS_PARTITIONS`) credits a
+    vetter with exactly the lenses vet has cards for in that partition."""
+    hooks_lib = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib"
+    engine = _load("dev_team_review_engine", hooks_lib / "review_engine.py")
+    vetter = {sc.CHANGED_CODE: "changed-code-vetter", sc.SYSTEM: "system-vetter"}
+    assert engine.VET_LENS_PARTITIONS == {c.lens: vetter[c.partition] for c in CARDS}

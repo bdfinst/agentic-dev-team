@@ -5,11 +5,12 @@ description: >-
   cards that match the changed files, dispatch one reviewer per partition, and
   merge their findings. Use when the user runs /vet, or asks to vet or validate
   a change with the vet plugin.
-argument-hint: "[--base <ref>] [--json]"
+argument-hint: "[--base <ref>] [--json] [--paired]"
 user-invocable: true
 allowed-tools: >-
-  Read, Write, Agent, Bash(git diff *), Bash(git merge-base *),
-  Bash(git rev-parse *), Bash(python3 *), Bash(mktemp *)
+  Read, Write, Agent, Skill, Bash(git diff *), Bash(git merge-base *),
+  Bash(git rev-parse *), Bash(python3 *), Bash(mktemp *),
+  Bash(printenv DEV_TEAM_REVIEW_ENGINE)
 ---
 
 # vet
@@ -58,4 +59,27 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/merge_results.py" \
   changed-code="$WORK/changed-code.result" system="$WORK/system.result"
 ```
 
-Name only the partitions you dispatched. With `--json`, print the merged JSON as it is. Otherwise, report the merged `summary` line, then the issues grouped by file, worst severity first, each as `severity lens file:line message`, with its `suggestedFix` beneath it.
+Name only the partitions you dispatched. Save the merged JSON to `$WORK/vet.json`. With `--json`, print it as it is. Otherwise, report the merged `summary` line, then the issues grouped by file, worst severity first, each as `severity lens file:line message`, with its `suggestedFix` beneath it.
+
+## Step 5: Gate and record
+
+`ROLE` is `gate` when `printenv DEV_TEAM_REVIEW_ENGINE` prints `vet` (case ignored), else `shadow`.
+
+`CR_ROLE` is the other role: `shadow` when `ROLE` is `gate`, else `gate`.
+
+With `--paired`, also review the same diff with `/dev-team:code-review`: invoke the `dev-team:code-review` skill with `--since $BASE --json`, and save its JSON output to `$WORK/code-review.json`. Its own step 9 writes the PR gate from its evidence; when vet gates, the gate write below comes after it, so vet's verdict is the last one.
+
+Record each engine's run (the code-review line only with `--paired`):
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/record_run.py" --engine vet --role "$ROLE" \
+  --result "$WORK/vet.json" --base "$BASE"
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/record_run.py" --engine code-review --role "$CR_ROLE" \
+  --result "$WORK/code-review.json" --base "$BASE"
+```
+
+A failed record does not stop the review: report it.
+
+When `ROLE` is `gate`, invoke the `dev-team:pr-review-gate` skill with `--overall <status>`: the merged `status`, with `skip` passed as `pass`. Report what it prints. Never write `.claude/memory/.pr-review-passed` yourself. When `ROLE` is `shadow`, do not invoke it.
+
+`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/compare_engines.py" --format markdown` reports the paired runs recorded so far.

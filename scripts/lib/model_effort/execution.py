@@ -262,7 +262,7 @@ class _TrialExecutor:
     def run(self, slot: _TrialSlot) -> TrialResult:
         """Run the slot's trial against its fixture, parse the stream and resolve the outcome."""
         config = invocation.TrialConfig(
-            arm=slot.arm,
+            arm=slot.arm.for_case(slot.fixture.stem),
             profile=self.plan.profile,
             snapshot_paths=self.plan.snapshot.paths,
             claude_bin=self.settings.claude_bin,
