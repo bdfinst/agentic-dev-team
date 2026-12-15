@@ -2,9 +2,36 @@
 
 Experimental. vet validates a change with a few broad reviewers instead of one agent per lens. Each reviewer carries a small core and only the knowledge cards that match the changed files. It exists to compare that architecture against dev-team's review roster ([#2664](https://github.com/bdfinst/agentic-dev-team/issues/2664)). vet reviews without dev-team. Only the PR gate and `--paired` use dev-team, when it is installed.
 
-## Command
+## Install
 
-`/vet [--base <ref>] [--json] [--paired]` validates the current branch's change against `<ref>` (default `origin/main`). `--paired` also runs `/dev-team:code-review` on the same diff, for comparison.
+vet ships in the `bfinster` marketplace with dev-team. It needs Claude Code, `git`, and Python 3.10 or later.
+
+```bash
+claude plugin marketplace add bdfinst/agentic-dev-team
+claude plugin install vet@bfinster
+```
+
+vet reviews on its own. Install dev-team too (`claude plugin install dev-team@bfinster`) if you want `/vet` to open dev-team's PR gate or to run `--paired`. Use `--scope project` on both installs to enable them for one repository only.
+
+## Use
+
+Commit your work on a branch, then run:
+
+```text
+/vet
+```
+
+vet diffs the branch against `origin/main`, picks the knowledge cards that match the changed files, dispatches one reviewer per partition that has cards, and reports the merged findings by file, worst severity first. A partition with no matching card dispatches no reviewer.
+
+Options:
+
+- `--base <ref>`: diff against `<ref>` instead of `origin/main`.
+- `--json`: print the merged result as JSON.
+- `--paired`: also run `/dev-team:code-review` on the same diff and record both runs for comparison. Needs dev-team.
+
+To give the reviewers domain knowledge they cannot find in the code, add a `REVIEW-CONTEXT.md` (see [Path-scoped review context](#path-scoped-review-context)).
+
+To let `/vet` open dev-team's PR gate, see [Using vet as the PR gate](#using-vet-as-the-pr-gate). To compare the two engines on your own work, see [Comparing vet with code-review on real work](#comparing-vet-with-code-review-on-real-work).
 
 ## Components
 
