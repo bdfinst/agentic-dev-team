@@ -8,7 +8,7 @@ A React single-page app where cooks scale recipes.
 - `src/components/RecipeCard.tsx` — card that shows one recipe
 - `src/hooks/useRecipes.ts` — loads and caches saved recipes
 - `src/lib/scale.ts` — scales ingredient amounts by servings
-- `scripts/seed-recipes.sh` — writes sample recipes to `seed-recipes.json`
+- `scripts/seed-recipes.sh` — writes sample recipes to a JSON file
 - `tests/` — Vitest suites
 
 ## Commands
