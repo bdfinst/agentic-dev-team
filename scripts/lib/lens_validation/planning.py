@@ -37,6 +37,7 @@ from model_effort.tools import ToolProfile
 from model_effort.trial_count import TrialCount
 
 from . import arms as lens_arms
+from . import vet_arm
 from .cases import LensCases, select_cases, write_graded_entries
 from .labels import BASELINE_LABELS
 
@@ -74,6 +75,7 @@ class _Preflight:
     profile: ToolProfile
     cases: LensCases
     lens_is_correctness_baseline: bool
+    vet_case_ids: frozenset[str] = frozenset()
 
 
 @contextmanager
@@ -89,11 +91,14 @@ def plan_lens_run(
     eval_paths: EvalPaths,
     pricing_table: dict,
     resume: tuple[str, Path] | None = None,
+    with_vet: bool = False,
 ) -> Iterator[LensPlan]:
     """Yield the plan for `lens`, with its artifact path reserved.
 
     With `resume`, the run ID and artifact path of an existing artifact, nothing
-    is reserved: the run finishes that artifact. Leaving the `with` removes the
+    is reserved: the run finishes that artifact. With `with_vet`, the plan adds
+    the vet arm (`vet_arm`), which runs the lens's own cases that a vet card
+    applies to. Leaving the `with` removes the
     run's copy of its inputs and a placeholder still empty.
 
     Raises:
@@ -111,6 +116,8 @@ def plan_lens_run(
             lens, list(pre.cases.case_ids), graded, eval_paths.fixtures_dir
         )
         check_fixture_entries(lens, fixtures, graded_paths)
+        if with_vet:
+            pre = _with_vet_arm(lens, pre, fixtures, pricing_table)
         run_id, artifact_path = resume or (
             make_run_id(now, lens, pre.lens_arm.model, pre.lens_arm.effort, rng),
             None,
@@ -168,6 +175,26 @@ def _preflight(
     )
 
 
+def _with_vet_arm(
+    lens: str, pre: _Preflight, fixtures: Sequence, pricing_table: dict
+) -> _Preflight:
+    """`pre` with the vet arm added, on the lens's own cases that a vet card applies to."""
+    own = [f for f in fixtures if f.stem in pre.cases.own_case_ids]
+    vet = vet_arm.build_vet_arm(lens, own)
+    refuse_invalid_values(
+        vet.model,
+        vet.effort,
+        model_label=f"arm {vet.label!r} model",
+        effort_label=f"arm {vet.label!r} effort",
+    )
+    require_rates((vet,), None, pricing_table)
+    return dataclasses.replace(
+        pre,
+        planned_arms=(*pre.planned_arms, vet),
+        vet_case_ids=frozenset(stem for stem, _prompt in vet.case_prompts),
+    )
+
+
 def _build_plan(
     snapshot: InputSnapshot,
     artifact_path: Path,
@@ -184,16 +211,24 @@ def _build_plan(
         metadata=metadata,
         artifact_path=artifact_path,
         grading=DEFAULT_GRADING,
-        arm_stems=_arm_case_ids(pre.planned_arms, pre.cases),
+        arm_stems=_arm_case_ids(pre.planned_arms, pre.cases, pre.vet_case_ids),
     )
 
 
 def _arm_case_ids(
-    planned_arms: Sequence[Arm], cases: LensCases
+    planned_arms: Sequence[Arm],
+    cases: LensCases,
+    vet_case_ids: frozenset[str] = frozenset(),
 ) -> dict[str, frozenset[str]]:
-    """Every case for a baseline arm, the lens's own for the lens arm."""
+    """Every case for a baseline arm, the lens's own for the lens arm, and the
+    own cases a vet card applies to for the vet arm."""
     every = frozenset(cases.case_ids)
-    return {
-        arm.label: every if arm.label in BASELINE_LABELS else cases.own_case_ids
-        for arm in planned_arms
-    }
+
+    def stems(arm: Arm) -> frozenset[str]:
+        if arm.label in BASELINE_LABELS:
+            return every
+        if arm.label == vet_arm.VET_LABEL:
+            return cases.own_case_ids & vet_case_ids
+        return cases.own_case_ids
+
+    return {arm.label: stems(arm) for arm in planned_arms}

@@ -37,6 +37,7 @@ CORE = sc.PLUGIN_ROOT / "knowledge" / "core.md"
 REFERENCE_DIR = sc.PLUGIN_ROOT / "knowledge" / "reference"
 REFERENCE_INDEX = REFERENCE_DIR / "index.json"
 REVIEW_CONTEXT = "REVIEW-CONTEXT.md"
+REFERENCE_DIR_TEXT = "${CLAUDE_PLUGIN_ROOT}/knowledge/reference/"
 
 #: Provisional budget for the core prompt, in estimated tokens.
 CORE_BUDGET = 1_500
@@ -97,14 +98,20 @@ def git_diff(base: str, root: Path, changed: list[str]) -> str:
     return proc.stdout
 
 
-def build(
+def knowledge_prompt(
     partition: str,
     changed: list[str],
     added: set[str] | None,
     root: Path,
-    base: str | None = None,
     cards_dir: Path = sc.DEFAULT_CARDS_DIR,
+    reference_dir: str = REFERENCE_DIR_TEXT,
 ) -> str:
+    """The core, the cards selected for ``partition``, and their section index.
+
+    Empty when no card applies. ``reference_dir`` is where the prompt tells the
+    reviewer the indexed sections live; the lens-validation harness points it at
+    its own copy of the knowledge files.
+    """
     cards = sc.load_cards(cards_dir)
     selection = sc.select(cards, changed, added, root, partition)
     if not selection["cards"]:
@@ -128,13 +135,28 @@ def build(
             "# Section index",
             "",
             (
-                "Sections live in `${CLAUDE_PLUGIN_ROOT}/knowledge/reference/`. "
+                f"Sections live in `{reference_dir}`. "
                 "Read one with `Read` only when a finding needs it."
             ),
             "",
             *index_lines,
             "",
         ]
+    return "\n".join(parts)
+
+
+def build(
+    partition: str,
+    changed: list[str],
+    added: set[str] | None,
+    root: Path,
+    base: str | None = None,
+    cards_dir: Path = sc.DEFAULT_CARDS_DIR,
+) -> str:
+    knowledge = knowledge_prompt(partition, changed, added, root, cards_dir)
+    if not knowledge:
+        return ""
+    parts = [knowledge]
 
     contexts = review_context_files(changed, root)
     if contexts:

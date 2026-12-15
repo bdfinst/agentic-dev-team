@@ -39,3 +39,15 @@ Checklist items that dev-team tags `[MECHANICAL] rule: <id>` leave the card's ch
 ## Budgets
 
 `select_cards.py` defines `CARD_BUDGET` (one card) and `PARTITION_BUDGET` (the cards selected for one partition reviewer); `build_prompt.py` defines `CORE_BUDGET`. They are provisional: they were set from the current sizes, not from a measured baseline.
+
+## Comparing vet with the roster
+
+From the repository root, add the vet arm to a lens-validation run, then compare:
+
+```bash
+python3 scripts/lens_validation_run.py --lens <lens> --with-vet --estimate-only
+python3 scripts/lens_validation_run.py --lens <lens> --with-vet   # after the estimate is approved
+python3 scripts/vet_compare.py --runs evals/lens-validation/runs
+```
+
+The vet arm runs the reviewer of the lens's partition on each of the lens's own cases, with the prompt vet builds for that case. `vet_compare.py` reports each lens's catches and false positives for the lens and for vet, the pooled catch rates, the mean cost per review of each architecture, and the #2664 AC 10 verdict. It exits 0 only when vet catches at least as much as the roster and costs less per review.

@@ -151,6 +151,12 @@ def _build_parser() -> argparse.ArgumentParser:
         "from the artifact, so --trials and --cases are refused",
     )
     parser.add_argument(
+        "--with-vet",
+        action="store_true",
+        help="add the vet arm (#2664): vet's partition reviewer on each of the "
+        "lens's own cases, with the prompt vet builds for that case",
+    )
+    parser.add_argument(
         "--estimate-only",
         action="store_true",
         help="price the run, write the estimate file and stop: nothing is dispatched",
@@ -209,6 +215,7 @@ def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
             eval_paths=deps.eval_paths,
             pricing_table=deps.pricing_table,
             resume=(previous.run_id, previous.path) if previous else None,
+            with_vet=args.with_vet,
         ) as lens_plan:
             for case in lens_plan.cases.unconvertible:
                 print(
