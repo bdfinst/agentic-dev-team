@@ -142,8 +142,8 @@ def _build_parser() -> argparse.ArgumentParser:
         nargs="+",
         metavar="STEM",
         help="run only these of the lens's own cases, for a targeted check such as "
-        "#2715's vr-runner cases; too few cases for a roster decision, and a "
-        "run started with it cannot be resumed",
+        "#2715's vr-runner cases; too few cases for a roster decision. Resume "
+        "such a run with the same --only-cases",
     )
     parser.add_argument(
         "--trials",
@@ -301,10 +301,10 @@ def _refuse_options_the_artifact_fixes(
 ) -> None:
     if previous is None or previous.recorded is None:
         return
-    if args.trials is not None or args.cases or args.only_cases:
+    if args.trials is not None or args.cases:
         raise UsageError(
-            "--resume takes the trials and cases from the artifact: drop --trials, "
-            "--cases and --only-cases"
+            "--resume takes the trials and cases from the artifact: drop --trials "
+            "and --cases"
         )
 
 
