@@ -11,6 +11,7 @@ Scope: added-only
 - **/*.component.ts
 - **/*.component.html
 Context needs: full-file
+References: frontend-component-architecture
 
 Severity: error=semantic UI duplication (a behavioral rule copied across components), warning=high-value extraction or prop-drilling fix, suggestion=composition/API-consistency cleanup
 Confidence: high=mechanical (extract the repeated subtree, call the existing primitive); medium=judgment call (is this duplication semantic or incidental? right granularity?); none=requires product knowledge (will these diverge?)

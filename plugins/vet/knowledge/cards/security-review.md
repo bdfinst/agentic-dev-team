@@ -5,6 +5,7 @@
 Lens: security-review
 Scope: always
 Context needs: full-file
+References: accepted-risks-schema, ci-cd-file-scope, owasp-detection
 
 Severity: error=exploitable, warning=potential weakness, suggestion=best practice
 Confidence: high=clear vulnerability with known fix (parameterize query, remove hardcoded secret); medium=vulnerability pattern present, exact fix depends on auth architecture; none=requires human judgment (security architecture, threat model tradeoffs)

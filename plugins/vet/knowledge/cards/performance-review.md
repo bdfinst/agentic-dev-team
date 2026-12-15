@@ -5,6 +5,7 @@
 Lens: performance-review
 Scope: always
 Context needs: full-file
+References: none
 
 Severity: error=resource leak or unbounded growth, warning=likely bottleneck, suggestion=optimization opportunity
 Confidence: high=mechanical fix (add finally, add size limit, move query out of loop); medium=pattern identified but optimal solution depends on data volume; none=requires human judgment (caching strategy, algorithm selection)

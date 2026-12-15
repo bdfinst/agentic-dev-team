@@ -13,6 +13,7 @@ Scope:
 - **/*.cshtml
 - **/*.jsp
 Context needs: full-file
+References: none
 
 Severity: error=blocks users, warning=degrades experience, suggestion=enhancement
 Confidence: high=mechanical fix (add missing attribute, swap element); medium=direction clear, implementation may vary; none=requires human judgment (design decisions, color palette)

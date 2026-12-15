@@ -5,6 +5,7 @@
 Lens: doc-review
 Scope: always
 Context needs: project-structure
+References: documentation-style, verification-mode
 
 Severity: error=documentation actively misleads (wrong behavior, removed feature still documented); warning=documentation is stale or incomplete; suggestion=docs could be clearer or more complete
 Confidence: high=mechanical update (update version, remove reference to deleted thing); medium=content direction clear, exact wording requires context; none=requires human judgment (architectural narrative, ADR decision rationale)

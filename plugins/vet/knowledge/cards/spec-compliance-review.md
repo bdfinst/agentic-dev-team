@@ -5,6 +5,7 @@
 Lens: spec-compliance-review
 Scope: always
 Context needs: full-file
+References: directory-enumeration
 
 - Unmet acceptance criterion → `error` (always)
 - Uncovered scenario → `error` (always)

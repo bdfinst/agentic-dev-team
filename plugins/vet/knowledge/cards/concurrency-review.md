@@ -5,6 +5,7 @@
 Lens: concurrency-review
 Scope: always
 Context needs: full-file
+References: none
 
 Severity: error=race condition or data corruption risk, warning=potential concurrency concern, suggestion=defensive improvement
 Confidence: high=mechanical pattern fix (add await, add finally); medium=fix direction clear but requires understanding shared state; none=requires human judgment (architectural concurrency design)
