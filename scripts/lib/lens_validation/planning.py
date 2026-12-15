@@ -94,6 +94,7 @@ def plan_lens_run(
     resume: tuple[str, Path] | None = None,
     with_vet: bool = False,
     vet_group_budget: int | None = None,
+    only_case_ids: Sequence[str] | None = None,
 ) -> Iterator[LensPlan]:
     """Yield the plan for `lens`, with its artifact path reserved.
 
@@ -111,7 +112,7 @@ def plan_lens_run(
         UsageError: an agent file, a case or a price is unusable, or the artifact
             path is unavailable.
     """
-    pre = _preflight(lens, extra_case_ids, eval_paths, pricing_table)
+    pre = _preflight(lens, extra_case_ids, eval_paths, pricing_table, only_case_ids)
     with tempfile.TemporaryDirectory(prefix=GRADED_DIR_PREFIX) as graded_dir:
         graded = Path(graded_dir)
         write_graded_entries(lens, pre.cases, graded)
@@ -150,7 +151,11 @@ def plan_lens_run(
 
 
 def _preflight(
-    lens: str, extra_case_ids: Sequence[str], eval_paths: EvalPaths, pricing_table: dict
+    lens: str,
+    extra_case_ids: Sequence[str],
+    eval_paths: EvalPaths,
+    pricing_table: dict,
+    only_case_ids: Sequence[str] | None = None,
 ) -> _Preflight:
     built = lens_arms.build_arms(lens, eval_paths)
     planned_arms = (
@@ -173,6 +178,7 @@ def _preflight(
         eval_paths.expected_dir,
         eval_paths.fixtures_dir,
         extra_case_ids,
+        only_case_ids,
     )
     return _Preflight(
         planned_arms,

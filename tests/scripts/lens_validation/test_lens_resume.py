@@ -264,7 +264,10 @@ def test_resume_is_refused_for_another_lens(
     assert f"validates lens {LENS!r}" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("option", [("--trials", "2"), ("--cases", OUTSIDE_CASE)])
+@pytest.mark.parametrize(
+    "option",
+    [("--trials", "2"), ("--cases", OUTSIDE_CASE), ("--only-cases", CLEAN_CASE)],
+)
 def test_resume_takes_trials_and_cases_from_the_artifact(
     lens_world, harmless_termination_signals, capsys, option
 ):
@@ -276,7 +279,7 @@ def test_resume_takes_trials_and_cases_from_the_artifact(
 
     assert code == 2
     assert calls == []
-    assert "drop --trials and --cases" in capsys.readouterr().err
+    assert "drop --trials, --cases and --only-cases" in capsys.readouterr().err
 
 
 def test_resume_is_refused_when_the_lens_corpus_has_grown(

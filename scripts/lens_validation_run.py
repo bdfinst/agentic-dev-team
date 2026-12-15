@@ -138,6 +138,14 @@ def _build_parser() -> argparse.ArgumentParser:
         "baselines run them, the lens does not",
     )
     parser.add_argument(
+        "--only-cases",
+        nargs="+",
+        metavar="STEM",
+        help="run only these of the lens's own cases, for a targeted check such as "
+        "#2715's vr-runner cases; too few cases for a roster decision, and a "
+        "run started with it cannot be resumed",
+    )
+    parser.add_argument(
         "--trials",
         type=_trials_per_case,
         help=f"trials per arm per case, at least {stats.MIN_GRADEABLE_TRIALS} "
@@ -229,6 +237,7 @@ def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
             resume=(previous.run_id, previous.path) if previous else None,
             with_vet=args.with_vet,
             vet_group_budget=args.vet_group_budget,
+            only_case_ids=args.only_cases,
         ) as lens_plan:
             for case in lens_plan.cases.unconvertible:
                 print(
@@ -292,10 +301,10 @@ def _refuse_options_the_artifact_fixes(
 ) -> None:
     if previous is None or previous.recorded is None:
         return
-    if args.trials is not None or args.cases:
+    if args.trials is not None or args.cases or args.only_cases:
         raise UsageError(
-            "--resume takes the trials and cases from the artifact: drop --trials "
-            "and --cases"
+            "--resume takes the trials and cases from the artifact: drop --trials, "
+            "--cases and --only-cases"
         )
 
 

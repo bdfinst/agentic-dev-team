@@ -68,8 +68,12 @@ def select_cases(
     expected_dir: Path,
     fixtures_dir: Path,
     extra_case_ids: Sequence[str] = (),
+    only_case_ids: Collection[str] | None = None,
 ) -> LensCases:
     """The lens's own cases, then each extra case from another lens's category.
+
+    With `only_case_ids`, the lens's own cases are only those named; each must
+    be one of the lens's own cases.
 
     A case is runnable when its expected entry and its fixture both exist. An
     extra case is graded by the first lens in `roster`, in sorted order, that
@@ -86,6 +90,13 @@ def select_cases(
     index = fixture_index(fixtures_dir)
     own_entries = expected_entries(lens, expected_dir)
     candidate_case_ids = sorted(case_id for case_id in own_entries if case_id in index)
+    if only_case_ids is not None:
+        unknown = sorted(set(only_case_ids) - set(candidate_case_ids))
+        if unknown:
+            raise UsageError(
+                f"not a runnable case of lens {lens!r}: {', '.join(unknown)}"
+            )
+        candidate_case_ids = [c for c in candidate_case_ids if c in only_case_ids]
     entries, unconvertible = [], []
     for case_id in candidate_case_ids:
         try:
