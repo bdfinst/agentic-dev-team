@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 import difflib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -656,3 +657,123 @@ def test_a_reworded_derivative_grades_as_a_clean_case():
     assert (
         generated.entry["agents"]["naming-review"]["_calibration"]["seed"] == "lv-test"
     )
+
+
+# The blocked sites each design seed holds, per lens: a site turns blocked when a seed
+# or a rule drifts, and this table makes that show as a named seed, not as a short
+# count of finding cases.
+BLOCKED_SITES = {
+    "structure-review": {
+        "lv-st-ledger": 0,
+        "lv-st-restock": 0,
+        "lv-st-shipping-rates": 0,
+        "lv-st-appointments": 0,
+        "lv-st-library-loans": 2,
+        "lv-st-parking-fees": 0,
+        "lv-st-recipe-scaling": 0,
+        "lv-st-gradebook": 0,
+    },
+    "naming-review": {
+        "lv-nm-late-fees": 1,
+        "lv-nm-trip-planner": 0,
+        "lv-nm-payroll-run": 1,
+        "lv-nm-seat-booking": 2,
+        "lv-nm-loan-terms": 2,
+        "lv-nm-meter-readings": 3,
+        "lv-nm-course-credits": 2,
+        "lv-nm-pet-boarding": 2,
+    },
+    "domain-review": {
+        "lv-dm-order-cancellation": 0,
+        "lv-dm-loan-approval": 0,
+        "lv-dm-room-booking": 0,
+        "lv-dm-library-lending": 0,
+        "lv-dm-support-ticket": 0,
+        "lv-dm-coupon-redemption": 0,
+        "lv-dm-shift-roster": 0,
+        "lv-dm-warranty-claim": 0,
+    },
+    "arch-review": {
+        "lv-ar-checkout": 0,
+        "lv-ar-loan-desk": 0,
+        "lv-ar-clinic-booking": 0,
+        "lv-ar-library-desk": 0,
+        "lv-ar-hotel-reservations": 0,
+        "lv-ar-payroll-run": 0,
+        "lv-ar-ticket-triage": 0,
+        "lv-ar-fleet-dispatch": 0,
+    },
+}
+SEED_LENS = {stem: lens for lens, stems in BLOCKED_SITES.items() for stem in stems}
+
+
+def free_targets(stem: str, stored: dict[str, dict[str, int]] = BLOCKED_SITES):
+    """The unblocked `(kind, index, target)` of a seed, or a failure naming its lens when its blocked count drifted."""
+    lens = SEED_LENS[stem]
+    built = [
+        (kind, index, target)
+        for kind, targets in SEEDS[stem].targets.items()
+        for index, target in enumerate(targets, start=1)
+    ]
+    blocked = sum(1 for _, _, target in built if target.blocked)
+    assert blocked == stored[lens][stem], (
+        f"{lens}: {stem} has {blocked} blocked sites, but {stored[lens][stem]} are stored"
+    )
+    return [site for site in built if not site[2].blocked]
+
+
+def test_every_design_seed_holds_its_stored_number_of_blocked_sites():
+    registered = {stem for stems in design.SEED_STEMS.values() for stem in stems}
+
+    assert registered == set(SEED_LENS)
+    for stem in sorted(registered):
+        free_targets(stem)
+
+
+def test_a_seed_whose_blocked_count_drifted_fails_naming_its_lens_and_seed():
+    drifted = {lens: dict(stems) for lens, stems in BLOCKED_SITES.items()}
+    drifted["naming-review"]["lv-nm-meter-readings"] += 1
+
+    with pytest.raises(AssertionError, match="naming-review: lv-nm-meter-readings"):
+        free_targets("lv-nm-meter-readings", drifted)
+
+
+def test_a_seed_with_its_stored_blocked_count_yields_its_built_targets_less_the_blocked():
+    stem = "lv-nm-meter-readings"
+    built = sum(len(targets) for targets in SEEDS[stem].targets.values())
+
+    free = free_targets(stem)
+
+    assert len(free) == built - BLOCKED_SITES["naming-review"][stem]
+
+
+def test_every_contract_citation_names_one_heading_of_its_lens_and_a_topic_in_it():
+    agents = REPO_ROOT / "plugins" / "dev-team" / "agents"
+    problems = []
+    for kind in design.KINDS.values():
+        if not kind.contract:
+            continue
+        heading, _, topic = kind.contract.partition(" (")
+        lines = (agents / f"{kind.lens}.md").read_text(encoding="utf-8").splitlines()
+        starts = [
+            n for n, line in enumerate(lines) if line.lstrip("#").strip() == heading
+        ]
+        if len(starts) != 1:
+            problems.append(f"{kind.name}: {heading!r} matches {len(starts)} headings")
+            continue
+        level = len(lines[starts[0]]) - len(lines[starts[0]].lstrip("#"))
+        following = lines[starts[0] + 1 :]
+        end = next(
+            (
+                n
+                for n, line in enumerate(following)
+                if re.match(rf"#{{1,{level}}} ", line)
+            ),
+            None,
+        )
+        section = "\n".join(following[:end]).lower()
+        lead = re.split(r":|\)", topic)[0].strip().lower()
+        if lead and lead not in section:
+            problems.append(f"{kind.name}: {lead!r} is not in the {heading!r} section")
+
+    assert problems == []

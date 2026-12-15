@@ -15,7 +15,7 @@ from _label_checks import agent_headings, label_problems
 from eval_fixture_coverage import LENS_VALIDATION_PROFILE, coverage
 from eval_fixture_gen_lib.core import SEEDS, MutationError, generate, load_tree
 from eval_fixture_gen_lib.mutations_code import provenance_family as prov
-from eval_fixture_gen_lib.mutations_code.surface import TableSite
+from eval_fixture_gen_lib.mutations_code._site_table import TableSite
 from eval_graders.finding_ids import grade_finding_ids
 from lens_validation.case_grading import grading_spec
 
@@ -57,8 +57,8 @@ def test_a_site_changes_one_hunk_of_the_seed_file_at_its_labelled_line(
     )
 
     assert problems == []
-    block = generated.entry["agents"][prov.PROVENANCE]
-    assert not grading_spec(prov.PROVENANCE, generated.entry).expects_no_finding
+    block = generated.entry["agents"][prov.AI_PROVENANCE]
+    assert not grading_spec(prov.AI_PROVENANCE, generated.entry).expects_no_finding
     assert [f["id"] for f in block["expectedFindingIds"]] == [target.finding_id]
     assert block["_calibration"]["mutation"] == f"{kind}:{index}"
     assert prov.DEFECT_BY_NAME[kind].provenance in block["_calibration"]["note"]
@@ -85,7 +85,7 @@ def is_comment_block(text: str) -> bool:
 def test_every_site_deletes_or_replaces_whole_comment_lines():
     cut = [
         f"{spec.stem}: {kind}: {site.old!r} => {site.new!r}"
-        for specs in prov.seed_specs().values()
+        for specs in prov.seed_specs(prov._PROVENANCE_SITES).values()
         for spec in specs
         for kind, sites in spec.sites.items()
         for site in sites
@@ -148,8 +148,8 @@ def test_every_declared_seed_is_registered_with_a_clean_expected_entry():
     assert len(seeds) == SEED_COUNT
     for stem in seeds:
         entry = json.loads((EXPECTED / f"{stem}.json").read_text(encoding="utf-8"))
-        assert grading_spec(prov.PROVENANCE, entry).expects_no_finding
-        assert entry["applicableAgents"] == [prov.PROVENANCE]
+        assert grading_spec(prov.AI_PROVENANCE, entry).expects_no_finding
+        assert entry["applicableAgents"] == [prov.AI_PROVENANCE]
 
 
 def test_a_finding_id_names_one_site_of_one_seed():
@@ -172,7 +172,7 @@ def test_the_clean_seed_parses_and_each_clean_derivative_changes_only_comments_o
     renamed = make(seed, prov.RENAME_LOCAL)
 
     for generated in (reworded, renamed):
-        assert grading_spec(prov.PROVENANCE, generated.entry).expects_no_finding
+        assert grading_spec(prov.AI_PROVENANCE, generated.entry).expects_no_finding
         for path, text in generated.tree.items():
             ast.parse(text, filename=path)
             assert balanced(text) and balanced(before[path]), path
@@ -185,7 +185,7 @@ def test_the_clean_seed_parses_and_each_clean_derivative_changes_only_comments_o
 
 
 def grade(entry: dict, finding: dict) -> list[str]:
-    return grade_finding_ids(entry["agents"][prov.PROVENANCE], {"issues": [finding]})
+    return grade_finding_ids(entry["agents"][prov.AI_PROVENANCE], {"issues": [finding]})
 
 
 @pytest.mark.parametrize("defect", prov.DEFECTS, ids=lambda d: d.name)
@@ -196,9 +196,9 @@ def test_a_label_accepts_each_keyword_and_refuses_a_severity_off_the_contract(de
         if defect.name in p.targets
     )
     entry = make(seed, defect.name, 1).entry
-    place = entry["agents"][prov.PROVENANCE]["expectedFindingIds"][0]["near"]["places"][
-        0
-    ]
+    place = entry["agents"][prov.AI_PROVENANCE]["expectedFindingIds"][0]["near"][
+        "places"
+    ][0]
     wrong = next(
         s for s in ("error", "warning", "suggestion") if s not in defect.severities
     )
@@ -231,7 +231,7 @@ def test_a_label_accepts_each_keyword_and_refuses_a_severity_off_the_contract(de
 
 @pytest.mark.parametrize("defect", prov.DEFECTS, ids=lambda d: d.name)
 def test_a_defect_cites_a_contract_heading_that_exists(defect):
-    assert defect.section in agent_headings(prov.PROVENANCE)
+    assert defect.section in agent_headings(prov.AI_PROVENANCE)
 
 
 def test_every_defect_kind_has_a_site_in_some_seed():
@@ -243,6 +243,6 @@ def test_every_defect_kind_has_a_site_in_some_seed():
 def test_the_real_corpus_meets_the_lens_validation_minimums():
     rows = coverage(AGENTS, EXPECTED, FIXTURES, LENS_VALIDATION_PROFILE, benchmark=())
 
-    (row,) = [r for r in rows if r.agent == prov.PROVENANCE]
+    (row,) = [r for r in rows if r.agent == prov.AI_PROVENANCE]
 
     assert row.gap_lines(LENS_VALIDATION_PROFILE) == []

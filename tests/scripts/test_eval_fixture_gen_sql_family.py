@@ -21,7 +21,7 @@ from _label_checks import agent_headings, label_problems
 from eval_fixture_coverage import LENS_VALIDATION_PROFILE, coverage
 from eval_fixture_gen_lib.core import SEEDS, generate, load_tree
 from eval_fixture_gen_lib.mutations_code import sql_family
-from eval_fixture_gen_lib.mutations_code.surface import TableSite
+from eval_fixture_gen_lib.mutations_code._site_table import TableSite
 from eval_graders.finding_ids import grade_finding_ids
 from lens_validation.case_grading import grading_spec
 
@@ -40,7 +40,8 @@ import sql_scan
 LENS = sql_family.SQL
 SEED_COUNT = 6
 CODE_FILE = {
-    spec.stem: spec.code for spec in sql_family.parse_sites(sql_family._SQL_SITES)
+    spec.stem: spec.code
+    for spec in sql_family.parse_reactivity_sites(sql_family._SQL_SITES)
 }
 # The rules an agent owns: the detector reports nothing for a mutant of them.
 AGENT_OWNED = {

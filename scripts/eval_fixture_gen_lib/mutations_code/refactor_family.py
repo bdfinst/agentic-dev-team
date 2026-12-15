@@ -14,9 +14,10 @@ one hunk. The kinds, each tied to a rule the lens contract names:
 - `ro-deep-nesting`: flat guard clauses of a loop nested into one another.
 
 The site-table syntax, the one-hunk rule and the blocked-site rule are those of
-`surface` (read its module docstring); this module reuses its parser, `Defect`
-and `TableSite`. `ro-rename-local` and `ro-reword-docstring` give clean
-derivatives of the same seeds.
+`surface` (read its module docstring); this module reuses
+`surface.parse_surface_sites` and `surface.site_names`, and takes `Defect` and
+`site_targets` from `_targets` and `TableSite` from `_site_table`. `ro-rename-local`
+and `ro-reword-docstring` give clean derivatives of the same seeds.
 """
 
 from __future__ import annotations
@@ -34,28 +35,26 @@ from ._edit import (
     FINDING_TEXT_FIELDS,
     ExactReplace,
     RenameLocal,
-    finding_ids,
-    make_target,
-    mutant_hazard,
     require_fixtures_dir,
 )
+from ._site_table import SeedSpec, TableSite
 from ._sites import line_of
-from .surface import Defect, SeedSpec, TableSite, _changed_line, parse_sites, site_names
+from ._targets import ERROR_OR_WARNING, WARNING_OR_SUGGESTION, Defect, site_targets
+from .surface import parse_surface_sites, site_names
 
-LENS = "refactor-opportunity-review"
+REFACTOR = "refactor-opportunity-review"
 RENAME_LOCAL = "ro-rename-local"
 REWORD = "ro-reword-docstring"
+CLEAN_KINDS = (RENAME_LOCAL, REWORD)
 
-_ERROR_OR_WARNING = ("error", "warning")
-_WARNING_OR_SUGGESTION = ("warning", "suggestion")
 
 _CRITICAL = "Critical (fix now)"
 _HIGH = "High (this session)"
 _PLATFORM = "Use the platform (suggestion)"
 
 
-def _defect(name, summary, keywords, severities, section) -> Defect:
-    return Defect(name, LENS, summary, keywords, severities, section)
+def _defect(name, summary, keywords, section, severities) -> Defect:
+    return Defect(name, REFACTOR, summary, keywords, severities, section)
 
 
 DEFECTS = (
@@ -63,64 +62,64 @@ DEFECTS = (
         "ro-rule-duplicated",
         "a business rule that a helper already holds is written out again",
         "duplicat|same rule|same logic|reimplement|copy of|both copies|helper|instead of calling",
-        _ERROR_OR_WARNING,
         _CRITICAL,
+        ERROR_OR_WARNING,
     ),
     _defect(
         "ro-helper-bypassed",
         "an inline expression repeats the body of a helper the module already defines",
         "helper|already defined|existing function|instead of calling|reinvent|inline|duplicat",
-        _WARNING_OR_SUGGESTION,
         _PLATFORM,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "ro-reinvented-sum",
         "a hand-written accumulator loop computes what sum() computes",
         "sum()|accumulat|built-in|builtin|reinvent|hand-rolled|hand-written|running total",
-        _WARNING_OR_SUGGESTION,
         _PLATFORM,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "ro-reinvented-minmax",
         "a hand-written scan computes what min() or max() computes",
         "min()|max()|min/max|built-in|builtin|reinvent|hand-rolled|hand-written|scan",
-        _WARNING_OR_SUGGESTION,
         _PLATFORM,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "ro-reinvented-any-all",
         "a hand-written loop with an early return computes what any() or all() computes",
         "any()|all()|built-in|builtin|reinvent|hand-rolled|hand-written|early return",
-        _WARNING_OR_SUGGESTION,
         _PLATFORM,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "ro-dead-unused-variable",
         "a variable is assigned and never read",
         "unused|never used|never read|not used|assigned but|dead code",
-        _WARNING_OR_SUGGESTION,
         _HIGH,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "ro-dead-commented-code",
         "a line of code is left commented out",
         "commented|commented-out|dead code|leftover",
-        _WARNING_OR_SUGGESTION,
         _HIGH,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "ro-dead-unreachable",
         "a statement follows a return, so it can never run",
         "unreachable|dead code|never run|never executes|never execute|after the return|after return",
-        _WARNING_OR_SUGGESTION,
         _HIGH,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "ro-deep-nesting",
         "guard clauses of a loop are nested four levels deep",
         "nested|nesting|deeply|guard clause|early return|continue",
-        _ERROR_OR_WARNING,
         _CRITICAL,
+        ERROR_OR_WARNING,
     ),
 )
 DEFECT_BY_NAME = {defect.name: defect for defect in DEFECTS}
@@ -130,38 +129,27 @@ def defect_targets(
     defect: Defect, path: str, text: str, sites: list[TableSite]
 ) -> tuple[Target, ...]:
     """One target per site: the finding id names the file and the line of the site."""
-    lines = [_changed_line(text, site) for site in sites]
-    ids = finding_ids(defect.name, path, lines)
-    targets = []
-    for site, line, finding_id in zip(sites, lines, ids, strict=True):
-        found = text.count(site.old)
-        reason = site.blocked or (
-            None
-            if found == 1
-            else f"{path} has {found} occurrences of the site text, not one"
-        )
-        if reason is None:
-            reason = mutant_hazard(text, text.replace(site.old, site.new))
-        targets.append(
-            make_target(
-                f"{defect.summary} at {path} line {line}",
-                (ExactReplace(path, site.old, site.new),),
-                blocked=reason,
-                finding_id=finding_id,
-                keywords=tuple(defect.keywords.split("|")),
-                severities=defect.severities,
-                text_fields=FINDING_TEXT_FIELDS,
-                provenance=defect.provenance,
-                names=site_names(path, text, site, line),
-            )
-        )
-    return tuple(targets)
+    return site_targets(
+        defect,
+        [(path, text, site) for site in sites],
+        text_fields=FINDING_TEXT_FIELDS,
+        names=site_names,
+        hazard=True,
+    )
 
 
 def seed_profile(
     spec: SeedSpec, fixtures_dir: Path | None = None
 ) -> SeedProfile | None:
-    """The profile for a seed, or None when its fixture is not on disk."""
+    """The profile for a seed, or None when its fixture is not on disk.
+
+    Raises `ValueError` when the seed has neither an `@ rename` nor an `@ reword`
+    row, since it would then offer no clean edit.
+    """
+    if not (spec.rename or spec.reword):
+        raise ValueError(
+            f"refactor seed {spec.stem!r} has neither an `@ rename` nor an `@ reword` row"
+        )
     fixtures_dir = fixtures_dir or require_fixtures_dir()
     path = fixtures_dir / spec.stem / spec.code
     if not path.is_file():
@@ -171,29 +159,31 @@ def seed_profile(
         kind: defect_targets(DEFECT_BY_NAME[kind], spec.code, text, sites)
         for kind, sites in spec.sites.items()
     }
-    function, old, new = spec.rename
-    targets[RENAME_LOCAL] = (
-        Target(
-            f"local `{old}` of {function} renamed to `{new}`",
-            edits=(RenameLocal(spec.code, function, old, new),),
-        ),
-    )
-    reword = spec.reword
-    targets[REWORD] = (
-        Target(
-            f"wording of {spec.code} line {line_of(text, reword.old)} changed, meaning kept",
-            edits=(ExactReplace(spec.code, reword.old, reword.new),),
-        ),
-    )
-    return SeedProfile(spec.stem, LENS, targets, verdicts=(None, None))
+    if spec.rename:
+        function, old, new = spec.rename
+        targets[RENAME_LOCAL] = (
+            Target(
+                f"local `{old}` of {function} renamed to `{new}`",
+                edits=(RenameLocal(spec.code, function, old, new),),
+            ),
+        )
+    if spec.reword:
+        reword = spec.reword
+        targets[REWORD] = (
+            Target(
+                f"wording of {spec.code} line {line_of(text, reword.old)} changed, meaning kept",
+                edits=(ExactReplace(spec.code, reword.old, reword.new),),
+            ),
+        )
+    return SeedProfile(spec.stem, REFACTOR, targets, verdicts=(None, None))
 
 
-def register_lens(table: str) -> None:
+def register_refactor(table: str) -> None:
     for defect in DEFECTS:
         register_mutation(MutationKind(defect.name, "site"))
-    register_mutation(MutationKind(RENAME_LOCAL, "derivative", indexed=False))
-    register_mutation(MutationKind(REWORD, "derivative", indexed=False))
-    for spec in parse_sites(table):
+    for kind in CLEAN_KINDS:
+        register_mutation(MutationKind(kind, "derivative", indexed=False))
+    for spec in parse_surface_sites(table, "refactor_family"):
         if (profile := seed_profile(spec)) is not None:
             register_seed(profile)
 
@@ -747,6 +737,13 @@ _REFACTOR_SITES = r'''
 @ reword """Maintenance planning for a vehicle fleet: service intervals, due dates and downtime.""" => """Maintenance planning for a vehicle fleet: service intervals, due dates and time out of service."""
 '''
 
-register_lens(_REFACTOR_SITES)
+register_refactor(_REFACTOR_SITES)
 
-__all__ = ["DEFECTS", "LENS", "RENAME_LOCAL", "REWORD", "seed_profile"]
+__all__ = [
+    "CLEAN_KINDS",
+    "DEFECTS",
+    "REFACTOR",
+    "RENAME_LOCAL",
+    "REWORD",
+    "seed_profile",
+]

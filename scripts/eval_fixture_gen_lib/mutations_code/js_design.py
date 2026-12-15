@@ -7,9 +7,9 @@ refuses any mutant that differs from its seed in more than one hunk, so the
 planted defect is the only difference a lens is graded on.
 
 The seeds are JavaScript, TypeScript and TSX, so nothing here parses Python: a
-site's function is the nearest unindented function, constant or interface declared above it, and a site whose old
-text no longer occurs exactly once in its file (the seed drifted) is blocked
-instead of planting a wrong label.
+site's function is the nearest unindented function, constant or interface declared above it. A site whose old text no
+longer occurs exactly once in its file (the seed drifted) is blocked instead of
+planting a wrong label.
 
 Each lens also has two behavior-preserving kinds, a local rename and a
 rewording, that give clean derivatives of the same seeds.
@@ -17,7 +17,6 @@ rewording, that give clean derivatives of the same seeds.
 
 from __future__ import annotations
 
-import difflib
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,26 +26,30 @@ from ._edit import (
     FINDING_TEXT_FIELDS,
     ExactReplace,
     anchor_names,
-    finding_ids,
-    make_target,
     require_fixtures_dir,
 )
+from ._site_table import TableSite
 from ._sites import line_of
-from .surface import Defect, TableSite, _changed_line
+from ._targets import (
+    ERROR_OR_WARNING,
+    WARNING,
+    Defect,
+    changed_line,
+    diff_hunks,
+    site_targets,
+)
 
 JS_FP = "js-fp-review"
 COMPONENT = "component-architecture-review"
 
-_ERROR_OR_WARNING = ("error", "warning")
 _ANY = ("error", "warning", "suggestion")
 _STYLE = ("suggestion", "warning")
-_WARNING = ("warning",)
 
 RENAME_LOCAL = {JS_FP: "fp-rename-local", COMPONENT: "ca-rename-local"}
 REWORD = {JS_FP: "fp-reword-comment", COMPONENT: "ca-reword-comment"}
 
 
-def _fp(name, summary, keywords, severities=_ERROR_OR_WARNING) -> Defect:
+def _fp(name, summary, keywords, severities=ERROR_OR_WARNING) -> Defect:
     return Defect(name, JS_FP, summary, keywords, severities, "Detect")
 
 
@@ -107,7 +110,7 @@ DEFECTS = (
     ),
     _fp(
         "fp-nondeterministic",
-        "a clock or random read replaces a declared input",
+        "a function reads its environment instead of its own arguments",
         "date.now|new date|math.random|non-determin|nondetermin|impure|clock|random|declared input|parameter",
     ),
     _fp(
@@ -132,7 +135,7 @@ DEFECTS = (
         "ca-barrel-omits",
         "a shared component dropped from the library barrel",
         "barrel|index|re-export|reexport|export|public entry|omit|missing from",
-        _WARNING,
+        WARNING,
         "Detect",
     ),
     _ca(
@@ -153,14 +156,14 @@ DEFECTS = (
         "ca-duplicate-subtree",
         "a row subtree copied into two more components",
         "duplicat|repeat|copies|copy|extract|same|identical|shared|three",
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
         "Detect",
     ),
     _ca(
         "ca-prop-drilling",
         "a prop threaded through three components that do not use it",
         "prop drilling|prop-drilling|drill|pass-through|pass through|threaded|context|intermediate|children",
-        _WARNING,
+        WARNING,
         "Detect",
     ),
 )
@@ -176,9 +179,9 @@ _ROW_COMPONENT = re.compile(r"^function (\w+Row)\(", re.MULTILINE)
 class Seed:
     """One clean seed: the `code` file, its sites, and its two clean derivatives.
 
-    A site is `(defect, file, old lines, new lines)`; a site table row for the
-    main file leaves `file` as None. Texts are whole lines without the final
-    newline. `rename` and `reword` are `(old lines, new lines)`.
+    A site is `(defect, file, old lines, new lines)`; a row for the main file omits
+    `file`, and the seed's code file is used. Texts are whole lines without the
+    final newline. `rename` and `reword` are `(old lines, new lines)`.
     """
 
     stem: str
@@ -230,7 +233,7 @@ def site_places(
     return ()
 
 
-def labelled_line(text: str, site: TableSite, start: int) -> int:
+def diffed_edit_line(text: str, site: TableSite, start: int) -> int:
     """The seed line the site's edit changes, as a line diff places it.
 
     An edit that inserts lines is on the line they push down, which a line diff
@@ -238,18 +241,16 @@ def labelled_line(text: str, site: TableSite, start: int) -> int:
     lines the seed already has there. The site's start stands when the diff
     covers it.
     """
-    changed = text.replace(site.old, site.new, 1)
-    matcher = difflib.SequenceMatcher(
-        None,
-        text.splitlines(keepends=True),
-        changed.splitlines(keepends=True),
-        autojunk=False,
-    )
-    hunks = [op for op in matcher.get_opcodes() if op[0] != "equal"]
+    hunks = diff_hunks(text, site)
     if len(hunks) != 1:
         return start
     _, first, last, _, _ = hunks[0]
     return start if first < start <= max(last, first + 1) else first + 1
+
+
+def _site_line(text: str, site: TableSite) -> int:
+    """The line the site's finding id names: its changed line, settled by a line diff."""
+    return diffed_edit_line(text, site, changed_line(text, site))
 
 
 def defect_targets(
@@ -259,34 +260,17 @@ def defect_targets(
     sites: list[TableSite],
 ) -> tuple[Target, ...]:
     """One target per site: the finding id names the file and the line of the site."""
-    text = texts[path]
-    starts = [_changed_line(text, site) for site in sites]
-    lines = [
-        labelled_line(text, site, start)
-        for site, start in zip(sites, starts, strict=True)
-    ]
-    ids = finding_ids(defect.name, path, lines)
-    targets = []
-    for site, line, start, finding_id in zip(sites, lines, starts, ids, strict=True):
-        found = text.count(site.old)
-        reason = None
-        if found != 1:
-            reason = f"{path} has {found} occurrences of the site text, not one"
-        targets.append(
-            make_target(
-                f"{defect.summary} at {path} line {line}",
-                (ExactReplace(path, site.old, site.new),),
-                blocked=reason,
-                finding_id=finding_id,
-                keywords=tuple(defect.keywords.split("|")),
-                severities=defect.severities,
-                text_fields=_TEXT_FIELDS,
-                provenance=defect.provenance,
-                names=anchor_names(enclosing_name(text, start)),
-                places=site_places(defect, site, texts),
-            )
-        )
-    return tuple(targets)
+    text = texts.get(path, "")
+    return site_targets(
+        defect,
+        [(path, text, site) for site in sites],
+        text_fields=_TEXT_FIELDS,
+        line_of=_site_line,
+        names=lambda _path, text, site, _line: anchor_names(
+            enclosing_name(text, changed_line(text, site))
+        ),
+        places=lambda site: site_places(defect, site, texts),
+    )
 
 
 def seed_profile(seed: Seed, fixtures_dir: Path | None = None) -> SeedProfile | None:
@@ -1076,11 +1060,34 @@ JS_FP_SEEDS = (
     ),
 )
 
-COMPONENT_SEEDS = (
-    Seed(
-        "lv-ca-orders",
+
+def _component_seed(item: str, label: str) -> Seed:
+    """The component-architecture seed for a board of `item`s listed by their `label` field.
+
+    Every board seed has the same shape; only the entity and the field its rows
+    and search show differ.
+    """
+    entity, items = item.capitalize(), f"{item}s"
+    code = f"{entity}Board.tsx"
+    row_tag = (
+        f'    <li className="row">\n'
+        f'      <span className="row-title">{{{item}.{label}}}</span>\n'
+        f"      <Badge tone={{toneFor({item}.status)}}>{{{item}.status}}</Badge>\n"
+        f'      <Button variant="ghost" onClick={{() => onOpen({item}.id)}}>Open</Button>\n'
+        f"    </li>\n"
+    )
+
+    def row_function(prefix: str) -> str:
+        return (
+            f"export function {prefix}{entity}Row({{ {item}, onOpen }}: {entity}RowProps) {{\n"
+            f"  return (\n{row_tag}  );\n}}\n"
+        )
+
+    import_old = 'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";'
+    return Seed(
+        f"lv-ca-{items}",
         COMPONENT,
-        "OrderBoard.tsx",
+        code,
         (
             (
                 "ca-barrel-omits",
@@ -1096,683 +1103,88 @@ COMPONENT_SEEDS = (
             ),
             (
                 "ca-deep-import",
-                "OrderBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
+                code,
+                import_old,
                 'import { Badge, EmptyState, Panel, TextField } from "./ui";\nimport { Button } from "./ui/controls";',
             ),
             (
                 "ca-deep-import",
-                "OrderBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
+                code,
+                import_old,
                 'import { Badge, Button, EmptyState, Panel } from "./ui";\nimport { TextField } from "./ui/controls";',
             ),
             (
                 "ca-deep-import",
-                "OrderBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
+                code,
+                import_old,
                 'import { Button, EmptyState, Panel, TextField } from "./ui";\nimport { Badge } from "./ui/display";',
             ),
             (
                 "ca-deep-import",
-                "OrderBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
+                code,
+                import_old,
                 'import { Badge, Button, Panel, TextField } from "./ui";\nimport { EmptyState } from "./ui/display";',
             ),
             (
                 "ca-inline-primitive",
-                "OrderBoard.tsx",
-                "      <Badge tone={toneFor(order.status)}>{order.status}</Badge>",
-                "      <span className={`badge badge-${toneFor(order.status)}`}>{order.status}</span>",
+                code,
+                f"      <Badge tone={{toneFor({item}.status)}}>{{{item}.status}}</Badge>",
+                f"      <span className={{`badge badge-${{toneFor({item}.status)}}`}}>{{{item}.status}}</span>",
             ),
             (
                 "ca-inline-primitive",
-                "OrderBoard.tsx",
-                '      <Button variant="ghost" onClick={() => onOpen(order.id)}>Open</Button>',
-                '      <button type="button" className="btn btn-ghost" onClick={() => onOpen(order.id)}>Open</button>',
+                code,
+                f'      <Button variant="ghost" onClick={{() => onOpen({item}.id)}}>Open</Button>',
+                f'      <button type="button" className="btn btn-ghost" onClick={{() => onOpen({item}.id)}}>Open</button>',
             ),
             (
                 "ca-inline-primitive",
-                "OrderBoard.tsx",
-                '    return <EmptyState title="Nothing here yet" hint="New orders appear as they are created." />;',
-                '    return (\n      <div className="empty">\n        <h3>Nothing here yet</h3>\n        <p>New orders appear as they are created.</p>\n      </div>\n    );',
+                code,
+                f'    return <EmptyState title="Nothing here yet" hint="New {items} appear as they are created." />;',
+                f'    return (\n      <div className="empty">\n        <h3>Nothing here yet</h3>\n        <p>New {items} appear as they are created.</p>\n      </div>\n    );',
             ),
             (
                 "ca-inline-primitive",
-                "OrderBoard.tsx",
+                code,
                 '      <TextField label="Search" value={query} onChange={setQuery} />',
                 "      <label>\n        Search\n        <input value={query} onChange={(event) => setQuery(event.target.value)} />\n      </label>",
             ),
             (
                 "ca-duplicate-subtree",
-                "OrderBoard.tsx",
-                "interface OrderBoardProps {",
-                'export function ArchivedOrderRow({ order, onOpen }: OrderRowProps) {\n  return (\n    <li className="row">\n      <span className="row-title">{order.customer}</span>\n      <Badge tone={toneFor(order.status)}>{order.status}</Badge>\n      <Button variant="ghost" onClick={() => onOpen(order.id)}>Open</Button>\n    </li>\n  );\n}\n\nexport function FlaggedOrderRow({ order, onOpen }: OrderRowProps) {\n  return (\n    <li className="row">\n      <span className="row-title">{order.customer}</span>\n      <Badge tone={toneFor(order.status)}>{order.status}</Badge>\n      <Button variant="ghost" onClick={() => onOpen(order.id)}>Open</Button>\n    </li>\n  );\n}\n\ninterface OrderBoardProps {',
+                code,
+                f"interface {entity}BoardProps {{",
+                f"{row_function('Archived')}\n{row_function('Flagged')}\ninterface {entity}BoardProps {{",
             ),
             (
                 "ca-prop-drilling",
-                "OrderBoard.tsx",
+                code,
                 'function toneFor(status: Status): "warn" | "ok" | "neutral" {',
                 'interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status): "warn" | "ok" | "neutral" {',
             ),
         ),
         (
-            "  const needle = query.toLowerCase();\n  const shown = orders.filter((item) => item.customer.toLowerCase().includes(needle));",
-            "  const term = query.toLowerCase();\n  const shown = orders.filter((item) => item.customer.toLowerCase().includes(term));",
+            f"  const needle = query.toLowerCase();\n  const shown = {items}.filter((item) => item.{label}.toLowerCase().includes(needle));",
+            f"  const term = query.toLowerCase();\n  const shown = {items}.filter((item) => item.{label}.toLowerCase().includes(term));",
         ),
         (
-            "// Lists orders with a search box and a status badge per row.",
-            "// Shows orders in a searchable list, one status badge per row.",
+            f"// Lists {items} with a search box and a status badge per row.",
+            f"// Shows {items} in a searchable list, one status badge per row.",
         ),
-    ),
-    Seed(
-        "lv-ca-tickets",
-        COMPONENT,
-        "TicketBoard.tsx",
-        (
-            (
-                "ca-barrel-omits",
-                "ui/index.ts",
-                'export { Spinner, Tooltip } from "./feedback";',
-                'export { Tooltip } from "./feedback";',
-            ),
-            (
-                "ca-barrel-omits",
-                "ui/index.ts",
-                'export { Button, TextField } from "./controls";',
-                'export { Button } from "./controls";',
-            ),
-            (
-                "ca-deep-import",
-                "TicketBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, EmptyState, Panel, TextField } from "./ui";\nimport { Button } from "./ui/controls";',
-            ),
-            (
-                "ca-deep-import",
-                "TicketBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, Button, EmptyState, Panel } from "./ui";\nimport { TextField } from "./ui/controls";',
-            ),
-            (
-                "ca-deep-import",
-                "TicketBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Button, EmptyState, Panel, TextField } from "./ui";\nimport { Badge } from "./ui/display";',
-            ),
-            (
-                "ca-deep-import",
-                "TicketBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, Button, Panel, TextField } from "./ui";\nimport { EmptyState } from "./ui/display";',
-            ),
-            (
-                "ca-inline-primitive",
-                "TicketBoard.tsx",
-                "      <Badge tone={toneFor(ticket.status)}>{ticket.status}</Badge>",
-                "      <span className={`badge badge-${toneFor(ticket.status)}`}>{ticket.status}</span>",
-            ),
-            (
-                "ca-inline-primitive",
-                "TicketBoard.tsx",
-                '      <Button variant="ghost" onClick={() => onOpen(ticket.id)}>Open</Button>',
-                '      <button type="button" className="btn btn-ghost" onClick={() => onOpen(ticket.id)}>Open</button>',
-            ),
-            (
-                "ca-inline-primitive",
-                "TicketBoard.tsx",
-                '    return <EmptyState title="Nothing here yet" hint="New tickets appear as they are created." />;',
-                '    return (\n      <div className="empty">\n        <h3>Nothing here yet</h3>\n        <p>New tickets appear as they are created.</p>\n      </div>\n    );',
-            ),
-            (
-                "ca-inline-primitive",
-                "TicketBoard.tsx",
-                '      <TextField label="Search" value={query} onChange={setQuery} />',
-                "      <label>\n        Search\n        <input value={query} onChange={(event) => setQuery(event.target.value)} />\n      </label>",
-            ),
-            (
-                "ca-duplicate-subtree",
-                "TicketBoard.tsx",
-                "interface TicketBoardProps {",
-                'export function ArchivedTicketRow({ ticket, onOpen }: TicketRowProps) {\n  return (\n    <li className="row">\n      <span className="row-title">{ticket.subject}</span>\n      <Badge tone={toneFor(ticket.status)}>{ticket.status}</Badge>\n      <Button variant="ghost" onClick={() => onOpen(ticket.id)}>Open</Button>\n    </li>\n  );\n}\n\nexport function FlaggedTicketRow({ ticket, onOpen }: TicketRowProps) {\n  return (\n    <li className="row">\n      <span className="row-title">{ticket.subject}</span>\n      <Badge tone={toneFor(ticket.status)}>{ticket.status}</Badge>\n      <Button variant="ghost" onClick={() => onOpen(ticket.id)}>Open</Button>\n    </li>\n  );\n}\n\ninterface TicketBoardProps {',
-            ),
-            (
-                "ca-prop-drilling",
-                "TicketBoard.tsx",
-                'function toneFor(status: Status): "warn" | "ok" | "neutral" {',
-                'interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status): "warn" | "ok" | "neutral" {',
-            ),
-        ),
-        (
-            "  const needle = query.toLowerCase();\n  const shown = tickets.filter((item) => item.subject.toLowerCase().includes(needle));",
-            "  const term = query.toLowerCase();\n  const shown = tickets.filter((item) => item.subject.toLowerCase().includes(term));",
-        ),
-        (
-            "// Lists tickets with a search box and a status badge per row.",
-            "// Shows tickets in a searchable list, one status badge per row.",
-        ),
-    ),
-    Seed(
-        "lv-ca-patients",
-        COMPONENT,
-        "PatientBoard.tsx",
-        (
-            (
-                "ca-barrel-omits",
-                "ui/index.ts",
-                'export { Spinner, Tooltip } from "./feedback";',
-                'export { Tooltip } from "./feedback";',
-            ),
-            (
-                "ca-barrel-omits",
-                "ui/index.ts",
-                'export { Button, TextField } from "./controls";',
-                'export { Button } from "./controls";',
-            ),
-            (
-                "ca-deep-import",
-                "PatientBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, EmptyState, Panel, TextField } from "./ui";\nimport { Button } from "./ui/controls";',
-            ),
-            (
-                "ca-deep-import",
-                "PatientBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, Button, EmptyState, Panel } from "./ui";\nimport { TextField } from "./ui/controls";',
-            ),
-            (
-                "ca-deep-import",
-                "PatientBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Button, EmptyState, Panel, TextField } from "./ui";\nimport { Badge } from "./ui/display";',
-            ),
-            (
-                "ca-deep-import",
-                "PatientBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, Button, Panel, TextField } from "./ui";\nimport { EmptyState } from "./ui/display";',
-            ),
-            (
-                "ca-inline-primitive",
-                "PatientBoard.tsx",
-                "      <Badge tone={toneFor(patient.status)}>{patient.status}</Badge>",
-                "      <span className={`badge badge-${toneFor(patient.status)}`}>{patient.status}</span>",
-            ),
-            (
-                "ca-inline-primitive",
-                "PatientBoard.tsx",
-                '      <Button variant="ghost" onClick={() => onOpen(patient.id)}>Open</Button>',
-                '      <button type="button" className="btn btn-ghost" onClick={() => onOpen(patient.id)}>Open</button>',
-            ),
-            (
-                "ca-inline-primitive",
-                "PatientBoard.tsx",
-                '    return <EmptyState title="Nothing here yet" hint="New patients appear as they are created." />;',
-                '    return (\n      <div className="empty">\n        <h3>Nothing here yet</h3>\n        <p>New patients appear as they are created.</p>\n      </div>\n    );',
-            ),
-            (
-                "ca-inline-primitive",
-                "PatientBoard.tsx",
-                '      <TextField label="Search" value={query} onChange={setQuery} />',
-                "      <label>\n        Search\n        <input value={query} onChange={(event) => setQuery(event.target.value)} />\n      </label>",
-            ),
-            (
-                "ca-duplicate-subtree",
-                "PatientBoard.tsx",
-                "interface PatientBoardProps {",
-                'export function ArchivedPatientRow({ patient, onOpen }: PatientRowProps) {\n  return (\n    <li className="row">\n      <span className="row-title">{patient.name}</span>\n      <Badge tone={toneFor(patient.status)}>{patient.status}</Badge>\n      <Button variant="ghost" onClick={() => onOpen(patient.id)}>Open</Button>\n    </li>\n  );\n}\n\nexport function FlaggedPatientRow({ patient, onOpen }: PatientRowProps) {\n  return (\n    <li className="row">\n      <span className="row-title">{patient.name}</span>\n      <Badge tone={toneFor(patient.status)}>{patient.status}</Badge>\n      <Button variant="ghost" onClick={() => onOpen(patient.id)}>Open</Button>\n    </li>\n  );\n}\n\ninterface PatientBoardProps {',
-            ),
-            (
-                "ca-prop-drilling",
-                "PatientBoard.tsx",
-                'function toneFor(status: Status): "warn" | "ok" | "neutral" {',
-                'interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status): "warn" | "ok" | "neutral" {',
-            ),
-        ),
-        (
-            "  const needle = query.toLowerCase();\n  const shown = patients.filter((item) => item.name.toLowerCase().includes(needle));",
-            "  const term = query.toLowerCase();\n  const shown = patients.filter((item) => item.name.toLowerCase().includes(term));",
-        ),
-        (
-            "// Lists patients with a search box and a status badge per row.",
-            "// Shows patients in a searchable list, one status badge per row.",
-        ),
-    ),
-    Seed(
-        "lv-ca-shipments",
-        COMPONENT,
-        "ShipmentBoard.tsx",
-        (
-            (
-                "ca-barrel-omits",
-                "ui/index.ts",
-                'export { Spinner, Tooltip } from "./feedback";',
-                'export { Tooltip } from "./feedback";',
-            ),
-            (
-                "ca-barrel-omits",
-                "ui/index.ts",
-                'export { Button, TextField } from "./controls";',
-                'export { Button } from "./controls";',
-            ),
-            (
-                "ca-deep-import",
-                "ShipmentBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, EmptyState, Panel, TextField } from "./ui";\nimport { Button } from "./ui/controls";',
-            ),
-            (
-                "ca-deep-import",
-                "ShipmentBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, Button, EmptyState, Panel } from "./ui";\nimport { TextField } from "./ui/controls";',
-            ),
-            (
-                "ca-deep-import",
-                "ShipmentBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Button, EmptyState, Panel, TextField } from "./ui";\nimport { Badge } from "./ui/display";',
-            ),
-            (
-                "ca-deep-import",
-                "ShipmentBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, Button, Panel, TextField } from "./ui";\nimport { EmptyState } from "./ui/display";',
-            ),
-            (
-                "ca-inline-primitive",
-                "ShipmentBoard.tsx",
-                "      <Badge tone={toneFor(shipment.status)}>{shipment.status}</Badge>",
-                "      <span className={`badge badge-${toneFor(shipment.status)}`}>{shipment.status}</span>",
-            ),
-            (
-                "ca-inline-primitive",
-                "ShipmentBoard.tsx",
-                '      <Button variant="ghost" onClick={() => onOpen(shipment.id)}>Open</Button>',
-                '      <button type="button" className="btn btn-ghost" onClick={() => onOpen(shipment.id)}>Open</button>',
-            ),
-            (
-                "ca-inline-primitive",
-                "ShipmentBoard.tsx",
-                '    return <EmptyState title="Nothing here yet" hint="New shipments appear as they are created." />;',
-                '    return (\n      <div className="empty">\n        <h3>Nothing here yet</h3>\n        <p>New shipments appear as they are created.</p>\n      </div>\n    );',
-            ),
-            (
-                "ca-inline-primitive",
-                "ShipmentBoard.tsx",
-                '      <TextField label="Search" value={query} onChange={setQuery} />',
-                "      <label>\n        Search\n        <input value={query} onChange={(event) => setQuery(event.target.value)} />\n      </label>",
-            ),
-            (
-                "ca-duplicate-subtree",
-                "ShipmentBoard.tsx",
-                "interface ShipmentBoardProps {",
-                'export function ArchivedShipmentRow({ shipment, onOpen }: ShipmentRowProps) {\n  return (\n    <li className="row">\n      <span className="row-title">{shipment.carrier}</span>\n      <Badge tone={toneFor(shipment.status)}>{shipment.status}</Badge>\n      <Button variant="ghost" onClick={() => onOpen(shipment.id)}>Open</Button>\n    </li>\n  );\n}\n\nexport function FlaggedShipmentRow({ shipment, onOpen }: ShipmentRowProps) {\n  return (\n    <li className="row">\n      <span className="row-title">{shipment.carrier}</span>\n      <Badge tone={toneFor(shipment.status)}>{shipment.status}</Badge>\n      <Button variant="ghost" onClick={() => onOpen(shipment.id)}>Open</Button>\n    </li>\n  );\n}\n\ninterface ShipmentBoardProps {',
-            ),
-            (
-                "ca-prop-drilling",
-                "ShipmentBoard.tsx",
-                'function toneFor(status: Status): "warn" | "ok" | "neutral" {',
-                'interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status): "warn" | "ok" | "neutral" {',
-            ),
-        ),
-        (
-            "  const needle = query.toLowerCase();\n  const shown = shipments.filter((item) => item.carrier.toLowerCase().includes(needle));",
-            "  const term = query.toLowerCase();\n  const shown = shipments.filter((item) => item.carrier.toLowerCase().includes(term));",
-        ),
-        (
-            "// Lists shipments with a search box and a status badge per row.",
-            "// Shows shipments in a searchable list, one status badge per row.",
-        ),
-    ),
-    Seed(
-        "lv-ca-listings",
-        COMPONENT,
-        "ListingBoard.tsx",
-        (
-            (
-                "ca-barrel-omits",
-                "ui/index.ts",
-                'export { Spinner, Tooltip } from "./feedback";',
-                'export { Tooltip } from "./feedback";',
-            ),
-            (
-                "ca-barrel-omits",
-                "ui/index.ts",
-                'export { Button, TextField } from "./controls";',
-                'export { Button } from "./controls";',
-            ),
-            (
-                "ca-deep-import",
-                "ListingBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, EmptyState, Panel, TextField } from "./ui";\nimport { Button } from "./ui/controls";',
-            ),
-            (
-                "ca-deep-import",
-                "ListingBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, Button, EmptyState, Panel } from "./ui";\nimport { TextField } from "./ui/controls";',
-            ),
-            (
-                "ca-deep-import",
-                "ListingBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Button, EmptyState, Panel, TextField } from "./ui";\nimport { Badge } from "./ui/display";',
-            ),
-            (
-                "ca-deep-import",
-                "ListingBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, Button, Panel, TextField } from "./ui";\nimport { EmptyState } from "./ui/display";',
-            ),
-            (
-                "ca-inline-primitive",
-                "ListingBoard.tsx",
-                "      <Badge tone={toneFor(listing.status)}>{listing.status}</Badge>",
-                "      <span className={`badge badge-${toneFor(listing.status)}`}>{listing.status}</span>",
-            ),
-            (
-                "ca-inline-primitive",
-                "ListingBoard.tsx",
-                '      <Button variant="ghost" onClick={() => onOpen(listing.id)}>Open</Button>',
-                '      <button type="button" className="btn btn-ghost" onClick={() => onOpen(listing.id)}>Open</button>',
-            ),
-            (
-                "ca-inline-primitive",
-                "ListingBoard.tsx",
-                '    return <EmptyState title="Nothing here yet" hint="New listings appear as they are created." />;',
-                '    return (\n      <div className="empty">\n        <h3>Nothing here yet</h3>\n        <p>New listings appear as they are created.</p>\n      </div>\n    );',
-            ),
-            (
-                "ca-inline-primitive",
-                "ListingBoard.tsx",
-                '      <TextField label="Search" value={query} onChange={setQuery} />',
-                "      <label>\n        Search\n        <input value={query} onChange={(event) => setQuery(event.target.value)} />\n      </label>",
-            ),
-            (
-                "ca-duplicate-subtree",
-                "ListingBoard.tsx",
-                "interface ListingBoardProps {",
-                'export function ArchivedListingRow({ listing, onOpen }: ListingRowProps) {\n  return (\n    <li className="row">\n      <span className="row-title">{listing.headline}</span>\n      <Badge tone={toneFor(listing.status)}>{listing.status}</Badge>\n      <Button variant="ghost" onClick={() => onOpen(listing.id)}>Open</Button>\n    </li>\n  );\n}\n\nexport function FlaggedListingRow({ listing, onOpen }: ListingRowProps) {\n  return (\n    <li className="row">\n      <span className="row-title">{listing.headline}</span>\n      <Badge tone={toneFor(listing.status)}>{listing.status}</Badge>\n      <Button variant="ghost" onClick={() => onOpen(listing.id)}>Open</Button>\n    </li>\n  );\n}\n\ninterface ListingBoardProps {',
-            ),
-            (
-                "ca-prop-drilling",
-                "ListingBoard.tsx",
-                'function toneFor(status: Status): "warn" | "ok" | "neutral" {',
-                'interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status): "warn" | "ok" | "neutral" {',
-            ),
-        ),
-        (
-            "  const needle = query.toLowerCase();\n  const shown = listings.filter((item) => item.headline.toLowerCase().includes(needle));",
-            "  const term = query.toLowerCase();\n  const shown = listings.filter((item) => item.headline.toLowerCase().includes(term));",
-        ),
-        (
-            "// Lists listings with a search box and a status badge per row.",
-            "// Shows listings in a searchable list, one status badge per row.",
-        ),
-    ),
-    Seed(
-        "lv-ca-bookings",
-        COMPONENT,
-        "BookingBoard.tsx",
-        (
-            (
-                "ca-barrel-omits",
-                "ui/index.ts",
-                'export { Spinner, Tooltip } from "./feedback";',
-                'export { Tooltip } from "./feedback";',
-            ),
-            (
-                "ca-barrel-omits",
-                "ui/index.ts",
-                'export { Button, TextField } from "./controls";',
-                'export { Button } from "./controls";',
-            ),
-            (
-                "ca-deep-import",
-                "BookingBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, EmptyState, Panel, TextField } from "./ui";\nimport { Button } from "./ui/controls";',
-            ),
-            (
-                "ca-deep-import",
-                "BookingBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, Button, EmptyState, Panel } from "./ui";\nimport { TextField } from "./ui/controls";',
-            ),
-            (
-                "ca-deep-import",
-                "BookingBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Button, EmptyState, Panel, TextField } from "./ui";\nimport { Badge } from "./ui/display";',
-            ),
-            (
-                "ca-deep-import",
-                "BookingBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, Button, Panel, TextField } from "./ui";\nimport { EmptyState } from "./ui/display";',
-            ),
-            (
-                "ca-inline-primitive",
-                "BookingBoard.tsx",
-                "      <Badge tone={toneFor(booking.status)}>{booking.status}</Badge>",
-                "      <span className={`badge badge-${toneFor(booking.status)}`}>{booking.status}</span>",
-            ),
-            (
-                "ca-inline-primitive",
-                "BookingBoard.tsx",
-                '      <Button variant="ghost" onClick={() => onOpen(booking.id)}>Open</Button>',
-                '      <button type="button" className="btn btn-ghost" onClick={() => onOpen(booking.id)}>Open</button>',
-            ),
-            (
-                "ca-inline-primitive",
-                "BookingBoard.tsx",
-                '    return <EmptyState title="Nothing here yet" hint="New bookings appear as they are created." />;',
-                '    return (\n      <div className="empty">\n        <h3>Nothing here yet</h3>\n        <p>New bookings appear as they are created.</p>\n      </div>\n    );',
-            ),
-            (
-                "ca-inline-primitive",
-                "BookingBoard.tsx",
-                '      <TextField label="Search" value={query} onChange={setQuery} />',
-                "      <label>\n        Search\n        <input value={query} onChange={(event) => setQuery(event.target.value)} />\n      </label>",
-            ),
-            (
-                "ca-duplicate-subtree",
-                "BookingBoard.tsx",
-                "interface BookingBoardProps {",
-                'export function ArchivedBookingRow({ booking, onOpen }: BookingRowProps) {\n  return (\n    <li className="row">\n      <span className="row-title">{booking.guest}</span>\n      <Badge tone={toneFor(booking.status)}>{booking.status}</Badge>\n      <Button variant="ghost" onClick={() => onOpen(booking.id)}>Open</Button>\n    </li>\n  );\n}\n\nexport function FlaggedBookingRow({ booking, onOpen }: BookingRowProps) {\n  return (\n    <li className="row">\n      <span className="row-title">{booking.guest}</span>\n      <Badge tone={toneFor(booking.status)}>{booking.status}</Badge>\n      <Button variant="ghost" onClick={() => onOpen(booking.id)}>Open</Button>\n    </li>\n  );\n}\n\ninterface BookingBoardProps {',
-            ),
-            (
-                "ca-prop-drilling",
-                "BookingBoard.tsx",
-                'function toneFor(status: Status): "warn" | "ok" | "neutral" {',
-                'interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status): "warn" | "ok" | "neutral" {',
-            ),
-        ),
-        (
-            "  const needle = query.toLowerCase();\n  const shown = bookings.filter((item) => item.guest.toLowerCase().includes(needle));",
-            "  const term = query.toLowerCase();\n  const shown = bookings.filter((item) => item.guest.toLowerCase().includes(term));",
-        ),
-        (
-            "// Lists bookings with a search box and a status badge per row.",
-            "// Shows bookings in a searchable list, one status badge per row.",
-        ),
-    ),
-    Seed(
-        "lv-ca-invoices",
-        COMPONENT,
-        "InvoiceBoard.tsx",
-        (
-            (
-                "ca-barrel-omits",
-                "ui/index.ts",
-                'export { Spinner, Tooltip } from "./feedback";',
-                'export { Tooltip } from "./feedback";',
-            ),
-            (
-                "ca-barrel-omits",
-                "ui/index.ts",
-                'export { Button, TextField } from "./controls";',
-                'export { Button } from "./controls";',
-            ),
-            (
-                "ca-deep-import",
-                "InvoiceBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, EmptyState, Panel, TextField } from "./ui";\nimport { Button } from "./ui/controls";',
-            ),
-            (
-                "ca-deep-import",
-                "InvoiceBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, Button, EmptyState, Panel } from "./ui";\nimport { TextField } from "./ui/controls";',
-            ),
-            (
-                "ca-deep-import",
-                "InvoiceBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Button, EmptyState, Panel, TextField } from "./ui";\nimport { Badge } from "./ui/display";',
-            ),
-            (
-                "ca-deep-import",
-                "InvoiceBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, Button, Panel, TextField } from "./ui";\nimport { EmptyState } from "./ui/display";',
-            ),
-            (
-                "ca-inline-primitive",
-                "InvoiceBoard.tsx",
-                "      <Badge tone={toneFor(invoice.status)}>{invoice.status}</Badge>",
-                "      <span className={`badge badge-${toneFor(invoice.status)}`}>{invoice.status}</span>",
-            ),
-            (
-                "ca-inline-primitive",
-                "InvoiceBoard.tsx",
-                '      <Button variant="ghost" onClick={() => onOpen(invoice.id)}>Open</Button>',
-                '      <button type="button" className="btn btn-ghost" onClick={() => onOpen(invoice.id)}>Open</button>',
-            ),
-            (
-                "ca-inline-primitive",
-                "InvoiceBoard.tsx",
-                '    return <EmptyState title="Nothing here yet" hint="New invoices appear as they are created." />;',
-                '    return (\n      <div className="empty">\n        <h3>Nothing here yet</h3>\n        <p>New invoices appear as they are created.</p>\n      </div>\n    );',
-            ),
-            (
-                "ca-inline-primitive",
-                "InvoiceBoard.tsx",
-                '      <TextField label="Search" value={query} onChange={setQuery} />',
-                "      <label>\n        Search\n        <input value={query} onChange={(event) => setQuery(event.target.value)} />\n      </label>",
-            ),
-            (
-                "ca-duplicate-subtree",
-                "InvoiceBoard.tsx",
-                "interface InvoiceBoardProps {",
-                'export function ArchivedInvoiceRow({ invoice, onOpen }: InvoiceRowProps) {\n  return (\n    <li className="row">\n      <span className="row-title">{invoice.vendor}</span>\n      <Badge tone={toneFor(invoice.status)}>{invoice.status}</Badge>\n      <Button variant="ghost" onClick={() => onOpen(invoice.id)}>Open</Button>\n    </li>\n  );\n}\n\nexport function FlaggedInvoiceRow({ invoice, onOpen }: InvoiceRowProps) {\n  return (\n    <li className="row">\n      <span className="row-title">{invoice.vendor}</span>\n      <Badge tone={toneFor(invoice.status)}>{invoice.status}</Badge>\n      <Button variant="ghost" onClick={() => onOpen(invoice.id)}>Open</Button>\n    </li>\n  );\n}\n\ninterface InvoiceBoardProps {',
-            ),
-            (
-                "ca-prop-drilling",
-                "InvoiceBoard.tsx",
-                'function toneFor(status: Status): "warn" | "ok" | "neutral" {',
-                'interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status): "warn" | "ok" | "neutral" {',
-            ),
-        ),
-        (
-            "  const needle = query.toLowerCase();\n  const shown = invoices.filter((item) => item.vendor.toLowerCase().includes(needle));",
-            "  const term = query.toLowerCase();\n  const shown = invoices.filter((item) => item.vendor.toLowerCase().includes(term));",
-        ),
-        (
-            "// Lists invoices with a search box and a status badge per row.",
-            "// Shows invoices in a searchable list, one status badge per row.",
-        ),
-    ),
-    Seed(
-        "lv-ca-tasks",
-        COMPONENT,
-        "TaskBoard.tsx",
-        (
-            (
-                "ca-barrel-omits",
-                "ui/index.ts",
-                'export { Spinner, Tooltip } from "./feedback";',
-                'export { Tooltip } from "./feedback";',
-            ),
-            (
-                "ca-barrel-omits",
-                "ui/index.ts",
-                'export { Button, TextField } from "./controls";',
-                'export { Button } from "./controls";',
-            ),
-            (
-                "ca-deep-import",
-                "TaskBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, EmptyState, Panel, TextField } from "./ui";\nimport { Button } from "./ui/controls";',
-            ),
-            (
-                "ca-deep-import",
-                "TaskBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, Button, EmptyState, Panel } from "./ui";\nimport { TextField } from "./ui/controls";',
-            ),
-            (
-                "ca-deep-import",
-                "TaskBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Button, EmptyState, Panel, TextField } from "./ui";\nimport { Badge } from "./ui/display";',
-            ),
-            (
-                "ca-deep-import",
-                "TaskBoard.tsx",
-                'import { Badge, Button, EmptyState, Panel, TextField } from "./ui";',
-                'import { Badge, Button, Panel, TextField } from "./ui";\nimport { EmptyState } from "./ui/display";',
-            ),
-            (
-                "ca-inline-primitive",
-                "TaskBoard.tsx",
-                "      <Badge tone={toneFor(task.status)}>{task.status}</Badge>",
-                "      <span className={`badge badge-${toneFor(task.status)}`}>{task.status}</span>",
-            ),
-            (
-                "ca-inline-primitive",
-                "TaskBoard.tsx",
-                '      <Button variant="ghost" onClick={() => onOpen(task.id)}>Open</Button>',
-                '      <button type="button" className="btn btn-ghost" onClick={() => onOpen(task.id)}>Open</button>',
-            ),
-            (
-                "ca-inline-primitive",
-                "TaskBoard.tsx",
-                '    return <EmptyState title="Nothing here yet" hint="New tasks appear as they are created." />;',
-                '    return (\n      <div className="empty">\n        <h3>Nothing here yet</h3>\n        <p>New tasks appear as they are created.</p>\n      </div>\n    );',
-            ),
-            (
-                "ca-inline-primitive",
-                "TaskBoard.tsx",
-                '      <TextField label="Search" value={query} onChange={setQuery} />',
-                "      <label>\n        Search\n        <input value={query} onChange={(event) => setQuery(event.target.value)} />\n      </label>",
-            ),
-            (
-                "ca-duplicate-subtree",
-                "TaskBoard.tsx",
-                "interface TaskBoardProps {",
-                'export function ArchivedTaskRow({ task, onOpen }: TaskRowProps) {\n  return (\n    <li className="row">\n      <span className="row-title">{task.summary}</span>\n      <Badge tone={toneFor(task.status)}>{task.status}</Badge>\n      <Button variant="ghost" onClick={() => onOpen(task.id)}>Open</Button>\n    </li>\n  );\n}\n\nexport function FlaggedTaskRow({ task, onOpen }: TaskRowProps) {\n  return (\n    <li className="row">\n      <span className="row-title">{task.summary}</span>\n      <Badge tone={toneFor(task.status)}>{task.status}</Badge>\n      <Button variant="ghost" onClick={() => onOpen(task.id)}>Open</Button>\n    </li>\n  );\n}\n\ninterface TaskBoardProps {',
-            ),
-            (
-                "ca-prop-drilling",
-                "TaskBoard.tsx",
-                'function toneFor(status: Status): "warn" | "ok" | "neutral" {',
-                'interface Viewer {\n  name: string;\n}\n\nexport function AuditScreen({ viewer }: { viewer: Viewer }) {\n  return <AuditFrame viewer={viewer} />;\n}\n\nfunction AuditFrame({ viewer }: { viewer: Viewer }) {\n  return <AuditBody viewer={viewer} />;\n}\n\nfunction AuditBody({ viewer }: { viewer: Viewer }) {\n  return <AuditFooter viewer={viewer} />;\n}\n\nfunction AuditFooter({ viewer }: { viewer: Viewer }) {\n  return <p>Reviewed by {viewer.name}</p>;\n}\n\nfunction toneFor(status: Status): "warn" | "ok" | "neutral" {',
-            ),
-        ),
-        (
-            "  const needle = query.toLowerCase();\n  const shown = tasks.filter((item) => item.summary.toLowerCase().includes(needle));",
-            "  const term = query.toLowerCase();\n  const shown = tasks.filter((item) => item.summary.toLowerCase().includes(term));",
-        ),
-        (
-            "// Lists tasks with a search box and a status badge per row.",
-            "// Shows tasks in a searchable list, one status badge per row.",
-        ),
-    ),
+    )
+
+
+COMPONENT_SEEDS = tuple(
+    _component_seed(item, label)
+    for item, label in (
+        ("order", "customer"),
+        ("ticket", "subject"),
+        ("patient", "name"),
+        ("shipment", "carrier"),
+        ("listing", "headline"),
+        ("booking", "guest"),
+        ("invoice", "vendor"),
+        ("task", "summary"),
+    )
 )
 
 register_lens(JS_FP, JS_FP_SEEDS)

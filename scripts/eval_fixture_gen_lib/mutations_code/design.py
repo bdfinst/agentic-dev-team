@@ -41,6 +41,12 @@ from ._edit import (
     require_fixtures_dir,
 )
 from ._sites import SourceIndex, line_of, parse_or_none, scope_at, statement_blocks
+from ._targets import (
+    ERROR,
+    ERROR_OR_WARNING,
+    WARNING,
+    WARNING_OR_SUGGESTION,
+)
 
 STRUCTURE, NAMING, DOMAIN, ARCH = (
     "structure-review",
@@ -610,7 +616,7 @@ _kind(
             "numeric literal",
             "bare number",
         ),
-        ("warning",),
+        WARNING,
         "Detect (Magic values)",
     )
 )
@@ -621,7 +627,7 @@ _kind(
         NAMING,
         _find_noun_function_names,
         ("noun", "a verb", "verb-", "verb phrase", "action verb"),
-        ("error",),
+        ERROR,
         "Severity Anchors (noun used as function name)",
     )
 )
@@ -641,7 +647,7 @@ _kind(
             "reveal its intent",
             "says nothing",
         ),
-        ("warning", "suggestion"),
+        WARNING_OR_SUGGESTION,
         "Detect (Intent: functions not describing action)",
     )
 )
@@ -652,7 +658,7 @@ _kind(
         NAMING,
         _find_non_predicate_booleans,
         ("boolean", "predicate", "is/has", "is_/has_", "is_ or has_", "can/should"),
-        ("warning", "suggestion"),
+        WARNING_OR_SUGGESTION,
         "Detect (Conventions: booleans missing is/has/can/should)",
     )
 )
@@ -663,7 +669,7 @@ _kind(
         NAMING,
         _find_opposite_names,
         ("misleading", "opposite", "contradict"),
-        ("error",),
+        ERROR,
         "Severity Anchors (name signals the opposite of the value)",
     )
 )
@@ -674,7 +680,7 @@ _kind(
         NAMING,
         _find_abbreviated_names,
         ("abbreviat", "spell", "cryptic", "truncat", "shortened", "full word"),
-        ("warning", "suggestion"),
+        WARNING_OR_SUGGESTION,
         "Detect (Consistency: non-standard abbreviations)",
     )
 )
@@ -1264,7 +1270,6 @@ _ROWS = {
 }
 
 
-_STRUCTURE_SEVERITIES = ("error", "warning")
 _kind(
     _Kind(
         "nesting-depth",
@@ -1280,7 +1285,7 @@ _kind(
             "flatten",
             "levels deep",
         ),
-        _STRUCTURE_SEVERITIES,
+        ERROR_OR_WARNING,
         "Detect (Nesting: >3 levels)",
     )
 )
@@ -1302,7 +1307,7 @@ _kind(
             "instead of using",
             "DRY",
         ),
-        _STRUCTURE_SEVERITIES,
+        ERROR_OR_WARNING,
         "Detect (DRY violations: duplicated code blocks)",
     )
 )
@@ -1323,7 +1328,7 @@ _kind(
             "constructs its own",
             "own instance",
         ),
-        _STRUCTURE_SEVERITIES,
+        ERROR_OR_WARNING,
         "Detect (Coupling issues: hardcoded dependencies)",
     )
 )
@@ -1341,7 +1346,7 @@ _kind(
             "imports each other",
             "import loop",
         ),
-        _STRUCTURE_SEVERITIES,
+        ERROR_OR_WARNING,
         "Detect (Coupling issues: circular dependencies)",
     )
 )
@@ -1645,7 +1650,6 @@ def _find_returned_entities(stem: str, tree: dict[str, str]) -> list[_DesignSite
     return sites
 
 
-_DOMAIN_SEVERITIES = ("error", "warning")
 _kind(
     _Kind(
         "entity-returned-from-adapter",
@@ -1662,7 +1666,7 @@ _kind(
             "leaks the entity",
             "leaking the entity",
         ),
-        _DOMAIN_SEVERITIES,
+        ERROR_OR_WARNING,
         "Detect (Entity/DTO confusion: domain objects used for data transfer)",
     )
 )
@@ -1684,7 +1688,7 @@ _kind(
             "re-implement",
             "duplicates the rule",
         ),
-        _DOMAIN_SEVERITIES,
+        ERROR_OR_WARNING,
         "Detect (Business logic placement)",
     )
 )
@@ -1705,7 +1709,7 @@ _kind(
             "anemic",
             "state transition",
         ),
-        _DOMAIN_SEVERITIES,
+        ERROR_OR_WARNING,
         "Detect (Anemic domain model: external callers set internal state directly)",
     )
 )
@@ -1878,7 +1882,7 @@ _kind(
         ARCH,
         _layer_import_finder("domain", "adapters"),
         (*_LAYERING, "domain layer"),
-        ("error",),
+        ERROR,
         _LAYER_CONTRACT,
     )
 )
@@ -1889,7 +1893,7 @@ _kind(
         ARCH,
         _layer_import_finder("domain", "application"),
         (*_LAYERING, "application layer", "domain layer"),
-        ("error",),
+        ERROR,
         _LAYER_CONTRACT,
     )
 )
@@ -1900,7 +1904,7 @@ _kind(
         ARCH,
         _layer_import_finder("application", "adapters"),
         (*_LAYERING, "concrete adapter", "bypass"),
-        ("error", "warning"),
+        ERROR_OR_WARNING,
         "Detect (ADR compliance: hexagonal ports bypassed)",
     )
 )
@@ -1919,7 +1923,7 @@ _kind(
             "http client",
             "framework-free",
         ),
-        ("error",),
+        ERROR,
         "Detect (Layer boundary violations: infrastructure imported by the domain)",
     )
 )
@@ -1939,7 +1943,7 @@ _kind(
             "context boundary",
             "shared kernel",
         ),
-        ("error",),
+        ERROR,
         "Detect (Layer boundary violations: cross-bounded-context direct imports)",
     )
 )

@@ -45,21 +45,30 @@ from ..core import (
 from ._edit import (
     FINDING_TEXT_FIELDS,
     ExactReplace,
-    finding_ids,
-    make_target,
     require_fixtures_dir,
 )
+from ._site_table import (
+    STRAY_SITE,
+    UNREADABLE,
+    RowProblems,
+    TableSite,
+    is_block_line,
+    table_rows,
+)
 from ._sites import line_of
-from .surface import Defect, TableSite, _changed_line
+from ._targets import (
+    ERROR,
+    ERROR_OR_WARNING,
+    WARNING_OR_SUGGESTION,
+    Defect,
+    site_targets,
+)
 
 SETUP = "claude-setup-review"
 REWORD_OVERVIEW = "setup-reword-overview"
 REWORD_AGENT = "setup-reword-agent"
 CLEAN_KINDS = (REWORD_OVERVIEW, REWORD_AGENT)
 
-_ERROR = ("error",)
-_ERROR_OR_WARNING = ("error", "warning")
-_WARNING_OR_SUGGESTION = ("warning", "suggestion")
 _SUGGESTION_OR_WARNING = ("suggestion", "warning")
 
 _CLAUDE_MD = "Detect — CLAUDE.md"
@@ -79,84 +88,84 @@ DEFECTS = (
         "agent name that is not lowercase letters, digits and hyphens starting with a letter",
         "lowercase|uppercase|kebab|name pattern|invalid name|not a valid name",
         _REQUIRED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-name-missing",
         "agent frontmatter with no name field",
         "no name|missing name|name field|name is missing|without a name|requires a name",
         _REQUIRED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-description-missing",
         "agent frontmatter with no description field",
         "description",
         _REQUIRED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-description-empty",
         "agent frontmatter whose description is empty",
         "description|empty",
         _REQUIRED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-model-invalid",
         "agent model that is not an alias, inherit or a full model id",
         "model|alias|recognized|recognised|full model id",
         _CONSTRAINED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-effort-invalid",
         "agent effort outside low, medium, high, xhigh and max",
         "effort|low, medium|xhigh",
         _CONSTRAINED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-memory-invalid",
         "agent memory outside user, project and local",
         "memory|user, project",
         _CONSTRAINED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-background-invalid",
         "agent background that is not true or false",
         "background|true or false|boolean",
         _CONSTRAINED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-isolation-invalid",
         "agent isolation other than worktree",
         "isolation|worktree",
         _CONSTRAINED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-color-invalid",
         "agent color outside the allowed palette",
         "color|colour",
         _CONSTRAINED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-maxturns-invalid",
         "agent maxTurns that is not a positive integer",
         "maxturns|max turns|positive integer",
         _CONSTRAINED,
-        _ERROR,
+        ERROR,
     ),
     _defect(
         "setup-agent-unsupported-field",
         "plugin agent with a field that is ignored for plugin agents",
         "permissionmode|mcpservers|hooks|ignored for plugin|plugin agent",
         _UNSUPPORTED,
-        _WARNING_OR_SUGGESTION,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "setup-agent-unknown-field",
@@ -170,77 +179,77 @@ DEFECTS = (
         "CLAUDE.md names a file that does not exist",
         "does not exist|doesn't exist|not exist|no such|nonexistent|non-existent|broken path|missing file",
         _CLAUDE_MD,
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
     ),
     _defect(
         "setup-command-wrong",
         "CLAUDE.md documents a command the manifest does not define",
         "command|script|target|manifest|makefile|package.json",
         _CLAUDE_MD,
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
     ),
     _defect(
         "setup-skill-path-wrong",
         "skill step names a file that does not exist",
         "does not exist|doesn't exist|not exist|no such|nonexistent|non-existent|wrong path|missing file",
         _CLAUDE_MD,
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
     ),
     _defect(
         "setup-skill-command-wrong",
         "skill step runs a command the manifest does not define",
         "command|script|target|manifest|makefile|package.json",
         _CLAUDE_MD,
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
     ),
     _defect(
         "setup-section-overview-drop",
         "CLAUDE.md with no project overview",
         "overview|project description|what the project is",
         _CLAUDE_MD,
-        _WARNING_OR_SUGGESTION,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "setup-section-architecture-drop",
         "CLAUDE.md with no architecture documentation",
         "architecture",
         _CLAUDE_MD,
-        _WARNING_OR_SUGGESTION,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "setup-section-structure-drop",
         "CLAUDE.md with an undocumented directory structure",
         "directory structure|undocumented|project layout|folder layout",
         _CLAUDE_MD,
-        _WARNING_OR_SUGGESTION,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "setup-section-commands-drop",
         "CLAUDE.md with no commands section",
         "commands|how to build|how to run|build and test",
         _CLAUDE_MD,
-        _WARNING_OR_SUGGESTION,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "setup-section-conventions-drop",
         "CLAUDE.md with no coding conventions",
         "conventions|coding style|coding standards",
         _CLAUDE_MD,
-        _WARNING_OR_SUGGESTION,
+        WARNING_OR_SUGGESTION,
     ),
     _defect(
         "setup-rule-conflict",
         "two rules in CLAUDE.md that contradict each other",
         "conflict|contradict|inconsistent|opposite",
         _CLAUDE_MD,
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
     ),
     _defect(
         "setup-rule-vague",
         "rule too vague to act on",
         "vague|actionable|unclear|not specific|subjective",
         _CLAUDE_MD,
-        _WARNING_OR_SUGGESTION,
+        WARNING_OR_SUGGESTION,
     ),
 )
 DEFECT_BY_NAME = {defect.name: defect for defect in DEFECTS}
@@ -260,10 +269,12 @@ class SetupSeed:
     sites: dict[str, list[SiteAt]] = field(default_factory=dict)
 
 
-def parse_sites(table: str) -> list[SetupSeed]:
+def parse_setup_sites(table: str) -> list[SetupSeed]:
     """Read a site table: `##` seed lines, `@ kind path` sites, `-`/`+` lines, `!` blocks."""
     seeds: list[SetupSeed] = []
+    seed: SetupSeed | None = None
     entry: dict | None = None
+    problems = RowProblems("setup_family")
 
     def close() -> None:
         nonlocal entry
@@ -271,58 +282,56 @@ def parse_sites(table: str) -> list[SetupSeed]:
             return
         old = "".join(f"{line}\n" for line in entry["old"])
         new = "".join(f"{line}\n" for line in entry["new"])
-        seeds[-1].sites.setdefault(entry["kind"], []).append(
+        seed.sites.setdefault(entry["kind"], []).append(
             SiteAt(entry["path"], TableSite(old, new, entry["blocked"]))
         )
         entry = None
 
-    for line in table.strip("\n").split("\n"):
+    for number, line in table_rows(table):
         if line.startswith("## "):
             close()
-            seeds.append(SetupSeed(line[3:].strip()))
+            seed = SetupSeed(line[3:].strip())
+            seeds.append(seed)
         elif line.startswith("@ "):
             close()
-            kind, path = line[2:].split()
-            entry = {"kind": kind, "path": path, "old": [], "new": [], "blocked": None}
-        elif entry is not None and (
-            line.startswith(("- ", "+ ")) or line in {"-", "+"}
-        ):
+            if seed is None:
+                problems.add(number, line, STRAY_SITE)
+                seed = SetupSeed("")
+            fields = line[2:].split()
+            if len(fields) != 2:
+                problems.add(number, line, "an `@` line holds a kind and a path")
+                fields = ["", ""]
+            entry = {
+                "kind": fields[0],
+                "path": fields[1],
+                "old": [],
+                "new": [],
+                "blocked": None,
+            }
+        elif entry is not None and is_block_line(line):
             entry["old" if line[0] == "-" else "new"].append(line[2:])
         elif entry is not None and line.startswith("! "):
             entry["blocked"] = line[2:]
         elif line.strip():
-            raise ValueError(f"unreadable site-table line: {line!r}")
+            problems.add(number, line, UNREADABLE)
     close()
+    problems.raise_if_any()
     return seeds
 
 
 def defect_targets(
     defect: Defect, tree: dict[str, str], sites: list[SiteAt]
 ) -> tuple[Target, ...]:
-    """One target per site: the finding id names the file and the line of the site."""
-    lines = [_changed_line(tree.get(at.path, ""), at.site) for at in sites]
-    ids = finding_ids(defect.name, [at.path for at in sites], lines)
-    targets = []
-    for at, line, finding_id in zip(sites, lines, ids, strict=True):
-        found = tree.get(at.path, "").count(at.site.old)
-        reason = at.site.blocked or (
-            None
-            if found == 1
-            else f"{at.path} has {found} occurrences of the site text, not one"
-        )
-        targets.append(
-            make_target(
-                f"{defect.summary} at {at.path} line {line}",
-                (ExactReplace(at.path, at.site.old, at.site.new),),
-                blocked=reason,
-                finding_id=finding_id,
-                keywords=tuple(defect.keywords.split("|")),
-                severities=defect.severities,
-                text_fields=FINDING_TEXT_FIELDS,
-                provenance=defect.provenance,
-            )
-        )
-    return tuple(targets)
+    """One target per site: the finding id names the file and the line of the site.
+
+    A site whose file is not in the tree gets empty text, so the kernel blocks it
+    with a reason that names the path.
+    """
+    return site_targets(
+        defect,
+        [(at.path, tree.get(at.path, ""), at.site) for at in sites],
+        text_fields=FINDING_TEXT_FIELDS,
+    )
 
 
 def seed_profile(
@@ -357,7 +366,7 @@ def register_setup(table: str) -> None:
         register_mutation(MutationKind(defect.name, "site"))
     for kind in CLEAN_KINDS:
         register_mutation(MutationKind(kind, "derivative", indexed=False))
-    for spec in parse_sites(table):
+    for spec in parse_setup_sites(table):
         if (profile := seed_profile(spec)) is not None:
             register_seed(profile)
 

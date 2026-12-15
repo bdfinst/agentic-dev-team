@@ -121,12 +121,29 @@ MUTATIONS: dict[str, MutationKind] = {}
 SEEDS: dict[str, SeedProfile] = {}
 
 
+# Module that first registered each ("mutation" | "seed", key), for the collision error.
+_REGISTRANTS: dict[tuple[str, str], str] = {}
+
+
+def _register(registry: dict, noun: str, key: str, value: object) -> None:
+    """Add `value` to `registry`, refusing a key that is already taken."""
+    if key in registry:
+        first = _REGISTRANTS.get((noun, key), "an unknown module")
+        raise ValueError(
+            f"duplicate {noun} key {key!r}: already registered by {first}; "
+            f"register each {noun} once, or give this one a different key"
+        )
+    registry[key] = value
+    # Frame 0 is here, 1 is the register_* function, 2 is the module that called it.
+    _REGISTRANTS[(noun, key)] = sys._getframe(2).f_globals.get("__name__", "?")
+
+
 def register_mutation(kind: MutationKind) -> None:
-    MUTATIONS[kind.name] = kind
+    _register(MUTATIONS, "mutation", kind.name, kind)
 
 
 def register_seed(profile: SeedProfile) -> None:
-    SEEDS[profile.stem] = profile
+    _register(SEEDS, "seed", profile.stem, profile)
 
 
 def generate(

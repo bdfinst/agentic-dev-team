@@ -1,6 +1,6 @@
 {
   "fixture": "lv-react-video-player-react-missing-dep-2",
-  "description": "Generated from lv-react-video-player: useEffect reads a value its dependency array leaves out at VideoPlayer.tsx line 72; a correct review reports react-missing-dep-VideoPlayer-line-72.",
+  "description": "Generated from lv-react-video-player: an effect's trailing array is shorter than what its body reads at VideoPlayer.tsx line 72; a correct review reports react-missing-dep-VideoPlayer-line-72.",
   "applicableAgents": [
     "react-reactivity-review"
   ],
@@ -49,7 +49,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "react-missing-dep:2",
         "seed": "lv-react-video-player",
-        "note": "Label follows from the mutation: useEffect reads a value its dependency array leaves out at VideoPlayer.tsx line 72. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+        "note": "Label follows from the mutation: an effect's trailing array is shorter than what its body reads at VideoPlayer.tsx line 72. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
       }
     }
   }
