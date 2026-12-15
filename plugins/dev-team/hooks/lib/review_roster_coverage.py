@@ -58,6 +58,4 @@ def missing_lenses(
     roster order. `engine` defaults to `review_engine.current_engine()`."""
     engine = current_engine() if engine is None else engine
     dispatched = set(dispatched_agents)
-    return [
-        lens for lens in roster if not covering_agents(lens, engine) & dispatched
-    ]
+    return [lens for lens in roster if not covering_agents(lens, engine) & dispatched]
