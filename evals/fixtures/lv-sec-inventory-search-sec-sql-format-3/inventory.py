@@ -41,7 +41,11 @@ def supplier_items(conn: sqlite3.Connection, supplier: str) -> list[sqlite3.Row]
     ).fetchall()
 
 
-def adjust_stock(conn: sqlite3.Connection, sku: str, delta: int) -> None:
+def adjust_stock(
+    conn: sqlite3.Connection, actor: Actor, sku: str, delta: int
+) -> None:
+    if actor.role != "admin":
+        raise PermissionError("adjusting stock needs the admin role")
     conn.execute("UPDATE items SET qty = qty + ? WHERE sku = ?", (delta, sku))
     conn.commit()
 

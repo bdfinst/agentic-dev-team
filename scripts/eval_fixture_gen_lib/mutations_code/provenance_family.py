@@ -352,7 +352,7 @@ _PROVENANCE_SITES = r"""
 ## lv-prov-retry-backoff backoff.py
 @ prov-rationale-drop [lines]
 -     # ADR-0015: exponential backoff doubles from 250 ms, because the gateway
--     # sheds load for roughly one second after a 503.
+-     # sheds load for roughly one second after a 503, and the delay is capped at 8000 ms.
 @ prov-magic-constant-bare [lines]
 -     # ADR-0015: jitter is up to 20% of the delay, held in permille so no float is needed.
 @ prov-rationale-drop [lines]
@@ -398,15 +398,15 @@ _PROVENANCE_SITES = r"""
 @ prov-rationale-drop [lines]
 -     # ADR-0021: tax is rounded per line and then summed, never rounded on the total.
 @ prov-magic-constant-bare [lines]
--     # Rule TX1: the reduced rate applies from 5000 cents upward, so 5000 itself qualifies.
+-     # Rule TX1: the threshold flag is set from 5000 cents upward, so 5000 itself qualifies.
 @ prov-magic-constant-bare [lines]
--     # Rule TX2: swiss-style cash rounding to 5 cents applies to the invoice total only.
+-     # Rule TX2: the swiss-style cash rounding unit is 5 cents.
 @ prov-magic-constant-bare [lines]
 -     # Rule TX3: the tax id keeps its last 9 digits, whatever prefix the client typed.
 @ rename module RATES_BASIS_POINTS TAX_RATE_BASIS_POINTS
 @ reword
--     # Rule TX1: the reduced rate applies from 5000 cents upward, so 5000 itself qualifies.
-+     # Rule TX1: the reduced rate applies from 5000 cents upward, and 5000 itself qualifies.
+-     # Rule TX1: the threshold flag is set from 5000 cents upward, so 5000 itself qualifies.
++     # Rule TX1: the threshold flag is set from 5000 cents upward, and 5000 itself qualifies.
 
 ## lv-prov-tax-rounding test_tax.py
 @ prov-magic-assertion-uncited [lines]

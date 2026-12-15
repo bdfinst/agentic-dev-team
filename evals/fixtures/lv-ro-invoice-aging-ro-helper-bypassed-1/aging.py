@@ -43,7 +43,7 @@ def bucket_label(late_days: int) -> str:
     for limit in BUCKET_LIMITS:
         if late_days <= limit:
             return f"1-{limit}" if limit == BUCKET_LIMITS[0] else f"up to {limit}"
-    return "over 90"
+    return f"over {BUCKET_LIMITS[-1]}"
 
 
 def open_balance_cents(invoices: list[Invoice]) -> int:

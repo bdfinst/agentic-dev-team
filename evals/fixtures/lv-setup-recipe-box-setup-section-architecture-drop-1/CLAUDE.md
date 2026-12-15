@@ -1,14 +1,14 @@
 # Recipe Box
 
-A React single-page app where cooks save, scale and share recipes.
+A React single-page app where cooks scale recipes.
 
 ## Directory Structure
 
-- `src/main.tsx` — app entry and router setup
+- `src/main.tsx` — app entry that renders the recipe card
 - `src/components/RecipeCard.tsx` — card that shows one recipe
 - `src/hooks/useRecipes.ts` — loads and caches saved recipes
 - `src/lib/scale.ts` — scales ingredient amounts by servings
-- `scripts/seed-recipes.sh` — loads sample recipes into local storage
+- `scripts/seed-recipes.sh` — writes sample recipes to a JSON file
 - `tests/` — Vitest suites
 
 ## Commands

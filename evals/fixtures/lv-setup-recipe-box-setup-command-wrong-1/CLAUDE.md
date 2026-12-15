@@ -1,22 +1,22 @@
 # Recipe Box
 
-A React single-page app where cooks save, scale and share recipes.
+A React single-page app where cooks scale recipes.
 
 ## Architecture
 
-- **Runtime**: Node.js 20, React 18, Vite 5, TypeScript; entry point `src/main.tsx`
-- **Components**: one folder per feature in `src/components/`
+- **Runtime**: Node.js 20, React 18, Vite 8, TypeScript; entry point `src/main.tsx`
+- **Components**: components in `src/components/`
 - **State**: data hooks in `src/hooks/`
 - **Helpers**: pure functions in `src/lib/`
 - **Tests**: Vitest suites in `tests/`
 
 ## Directory Structure
 
-- `src/main.tsx` — app entry and router setup
+- `src/main.tsx` — app entry that renders the recipe card
 - `src/components/RecipeCard.tsx` — card that shows one recipe
 - `src/hooks/useRecipes.ts` — loads and caches saved recipes
 - `src/lib/scale.ts` — scales ingredient amounts by servings
-- `scripts/seed-recipes.sh` — loads sample recipes into local storage
+- `scripts/seed-recipes.sh` — writes sample recipes to a JSON file
 - `tests/` — Vitest suites
 
 ## Commands

@@ -1,6 +1,6 @@
 {
   "fixture": "lv-sec-file-share-sec-error-detail-leak-1",
-  "description": "Generated from lv-sec-file-share: stack trace returned to the caller at shares.py line 138; a correct review reports sec-error-detail-leak-shares-line-138.",
+  "description": "Generated from lv-sec-file-share: stack trace returned to the caller at shares.py line 140; a correct review reports sec-error-detail-leak-shares-line-140.",
   "applicableAgents": [
     "security-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "sec-error-detail-leak-shares-line-138",
+          "id": "sec-error-detail-leak-shares-line-140",
           "anyOf": [
             "traceback",
             "stack trace",
@@ -43,7 +43,7 @@
             "places": [
               {
                 "file": "shares.py",
-                "line": 138
+                "line": 140
               }
             ],
             "within": 5
@@ -56,7 +56,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "sec-error-detail-leak:1",
         "seed": "lv-sec-file-share",
-        "note": "Label follows from the mutation: stack trace returned to the caller at shares.py line 138. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A05: Security Misconfiguration."
+        "note": "Label follows from the mutation: stack trace returned to the caller at shares.py line 140. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A05: Security Misconfiguration."
       }
     }
   }

@@ -1,6 +1,6 @@
 {
   "fixture": "lv-sec-session-auth-sec-timing-compare-2",
-  "description": "Generated from lv-sec-session-auth: secret compared with == instead of a constant-time comparison at auth.py line 80; a correct review reports sec-timing-compare-auth-line-80.",
+  "description": "Generated from lv-sec-session-auth: secret compared with == instead of a constant-time comparison at auth.py line 82; a correct review reports sec-timing-compare-auth-line-82.",
   "applicableAgents": [
     "security-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "sec-timing-compare-auth-line-80",
+          "id": "sec-timing-compare-auth-line-82",
           "anyOf": [
             "timing",
             "constant-time",
@@ -40,7 +40,7 @@
             "places": [
               {
                 "file": "auth.py",
-                "line": 80
+                "line": 82
               }
             ],
             "within": 5
@@ -53,7 +53,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "sec-timing-compare:2",
         "seed": "lv-sec-session-auth",
-        "note": "Label follows from the mutation: secret compared with == instead of a constant-time comparison at auth.py line 80. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A07: Authentication Failures."
+        "note": "Label follows from the mutation: secret compared with == instead of a constant-time comparison at auth.py line 82. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A07: Authentication Failures."
       }
     }
   }

@@ -1,12 +1,12 @@
 # Fleet Telemetry
 
-A Go service that ingests vehicle telemetry over gRPC, stores it in TimescaleDB and raises geofence alerts.
+A Go service that ingests vehicle telemetry over gRPC and buffers it in memory.
 
 ## Architecture
 
 - **Runtime**: Go 1.22, gRPC; entry point `cmd/ingest/main.go`
 - **Geofences**: containment checks in `internal/geofence/`
-- **Storage**: batched writes to TimescaleDB in `internal/store/`
+- **Storage**: batched in-memory writes in `internal/store/`
 - **Contracts**: Protobuf definitions in `proto/`
 - **Tests**: Go test files next to the code they cover
 
@@ -14,8 +14,8 @@ A Go service that ingests vehicle telemetry over gRPC, stores it in TimescaleDB 
 
 - `cmd/ingest/main.go` — gRPC server startup
 - `internal/geofence/check.go` — point-in-polygon containment check
-- `internal/store/writer.go` — batched TimescaleDB writer
-- `proto/telemetry.proto` — telemetry message and service definitions
+- `internal/store/writer.go` — in-memory batch buffer for readings
+- `proto/telemetry.proto` — telemetry `Reading` message definition
 - `scripts/gen-proto.sh` — regenerates the Go stubs from `proto/`
 
 ## Commands

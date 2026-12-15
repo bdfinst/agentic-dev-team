@@ -6,6 +6,6 @@ user-invocable: true
 
 # Add Geofence
 
-1. Add the polygon points to a new table entry in `internal/geofence/fence_test.go`.
+1. Add a new test for the polygon in `internal/geofence/fence_test.go`.
 2. Run `make test` and confirm the new case passes.
 3. Run `make lint` and fix every finding.

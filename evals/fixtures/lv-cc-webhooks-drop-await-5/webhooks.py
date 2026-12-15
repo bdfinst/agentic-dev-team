@@ -86,12 +86,12 @@ class Intake:
         """
         results = []
         for delivery_id in delivery_ids:
-            payload = await self._store.payload(delivery_id)
             async with self._lock:
                 if self._closed:
                     raise RuntimeError("intake is shut down")
                 if delivery_id in self._in_flight:
                     continue
+                payload = await self._store.payload(delivery_id)
                 self._processed.add(delivery_id)
                 task = asyncio.ensure_future(self._process(delivery_id, payload))
                 self._in_flight[delivery_id] = task

@@ -1,6 +1,6 @@
 # Booking Portal
 
-A Next.js app where guests search rooms, hold a booking and pay a deposit.
+A Next.js app where guests browse rooms, hold a booking and pay a deposit.
 
 ## Architecture
 
@@ -12,8 +12,8 @@ A Next.js app where guests search rooms, hold a booking and pay a deposit.
 
 ## Directory Structure
 
-- `app/layout.tsx` — root layout and fonts
-- `app/rooms/page.tsx` — room search page
+- `app/layout.tsx` — root layout
+- `app/rooms/page.tsx` — room list page
 - `app/api/holds/route.ts` — creates a temporary booking hold
 - `lib/payments.ts` — deposit charge through the payment provider
 - `lib/config.ts` — the only reader of environment variables

@@ -1,6 +1,6 @@
 # Invoice Service
 
-A FastAPI service that creates invoices, applies regional tax rules and exports PDF statements for the billing team.
+A FastAPI service that creates invoices and exports statements for the billing team.
 
 ## Architecture
 
@@ -13,10 +13,10 @@ A FastAPI service that creates invoices, applies regional tax rules and exports 
 ## Directory Structure
 
 - `app/app.py` — app factory and router mounting
-- `app/routes/invoices.py` — invoice create and read routes
+- `app/routes/invoices.py` — invoice create route
 - `app/tax/eu.py` — EU VAT calculation
 - `migrations/` — Alembic migration scripts
-- `scripts/export_statements.sh` — nightly PDF statement export
+- `scripts/export_statements.sh` — writes the statement export into a scratch or output folder
 - `tests/` — pytest suites
 
 ## Commands
@@ -31,7 +31,6 @@ A FastAPI service that creates invoices, applies regional tax rules and exports 
 
 - Use `Decimal` for every money amount; never `float`.
 - Validate request bodies with Pydantic models next to the route.
-- Raise `InvoiceError` subclasses; routes translate them to HTTP codes.
 
 ## Rules
 

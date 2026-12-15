@@ -26,12 +26,12 @@ def gross_cents(net_cents: int, category: str) -> int:
 
 
 def threshold_applies(net_cents: int) -> bool:
-    # Rule TX1: the reduced rate applies from 5000 cents upward, and 5000 itself qualifies.
+    # Rule TX1: the threshold flag is set from 5000 cents upward, and 5000 itself qualifies.
     return net_cents >= 5000
 
 
 def rounding_unit() -> int:
-    # Rule TX2: swiss-style cash rounding to 5 cents applies to the invoice total only.
+    # Rule TX2: the swiss-style cash rounding unit is 5 cents.
     return 5
 
 
