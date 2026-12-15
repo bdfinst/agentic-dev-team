@@ -47,6 +47,24 @@
         }
       ]
     },
+    "plugins/vet": {
+      "release-type": "simple",
+      "package-name": "vet",
+      "component": "vet",
+      "extra-files": [
+        ".claude-plugin/plugin.json",
+        {
+          "type": "json",
+          "path": "/.claude-plugin/marketplace.json",
+          "jsonpath": "$.plugins[?(@.name=='vet')].version"
+        },
+        {
+          "type": "json",
+          "path": "/.claude-plugin/marketplace.json",
+          "jsonpath": "$.plugins[?(@.name=='vet')].source.ref"
+        }
+      ]
+    },
     "plugins/marketplace-dev": {
       "release-type": "simple",
       "package-name": "marketplace-dev",
