@@ -5477,6 +5477,16 @@
       "anchor": "integration"
     }
   },
+  "plugins/dev-team/skills/pr-review-gate/SKILL.md": {
+    "Write the gate": {
+      "summary": "Run the writer with the arguments you were given:",
+      "anchor": "write-the-gate"
+    },
+    "What the writer checks": {
+      "summary": "The writer checks the dispatch ledger against the lens roster it recomputes from the branch diff.",
+      "anchor": "what-the-writer-checks"
+    }
+  },
   "plugins/dev-team/skills/pr/SKILL.md": {
     "Orchestrator constraints": {
       "summary": "1.",

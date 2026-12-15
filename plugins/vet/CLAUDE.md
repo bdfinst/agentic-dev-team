@@ -1,10 +1,10 @@
 # vet — validate code changes with knowledge loaded per change
 
-Experimental. vet validates a change with a few broad reviewers instead of one agent per lens. Each reviewer carries a small core and only the knowledge cards that match the changed files. It exists to compare that architecture against dev-team's review roster ([#2664](https://github.com/bdfinst/agentic-dev-team/issues/2664)). No runtime dependency on dev-team.
+Experimental. vet validates a change with a few broad reviewers instead of one agent per lens. Each reviewer carries a small core and only the knowledge cards that match the changed files. It exists to compare that architecture against dev-team's review roster ([#2664](https://github.com/bdfinst/agentic-dev-team/issues/2664)). vet reviews without dev-team. Only the PR gate and `--paired` use dev-team, when it is installed.
 
 ## Command
 
-`/vet [--base <ref>] [--json]` validates the current branch's change against `<ref>` (default `origin/main`).
+`/vet [--base <ref>] [--json] [--paired]` validates the current branch's change against `<ref>` (default `origin/main`). `--paired` also runs `/dev-team:code-review` on the same diff, for comparison.
 
 ## Components
 
@@ -14,6 +14,8 @@ Experimental. vet validates a change with a few broad reviewers instead of one a
 - `scripts/select_cards.py`: picks the cards whose `Scope:` matches the changed files, grouped by partition, with token counts.
 - `scripts/build_prompt.py`: builds one partition reviewer's prompt: the core, the selected cards, the section index of their references, the `REVIEW-CONTEXT.md` files that apply, and the change.
 - `scripts/merge_results.py`: merges the reviewers' JSON into one report.
+- `scripts/record_run.py`: appends one engine's run to `.claude/metrics/review-engine-runs.jsonl`.
+- `scripts/compare_engines.py`: pairs vet's and code-review's runs on each diff and compares their findings and cost.
 - `agents/changed-code-vetter.md`, `agents/system-vetter.md`: the partition reviewers.
 
 ## Partitions

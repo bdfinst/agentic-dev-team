@@ -1,10 +1,10 @@
 # vet
 
-Experimental. vet validates a change with a few broad reviewers instead of one agent per lens. Each reviewer carries a small core and only the knowledge cards that match the changed files. It exists to compare that architecture against dev-team's review roster ([#2664](https://github.com/bdfinst/agentic-dev-team/issues/2664)). No runtime dependency on dev-team.
+Experimental. vet validates a change with a few broad reviewers instead of one agent per lens. Each reviewer carries a small core and only the knowledge cards that match the changed files. It exists to compare that architecture against dev-team's review roster ([#2664](https://github.com/bdfinst/agentic-dev-team/issues/2664)). vet reviews without dev-team. Only the PR gate and `--paired` use dev-team, when it is installed.
 
 ## Command
 
-`/vet [--base <ref>] [--json]` validates the current branch's change against `<ref>` (default `origin/main`).
+`/vet [--base <ref>] [--json] [--paired]` validates the current branch's change against `<ref>` (default `origin/main`). `--paired` also runs `/dev-team:code-review` on the same diff, for comparison.
 
 ## Components
 
@@ -51,3 +51,23 @@ python3 scripts/vet_compare.py --runs evals/lens-validation/runs
 ```
 
 The vet arm runs the reviewer of the lens's partition on each of the lens's own cases, with the prompt vet builds for that case. `vet_compare.py` reports each lens's catches and false positives for the lens and for vet, the pooled catch rates, the mean cost per review of each architecture, and the #2664 AC 10 verdict. It exits 0 only when vet catches at least as much as the roster and costs less per review.
+
+## Using vet as the PR gate
+
+dev-team's PR gate blocks `gh pr create` until a review of the branch diff passes. Set `DEV_TEAM_REVIEW_ENGINE=vet` (for example in `.claude/settings.json` under `env`) to let `/vet` open it:
+
+- dev-team's gate then counts a dispatch of `vet:changed-code-vetter` or `vet:system-vetter` as covering each roster lens vet has a card for in that partition. A lens vet has no card for still needs its own dev-team dispatch.
+- `/vet` writes the gate file through dev-team's writer (the `dev-team:pr-review-gate` skill), which checks the dispatch ledger as it does for `/dev-team:code-review`.
+
+Without the setting, `/vet` never writes the gate, and `/dev-team:code-review` gates as before.
+
+## Comparing vet with code-review on real work
+
+Run `/vet --paired` on each branch: one engine gates and the other reviews the same diff as a shadow. Each run appends one row to `.claude/metrics/review-engine-runs.jsonl` (no paths, code, or message text). Then:
+
+```bash
+python3 plugins/vet/scripts/compare_engines.py --format markdown \
+  --cost .claude/metrics/cost-metering.jsonl
+```
+
+It pairs the two engines' latest runs on each diff and reports each engine's findings by severity, the findings both raised, and the findings only one raised. `--cost` adds each engine's reviewer cost per run from dev-team's cost meter.

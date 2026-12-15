@@ -231,6 +231,10 @@ def _registered_agents() -> frozenset | None:
     in depth against a stale ledger (written by an older plugin version, or
     copied from another checkout) supplying names no longer registered.
 
+    The companion `vet` plugin's reviewers
+    (`review_agent_registry.EXTERNAL_REVIEWER_NAMES`) are added only to a read
+    that found registered agents, never to a failed or empty one.
+
     Delegates to `review_agent_registry.read_registered_review_agent_names()`
     (#1904 item 1), which owns the read-failure-vs-empty distinction this
     function used to implement locally — see that function's own docstring
@@ -242,9 +246,12 @@ def _registered_agents() -> frozenset | None:
     checks for `None` explicitly rather than treating it as "no agents
     registered").
     """
-    return review_agent_registry.read_registered_review_agent_names(
+    registered = review_agent_registry.read_registered_review_agent_names(
         review_agent_registry.default_agents_dir()
     )
+    if not registered:
+        return registered
+    return registered | review_agent_registry.EXTERNAL_REVIEWER_NAMES
 
 
 def _read_ledger(cwd) -> tuple:

@@ -8,7 +8,9 @@ dispatch. This module recomputes the roster a branch diff requires (read with
 lenses the dispatch ledger recorded.
 
 Lens names and dispatch-ledger agent names are the same identifiers: a lens
-is the review agent of that name.
+is the review agent of that name. Under `DEV_TEAM_REVIEW_ENGINE=vet` a vet
+partition reviewer's dispatch also covers the lenses it has cards for
+(`review_engine`).
 
 Fails closed: every failure to compute the roster returns `None`, never an
 empty roster. Stdlib-only.
@@ -20,6 +22,7 @@ import sys
 from pathlib import Path
 
 from branch_diff import BranchDiff
+from review_engine import covering_agents, current_engine
 
 _CODE_REVIEW_SCRIPTS = (
     Path(__file__).resolve().parents[2] / "skills" / "code-review" / "scripts"
@@ -48,7 +51,13 @@ def roster_for(diff: BranchDiff, root: str | None) -> list[str] | None:
     return None if result is None else list(result["lenses"])
 
 
-def missing_lenses(roster: list[str], dispatched_agents) -> list[str]:
-    """Roster lenses with no dispatch in `dispatched_agents`, in roster
-    order."""
-    return [lens for lens in roster if lens not in dispatched_agents]
+def missing_lenses(
+    roster: list[str], dispatched_agents, engine: str | None = None
+) -> list[str]:
+    """Roster lenses with no covering dispatch in `dispatched_agents`, in
+    roster order. `engine` defaults to `review_engine.current_engine()`."""
+    engine = current_engine() if engine is None else engine
+    dispatched = set(dispatched_agents)
+    return [
+        lens for lens in roster if not covering_agents(lens, engine) & dispatched
+    ]
