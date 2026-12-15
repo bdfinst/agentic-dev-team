@@ -50,13 +50,22 @@ def _finding(issue: dict, lens: str) -> dict:
     }
 
 
+def _partition(label: str) -> str:
+    """The partition of a reviewer label: `changed-code-2` (a card group,
+    `/vet --group-budget`) is the changed-code partition's vetter."""
+    head, _, tail = label.rpartition("-")
+    return head if head and tail.isdigit() else label
+
+
 def vet_run(result: dict) -> tuple[str, list[str], list[dict]]:
     """Status, dispatched agents, and findings from `merge_results.py`
     output."""
     agents = sorted(
-        f"vet:{r['partition']}-vetter"
-        for r in result.get("reviewers", [])
-        if r.get("status") != "skip"
+        {
+            f"vet:{_partition(str(r.get('partition', '')))}-vetter"
+            for r in result.get("reviewers", [])
+            if r.get("status") != "skip"
+        }
     )
     findings = [_finding(i, "vet") for i in result.get("issues", [])]
     return str(result.get("status", "")), agents, findings

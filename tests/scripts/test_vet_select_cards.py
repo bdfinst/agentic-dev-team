@@ -158,3 +158,26 @@ def test_cli_exits_2_on_missing_cards_dir(tmp_path):
 def test_cli_exits_2_on_malformed_card(tmp_path):
     (tmp_path / "bad.md").write_text("no declarations here\n")
     assert _cli("--cards-dir", str(tmp_path), "--files", "a.py").returncode == 2
+
+
+def _sized(lens: str, tokens: int):
+    return sc.Card(lens, Path(f"{lens}.md"), "always", sc.CHANGED_CODE, tokens)
+
+
+def test_group_cards_packs_in_order_and_isolates_an_oversized_card():
+    cards = [_sized("a", 300), _sized("b", 600), _sized("c", 200), _sized("d", 1500)]
+    groups = sc.group_cards(cards, 1000)
+    assert [[c.lens for c in g] for g in groups] == [["a", "b"], ["c"], ["d"]]
+
+
+def test_cli_group_budget_reports_each_partitions_groups(cards_dir):
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPT), "--cards-dir", str(cards_dir),
+         "--files", "src/app.py", "--group-budget", "1"],
+        capture_output=True, text=True, check=True,
+    )  # fmt: skip
+    groups = json.loads(proc.stdout)["groups"]
+    assert groups == {
+        "changed-code": [["always-lens"], ["correctness-review"]],
+        "system": [["system-lens"]],
+    }

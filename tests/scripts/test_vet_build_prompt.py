@@ -57,6 +57,26 @@ def test_partition_prompt_holds_only_its_own_cards(project):
     assert "Glob" in prompt
 
 
+def test_group_prompt_holds_only_that_groups_cards(project):
+    first = bp.build(
+        sc.CHANGED_CODE, ["src/app.test.ts"], set(), project, group=(4000, 1)
+    )
+    cards = [s for s in _sections(first) if s.endswith(" card")]
+    assert cards == [
+        "# concurrency-review card",
+        "# correctness-review card",
+        "# js-fp-review card",
+    ]
+    assert "# Change" in _sections(first)
+
+
+def test_group_past_the_last_yields_empty_prompt(project):
+    assert (
+        bp.build(sc.CHANGED_CODE, ["src/app.py"], set(), project, group=(100_000, 2))
+        == ""
+    )
+
+
 def test_no_matching_card_yields_empty_prompt(project, tmp_path):
     cards = tmp_path / "cards"
     cards.mkdir()

@@ -4,7 +4,7 @@ Experimental. vet validates a change with a few broad reviewers instead of one a
 
 ## Command
 
-`/vet [--base <ref>] [--json] [--paired]` validates the current branch's change against `<ref>` (default `origin/main`). `--paired` also runs `/dev-team:code-review` on the same diff, for comparison.
+`/vet [--base <ref>] [--json] [--paired] [--group-budget <tokens>]` validates the current branch's change against `<ref>` (default `origin/main`). `--paired` also runs `/dev-team:code-review` on the same diff, for comparison.
 
 ## Components
 

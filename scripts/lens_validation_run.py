@@ -157,6 +157,13 @@ def _build_parser() -> argparse.ArgumentParser:
         "lens's own cases, with the prompt vet builds for that case",
     )
     parser.add_argument(
+        "--vet-group-budget",
+        type=int,
+        metavar="TOKENS",
+        help="with --with-vet, also add the vet-split arm (#2715): the reviewer "
+        "carries only the group of at most TOKENS of cards that holds the lens's card",
+    )
+    parser.add_argument(
         "--estimate-only",
         action="store_true",
         help="price the run, write the estimate file and stop: nothing is dispatched",
@@ -189,7 +196,12 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None, *, deps: Deps | None = None) -> int:
     deps = deps or Deps()
-    args = _build_parser().parse_args(argv)
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    if args.vet_group_budget is not None and (
+        not args.with_vet or args.vet_group_budget < 1
+    ):
+        parser.error("--vet-group-budget needs --with-vet and at least 1 token")
     return session.run_cli(lambda guard: _run(args, deps, guard))
 
 
@@ -216,6 +228,7 @@ def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
             pricing_table=deps.pricing_table,
             resume=(previous.run_id, previous.path) if previous else None,
             with_vet=args.with_vet,
+            vet_group_budget=args.vet_group_budget,
         ) as lens_plan:
             for case in lens_plan.cases.unconvertible:
                 print(

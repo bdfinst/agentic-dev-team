@@ -28,6 +28,7 @@ Options:
 - `--base <ref>`: diff against `<ref>` instead of `origin/main`.
 - `--json`: print the merged result as JSON.
 - `--paired`: also run `/dev-team:code-review` on the same diff and record both runs for comparison. Needs dev-team.
+- `--group-budget <tokens>`: split each partition's cards into groups of at most that many tokens, with one reviewer per group. Fewer cards per reviewer can catch more, at the cost of more reviewers ([#2715](https://github.com/bdfinst/agentic-dev-team/issues/2715)).
 
 To give the reviewers domain knowledge they cannot find in the code, add a `REVIEW-CONTEXT.md` (see [Path-scoped review context](#path-scoped-review-context)).
 
@@ -76,6 +77,10 @@ python3 scripts/lens_validation_run.py --lens <lens> --with-vet --estimate-only
 python3 scripts/lens_validation_run.py --lens <lens> --with-vet   # after the estimate is approved
 python3 scripts/vet_compare.py --runs evals/lens-validation/runs
 ```
+
+Add `--vet-group-budget <tokens>` to the run to add the `vet-split` arm too: its reviewer carries only the card group that holds the lens's card, as `/vet --group-budget` would dispatch it. Pass the same `--vet-group-budget` to `vet_compare.py` to compare that arm with the roster.
+
+The `vr-runner-*` cases are one multi-file Node.js project with one defect each, taken from defects `/vet` missed on a real branch ([#2715](https://github.com/bdfinst/agentic-dev-team/issues/2715)). Run them with `--lens` set to each case's lens (`correctness-review`, `concurrency-review`, `security-review`, `test-review`, `naming-review`, `doc-review`).
 
 The vet arm runs the reviewer of the lens's partition on each of the lens's own cases, with the prompt vet builds for that case. `vet_compare.py` reports each lens's catches and false positives for the lens and for vet, the pooled catch rates, the mean cost per review of each architecture, and the #2664 AC 10 verdict. It exits 0 only when vet catches at least as much as the roster and costs less per review.
 

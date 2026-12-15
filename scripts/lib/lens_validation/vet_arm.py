@@ -14,6 +14,11 @@ cost is not in this arm's.
 
 The section index points at the snapshot's knowledge directory, which holds
 the same files that vet ships in `knowledge/reference/`.
+
+With a group budget the arm is `vet-split` (#2715): the partition's cards are
+split into reviewer groups as `/vet --group-budget` splits them, and each case
+runs the group that holds the lens's card. A case whose files do not select
+the lens's card is not run by this arm.
 """
 
 from __future__ import annotations
@@ -30,6 +35,8 @@ from model_effort.fixtures import ResolvedFixture
 from model_effort.paths import REPO_ROOT, relative_to_repo
 
 VET_LABEL = "vet"
+VET_SPLIT_LABEL = "vet-split"
+VET_LABELS = frozenset({VET_LABEL, VET_SPLIT_LABEL})
 VET_ROOT = REPO_ROOT / "plugins" / "vet"
 VET_AGENTS_DIR = VET_ROOT / "agents"
 VET_SCRIPTS_DIR = VET_ROOT / "scripts"
@@ -60,8 +67,24 @@ def _case_files(fixture: ResolvedFixture) -> tuple[Path, list[str]]:
     return fixture.path.parent, [fixture.path.name]
 
 
-def build_vet_arm(lens: str, fixtures: Sequence[ResolvedFixture]) -> Arm:
-    """The vet arm for `lens`'s cases, each with its own prompt.
+def _lens_group(
+    select_cards, cards, lens, partition, files, root, budget
+) -> int | None:
+    """The 1-based group holding `lens`'s card for this change, or None when
+    the change does not select the card."""
+    selection = select_cards.select(cards, files, None, root, partition)
+    groups = select_cards.selected_groups(cards, selection, budget).get(partition, [])
+    for number, group in enumerate(groups, start=1):
+        if any(card.lens == lens for card in group):
+            return number
+    return None
+
+
+def build_vet_arm(
+    lens: str, fixtures: Sequence[ResolvedFixture], group_budget: int | None = None
+) -> Arm:
+    """The vet arm for `lens`'s cases, each with its own prompt; the
+    `vet-split` arm when `group_budget` is given.
 
     The arm's base prompt is the longest case prompt, so a size-based estimate
     prices every trial at least at its real prompt size.
@@ -72,9 +95,8 @@ def build_vet_arm(lens: str, fixtures: Sequence[ResolvedFixture]) -> Arm:
     """
     build_prompt, select_cards = _vet_modules()
     try:
-        cards = {
-            c.lens: c for c in select_cards.load_cards(select_cards.DEFAULT_CARDS_DIR)
-        }
+        card_list = select_cards.load_cards(select_cards.DEFAULT_CARDS_DIR)
+        cards = {c.lens: c for c in card_list}
     except select_cards.CardError as error:
         raise UsageError(f"cannot read vet's cards: {error}") from error
     if lens not in cards:
@@ -90,9 +112,22 @@ def build_vet_arm(lens: str, fixtures: Sequence[ResolvedFixture]) -> Arm:
     case_prompts = []
     for fixture in fixtures:
         root, files = _case_files(fixture)
+        group = None
+        if group_budget is not None:
+            number = _lens_group(
+                select_cards, card_list, lens, partition, files, root, group_budget
+            )
+            if number is None:
+                continue
+            group = (group_budget, number)
         try:
             knowledge = build_prompt.knowledge_prompt(
-                partition, files, None, root, reference_dir=SNAPSHOT_KNOWLEDGE
+                partition,
+                files,
+                None,
+                root,
+                reference_dir=SNAPSHOT_KNOWLEDGE,
+                group=group,
             )
         except select_cards.CardError as error:
             raise UsageError(f"vet prompt for case {fixture.stem}: {error}") from error
@@ -104,4 +139,5 @@ def build_vet_arm(lens: str, fixtures: Sequence[ResolvedFixture]) -> Arm:
     if not case_prompts:
         raise UsageError(f"no vet card applies to any case of lens {lens!r}")
     base = max((p for _stem, p in case_prompts), key=lambda p: len(p.text))
-    return Arm(VET_LABEL, spec.model, spec.effort, base, tuple(case_prompts))
+    label = VET_LABEL if group_budget is None else VET_SPLIT_LABEL
+    return Arm(label, spec.model, spec.effort, base, tuple(case_prompts))

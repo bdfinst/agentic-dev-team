@@ -16,6 +16,8 @@ from model_effort.errors import UsageError
 from model_effort.fixtures import FixtureKind, ResolvedFixture
 from model_effort.outcome import TrialKind
 
+from _repo_root import REPO_ROOT
+
 OWN_CASES = (*FINDING_CASES, CLEAN_CASE)
 BASE = SystemPrompt("base prompt", "base.md")
 OWN = SystemPrompt("case prompt", "case.md")
@@ -111,6 +113,65 @@ def test_with_vet_runs_vet_on_the_lens_own_cases_with_each_case_prompt(lens_worl
     assert sorted(trials_by_case(blocks["vet"])) == sorted(OWN_CASES)
 
 
+RUNNER_CASE = "vr-runner-unit-mismatch"
+SPLIT_BUDGET = 4000
+
+
+def _runner_fixture() -> ResolvedFixture:
+    path = REPO_ROOT / "evals" / "fixtures" / RUNNER_CASE
+    return ResolvedFixture(RUNNER_CASE, path, FixtureKind.DIRECTORY, False)
+
+
+def test_vet_split_arm_carries_only_the_card_group_that_holds_the_lens_card():
+    whole = vet_arm.build_vet_arm("correctness-review", [_runner_fixture()])
+    split = vet_arm.build_vet_arm(
+        "correctness-review", [_runner_fixture()], SPLIT_BUDGET
+    )
+    (_stem, whole_prompt), (_stem2, split_prompt) = (
+        whole.case_prompts[0],
+        split.case_prompts[0],
+    )
+    assert (whole.label, split.label) == ("vet", "vet-split")
+    assert "# correctness-review card" in split_prompt.text
+    assert "# test-review card" in whole_prompt.text
+    assert "# test-review card" not in split_prompt.text
+
+
+def test_vet_split_arm_leaves_out_a_case_that_does_not_select_the_lens_card(
+    tmp_path,
+):
+    python_case = _fixture(tmp_path, "cart.py")
+    whole = vet_arm.build_vet_arm("js-fp-review", [python_case])
+    assert [stem for stem, _ in whole.case_prompts] == ["cart"]
+    with pytest.raises(UsageError, match="no vet card applies"):
+        vet_arm.build_vet_arm("js-fp-review", [python_case], SPLIT_BUDGET)
+
+
+def test_vet_group_budget_adds_the_split_arm_beside_the_vet_arm(lens_world):
+    def canned_trial(fixture_path, config, _timeout):
+        return reply_by_case(config.arm.label, fixture_path.stem, 1)
+
+    deps = dataclasses.replace(lens_world.deps, run_trial=canned_trial)
+    exit_code = run_lens(
+        lens_world, deps, "--lens", LENS, "--with-vet", "--vet-group-budget", "4000"
+    )
+
+    assert exit_code == 0
+    blocks = arm_blocks(lens_world.written())
+    assert {"vet", "vet-split"} <= set(blocks)
+    assert sorted(trials_by_case(blocks["vet-split"])) == sorted(
+        trials_by_case(blocks["vet"])
+    )
+
+
+def test_vet_group_budget_needs_with_vet(lens_world):
+    with pytest.raises(SystemExit) as raised:
+        run_lens(
+            lens_world, lens_world.deps, "--lens", LENS, "--vet-group-budget", "4000"
+        )
+    assert raised.value.code == 2
+
+
 def _trial(arm: str, case: str, index: int, kind: TrialKind, cost: float = 0.1):
     return TrialRecord(arm, case, index, kind, None, None, cost, True, 1.0)
 
@@ -195,3 +256,33 @@ def test_an_unpriced_roster_lens_leaves_the_review_out():
     assert result.unpriced == ("doc-review",)
     assert result.priced_reviews == 0
     assert not result.adopt_vet
+
+
+def test_compare_prices_a_split_review_as_one_reviewer_per_card_group():
+    trials = [
+        *_three("naming-review", "f1", M, cost=0.05),
+        *_three("vet-split", "f1", M, cost=0.04),
+    ]
+    result = vet_compare.compare(
+        [_run("naming-review", trials, {"f1"}, set())],
+        lambda f: ["naming-review"],
+        lambda f: ["changed-code", "changed-code", "changed-code"],
+        {"naming-review": "changed-code"},
+        files_of=lambda c: ["a.py"],
+        vet_label="vet-split",
+    )
+    assert result.vet_cost_per_review == pytest.approx(0.12)
+    assert result.lenses[0].vet_catches == 1
+
+
+def test_selectors_name_a_partition_once_per_card_group():
+    files = sorted(
+        p.relative_to(_runner_fixture().path).as_posix()
+        for p in _runner_fixture().path.rglob("*")
+        if p.is_file()
+    )
+    _roster, whole, _parts = vet_compare.selectors()
+    _roster, split, _parts = vet_compare.selectors(SPLIT_BUDGET)
+    assert whole(files) == ["changed-code", "system"]
+    assert split(files).count("changed-code") > 1
+    assert split(files).count("system") == 1

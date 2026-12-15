@@ -2,7 +2,8 @@
 """Compare vet with the lens roster from `--with-vet` lens-validation runs (#2664).
 
 --runs is a directory of artifacts or a manifest file listing one artifact path
-per line, as for lens_roster_decide.py. Every run must have a vet arm.
+per line, as for lens_roster_decide.py. Every run must have a vet arm, or with
+--vet-group-budget a vet-split arm (#2715), which is then compared instead.
 --trial-costs prices a roster lens these runs did not run.
 
 The report goes to stdout as markdown, or JSON with --format json: per lens,
@@ -33,7 +34,7 @@ if str(_PACKAGE_PARENT) not in sys.path:
 
 from lens_validation import trial_costs, vet_compare
 from lens_validation.lens_run import artifact_paths, load_lens_run
-from lens_validation.vet_arm import VET_LABEL
+from lens_validation.vet_arm import VET_LABEL, VET_SPLIT_LABEL
 from model_effort.errors import UsageError
 
 
@@ -86,22 +87,32 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--trial-costs", type=Path, default=trial_costs.TRIAL_COSTS_PATH
     )
     parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
+    parser.add_argument(
+        "--vet-group-budget",
+        type=int,
+        metavar="TOKENS",
+        help="compare the vet-split arm (#2715) run with this budget, not the vet arm",
+    )
     args = parser.parse_args(argv)
+    label = VET_LABEL if args.vet_group_budget is None else VET_SPLIT_LABEL
     try:
         runs = [load_lens_run(path) for path in artifact_paths(args.runs)]
         missing = sorted(
-            r.run_id for r in runs if all(t.arm != VET_LABEL for t in r.trials)
+            r.run_id for r in runs if all(t.arm != label for t in r.trials)
         )
         if missing:
-            raise UsageError(f"runs without a vet arm: {', '.join(missing)}")
+            raise UsageError(f"runs without a {label} arm: {', '.join(missing)}")
         costs = trial_costs.read_trial_costs(args.trial_costs)
-        roster_lenses, vet_partitions, partition_of = vet_compare.selectors()
+        roster_lenses, vet_partitions, partition_of = vet_compare.selectors(
+            args.vet_group_budget
+        )
         result = vet_compare.compare(
             runs,
             roster_lenses,
             vet_partitions,
             partition_of,
             fallback_cost={k: v.per_trial_usd for k, v in costs.arms.items()},
+            vet_label=label,
         )
     except UsageError as error:
         print(f"vet_compare: {error}", file=sys.stderr)

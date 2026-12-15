@@ -4,7 +4,8 @@
 The prompt holds, in order:
 
 1. The core (``knowledge/core.md``): method, rules, self-challenge, output.
-2. The cards ``select_cards.py`` selects for this partition and change.
+2. The cards ``select_cards.py`` selects for this partition and change; with
+   ``--group-budget N --group K``, only the K-th group of at most N tokens.
 3. A section index for the references those cards cite: one line per
    section, with its summary and the path and anchor to read it by. The
    reviewer reads a section only when a finding needs it.
@@ -15,7 +16,7 @@ The prompt holds, in order:
    one is given.
 
 Prints the prompt on stdout and exits 0. Prints nothing and exits 0 when no
-card applies to this partition, so the caller dispatches no reviewer. Exits 2
+card applies to this partition (or group), so the caller dispatches no reviewer. Exits 2
 when a card, the core, or the reference index cannot be read, or git fails.
 
 Stdlib only.
@@ -105,12 +106,15 @@ def knowledge_prompt(
     root: Path,
     cards_dir: Path = sc.DEFAULT_CARDS_DIR,
     reference_dir: str = REFERENCE_DIR_TEXT,
+    group: tuple[int, int] | None = None,
 ) -> str:
     """The core, the cards selected for ``partition``, and their section index.
 
     Empty when no card applies. ``reference_dir`` is where the prompt tells the
     reviewer the indexed sections live; the lens-validation harness points it at
-    its own copy of the knowledge files.
+    its own copy of the knowledge files. ``group`` is ``(budget, number)``: only
+    the cards of that 1-based ``select_cards.group_cards`` group, empty when the
+    partition has fewer groups.
     """
     cards = sc.load_cards(cards_dir)
     selection = sc.select(cards, changed, added, root, partition)
@@ -118,6 +122,12 @@ def knowledge_prompt(
         return ""
     by_lens = {c.lens: c for c in cards}
     chosen = [by_lens[c["lens"]] for c in selection["cards"]]
+    if group is not None:
+        budget, number = group
+        groups = sc.group_cards(chosen, budget)
+        if not 1 <= number <= len(groups):
+            return ""
+        chosen = groups[number - 1]
     try:
         core = CORE.read_text(encoding="utf-8")
         index = json.loads(REFERENCE_INDEX.read_text(encoding="utf-8"))
@@ -152,8 +162,11 @@ def build(
     root: Path,
     base: str | None = None,
     cards_dir: Path = sc.DEFAULT_CARDS_DIR,
+    group: tuple[int, int] | None = None,
 ) -> str:
-    knowledge = knowledge_prompt(partition, changed, added, root, cards_dir)
+    knowledge = knowledge_prompt(
+        partition, changed, added, root, cards_dir, group=group
+    )
     if not knowledge:
         return ""
     parts = [knowledge]
@@ -209,11 +222,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="project root")
     parser.add_argument("--base", help="git ref to diff against, e.g. origin/main")
     parser.add_argument("--cards-dir", type=Path, default=sc.DEFAULT_CARDS_DIR)
+    parser.add_argument(
+        "--group-budget", type=int, help="split the partition's cards into groups"
+    )
+    parser.add_argument(
+        "--group", type=int, default=1, help="1-based group, with --group-budget"
+    )
     args = parser.parse_args(argv)
+    if args.group_budget is not None and (args.group_budget < 1 or args.group < 1):
+        parser.error("--group-budget and --group must be at least 1")
+    group = None if args.group_budget is None else (args.group_budget, args.group)
     try:
         changed, added = sc.read_change(args)
         prompt = build(
-            args.partition, changed, added, args.root, args.base, args.cards_dir
+            args.partition,
+            changed,
+            added,
+            args.root,
+            args.base,
+            args.cards_dir,
+            group,
         )
     except (OSError, sc.CardError) as exc:
         print(f"build_prompt: {exc}", file=sys.stderr)
