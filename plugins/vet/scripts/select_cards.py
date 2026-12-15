@@ -309,6 +309,20 @@ def _read_list(path: str) -> list[str]:
     return [line.strip() for line in text.splitlines() if line.strip()]
 
 
+def read_change(args: argparse.Namespace) -> tuple[list[str], set[str] | None]:
+    """Changed paths and added paths (None when no added list was given) from
+    the shared ``--files``/``--files-from``/``--added``/``--added-from`` flags."""
+    changed = list(args.files) + (
+        _read_list(args.files_from) if args.files_from else []
+    )
+    added = None
+    if args.added is not None or args.added_from:
+        added = set(args.added or []) | set(
+            _read_list(args.added_from) if args.added_from else []
+        )
+    return changed, added
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Select vet knowledge cards.")
     parser.add_argument("--files", nargs="*", default=[], help="changed paths")
@@ -324,14 +338,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, help="repository root for content probes")
     args = parser.parse_args(argv)
     try:
-        changed = list(args.files) + (
-            _read_list(args.files_from) if args.files_from else []
-        )
-        added = None
-        if args.added is not None or args.added_from:
-            added = set(args.added or []) | set(
-                _read_list(args.added_from) if args.added_from else []
-            )
+        changed, added = read_change(args)
         cards = load_cards(args.cards_dir)
     except (OSError, CardError) as exc:
         print(f"select_cards: {exc}", file=sys.stderr)

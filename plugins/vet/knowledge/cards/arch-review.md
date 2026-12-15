@@ -5,6 +5,7 @@
 Lens: arch-review
 Scope: always
 Context needs: project-structure
+References: architecture-assessment
 
 Severity: error=violates documented architectural decision or introduces prohibited dependency; warning=diverges from established pattern without documented rationale; suggestion=opportunity to align more closely with architectural intent
 Confidence: high=clear violation of explicit rule (wrong import direction, prohibited dependency); medium=pattern inconsistency identified, correct fix requires architectural context; none=requires human judgment (architectural tradeoff decisions, ADR authoring)

@@ -5,6 +5,7 @@
 Lens: correctness-review
 Scope: always
 Context needs: full-file
+References: codegraph-vs-graphify
 
 ## Checklist
 

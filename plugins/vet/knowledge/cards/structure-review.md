@@ -5,6 +5,7 @@
 Lens: structure-review
 Scope: always
 Context needs: full-file
+References: design-smells, object-calisthenics, verification-mode
 
 Severity: error=breaks maintainability, warning=tech debt, suggestion=improvement
 Confidence: high=mechanical extraction (duplicate block → shared function) or threshold violation (nesting >3 levels); medium=SRP split direction clear but interface design may vary; none=requires human judgment (module boundary decisions, coupling tradeoffs, algorithm design)

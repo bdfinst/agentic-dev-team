@@ -11,6 +11,7 @@ Scope:
 - **/*.mjs
 - **/*.cjs
 Context needs: diff-only
+References: none
 
 Severity: error=external state mutation (module-level or global state, a captured outer variable, or an argument the caller owns, whatever the return type) or a side effect buried inside a value-returning computation, warning=local mutation (a value the function itself created, including when its own callback writes that value, except the Detect exceptions such as spread copies), suggestion=style (point-free/composition)
 Confidence: high=mechanical substitution (push→spread, let→const); medium=pattern clear but spread vs clone depends on usage, or extracting a console/DOM side effect; none=requires human judgment (intentional mutation for performance, or removing a non-deterministic read whose value is actually used downstream)

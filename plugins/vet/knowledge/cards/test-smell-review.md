@@ -5,6 +5,7 @@
 Lens: test-smell-review
 Scope: test-files
 Context needs: full-file
+References: cd-test-architecture, component-test-patterns, database-test-patterns, fixture-construction, internal-collaborator-doubling, microservice-testing, result-verification, test-automation-principles, test-doubles, test-file-indicators, test-layer-ownership, test-organization, test-pyramid, test-refactoring, test-review-division-of-labor, test-smells, testability-patterns, third-party-tool-tests, value-patterns
 
 Severity: error=smell that makes the suite untrustworthy or unmaintainable (flaky, buggy test, false confidence), warning=should fix (fragile, obscure, overspecified), suggestion=improvement
 Confidence: high=named smell with a mechanical fix (add assertion message, inline mystery guest, downgrade mock to stub); medium=smell is clear but the redesign has options (split strategy, layer choice); none=requires human judgment (whether a behavior is worth testing; the intended test level when the test shows none of the Mislabeled Test Level signals)

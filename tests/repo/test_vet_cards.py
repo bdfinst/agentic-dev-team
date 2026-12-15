@@ -4,6 +4,7 @@ dev-team's lens resolver (#2664 AC 2, 3, 4, 6)."""
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 import sys
 
@@ -139,3 +140,20 @@ def test_selection_order_is_stable():
 )
 def test_ported_constants_match_dev_team(name):
     assert getattr(sc, name) == getattr(select_lenses, name)
+
+
+bp = _load(
+    "vet_build_prompt", REPO_ROOT / "plugins" / "vet" / "scripts" / "build_prompt.py"
+)
+
+
+def test_core_is_within_core_budget():
+    assert sc.estimate_tokens(bp.CORE.read_text(encoding="utf-8")) <= bp.CORE_BUDGET
+
+
+@pytest.mark.parametrize("card", CARDS, ids=lambda c: c.lens)
+def test_card_references_ship_with_vet_and_are_indexed(card):
+    index = json.loads(bp.REFERENCE_INDEX.read_text(encoding="utf-8"))
+    for name in bp.card_references(card.path):
+        assert (bp.REFERENCE_DIR / f"{name}.md").is_file(), name
+        assert index.get(f"{name}.md"), name

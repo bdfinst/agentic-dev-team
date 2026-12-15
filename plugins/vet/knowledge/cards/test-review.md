@@ -5,6 +5,7 @@
 Lens: test-review
 Scope: always
 Context needs: full-file
+References: internal-collaborator-doubling, oracle-provenance, result-verification, test-automation-maturity, test-file-indicators, test-review-division-of-labor, testability-patterns, third-party-tool-tests
 
 Severity: error=compromises test effectiveness, warning=should fix, suggestion=improvement
 Confidence: high=mechanical fix (add missing await, stub clock, extract constant); medium=test redesign direction clear but assertion strategy may differ; none=requires human judgment (test scope, behavior specification)

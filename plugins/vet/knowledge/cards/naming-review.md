@@ -5,6 +5,7 @@
 Lens: naming-review
 Scope: always
 Context needs: diff-only
+References: design-smells, verification-mode
 
 Severity: error=misleading names, warning=unclear, suggestion=style
 Confidence: high=mechanical (add is/has prefix, extract magic value to constant); medium=better name suggested but domain context may differ; none=requires human judgment (domain terminology choices)

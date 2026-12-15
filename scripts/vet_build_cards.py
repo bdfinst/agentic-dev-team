@@ -24,16 +24,35 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEV_TEAM = REPO_ROOT / "plugins" / "dev-team"
-CARDS_DIR = REPO_ROOT / "plugins" / "vet" / "knowledge" / "cards"
+VET_KNOWLEDGE = REPO_ROOT / "plugins" / "vet" / "knowledge"
+CARDS_DIR = VET_KNOWLEDGE / "cards"
+REFERENCE_DIR = VET_KNOWLEDGE / "reference"
+GENERATED_DIRS = (CARDS_DIR, REFERENCE_DIR)
+GITHUB_BLOB = "https://github.com/bdfinst/agentic-dev-team/blob/main/"
 
 sys.path.insert(0, str(DEV_TEAM / "scripts"))
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+import citation_lint
 import select_lenses
+
+#: Knowledge that vet's own ``knowledge/core.md`` replaces, so no card
+#: references it and it is not copied.
+CORE_REPLACES = frozenset(
+    {
+        "adversarial-review-protocol",
+        "agent-review-methodology",
+        "review-agent-output-contract",
+    }
+)
+_KNOWLEDGE_REF_RE = re.compile(r"knowledge/([\w-]+)\.md")
+_REL_LINK_RE = re.compile(r"\]\((?!https?://|#|mailto:)([^)\s]+)\)")
 
 #: Section headings that hold a lens's detection checklist, first match wins.
 CHECKLIST_HEADINGS = ("Detect", "Detection Patterns")
@@ -148,6 +167,46 @@ def _drop_empty_groups(lines: list[str]) -> list[str]:
     return out
 
 
+def cited_knowledge(agent_text: str) -> list[str]:
+    """dev-team knowledge files a lens cites or links, minus the ones core replaces."""
+    names = set(citation_lint.parse_cites(agent_text) or [])
+    names |= set(_KNOWLEDGE_REF_RE.findall(agent_text))
+    return sorted(
+        n
+        for n in names - CORE_REPLACES
+        if (DEV_TEAM / "knowledge" / f"{n}.md").is_file()
+    )
+
+
+def render_reference(name: str) -> str:
+    """A dev-team knowledge file, with relative links made absolute so they
+    still resolve once the file ships inside vet."""
+    source = DEV_TEAM / "knowledge" / f"{name}.md"
+    text = source.read_text(encoding="utf-8")
+
+    def absolute(m: re.Match) -> str:
+        target, _, anchor = m.group(1).partition("#")
+        resolved = (source.parent / target).resolve().relative_to(REPO_ROOT)
+        return f"]({GITHUB_BLOB}{resolved.as_posix()}{'#' + anchor if anchor else ''})"
+
+    header = (
+        f"<!-- Copied by scripts/vet_build_cards.py from "
+        f"plugins/dev-team/knowledge/{name}.md. Do not edit by hand. -->\n\n"
+    )
+    return header + _REL_LINK_RE.sub(absolute, text)
+
+
+def render_index(names: list[str]) -> str:
+    """Section summaries and anchors for the copied files, from dev-team's index."""
+    index = json.loads((DEV_TEAM / "knowledge" / "index.json").read_text("utf-8"))
+    subset = {
+        f"{n}.md": index[f"plugins/dev-team/knowledge/{n}.md"]
+        for n in names
+        if f"plugins/dev-team/knowledge/{n}.md" in index
+    }
+    return json.dumps(subset, indent=2, sort_keys=True) + "\n"
+
+
 def render_card(lens: str, agent_text: str) -> str:
     lines = agent_text.splitlines()
     checklist = next(
@@ -168,6 +227,7 @@ def render_card(lens: str, agent_text: str) -> str:
         f"Lens: {lens}",
         *_scope_block(lines),
         f"Context needs: {_context_needs(lines)}",
+        f"References: {', '.join(cited_knowledge(agent_text)) or 'none'}",
         "",
     ]
     severity = _severity(lines)
@@ -190,12 +250,18 @@ def render_card(lens: str, agent_text: str) -> str:
 
 
 def build_all() -> dict[Path, str]:
-    return {
-        CARDS_DIR / f"{lens}.md": render_card(
-            lens, (DEV_TEAM / "agents" / f"{lens}.md").read_text(encoding="utf-8")
-        )
+    """Every generated file: the cards, the copied references, and their index."""
+    texts = {
+        lens: (DEV_TEAM / "agents" / f"{lens}.md").read_text(encoding="utf-8")
         for lens in in_scope_lenses()
     }
+    files = {
+        CARDS_DIR / f"{lens}.md": render_card(lens, t) for lens, t in texts.items()
+    }
+    refs = sorted({n for t in texts.values() for n in cited_knowledge(t)})
+    files |= {REFERENCE_DIR / f"{n}.md": render_reference(n) for n in refs}
+    files[REFERENCE_DIR / "index.json"] = render_index(refs)
+    return files
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -203,7 +269,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check", action="store_true", help="fail on stale cards")
     args = parser.parse_args(argv)
     wanted = build_all()
-    existing = set(CARDS_DIR.glob("*.md")) if CARDS_DIR.is_dir() else set()
+    existing = {p for d in GENERATED_DIRS if d.is_dir() for p in d.iterdir()}
     stale = sorted(
         str(p.relative_to(REPO_ROOT))
         for p, text in wanted.items()
@@ -219,12 +285,13 @@ def main(argv: list[str] | None = None) -> int:
             print("run: python3 scripts/vet_build_cards.py", file=sys.stderr)
             return 1
         return 0
-    CARDS_DIR.mkdir(parents=True, exist_ok=True)
+    for d in GENERATED_DIRS:
+        d.mkdir(parents=True, exist_ok=True)
     for path, text in wanted.items():
         path.write_text(text, encoding="utf-8")
     for path in extra:
         (REPO_ROOT / path).unlink()
-    print(f"wrote {len(wanted)} cards, removed {len(extra)}")
+    print(f"wrote {len(wanted)} files, removed {len(extra)}")
     return 0
 
 
