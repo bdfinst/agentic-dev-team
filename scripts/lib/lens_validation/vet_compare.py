@@ -83,22 +83,26 @@ class Comparison:
         )
 
 
-def _outcome(case: _Case, arm: str) -> CaseOutcome:
-    if arm == VET_LABEL and not case.live(VET_LABEL):
+def _outcome(case: _Case, arm: str, vet_label: str = VET_LABEL) -> CaseOutcome:
+    if arm == vet_label and not case.live(vet_label):
         return CaseOutcome.NOT_CAUGHT
     return case.outcome(arm)
 
 
-def compare_lens(lens: str, cases: Iterable[_Case]) -> LensComparison:
-    """Catches and false positives of the lens and vet on the lens's own cases."""
+def compare_lens(
+    lens: str, cases: Iterable[_Case], vet_label: str = VET_LABEL
+) -> LensComparison:
+    """Catches and false positives of the lens and the `vet_label` arm on the
+    lens's own cases."""
     findings = cleans = lens_catches = vet_catches = 0
     lens_fp = vet_fp = undispatched = ungradeable = 0
     for case in cases:
-        lens_out, vet_out = _outcome(case, lens), _outcome(case, VET_LABEL)
+        lens_out = _outcome(case, lens, vet_label)
+        vet_out = _outcome(case, vet_label, vet_label)
         if CaseOutcome.UNGRADEABLE in (lens_out, vet_out):
             ungradeable += 1
             continue
-        undispatched += not case.live(VET_LABEL)
+        undispatched += not case.live(vet_label)
         caught = (lens_out is CaseOutcome.CAUGHT, vet_out is CaseOutcome.CAUGHT)
         if case.clean:
             cleans += 1
@@ -138,11 +142,14 @@ def compare(
     partition_of: Mapping[str, str],
     files_of: Callable[[str], list[str]] = fixture_files,
     fallback_cost: Mapping[str, float] | None = None,
+    vet_label: str = VET_LABEL,
 ) -> Comparison:
-    """Compare vet with the roster over `runs`, each a `--with-vet` lens run.
+    """Compare the `vet_label` arm with the roster over `runs`, each a
+    `--with-vet` lens run.
 
     `roster_lenses(files)` names the lenses dev-team dispatches for `files`,
-    `vet_partitions(files)` the vet partitions with a card for them, and
+    `vet_partitions(files)` the partition of each vet reviewer dispatched for
+    them (a partition appears once per card group under `vet-split`), and
     `partition_of[lens]` the partition of each lens's card. `fallback_cost`
     prices a roster lens these runs did not run, per trial (measured in earlier
     runs, as `trial-costs.json` records).
@@ -151,7 +158,9 @@ def compare(
     for run in runs:
         by_lens.setdefault(run.lens, []).append(run)
     cases_by_lens = {lens: _pooled_cases(rs) for lens, rs in sorted(by_lens.items())}
-    lenses = tuple(compare_lens(lens, cs) for lens, cs in cases_by_lens.items())
+    lenses = tuple(
+        compare_lens(lens, cs, vet_label) for lens, cs in cases_by_lens.items()
+    )
 
     all_cases = [c for cs in cases_by_lens.values() for c in cs]
     lens_cost = dict(fallback_cost or {})
@@ -163,7 +172,7 @@ def compare(
     for lens, cs in cases_by_lens.items():
         for case in cs:
             vet_cost.setdefault(partition_of.get(lens, ""), []).extend(
-                case.trials.get(VET_LABEL, ())
+                case.trials.get(vet_label, ())
             )
     partition_cost = {p: _mean_cost(ts) for p, ts in vet_cost.items()}
 
@@ -196,12 +205,17 @@ def _ratio(numerator: float, denominator: int) -> float | None:
     return numerator / denominator if denominator else None
 
 
-def selectors() -> tuple[
+def selectors(
+    group_budget: int | None = None,
+) -> tuple[
     Callable[[list[str]], Sequence[str]],
     Callable[[list[str]], Sequence[str]],
     dict[str, str],
 ]:
-    """The real roster selector, vet partition selector and card partitions."""
+    """The real roster selector, vet reviewer selector and card partitions.
+
+    With `group_budget`, the vet selector names a partition once per card
+    group, as `/vet --group-budget` dispatches one reviewer per group."""
     for directory in (DEV_TEAM_SCRIPTS_DIR, VET_SCRIPTS_DIR):
         if str(directory) not in sys.path:
             sys.path.insert(0, str(directory))
@@ -218,7 +232,10 @@ def selectors() -> tuple[
         return select_lenses.applicable_lenses(files, roster, test_files=test_files)[0]
 
     def vet_partitions(files: list[str]) -> list[str]:
-        chosen = select_cards.select(cards, files, None, FIXTURES_DIR)["cards"]
-        return sorted({c["partition"] for c in chosen})
+        selection = select_cards.select(cards, files, None, FIXTURES_DIR)
+        if group_budget is None:
+            return sorted({c["partition"] for c in selection["cards"]})
+        groups = select_cards.selected_groups(cards, selection, group_budget)
+        return [p for p, gs in sorted(groups.items()) for _group in gs]
 
     return roster_lenses, vet_partitions, {c.lens: c.partition for c in cards}

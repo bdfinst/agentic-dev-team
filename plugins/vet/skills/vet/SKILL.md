@@ -5,7 +5,7 @@ description: >-
   cards that match the changed files, dispatch one reviewer per partition, and
   merge their findings. Use when the user runs /vet, or asks to vet or validate
   a change with the vet plugin.
-argument-hint: "[--base <ref>] [--json] [--paired]"
+argument-hint: "[--base <ref>] [--json] [--paired] [--group-budget <tokens>]"
 user-invocable: true
 allowed-tools: >-
   Read, Write, Agent, Skill, Bash(git diff *), Bash(git merge-base *),
@@ -30,27 +30,39 @@ Validate the current branch's change. Scripts decide which knowledge applies; th
 
 - If `changed.txt` is empty, report "Nothing to vet against `$BASE`." and stop.
 
-## Step 2: Build one prompt per partition
+## Step 2: Build one prompt per reviewer
 
-For each partition, `changed-code` and `system`:
+`BUDGET` is the `--group-budget` value, default `4000`. Each partition's cards are split into groups of at most `BUDGET` tokens, and each group gets its own reviewer (#2715: fewer cards per reviewer caught more for less).
+
+With `--group-budget 0`, each partition, `changed-code` and `system`, gets one reviewer instead. Its `LABEL` is the partition name:
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/build_prompt.py" --partition <partition> \
   --files-from "$WORK/changed.txt" --added-from "$WORK/added.txt" \
-  --base "$BASE" --root "$(git rev-parse --show-toplevel)" > "$WORK/<partition>.prompt"
+  --base "$BASE" --root "$(git rev-parse --show-toplevel)" > "$WORK/<LABEL>.prompt"
 ```
 
+Otherwise, list the groups:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/select_cards.py" \
+  --files-from "$WORK/changed.txt" --added-from "$WORK/added.txt" \
+  --root "$(git rev-parse --show-toplevel)" --group-budget "$BUDGET"
+```
+
+For each group `<k>` (counted from 1) under `groups.<partition>`, run the `build_prompt.py` command above with `--group-budget "$BUDGET" --group <k>` added. Its `LABEL` is `<partition>-<k>`.
+
 - Exit 2: report the script's error and stop. Do not review without the cards.
-- An empty prompt file: no card applies to that partition. Dispatch no reviewer for it.
+- An empty prompt file: no card applies. Dispatch no reviewer for it.
 
 ## Step 3: Dispatch the reviewers
 
 In one message, dispatch an `Agent` for each non-empty prompt, so the reviewers run in parallel:
 
-- `changed-code` prompt: `subagent_type: vet:changed-code-vetter`.
-- `system` prompt: `subagent_type: vet:system-vetter`.
+- A `changed-code` prompt (including `changed-code-<k>`): `subagent_type: vet:changed-code-vetter`.
+- A `system` prompt (including `system-<k>`): `subagent_type: vet:system-vetter`.
 
-Pass the prompt file's content as the prompt, unchanged. Write each reviewer's final message to `$WORK/<partition>.result`.
+Pass the prompt file's content as the prompt, unchanged. Write each reviewer's final message to `$WORK/<LABEL>.result`.
 
 ## Step 4: Merge and report
 
@@ -59,7 +71,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/merge_results.py" \
   changed-code="$WORK/changed-code.result" system="$WORK/system.result"
 ```
 
-Name only the partitions you dispatched. Save the merged JSON to `$WORK/vet.json`. With `--json`, print it as it is. Otherwise, report the merged `summary` line, then the issues grouped by file, worst severity first, each as `severity lens file:line message`, with its `suggestedFix` beneath it.
+Pass one `<LABEL>="$WORK/<LABEL>.result"` argument for each reviewer you dispatched, and no other. Save the merged JSON to `$WORK/vet.json`. With `--json`, print it as it is. Otherwise, report the merged `summary` line, then the issues grouped by file, worst severity first, each as `severity lens file:line message`, with its `suggestedFix` beneath it.
 
 ## Step 5: Gate and record
 

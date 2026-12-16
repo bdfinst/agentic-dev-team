@@ -1,0 +1,58 @@
+{
+  "fixture": "vr-runner-unit-mismatch",
+  "description": "Issue #2715 defect class on a Node.js contract-test runner: `STOP_TIMEOUT_S = 10` (seconds) is passed to `Container.stop({ timeout })`, which takes milliseconds, so every stop kills the container at once.",
+  "applicableAgents": [
+    "correctness-review"
+  ],
+  "agents": {
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "unit-mismatch-runner-line-20",
+          "anyOf": [
+            "millisecond",
+            "milliseconds",
+            " ms",
+            "unit",
+            "seconds",
+            "sigkill",
+            "immediately"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "STOP_TIMEOUT_S",
+              "stop"
+            ],
+            "places": [
+              {
+                "file": "src/runner.js",
+                "line": 20
+              }
+            ],
+            "within": 8
+          }
+        }
+      ],
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "seed": "vr-runner",
+        "note": "Hand-written from a defect /vet missed and /code-review caught on a real branch (#2715). The project is a whole multi-file change so vet selects every card it would on that branch. No maxFindings: the case measures recall, and a broad reviewer reports other lenses' findings too."
+      }
+    }
+  }
+}

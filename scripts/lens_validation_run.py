@@ -138,6 +138,14 @@ def _build_parser() -> argparse.ArgumentParser:
         "baselines run them, the lens does not",
     )
     parser.add_argument(
+        "--only-cases",
+        nargs="+",
+        metavar="STEM",
+        help="run only these of the lens's own cases, for a targeted check such as "
+        "#2715's vr-runner cases; too few cases for a roster decision. Resume "
+        "such a run with the same --only-cases",
+    )
+    parser.add_argument(
         "--trials",
         type=_trials_per_case,
         help=f"trials per arm per case, at least {stats.MIN_GRADEABLE_TRIALS} "
@@ -155,6 +163,13 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="add the vet arm (#2664): vet's partition reviewer on each of the "
         "lens's own cases, with the prompt vet builds for that case",
+    )
+    parser.add_argument(
+        "--vet-group-budget",
+        type=int,
+        metavar="TOKENS",
+        help="with --with-vet, also add the vet-split arm (#2715): the reviewer "
+        "carries only the group of at most TOKENS of cards that holds the lens's card",
     )
     parser.add_argument(
         "--estimate-only",
@@ -189,7 +204,12 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None, *, deps: Deps | None = None) -> int:
     deps = deps or Deps()
-    args = _build_parser().parse_args(argv)
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    if args.vet_group_budget is not None and (
+        not args.with_vet or args.vet_group_budget < 1
+    ):
+        parser.error("--vet-group-budget needs --with-vet and at least 1 token")
     return session.run_cli(lambda guard: _run(args, deps, guard))
 
 
@@ -216,6 +236,8 @@ def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
             pricing_table=deps.pricing_table,
             resume=(previous.run_id, previous.path) if previous else None,
             with_vet=args.with_vet,
+            vet_group_budget=args.vet_group_budget,
+            only_case_ids=args.only_cases,
         ) as lens_plan:
             for case in lens_plan.cases.unconvertible:
                 print(

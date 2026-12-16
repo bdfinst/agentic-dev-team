@@ -28,6 +28,7 @@ Options:
 - `--base <ref>`: diff against `<ref>` instead of `origin/main`.
 - `--json`: print the merged result as JSON.
 - `--paired`: also run `/dev-team:code-review` on the same diff and record both runs for comparison. Needs dev-team.
+- `--group-budget <tokens>`: the most card tokens one reviewer carries, default 4000. Each partition's cards are split into groups of at most that size, with one reviewer per group. On the #2715 fixtures, this caught 33 of 35 planted defects against 30 for one reviewer per partition, at about 23% less per trial ([#2715](https://github.com/bdfinst/agentic-dev-team/issues/2715)). `--group-budget 0` gives one reviewer per partition.
 
 To give the reviewers domain knowledge they cannot find in the code, add a `REVIEW-CONTEXT.md` (see [Path-scoped review context](#path-scoped-review-context)).
 
@@ -76,6 +77,10 @@ python3 scripts/lens_validation_run.py --lens <lens> --with-vet --estimate-only
 python3 scripts/lens_validation_run.py --lens <lens> --with-vet   # after the estimate is approved
 python3 scripts/vet_compare.py --runs evals/lens-validation/runs
 ```
+
+Add `--vet-group-budget <tokens>` to the run to add the `vet-split` arm too: its reviewer carries only the card group that holds the lens's card, as `/vet --group-budget` would dispatch it. Pass the same `--vet-group-budget` to `vet_compare.py` to compare that arm with the roster.
+
+The `vr-runner-*` cases are one multi-file Node.js project with one defect each, taken from defects `/vet` missed on a real branch ([#2715](https://github.com/bdfinst/agentic-dev-team/issues/2715)). Run them with `--lens` set to each case's lens (`correctness-review`, `concurrency-review`, `security-review`, `test-review`, `naming-review`, `doc-review`).
 
 The vet arm runs the reviewer of the lens's partition on each of the lens's own cases, with the prompt vet builds for that case. `vet_compare.py` reports each lens's catches and false positives for the lens and for vet, the pooled catch rates, the mean cost per review of each architecture, and the #2664 AC 10 verdict. It exits 0 only when vet catches at least as much as the roster and costs less per review.
 

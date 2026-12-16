@@ -222,3 +222,17 @@ def test_reviewer_cost_uses_each_transcripts_latest_row_per_engine():
     engines = ce.compare(runs, cost_rows)["engines"]
     assert engines["vet"]["reviewerCostPerRun"] == 1.0
     assert engines["code-review"]["reviewerCostPerRun"] == 4.0
+
+
+def test_card_group_reviewers_count_as_their_partitions_vetter():
+    result = {
+        "status": "pass",
+        "reviewers": [
+            {"partition": "changed-code-1", "status": "pass"},
+            {"partition": "changed-code-2", "status": "pass"},
+            {"partition": "system", "status": "pass"},
+        ],
+        "issues": [],
+    }
+    row = rr.build_row("vet", "gate", result, "h", "b")
+    assert row["agents"] == ["vet:changed-code-vetter", "vet:system-vetter"]

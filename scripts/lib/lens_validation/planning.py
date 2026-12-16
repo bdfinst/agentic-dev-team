@@ -10,7 +10,7 @@ from __future__ import annotations
 import dataclasses
 import random
 import tempfile
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -75,7 +75,8 @@ class _Preflight:
     profile: ToolProfile
     cases: LensCases
     lens_is_correctness_baseline: bool
-    vet_case_ids: frozenset[str] = frozenset()
+    #: Each vet arm's cases, by arm label.
+    vet_case_ids: Mapping[str, frozenset[str]] = dataclasses.field(default_factory=dict)
 
 
 @contextmanager
@@ -92,13 +93,17 @@ def plan_lens_run(
     pricing_table: dict,
     resume: tuple[str, Path] | None = None,
     with_vet: bool = False,
+    vet_group_budget: int | None = None,
+    only_case_ids: Sequence[str] | None = None,
 ) -> Iterator[LensPlan]:
     """Yield the plan for `lens`, with its artifact path reserved.
 
     With `resume`, the run ID and artifact path of an existing artifact, nothing
     is reserved: the run finishes that artifact. With `with_vet`, the plan adds
     the vet arm (`vet_arm`), which runs the lens's own cases that a vet card
-    applies to. Leaving the `with` removes the
+    applies to. `vet_group_budget` also adds the `vet-split` arm, whose
+    reviewer carries only the card group that holds the lens's card. Leaving
+    the `with` removes the
     run's copy of its inputs and a placeholder still empty.
 
     Raises:
@@ -107,7 +112,7 @@ def plan_lens_run(
         UsageError: an agent file, a case or a price is unusable, or the artifact
             path is unavailable.
     """
-    pre = _preflight(lens, extra_case_ids, eval_paths, pricing_table)
+    pre = _preflight(lens, extra_case_ids, eval_paths, pricing_table, only_case_ids)
     with tempfile.TemporaryDirectory(prefix=GRADED_DIR_PREFIX) as graded_dir:
         graded = Path(graded_dir)
         write_graded_entries(lens, pre.cases, graded)
@@ -118,6 +123,10 @@ def plan_lens_run(
         check_fixture_entries(lens, fixtures, graded_paths)
         if with_vet:
             pre = _with_vet_arm(lens, pre, fixtures, pricing_table)
+            if vet_group_budget is not None:
+                pre = _with_vet_arm(
+                    lens, pre, fixtures, pricing_table, vet_group_budget
+                )
         run_id, artifact_path = resume or (
             make_run_id(now, lens, pre.lens_arm.model, pre.lens_arm.effort, rng),
             None,
@@ -142,7 +151,11 @@ def plan_lens_run(
 
 
 def _preflight(
-    lens: str, extra_case_ids: Sequence[str], eval_paths: EvalPaths, pricing_table: dict
+    lens: str,
+    extra_case_ids: Sequence[str],
+    eval_paths: EvalPaths,
+    pricing_table: dict,
+    only_case_ids: Sequence[str] | None = None,
 ) -> _Preflight:
     built = lens_arms.build_arms(lens, eval_paths)
     planned_arms = (
@@ -165,6 +178,7 @@ def _preflight(
         eval_paths.expected_dir,
         eval_paths.fixtures_dir,
         extra_case_ids,
+        only_case_ids,
     )
     return _Preflight(
         planned_arms,
@@ -176,11 +190,15 @@ def _preflight(
 
 
 def _with_vet_arm(
-    lens: str, pre: _Preflight, fixtures: Sequence, pricing_table: dict
+    lens: str,
+    pre: _Preflight,
+    fixtures: Sequence,
+    pricing_table: dict,
+    group_budget: int | None = None,
 ) -> _Preflight:
-    """`pre` with the vet arm added, on the lens's own cases that a vet card applies to."""
+    """`pre` with a vet arm added, on the lens's own cases it has a prompt for."""
     own = [f for f in fixtures if f.stem in pre.cases.own_case_ids]
-    vet = vet_arm.build_vet_arm(lens, own)
+    vet = vet_arm.build_vet_arm(lens, own, group_budget)
     refuse_invalid_values(
         vet.model,
         vet.effort,
@@ -191,7 +209,10 @@ def _with_vet_arm(
     return dataclasses.replace(
         pre,
         planned_arms=(*pre.planned_arms, vet),
-        vet_case_ids=frozenset(stem for stem, _prompt in vet.case_prompts),
+        vet_case_ids={
+            **pre.vet_case_ids,
+            vet.label: frozenset(stem for stem, _prompt in vet.case_prompts),
+        },
     )
 
 
@@ -218,17 +239,17 @@ def _build_plan(
 def _arm_case_ids(
     planned_arms: Sequence[Arm],
     cases: LensCases,
-    vet_case_ids: frozenset[str] = frozenset(),
+    vet_case_ids: Mapping[str, frozenset[str]] | None = None,
 ) -> dict[str, frozenset[str]]:
     """Every case for a baseline arm, the lens's own for the lens arm, and the
-    own cases a vet card applies to for the vet arm."""
+    own cases a vet arm has a prompt for for that vet arm."""
     every = frozenset(cases.case_ids)
 
     def stems(arm: Arm) -> frozenset[str]:
         if arm.label in BASELINE_LABELS:
             return every
-        if arm.label == vet_arm.VET_LABEL:
-            return cases.own_case_ids & vet_case_ids
+        if arm.label in vet_arm.VET_LABELS:
+            return cases.own_case_ids & (vet_case_ids or {}).get(arm.label, frozenset())
         return cases.own_case_ids
 
     return {arm.label: stems(arm) for arm in planned_arms}

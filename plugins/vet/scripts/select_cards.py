@@ -27,6 +27,11 @@ Output (stdout, exit 0)::
      "partitionTokens": {"changed-code": int, "system": int},
      "warnings": [str]}
 
+With ``--group-budget N`` the output also has ``"groups": {partition:
+[[lens, ...], ...]}``: each partition's selected cards split into reviewer
+groups of at most N tokens (``group_cards``), so ``/vet`` can dispatch one
+reviewer per group instead of one per partition (#2715).
+
 Exit 2 when the cards directory or a card cannot be read or lacks its
 ``Lens:``, ``Scope:`` or ``Context needs:`` line.
 
@@ -296,6 +301,37 @@ def select(cards, changed, added=None, root: Path | None = None, partition=None)
     }
 
 
+def group_cards(cards, budget: int) -> list[list]:
+    """Split one partition's cards, in order, into groups of at most `budget`
+    tokens. A card larger than `budget` gets a group of its own."""
+    groups: list[list] = []
+    total = 0
+    for card in cards:
+        if groups and total + card.tokens <= budget:
+            groups[-1].append(card)
+            total += card.tokens
+        else:
+            groups.append([card])
+            total = card.tokens
+    return groups
+
+
+def selected_groups(cards, selection: dict, budget: int) -> dict[str, list[list]]:
+    """`selection`'s cards (from `select`) as `group_cards` groups, by
+    partition. A partition with no selected card has no group."""
+    by_lens = {c.lens: c for c in cards}
+    groups = {}
+    for partition in PARTITIONS:
+        chosen = [
+            by_lens[c["lens"]]
+            for c in selection["cards"]
+            if c["partition"] == partition
+        ]
+        if chosen:
+            groups[partition] = group_cards(chosen, budget)
+    return groups
+
+
 def _display_path(path: Path) -> str:
     """Plugin-relative when the card ships with vet, else the path as given."""
     resolved = path.resolve()
@@ -336,7 +372,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--partition", choices=PARTITIONS, help="only this partition")
     parser.add_argument("--cards-dir", type=Path, default=DEFAULT_CARDS_DIR)
     parser.add_argument("--root", type=Path, help="repository root for content probes")
+    parser.add_argument(
+        "--group-budget", type=int, help="also split each partition into groups"
+    )
     args = parser.parse_args(argv)
+    if args.group_budget is not None and args.group_budget < 1:
+        parser.error("--group-budget must be at least 1")
     try:
         changed, added = read_change(args)
         cards = load_cards(args.cards_dir)
@@ -344,6 +385,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"select_cards: {exc}", file=sys.stderr)
         return 2
     result = select(cards, changed, added, args.root, args.partition)
+    if args.group_budget is not None:
+        result["groups"] = {
+            partition: [[c.lens for c in group] for group in groups]
+            for partition, groups in selected_groups(
+                cards, result, args.group_budget
+            ).items()
+        }
     print(json.dumps(result))
     return 0
 
