@@ -1,0 +1,5 @@
+{
+  "engineUrl": "http://localhost:2375",
+  "keepImages": false,
+  "signingKey": "dev-signing-key-0f3a9c (fixture value, not a real key)"
+}

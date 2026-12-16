@@ -28,7 +28,7 @@ Options:
 - `--base <ref>`: diff against `<ref>` instead of `origin/main`.
 - `--json`: print the merged result as JSON.
 - `--paired`: also run `/dev-team:code-review` on the same diff and record both runs for comparison. Needs dev-team.
-- `--group-budget <tokens>`: split each partition's cards into groups of at most that many tokens, with one reviewer per group. Fewer cards per reviewer can catch more, at the cost of more reviewers ([#2715](https://github.com/bdfinst/agentic-dev-team/issues/2715)).
+- `--group-budget <tokens>`: the most card tokens one reviewer carries, default 4000. Each partition's cards are split into groups of at most that size, with one reviewer per group. On the #2715 fixtures, this caught 33 of 35 planted defects against 30 for one reviewer per partition, at about 23% less per trial ([#2715](https://github.com/bdfinst/agentic-dev-team/issues/2715)). `--group-budget 0` gives one reviewer per partition.
 
 To give the reviewers domain knowledge they cannot find in the code, add a `REVIEW-CONTEXT.md` (see [Path-scoped review context](#path-scoped-review-context)).
 

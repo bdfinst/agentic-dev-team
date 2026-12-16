@@ -32,7 +32,9 @@ Validate the current branch's change. Scripts decide which knowledge applies; th
 
 ## Step 2: Build one prompt per reviewer
 
-Without `--group-budget`, each partition, `changed-code` and `system`, gets one reviewer. Its `LABEL` is the partition name:
+`BUDGET` is the `--group-budget` value, default `4000`. Each partition's cards are split into groups of at most `BUDGET` tokens, and each group gets its own reviewer (#2715: fewer cards per reviewer caught more for less).
+
+With `--group-budget 0`, each partition, `changed-code` and `system`, gets one reviewer instead. Its `LABEL` is the partition name:
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/build_prompt.py" --partition <partition> \
@@ -40,15 +42,15 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/build_prompt.py" --partition <partition> 
   --base "$BASE" --root "$(git rev-parse --show-toplevel)" > "$WORK/<LABEL>.prompt"
 ```
 
-With `--group-budget <tokens>`, each partition's cards are split into groups of at most that many tokens, and each group gets its own reviewer. List the groups:
+Otherwise, list the groups:
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/select_cards.py" \
   --files-from "$WORK/changed.txt" --added-from "$WORK/added.txt" \
-  --root "$(git rev-parse --show-toplevel)" --group-budget <tokens>
+  --root "$(git rev-parse --show-toplevel)" --group-budget "$BUDGET"
 ```
 
-For each group `<k>` (counted from 1) under `groups.<partition>`, run the `build_prompt.py` command above with `--group-budget <tokens> --group <k>` added. Its `LABEL` is `<partition>-<k>`.
+For each group `<k>` (counted from 1) under `groups.<partition>`, run the `build_prompt.py` command above with `--group-budget "$BUDGET" --group <k>` added. Its `LABEL` is `<partition>-<k>`.
 
 - Exit 2: report the script's error and stop. Do not review without the cards.
 - An empty prompt file: no card applies. Dispatch no reviewer for it.
