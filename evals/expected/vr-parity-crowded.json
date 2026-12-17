@@ -175,6 +175,40 @@
             ],
             "within": 8
           }
+        },
+        {
+          "id": "leaked-container-no-teardown-serve-line-6",
+          "anyOf": [
+            "orphan",
+            "leak",
+            "teardown",
+            "sigterm",
+            "abort",
+            "cleanup",
+            "container"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "docker",
+              "SIGINT",
+              "provider-mock"
+            ],
+            "places": [
+              {
+                "file": "support/serve.js",
+                "line": 6
+              }
+            ],
+            "within": 8
+          }
         }
       ],
       "_calibration": {
@@ -271,11 +305,10 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "retry-non-idempotent-http-line-15",
+          "id": "retry-non-idempotent-http-line-11",
           "anyOf": [
             "idempot",
             "post",
-            "delete",
             "replay",
             "duplicate",
             "retry"
