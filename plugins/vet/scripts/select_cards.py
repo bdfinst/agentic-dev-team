@@ -54,7 +54,7 @@ DEFAULT_CARDS_DIR = PLUGIN_ROOT / "knowledge" / "cards"
 #: A card may not exceed CARD_BUDGET; the cards selected for one partition
 #: reviewer may not exceed PARTITION_BUDGET.
 CARD_BUDGET = 2_500
-PARTITION_BUDGET = 13_000
+PARTITION_BUDGET = 14_000
 
 CHANGED_CODE = "changed-code"
 SYSTEM = "system"

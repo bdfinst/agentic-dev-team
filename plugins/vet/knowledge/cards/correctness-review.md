@@ -96,6 +96,12 @@ intent — so this drop rule does not apply to it; report it at
    rule stated elsewhere, so the comparison must be clause-by-clause against
    that stated rule, not a general plausibility check of the condition.
 
+   **Named sub-case — allowlist or waiver matched too loosely** — a
+   waiver, allowlist, or ignore list tested with substring `includes`,
+   `startsWith`, or an unanchored regex, so a short or generic entry
+   matches (and waives) far more than the entry names. Compare the match
+   operator against what the entries are documented to identify.
+
 6. **Unverified runtime/library claim** — a comment or docstring asserts a
    specific runtime or standard-library behavior ("this call is O(n²)",
    "this method mutates its receiver", "the receiver must be an Object or
@@ -131,3 +137,9 @@ intent — so this drop rule does not apply to it; report it at
    the doc). When the intended direction is genuinely ambiguous, use
    `confidence: medium` and say which artifact you believe is
    authoritative.
+
+   **Named sub-case — one `try` merging two failure causes** — a single
+   `try`/`catch` that wraps both a parse step (`JSON.parse`) and the logic
+   that consumes its result (validation), and whose handler reports only
+   the first cause ("not JSON"). A bug in the second step is then
+   misreported as bad input.

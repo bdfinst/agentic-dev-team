@@ -25,6 +25,7 @@ Idempotency:
 - Non-idempotent HTTP handlers (POST/PUT without deduplication)
 - Side effects in retry-able operations (payments, emails, queue messages)
 - Missing idempotency keys on critical mutations
+- Retry or replay wrappers that resend non-idempotent requests (POST, PATCH, DELETE) without an idempotency key or a method allowlist
 
 Async/concurrent task pitfalls:
 
