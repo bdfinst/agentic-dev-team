@@ -29,6 +29,10 @@ def project(tmp_path):
     return tmp_path
 
 
+def card_headings(prompt: str) -> list[str]:
+    return [s for s in _sections(prompt) if s.endswith(" card")]
+
+
 def _sections(prompt: str) -> list[str]:
     return [line for line in prompt.splitlines() if line.startswith("# ")]
 
@@ -57,17 +61,34 @@ def test_partition_prompt_holds_only_its_own_cards(project):
     assert "Glob" in prompt
 
 
-def test_group_prompt_holds_only_that_groups_cards(project):
+def _write_three_cards_dir(tmp_path):
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    for lens in ("alpha", "beta", "gamma"):
+        (cards / f"{lens}.md").write_text(
+            f"# {lens} card\nLens: {lens}\nScope: always\nContext needs: full-file\n"
+            f"References: none\n{'x' * 1200}\n"
+        )
+    return cards
+
+
+def test_group_prompt_holds_only_that_groups_cards(project, tmp_path):
+    cards = _write_three_cards_dir(tmp_path)
+    budget = 700  # two ~320-token cards fit; the third starts group 2
     first = bp.build(
-        sc.CHANGED_CODE, ["src/app.test.ts"], set(), project, group=(4000, 1)
+        sc.CHANGED_CODE, ["a.py"], set(), project, cards_dir=cards, group=(budget, 1)
     )
-    cards = [s for s in _sections(first) if s.endswith(" card")]
-    assert cards == [
-        "# concurrency-review card",
-        "# correctness-review card",
-        "# js-fp-review card",
-    ]
+    second = bp.build(
+        sc.CHANGED_CODE, ["a.py"], set(), project, cards_dir=cards, group=(budget, 2)
+    )
     assert "# Change" in _sections(first)
+    assert card_headings(first) + card_headings(second) == [
+        "# alpha card",
+        "# beta card",
+        "# gamma card",
+    ]
+    assert len(card_headings(first)) == 2
+    assert card_headings(second) == ["# gamma card"]
 
 
 def test_group_past_the_last_yields_empty_prompt(project):

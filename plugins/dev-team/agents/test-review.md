@@ -126,6 +126,11 @@ Test hygiene:
 - Missing await on async operations — JS/TS: missing `await`; C#: missing `await` on `Task`-returning methods or unchecked `Task` results; Java: unchecked `Future.get()` or missing `CompletableFuture` resolution [MECHANICAL]
 - No arrange-act-assert structure [JUDGMENT]
 - Misleading test descriptions [JUDGMENT]
+- Test timeout shorter than the work (sequential awaited calls vs the default timeout), or a timeout helper that never cancels [JUDGMENT]
+- Runtime-conditional skip (`test.skip(cond)`) in the final conformance gate: `--grep` or sharding makes it a green skip [JUDGMENT]
+- Stale infrastructure: `reuseExistingServer: true` or reused server with no health check; no teardown on abort orphans containers [JUDGMENT]
+- Vacuous completeness check: regex-scraped coverage that passes on zero matches or compares one way; mock suite never asserting how many operations were served [JUDGMENT]
+- Validation skipped for an input shape (non-JSON reply) [JUDGMENT]
 
 Test level efficiency:
 
