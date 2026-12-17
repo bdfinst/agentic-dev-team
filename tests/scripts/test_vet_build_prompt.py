@@ -65,7 +65,6 @@ def test_group_prompt_holds_only_that_groups_cards(project):
     assert cards == [
         "# concurrency-review card",
         "# correctness-review card",
-        "# js-fp-review card",
     ]
     assert "# Change" in _sections(first)
 
