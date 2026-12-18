@@ -580,14 +580,19 @@ def _flows(
     links: Mapping[str, list[str]],
     routes: Mapping[str, Route],
 ) -> set[tuple[str, str]]:
-    """(from route, to route) for each link a screen's files make to another route."""
-    return {
-        (route, destination)
-        for route, files in reach.items()
-        for path in files
-        for target in links[path]
-        if (destination := match_route(target, routes)) and destination != route
-    }
+    """(from route, to route) for each link a screen's files make to another
+    route. Each distinct target is matched once, however many screens reach it."""
+    destinations: dict[str, str | None] = {}
+    flows = set()
+    for route, files in reach.items():
+        for path in files:
+            for target in links[path]:
+                if target not in destinations:
+                    destinations[target] = match_route(target, routes)
+                destination = destinations[target]
+                if destination and destination != route:
+                    flows.add((route, destination))
+    return flows
 
 
 def _components(

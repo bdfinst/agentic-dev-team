@@ -29,6 +29,7 @@ import posixpath
 import re
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Protocol
 
 
@@ -173,16 +174,48 @@ def _tag_attrs(text: str, names: str) -> Iterator[str]:
 
 _REEXPORT = re.compile(r"""\bexport\s*\{([^{}]*)\}\s*from\s*["']([^"']+)["']""")
 _REEXPORT_ALL = re.compile(r"""\bexport\s*\*\s*from\s*["']([^"']+)["']""")
+_DECLARATION = re.compile(
+    r"\bexport\s+(?:default\s+)?(?:async\s+)?(?:function|class|const|let|var)"
+    r"\s+([A-Za-z_$][\w$]*)"
+)
+# `const X = lazy(() => import("x"))`, or Vue's `const X = () => import("x")`.
+_LAZY_BINDING = re.compile(
+    r"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:(?:React\.)?lazy\(\s*)?"
+    r"""\(\s*\)\s*=>\s*import\(\s*["']([^"']+)["']"""
+)
 _MAX_BARREL_HOPS = 8
 
 
-def _declares(text: str, name: str) -> bool:
-    return bool(
-        re.search(
-            rf"\bexport\s+(?:default\s+)?(?:async\s+)?(?:function|class|const|let|var)"
-            rf"\s+{re.escape(name)}\b",
-            text,
-        )
+@dataclass(frozen=True)
+class _Module:
+    """What one file binds and exports, read in one pass over its text."""
+
+    imports: dict[str, tuple[str, str]]  # see _imports_by_name
+    lazy: dict[str, str]  # bound name -> the module its lazy binding imports
+    declared: frozenset[str]  # names declared with `export`
+    reexports: dict[str, tuple[str, str]]  # exported name -> (spec, source name)
+    starred: tuple[str, ...]  # the specs of `export * from`
+
+
+@lru_cache(maxsize=256)
+def _module(text: str) -> _Module:
+    """`text` indexed once, so a file with many routes, or a barrel many routes
+    pass through, is not rescanned per route. A reader returns the same string
+    object for a file each time, so a cache hit compares no text."""
+    lazy: dict[str, str] = {}
+    for name, spec in _LAZY_BINDING.findall(text):
+        lazy.setdefault(name, spec)  # the first binding, as a search finds it
+    reexports: dict[str, tuple[str, str]] = {}
+    for names, spec in _REEXPORT.findall(text):  # the last one wins, as in JS
+        for part in filter(None, (n.strip() for n in names.split(","))):
+            source, _, exported = (s.strip() for s in part.partition(" as "))
+            reexports[exported or source] = (spec, source)
+    return _Module(
+        _imports_by_name(text),
+        lazy,
+        frozenset(_DECLARATION.findall(text)),
+        reexports,
+        tuple(_REEXPORT_ALL.findall(text)),
     )
 
 
@@ -190,18 +223,14 @@ def _through_barrels(file: str, name: str, reader: Reader) -> str:
     """The file that declares `name`, following re-exports from `file`."""
     seen = {file}
     for _ in range(_MAX_BARREL_HOPS):
-        text = reader.read(file) or ""
-        lazy = _lazy_binding(text, name)
+        module = _module(reader.read(file) or "")
+        lazy = module.lazy.get(name)
         if lazy is not None:  # `export const X = lazy(() => import("./X"))`
             target = resolve_import(file, lazy, reader)
-            if target is None or target in seen:
-                return file
-            seen.add(target)
-            file = target
-            continue
-        if _declares(text, name):
+        elif name in module.declared:
             return file
-        target, name = _reexport_target(file, text, name, reader)
+        else:
+            target, name = _reexport_target(file, module, name, reader)
         if target is None or target in seen:
             return file
         seen.add(target)
@@ -210,37 +239,22 @@ def _through_barrels(file: str, name: str, reader: Reader) -> str:
 
 
 def _reexport_target(
-    file: str, text: str, name: str, reader: Reader
+    file: str, module: _Module, name: str, reader: Reader
 ) -> tuple[str | None, str]:
     """(the file `file` re-exports `name` from, the name to look for there): a
-    named re-export (the last one wins, as in JavaScript), else the first
-    `export *` source that declares it. `export { Inner as X }` is looked up
-    as `Inner`; `export { default as X }` keeps `X`."""
-    target, source_name = None, name
-    for names, spec in _REEXPORT.findall(text):
-        for part in filter(None, (n.strip() for n in names.split(","))):
-            source, _, exported = part.partition(" as ")
-            if (exported or source).strip() == name:
-                target = resolve_import(file, spec, reader)
-                source = source.strip()
-                source_name = name if source == "default" else source
-    if target is not None:
-        return target, source_name
-    starred = (resolve_import(file, s, reader) for s in _REEXPORT_ALL.findall(text))
+    named re-export, else the first `export *` source that declares it.
+    `export { Inner as X }` is looked up as `Inner`; `export { default as X }`
+    keeps `X`."""
+    if name in module.reexports:
+        spec, source = module.reexports[name]
+        next_name = name if source == "default" else source
+        return resolve_import(file, spec, reader), next_name
+    starred = (resolve_import(file, s, reader) for s in module.starred)
     found = next(
-        (t for t in starred if t and _declares(reader.read(t) or "", name)), None
+        (t for t in starred if t and name in _module(reader.read(t) or "").declared),
+        None,
     )
     return found, name
-
-
-def _lazy_binding(text: str, name: str) -> str | None:
-    """The module of `const name = lazy(() => import("x"))` or `() => import("x")`."""
-    found = re.search(
-        rf"\b(?:const|let|var)\s+{re.escape(name)}\s*=\s*(?:(?:React\.)?lazy\(\s*)?"
-        r"""\(\s*\)\s*=>\s*import\(\s*["']([^"']+)["']""",
-        text,
-    )
-    return found.group(1) if found else None
 
 
 def _screen_file(
@@ -250,11 +264,8 @@ def _screen_file(
     re-exporting barrels) or imported inline."""
     if not name:
         return resolve_import(defined_in, spec, reader) if spec else None
-    text = reader.read(defined_in) or ""
-    named_spec, exported = _imports_by_name(text).get(name) or (
-        _lazy_binding(text, name),
-        name,
-    )
+    module = _module(reader.read(defined_in) or "")
+    named_spec, exported = module.imports.get(name) or (module.lazy.get(name), name)
     resolved = resolve_import(defined_in, named_spec, reader) if named_spec else None
     return _through_barrels(resolved, exported, reader) if resolved else None
 

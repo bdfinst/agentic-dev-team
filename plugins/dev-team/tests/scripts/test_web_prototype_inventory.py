@@ -1544,6 +1544,18 @@ def _bounded(code: str, seconds: float = 30) -> str:
     return result.stdout.strip()
 
 
+def _bounded_report(setup: str, show: str, seconds: float = 30) -> str:
+    """`show` printed for the report of the `files` that `setup` defines, built
+    through `report_for` in a child process that fails past `seconds`."""
+    tests = Path(__file__).resolve().parent
+    return _bounded(
+        f"import sys\nsys.path[:0] = [{str(tests.parent)!r}, {str(tests)!r}]\n"
+        "from test_web_prototype_inventory import report_for\n"
+        f"{setup}\nreport = report_for(files)\nprint({show})\n",
+        seconds,
+    )
+
+
 _MANY_TYPES = """\
 import web_prototype_inventory as m
 n = 35_000
@@ -1633,7 +1645,7 @@ class TestPathologicalInput:
                 "d._imports_by_name('import {' * 120_000)", id="unclosed-imports"
             ),
             pytest.param(
-                "d._reexport_target('a.ts', 'export{' * 140_000, 'X', None)",
+                "d._module('export{' * 140_000)",
                 id="unclosed-reexports",
             ),
             pytest.param(
@@ -1646,6 +1658,36 @@ class TestPathologicalInput:
         out = _bounded(f"import web_prototype_detectors as d\n{code}\nprint('done')\n")
 
         assert out == "done"
+
+    def test_many_routes_in_one_file_resolve_their_screens_in_bounded_time(self):
+        out = _bounded_report(
+            "n = 20_000\n"
+            "routes = ''.join(f'<Route path=\"/a{i}\" element={{<Home />}} />' for i in range(n))\n"
+            "files = {\n"
+            "    'src/App.tsx': 'import { Route, Routes } from \"react-router-dom\";\\n'\n"
+            "    'import { Home } from \"./pages\";\\n'\n"
+            "    f'export default () => <Routes>{routes}</Routes>;\\n',\n"
+            "    'src/pages/index.ts': 'export { Home } from \"./Home\";\\n',\n"
+            "    'src/pages/Home.tsx': 'export function Home() { return null; }\\n',\n"
+            "}\n",
+            "{s['file'] for s in report['screens']}, len(report['screens'])",
+        )
+
+        assert out == "{'src/pages/Home.tsx'} 20000"
+
+    def test_many_screens_linking_to_one_route_match_it_in_bounded_time(self):
+        out = _bounded_report(
+            "n = 12_000\n"
+            'files = {\'package.json\': \'{"dependencies": {"next": "14"}}\'}\n'
+            "files.update({\n"
+            "    f'pages/p{i}.tsx': 'import Link from \"next/link\";\\n'\n"
+            "    'export default () => <Link href=\"/p0\">home</Link>;\\n'\n"
+            "    for i in range(n)\n"
+            "})\n",
+            "len(report['flows'])",
+        )
+
+        assert out == "11999"
 
 
 class TestCommentedOutCode:
