@@ -79,6 +79,7 @@ def make_repo(
     return repo
 
 
+# double-waiver: B1 — the real InventoryReader (GitReader) runs git as a subprocess
 class MemReader:
     """An in-memory `InventoryReader`: `files` is HEAD, `base_files` is the base."""
 
@@ -1697,6 +1698,7 @@ class TestPathologicalInput:
         out = _bounded(
             "import web_prototype_detectors as d\n"
             "text = 'react-router <Route path={\\n' * 40_000\n"
+            # double-waiver: B1 — the real Reader (GitReader) runs git as a subprocess
             "d.detect_react_router(['a.tsx'], type('R', (), {\n"
             "    'read': lambda self, p: text, 'exists': lambda self, p: False})())\n"
             "print('done')\n"
@@ -2281,6 +2283,7 @@ class TestIndexSegments:
         assert [r["path"] for r in report["routes"]] == sorted(before | {route})
 
 
+# double-waiver: B1 — the real InventoryReader (GitReader) runs git as a subprocess
 class _CountingReader(MemReader):
     def __init__(self, files: dict[str, str], base_files: dict[str, str]) -> None:
         super().__init__(files, base_files)
