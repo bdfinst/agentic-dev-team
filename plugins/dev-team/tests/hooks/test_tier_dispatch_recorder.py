@@ -190,6 +190,23 @@ def test_dispatch_without_a_key_marker_writes_nothing(tmp_path):
     assert _run(tmp_path, [_dispatch_row(key=None), _read("r")]) is None
 
 
+_ATTACHMENT_ROW = {"type": "attachment", "attachment": {"type": "deferred_tools_delta"}}
+
+
+def test_attachment_rows_before_the_dispatch_prompt_are_skipped(tmp_path):
+    rows = [_ATTACHMENT_ROW, _ATTACHMENT_ROW, _dispatch_row(), _read("r1")]
+    assert _run(tmp_path, rows) == {
+        "dispatch_key": _KEY,
+        "failed_calls": 0,
+        "edits_by_file": {},
+        "no_change_turns": 1,
+    }
+
+
+def test_a_transcript_of_only_attachment_rows_writes_nothing(tmp_path):
+    assert _run(tmp_path, [_ATTACHMENT_ROW, _ATTACHMENT_ROW]) is None
+
+
 def test_the_marker_line_the_protocol_documents_is_one_the_hook_reads():
     protocol = (_KNOWLEDGE_DIR / "tier-dispatch-protocol.md").read_text(
         encoding="utf-8"
