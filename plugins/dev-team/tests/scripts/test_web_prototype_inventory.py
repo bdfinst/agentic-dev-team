@@ -2814,6 +2814,41 @@ class TestRouteDetectorBranches:
             {"route": "/o", "file": "src/pages/Inner.tsx"}
         ]
 
+    @pytest.mark.parametrize(
+        ("imported", "barrel", "orders"),
+        [
+            (
+                "import Orders",
+                "export { default } from './Orders';\n",
+                "export default function Orders() { return null; }\n",
+            ),
+            (
+                "import Orders",
+                "export { Orders as default } from './Orders';\n",
+                "export function Orders() { return null; }\n",
+            ),
+            (
+                "import { default as Orders }",
+                "export { default } from './Orders';\n",
+                "export default function Orders() { return null; }\n",
+            ),
+        ],
+        ids=["default-reexport", "aliased-to-default", "named-default-import"],
+    )
+    def test_a_default_import_through_a_barrel_leads_to_the_declaring_file(
+        self, imported, barrel, orders
+    ):
+        files = _router(
+            '<Route path="/o" element={<Orders />} />', f'{imported} from "./pages";\n'
+        )
+        files["src/pages/index.ts"] = barrel
+        files["src/pages/Orders.tsx"] = orders
+
+        report = report_for(files)
+
+        assert report["screens"] == [{"route": "/o", "file": "src/pages/Orders.tsx"}]
+        assert report["components"] == []
+
     def test_a_default_reexport_is_followed_under_the_imported_name(self):
         files = _router(
             '<Route path="/o" element={<Orders />} />',

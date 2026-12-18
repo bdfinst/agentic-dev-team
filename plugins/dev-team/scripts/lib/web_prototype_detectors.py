@@ -113,12 +113,12 @@ def imported_files(path: str, text: str, reader: Reader) -> set[str]:
 
 def _imports_by_name(text: str) -> dict[str, tuple[str, str]]:
     """Bound name -> (module specifier, the name the module exports it as),
-    for default and named imports. A default import keeps its bound name: the
-    module's declaration is looked up under it."""
+    for default and named imports; a default import's exported name is
+    `default`."""
     names: dict[str, tuple[str, str]] = {}
     for default, named, spec in _IMPORT_FROM.findall(text):
         if default:
-            names[default] = (spec, default)
+            names[default] = (spec, "default")
         for part in filter(None, (n.strip() for n in named.split(","))):
             exported, _, bound = part.partition(" as ")
             names[(bound or exported).strip()] = (spec, exported.strip())
@@ -220,8 +220,12 @@ def _module(text: str) -> _Module:
     )
 
 
-def _through_barrels(file: str, name: str, reader: Reader) -> str:
-    """The file that declares `name`, following re-exports from `file`."""
+def _through_barrels(
+    file: str, name: str, reader: Reader, *, is_default: bool = False
+) -> str:
+    """The file that declares `name`, following re-exports from `file`. With
+    `is_default`, `name` is the bound name of a default import, and a barrel's
+    `export { default } from` or `export { X as default } from` is followed."""
     seen = {file}
     for _ in range(_MAX_BARREL_HOPS):
         module = _module(reader.read(file) or "")
@@ -230,6 +234,11 @@ def _through_barrels(file: str, name: str, reader: Reader) -> str:
             target = resolve_import(file, lazy, reader)
         elif name in module.declared:
             return file
+        elif is_default and "default" in module.reexports:
+            spec, source = module.reexports["default"]
+            target = resolve_import(file, spec, reader)
+            if source != "default":  # `export { X as default }`: look for X
+                name, is_default = source, False
         else:
             target, name = _reexport_target(file, module, name, reader)
         if target is None or target in seen:
@@ -268,7 +277,11 @@ def _screen_file(
     module = _module(reader.read(defined_in) or "")
     named_spec, exported = module.imports.get(name) or (module.lazy.get(name), name)
     resolved = resolve_import(defined_in, named_spec, reader) if named_spec else None
-    return _through_barrels(resolved, exported, reader) if resolved else None
+    if resolved is None:
+        return None
+    if exported == "default":  # looked up under the name it is bound to
+        return _through_barrels(resolved, name, reader, is_default=True)
+    return _through_barrels(resolved, exported, reader)
 
 
 def _read_scripts(
