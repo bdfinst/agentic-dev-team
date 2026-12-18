@@ -139,6 +139,27 @@ class InventoryReader(detectors.Reader, Protocol):
     def removed_lines(self, base: str, path: str) -> list[str]: ...
 
 
+@dataclass(frozen=True)
+class Component:
+    """A changed UI file that is not a screen, and the routes that reach it."""
+
+    name: str
+    file: str
+    used_by: list[str]
+
+
+@dataclass(frozen=True)
+class Entity:
+    """A fixture or exported type the prototype added, and the routes that use
+    it. An entity no route uses is isolated."""
+
+    name: str
+    kind: str  # "fixture" or "type"
+    file: str
+    used_by: list[str]
+    isolated: bool
+
+
 @dataclass
 class Report:
     base: str
@@ -150,8 +171,8 @@ class Report:
     routes: list[dict[str, object]] = field(default_factory=list)
     screens: list[dict[str, object]] = field(default_factory=list)
     flows: list[dict[str, str]] = field(default_factory=list)
-    components: list[dict[str, object]] = field(default_factory=list)
-    entities: list[dict[str, object]] = field(default_factory=list)
+    components: list[Component] = field(default_factory=list)
+    entities: list[Entity] = field(default_factory=list)
     clusters: list[list[str]] = field(default_factory=list)
     unclassified: list[str] = field(default_factory=list)
     scope: dict[str, object] = field(default_factory=dict)
@@ -165,7 +186,7 @@ class Report:
             "flows": len(self.flows),
             "components": len(self.components),
             "entities": len(self.entities),
-            "isolated_entities": sum(1 for e in self.entities if e["isolated"]),
+            "isolated_entities": sum(1 for e in self.entities if e.isolated),
             "clusters": len(self.clusters),
         }
 
@@ -333,7 +354,9 @@ def _clusters(
     return sorted(groups.values())
 
 
-class _Entity(NamedTuple):
+class _Candidate(NamedTuple):
+    """An entity before the routes that use it are known."""
+
     name: str
     kind: str  # "type" or "fixture"
     file: str  # where it is declared
@@ -382,9 +405,9 @@ def _entities(
     graph: _ImportGraph,
     ui_files: set[str],
     reader: InventoryReader,
-) -> list[_Entity]:
+) -> list[_Candidate]:
     """(name, kind, file, user files) for each entity the prototype added."""
-    found: list[_Entity] = []
+    found: list[_Candidate] = []
     for path in paths:
         if path.endswith(".json"):
             found.extend(_fixture_entity(path, new_files, graph))
@@ -395,13 +418,13 @@ def _entities(
 
 def _fixture_entity(
     path: str, new_files: set[str], graph: _ImportGraph
-) -> list[_Entity]:
+) -> list[_Candidate]:
     """The fixture a new JSON data file is, if it is one."""
     if path not in new_files or _is_tooling_json(path) or _TEST_FILE.search(path):
         return []
     name = posixpath.basename(path)
     users = graph.users_of(path) | {f for f, t in graph.sources.items() if name in t}
-    return [_Entity(name[: -len(".json")], "fixture", path, users)]
+    return [_Candidate(name[: -len(".json")], "fixture", path, users)]
 
 
 def _type_entities(
@@ -410,7 +433,7 @@ def _type_entities(
     graph: _ImportGraph,
     ui_files: set[str],
     reader: InventoryReader,
-) -> list[_Entity]:
+) -> list[_Candidate]:
     """Each exported type the prototype declared in `path`: added, not an
     edit of an existing type, and not inside a comment. A file that declares
     no exported type is not diffed."""
@@ -429,7 +452,7 @@ def _type_entities(
         using = {f for f in users if name in graph.identifiers(f)}
         if own[name] > 1:
             using.add(path)  # a screen or component that uses its own type
-        found.append(_Entity(name, "type", path, using))
+        found.append(_Candidate(name, "type", path, using))
     return found
 
 
@@ -551,7 +574,7 @@ def _add_stack_findings(
     reach = {r.path: closures[r.file] for r in ordered if r.file}
     flows = _flows(reach, links, routes)
     components = _components(paths, routing_files, reach)
-    component_files = {c["file"] for c in components}
+    component_files = {c.file for c in components}
     entities = _entity_records(
         _entities(
             base,
@@ -565,7 +588,7 @@ def _add_stack_findings(
         reach,
     )
 
-    classified = routing_files | component_files | {e["file"] for e in entities}
+    classified = routing_files | component_files | {e.file for e in entities}
     report.stack = [fw.name for fw in frameworks]
     report.routes = [
         {"path": r.path, "file": r.file, "defined_in": r.defined_in} for r in ordered
@@ -611,15 +634,15 @@ def _flows(
 
 def _components(
     paths: list[str], routing_files: set[str], reach: Mapping[str, set[str]]
-) -> list[dict[str, Any]]:
+) -> list[Component]:
     """Each changed UI file that is neither a screen, a router, a test, nor a
     framework special file, with the routes that reach it; sorted by file."""
     return [
-        {
-            "name": posixpath.basename(p).split(".")[0],
-            "file": p,
-            "used_by": sorted(r for r, files in reach.items() if p in files),
-        }
+        Component(
+            name=posixpath.basename(p).split(".")[0],
+            file=p,
+            used_by=sorted(r for r, files in reach.items() if p in files),
+        )
         for p in sorted(paths)
         if p.endswith(_COMPONENT_SUFFIXES)
         and not _TEST_FILE.search(p)
@@ -629,10 +652,10 @@ def _components(
 
 
 def _entity_records(
-    found: list[_Entity],
+    found: list[_Candidate],
     component_files: set[str],
     reach: Mapping[str, set[str]],
-) -> list[dict[str, Any]]:
+) -> list[Entity]:
     """The report's entity entries, sorted by name and file. A type only its
     own component uses (like `ButtonProps`) is no entity."""
     records = []
@@ -645,15 +668,9 @@ def _entity_records(
             continue
         used_by = sorted(r for r, files in reach.items() if files & entity.users)
         records.append(
-            {
-                "name": entity.name,
-                "kind": entity.kind,
-                "file": entity.file,
-                "used_by": used_by,
-                "isolated": not used_by,
-            }
+            Entity(entity.name, entity.kind, entity.file, used_by, not used_by)
         )
-    return sorted(records, key=lambda e: (e["name"], e["file"]))
+    return sorted(records, key=lambda e: (e.name, e.file))
 
 
 # Plain text diffs whatever the user's config or attributes say: no external diff
