@@ -11,7 +11,8 @@
         the root `escalate_tier.py` resolves, so `decide` reads these rows.
     Posture: advisory and fail-open. A dispatch whose first turn carries no
         `TIER_KEY_MARKER_PREFIX` line is not a tier-escalated dispatch: write
-        nothing, without reading past the first row. A missing or unreadable
+        nothing, without reading past the first row that carries a `message`
+        (leading `attachment` rows are skipped). A missing or unreadable
         transcript, or any error, writes nothing and exits 0. A truncated
         last line is skipped; the readable lines still count.
 
