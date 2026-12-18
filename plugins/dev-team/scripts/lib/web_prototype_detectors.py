@@ -84,9 +84,10 @@ def resolve_import(from_file: str, spec: str, reader: Reader) -> str | None:
     SvelteKit's `$lib/` is `src/lib/`.
     """
     if spec.startswith("@/"):
-        bases = ["src/" + spec[2:], spec[2:]]
+        rest = spec.removeprefix("@/")
+        bases = ["src/" + rest, rest]
     elif spec.startswith("$lib/"):
-        bases = ["src/lib/" + spec[5:]]
+        bases = ["src/lib/" + spec.removeprefix("$lib/")]
     elif spec.startswith("."):
         bases = [posixpath.normpath(posixpath.join(posixpath.dirname(from_file), spec))]
     else:

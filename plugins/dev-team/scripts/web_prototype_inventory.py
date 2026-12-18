@@ -458,7 +458,7 @@ def _lines(text: str) -> list[str]:
     return text.removesuffix("\n").split("\n") if text else []
 
 
-class _Uncommented:
+class _CommentStrippingReader:
     """`reader` with comments removed from source files, so commented-out code
     declares no route, link, import, type, or use. Each file is read and lexed
     once per report; one over `MAX_SOURCE_CHARS` reads as None."""
@@ -491,15 +491,20 @@ class _Uncommented:
 
 
 def build_report(
-    base: str, changed: list[ChangedFile], reader: InventoryReader
+    base: str,
+    changed: list[ChangedFile],
+    reader: InventoryReader,
+    *,
+    label: str | None = None,
 ) -> Report:
-    """Summarise `changed`. Pure: every file read goes through `reader`."""
-    reader = _Uncommented(reader)
+    """Summarise `changed` against the commit `base`; the report names the base
+    `label` when given. Pure: every file read goes through `reader`."""
+    reader = _CommentStrippingReader(reader)
     added = sum(c.added for c in changed)
     deleted = sum(c.deleted for c in changed)
     paths = sorted(c.path for c in changed)
     report = Report(
-        base=base,
+        base=base if label is None else label,
         files_changed=len(changed),
         loc_added=added,
         loc_deleted=deleted,
@@ -955,12 +960,13 @@ def main(argv: list[str] | None = None, *, platform: str | None = None) -> int:
 
     reader = GitReader(args.repo)
     try:
-        ref, base = (
+        base_ref, base_name = (
             reader.default_base() if args.base is None else (args.base, args.base)
         )
-        commit = reader.verify_base(ref)
-        report = build_report(commit, reader.changed(commit), reader).to_dict()
-        report["base"] = base  # report the name the caller gave
+        base_commit = reader.verify_base(base_ref)
+        report = build_report(
+            base_commit, reader.changed(base_commit), reader, label=base_name
+        ).to_dict()
     except GitError as exc:
         print(f"web_prototype_inventory: {exc}", file=sys.stderr)
         return EXIT_ERROR
