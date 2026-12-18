@@ -193,6 +193,18 @@ class TestUnknownStack:
         assert report["unclassified"] == ["app/main.py", "docs/notes.txt"]
         assert report["stack"] == []
 
+    def test_run_from_a_subdirectory_lists_paths_from_the_repository_root(
+        self, tmp_path
+    ):
+        repo = make_repo(
+            tmp_path,
+            {"app/main.py": "print(1)\n", "docs/notes.txt": "hello\n"},
+        )
+
+        report = inventory(repo / "app")
+
+        assert report["unclassified"] == ["app/main.py", "docs/notes.txt"]
+
     def test_loc_delta_is_added_minus_deleted(self, tmp_path):
         repo = make_repo(tmp_path, {}, base_files={"a.txt": "1\n2\n3\n"})
         (repo / "a.txt").write_text("x\n")
@@ -476,6 +488,22 @@ class TestGitCalls:
             ("New", path),
             ("Plain", "src/plain.ts"),
         ]
+
+
+class TestOversizedSourcesEndToEnd:
+    def test_the_cli_lists_sources_over_the_caps_as_unclassified(self, tmp_path):
+        files = fixture_files("react-router")
+        files["src/App.tsx"] = (
+            "// x\n" * (MAX_SOURCE_CHARS // 5 + 1) + files["src/App.tsx"]
+        )
+        files["src/types.ts"] = "export interface T {}\n" + "x" * (4 * MAX_SOURCE_CHARS)
+        repo = make_repo(tmp_path, files)
+
+        report = inventory(repo)
+
+        assert report["routes"] == []
+        assert report["entities"] == []
+        assert {"src/App.tsx", "src/types.ts"} <= set(report["unclassified"])
 
 
 class TestARefNamedLikeAnOption:
@@ -1336,35 +1364,6 @@ class TestEntities:
 
         assert "Args" not in [e["name"] for e in report["entities"]]
 
-    def test_tests_stories_and_entry_files_are_not_components(self):
-        files = entity_app()
-        for path in (
-            "src/main.tsx",
-            "src/components/Button.test.tsx",
-            "src/components/Button.spec.jsx",
-            "src/components/Button.stories.tsx",
-            "src/components/__tests__/Price.tsx",
-        ):
-            files[path] = "export default () => <p>x</p>;\n"
-
-        report = report_for(files)
-
-        assert [c["file"] for c in report["components"]] == [
-            "src/components/Button.tsx",
-            "src/components/PriceTag.tsx",
-        ]
-
-    def test_next_special_files_are_not_components(self):
-        files = fixture_files("next-app")
-        for name in ("layout", "loading", "error", "not-found", "template"):
-            files[f"app/{name}.tsx"] = "export default () => <p>x</p>;\n"
-        files["app/orders/[id]/layout.tsx"] = "export default () => <p>x</p>;\n"
-        files["app/components/Card.tsx"] = "export default () => <p>x</p>;\n"
-
-        report = report_for(files)
-
-        assert [c["file"] for c in report["components"]] == ["app/components/Card.tsx"]
-
     def test_a_type_reexported_through_a_barrel_is_still_used_by_its_screens(self):
         files = react_app({"/checkout": ("Checkout", CHECKOUT)})
         files["src/types/order.ts"] = "export interface Order { id: string }\n"
@@ -1832,6 +1831,24 @@ class TestCommentedOutCode:
 
         assert [r["path"] for r in report_for(files)["routes"]] == ["/", "/login"]
 
+    def test_a_line_commented_jsx_route_is_no_route(self):
+        files = _home_app()
+        app = files["src/App.tsx"]
+        files["src/App.tsx"] = app.replace(
+            "</Routes>", '\n// <Route path="/old" element={<Home />} />\n</Routes>'
+        )
+        assert files["src/App.tsx"] != app
+
+        assert [r["path"] for r in report_for(files)["routes"]] == ["/", "/login"]
+
+    def test_an_html_comment_in_a_svelte_page_is_no_edge(self):
+        files = fixture_files("sveltekit")
+        files["src/routes/login/+page.svelte"] = (
+            '<!-- <a href="/">Home</a> -->\n<p>x</p>\n'
+        )
+
+        assert report_for(files)["flows"] == []
+
     def test_a_commented_vue_route_is_no_route(self):
         files = fixture_files("vue-router")
         router = files["src/router.ts"]
@@ -1916,12 +1933,17 @@ class TestHtmlCommentMarkersInStrings:
 
 
 class TestCommentsInTypesAndStrings:
-    def test_a_type_declared_inside_a_block_comment_is_no_entity(self):
+    @pytest.mark.parametrize(
+        "commented",
+        [
+            "/*\nexport interface Draft { id: string }\n*/\n",
+            "// export interface Draft { id: string }\n",
+        ],
+        ids=["block", "line"],
+    )
+    def test_a_type_declared_inside_a_comment_is_no_entity(self, commented):
         files = _home_app()
-        files["src/types.ts"] = (
-            "export interface Order { id: string }\n"
-            "/*\nexport interface Draft { id: string }\n*/\n"
-        )
+        files["src/types.ts"] = "export interface Order { id: string }\n" + commented
 
         assert [e["name"] for e in report_for(files)["entities"]] == ["Order"]
 
@@ -2122,18 +2144,6 @@ class TestTwoFrameworksInOnePrototype:
         ]
 
 
-class TestTestDataIsNotAnEntity:
-    def test_json_under_mocks_or_tests_is_no_fixture(self):
-        files = _home_app()
-        files["src/__mocks__/orders.json"] = "[]\n"
-        files["src/__tests__/fixtures/cart.json"] = "[]\n"
-        files["src/data/menu.json"] = "[]\n"
-
-        names = [e["name"] for e in report_for(files)["entities"]]
-
-        assert names == ["menu"]
-
-
 class TestApostropheInMarkup:
     def test_an_apostrophe_in_jsx_text_does_not_hide_later_routes(self):
         files = _routes_app(
@@ -2228,9 +2238,15 @@ class TestRegexLiterals:
 
 class TestTestFolders:
     @pytest.mark.parametrize(
-        "path", ["tests/fixtures/orders.json", "cypress/fixtures/example.json"]
+        "path",
+        [
+            "tests/fixtures/orders.json",
+            "cypress/fixtures/example.json",
+            "src/__mocks__/orders.json",
+            "src/__tests__/fixtures/cart.json",
+        ],
     )
-    def test_json_under_a_top_level_test_folder_is_no_fixture(self, path):
+    def test_json_under_a_test_folder_is_no_fixture(self, path):
         files = _home_app()
         files[path] = "[]\n"
         files["src/data/menu.json"] = "[]\n"
@@ -2762,6 +2778,17 @@ class TestFilesThatAreNotComponents:
             "playwright/A.tsx",
             "test/A.tsx",
             "src/A.story.tsx",
+            "src/main.tsx",
+            "src/components/Button.test.tsx",
+            "src/components/Button.spec.jsx",
+            "src/components/Button.stories.tsx",
+            "src/components/__tests__/Price.tsx",
+            "app/layout.tsx",
+            "app/loading.tsx",
+            "app/error.tsx",
+            "app/not-found.tsx",
+            "app/template.tsx",
+            "app/orders/[id]/layout.tsx",
         ],
     )
     def test_is_no_component(self, path):
