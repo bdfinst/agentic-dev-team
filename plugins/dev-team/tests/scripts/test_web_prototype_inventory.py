@@ -37,7 +37,10 @@ from web_prototype_inventory import ChangedFile, build_report
 
 SCRIPT = _SCRIPTS / "web_prototype_inventory.py"
 PREFIX = "web_prototype_inventory: "
-THRESHOLDS = inventory_module.THRESHOLDS
+# The spec's values, written out: a change to a production constant fails here.
+THRESHOLDS = {"routes": 3, "clusters": 2, "isolated_entities": 2}
+MAX_SOURCE_CHARS = 1_000_000
+MAX_BARREL_HOPS = 8
 FIXTURES = Path(__file__).parent / "fixtures" / "web_prototype_inventory"
 
 
@@ -445,7 +448,7 @@ class TestGitCalls:
         assert len(diffs) <= 3, diffs
 
     def test_a_blob_over_the_byte_bound_is_never_read(self, tmp_path):
-        limit = 4 * inventory_module.MAX_SOURCE_CHARS
+        limit = 4 * MAX_SOURCE_CHARS
         repo = make_repo(tmp_path, {"big.js": "x" * (limit + 1), "ok.js": "y"})
         reader = inventory_module.GitReader(str(repo))
 
@@ -828,7 +831,11 @@ class TestFrameworks:
 
         assert report["stack"] == []
         assert report["routes"] == []
-        assert len(report["unclassified"]) == 3
+        assert report["unclassified"] == [
+            "pages/_app.tsx",
+            "pages/index.tsx",
+            "pages/login.tsx",
+        ]
 
 
 def _fixture_with(name: str, overrides: dict[str, str | None]) -> dict[str, str]:
@@ -1950,8 +1957,10 @@ class TestCountsMatchTheLists:
 
         report = report_for(files)
 
-        lists = {key: len(report[key]) for key in report["counts"] if key in report}
-        assert lists == {key: report["counts"][key] for key in lists}
+        lists = ("routes", "screens", "flows", "components", "entities", "clusters")
+        assert {key: len(report[key]) for key in lists} == {
+            key: report["counts"][key] for key in lists
+        }
         assert report["counts"] == {
             "routes": 2,
             "screens": 2,
@@ -2083,18 +2092,19 @@ class TestWhatARouteRenders:
 
 class TestTwoFrameworksInOnePrototype:
     def test_routes_merge_and_the_first_framework_wins_a_shared_path(self):
+        # Both routers serve / and /login; only the pages router serves /about.
         files = {**fixture_files("next-app"), **fixture_files("next-pages")}
+        files["pages/about.tsx"] = "export default () => null;\n"
 
         report = report_for(files)
 
-        app = {r["path"]: r for r in report_for(fixture_files("next-app"))["routes"]}
-        pages = report_for(fixture_files("next-pages"))["routes"]
         assert report["stack"] == ["next-app", "next-pages"]
-        assert set(app) & {r["path"] for r in pages}  # the fixtures share paths
-        assert report["routes"] == sorted(
-            [*app.values(), *(r for r in pages if r["path"] not in app)],
-            key=lambda r: r["path"],
-        )
+        assert [(r["path"], r["file"]) for r in report["routes"]] == [
+            ("/", "app/page.tsx"),
+            ("/about", "pages/about.tsx"),
+            ("/login", "app/login/page.tsx"),
+            ("/orders/[id]", "app/orders/[id]/page.tsx"),
+        ]
 
 
 class TestTestDataIsNotAnEntity:
@@ -2263,24 +2273,34 @@ class TestIndexSegments:
     route; elsewhere a folder named index is the route /index."""
 
     @pytest.mark.parametrize(
-        ("fixture", "path", "route"),
+        ("fixture", "path", "routes"),
         [
-            ("next-app", "app/index/page.tsx", "/index"),
-            ("next-app", "app/blog/index/page.tsx", "/blog/index"),
-            ("sveltekit", "src/routes/index/+page.svelte", "/index"),
-            ("next-pages", "pages/blog/index.tsx", "/blog"),
-            ("next-pages", "pages/index/index.tsx", "/index"),
+            (
+                "next-app",
+                "app/index/page.tsx",
+                ["/", "/index", "/login", "/orders/[id]"],
+            ),
+            (
+                "next-app",
+                "app/blog/index/page.tsx",
+                ["/", "/blog/index", "/login", "/orders/[id]"],
+            ),
+            (
+                "sveltekit",
+                "src/routes/index/+page.svelte",
+                ["/", "/index", "/login", "/orders/[id]"],
+            ),
+            ("next-pages", "pages/blog/index.tsx", ["/", "/blog", "/login"]),
+            ("next-pages", "pages/index/index.tsx", ["/", "/index", "/login"]),
         ],
     )
-    def test_index_maps_to_the_route_its_router_gives(self, fixture, path, route):
+    def test_index_maps_to_the_route_its_router_gives(self, fixture, path, routes):
         files = fixture_files(fixture)
-        before = {r["path"] for r in report_for(files)["routes"]}
         files[path] = "export default () => null;\n"
 
         report = report_for(files)
 
-        assert route not in before
-        assert [r["path"] for r in report["routes"]] == sorted(before | {route})
+        assert [r["path"] for r in report["routes"]] == routes
 
 
 # double-waiver: B1 — the real InventoryReader (GitReader) runs git as a subprocess
@@ -2308,7 +2328,7 @@ def _changed(files: dict[str, str]) -> list[ChangedFile]:
 
 
 class TestEachSourceIsReadOnce:
-    def test_every_file_is_read_and_lexed_once_per_report(self):
+    def test_every_file_is_read_once_per_report(self):
         files = fixture_files("react-router")
         reader = _CountingReader(files, {"README.md": "base\n"})
 
@@ -2327,10 +2347,10 @@ class TestEachSourceIsReadOnce:
 
 
 class TestOversizedSources:
-    def test_a_source_over_the_cap_is_never_lexed(self):
+    def test_a_source_over_the_cap_is_skipped(self):
         files = fixture_files("react-router")
         assert report_for(files)["routes"]
-        filler = "// x\n" * (inventory_module.MAX_SOURCE_CHARS // 5 + 1)
+        filler = "// x\n" * (MAX_SOURCE_CHARS // 5 + 1)
         files["src/App.tsx"] = filler + files["src/App.tsx"]
 
         report = report_for(files)
@@ -2338,12 +2358,28 @@ class TestOversizedSources:
         assert report["routes"] == []
         assert "src/App.tsx" in report["unclassified"]
 
+    def test_a_type_file_over_the_cap_declares_no_entity(self):
+        files = entity_app()
+        files["src/types.ts"] = "// x\n" * (MAX_SOURCE_CHARS // 5 + 1) + TYPES_TS
+
+        report = report_for(files)
+
+        assert report["entities"] == []
+        assert report["unclassified"] == ["src/types.ts"]
+
+    def test_a_screen_over_the_cap_is_not_scanned_for_what_it_uses(self):
+        files = entity_app()
+        files["src/pages/Cart.tsx"] = "// x\n" * (MAX_SOURCE_CHARS // 5 + 1) + CART
+
+        report = report_for(files)
+
+        order = next(e for e in report["entities"] if e["name"] == "Order")
+        assert order["used_by"] == ["/checkout"]
+
     def test_a_source_at_the_cap_is_read(self):
         files = fixture_files("react-router")
         app = files["src/App.tsx"]
-        files["src/App.tsx"] = (
-            " " * (inventory_module.MAX_SOURCE_CHARS - len(app)) + app
-        )
+        files["src/App.tsx"] = " " * (MAX_SOURCE_CHARS - len(app)) + app
 
         assert report_for(files)["routes"]
 
@@ -2649,7 +2685,7 @@ class TestRouteDetectorBranches:
         ]
 
     def test_a_barrel_chain_is_followed_only_so_far(self):
-        hops = detectors._MAX_BARREL_HOPS
+        hops = MAX_BARREL_HOPS
         chain = {
             f"src/b{i}.ts": f'export {{ X }} from "./b{i + 1}";\n'
             for i in range(hops + 2)
