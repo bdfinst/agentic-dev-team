@@ -177,6 +177,17 @@ def test_first_turn_text_reads_the_first_record_only() -> None:
     assert subagent_transcript.first_turn_text([]) is None
 
 
+def test_first_turn_text_skips_leading_rows_without_a_message() -> None:
+    records = [
+        {"type": "attachment", "attachment": {"type": "deferred_tools_delta"}},
+        {"type": "attachment", "attachment": {"type": "deferred_tools_delta"}},
+        {"type": "user", "message": {"content": "dispatch prompt"}},
+        {"message": {"content": "later"}},
+    ]
+    assert subagent_transcript.first_turn_text(records) == "dispatch prompt"
+    assert subagent_transcript.first_turn_text([{"type": "attachment", "attachment": {"type": "deferred_tools_delta"}}]) is None
+
+
 # ---------------------------------------------------------------------------
 # final_result_text / handback_message_text / extract_json_object
 # ---------------------------------------------------------------------------

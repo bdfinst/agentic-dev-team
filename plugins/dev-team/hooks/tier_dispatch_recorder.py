@@ -146,9 +146,11 @@ def count_dispatch(records: list[dict]) -> dict:
 
 
 def _first_record(path: Path) -> dict | None:
-    """The first JSON-object row of `path`, read without loading the rest."""
+    """The first JSON-object row of `path` that carries a `message`, read
+    without loading the rest. Rows with no `message` (the `attachment` rows
+    Claude Code writes before the prompt) are skipped."""
     for row in iter_file_records(path):
-        if isinstance(row, dict):
+        if isinstance(row, dict) and isinstance(row.get("message"), dict):
             return row
     return None
 

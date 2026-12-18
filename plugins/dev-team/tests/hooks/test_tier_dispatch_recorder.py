@@ -190,6 +190,12 @@ def test_dispatch_without_a_key_marker_writes_nothing(tmp_path):
     assert _run(tmp_path, [_dispatch_row(key=None), _read("r")]) is None
 
 
+def test_attachment_rows_before_the_dispatch_prompt_are_skipped(tmp_path):
+    attachment = {"type": "attachment", "attachment": {"type": "deferred_tools_delta"}}
+    record = _run(tmp_path, [attachment, attachment, _dispatch_row(), _read("r1")])
+    assert record["dispatch_key"] == _KEY
+
+
 def test_the_marker_line_the_protocol_documents_is_one_the_hook_reads():
     protocol = (_KNOWLEDGE_DIR / "tier-dispatch-protocol.md").read_text(
         encoding="utf-8"
