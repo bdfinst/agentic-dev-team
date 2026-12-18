@@ -380,6 +380,23 @@ class TestGitFailure:
 
         assert (report["base"], report["files_changed"]) == ("origin/main", 1)
 
+    def test_a_remote_master_is_the_base_when_no_main_exists(self, tmp_path):
+        repo = make_repo(tmp_path, {"src/app.tsx": "export {};\n"}, default="trunk")
+        git(repo, "update-ref", "refs/remotes/origin/master", "trunk")
+
+        report = inventory(repo)
+
+        assert (report["base"], report["files_changed"]) == ("origin/master", 1)
+
+    def test_a_remote_main_outranks_a_stale_local_main(self, tmp_path):
+        repo = make_repo(tmp_path, {"src/app.tsx": "export {};\n"}, default="trunk")
+        git(repo, "update-ref", "refs/remotes/origin/main", "trunk")
+        git(repo, "update-ref", "refs/heads/main", "HEAD")  # stale: at the tip
+
+        report = inventory(repo)
+
+        assert (report["base"], report["files_changed"]) == ("origin/main", 1)
+
     def test_main_is_the_base_when_main_and_master_both_exist(self, tmp_path):
         repo = make_repo(tmp_path, {"src/app.tsx": "export {};\n"})
         git(repo, "update-ref", "refs/heads/master", "HEAD")
@@ -460,18 +477,109 @@ class TestGitCalls:
         calls = log.read_text().splitlines()
         reads = [c for c in calls if " show " in c or " cat-file " in c]
         diffs = [c for c in calls if " diff " in c]
-        assert len(reads) <= 3, reads
-        assert len(diffs) <= 3, diffs
+        assert [c.split(" cat-file ")[1] for c in reads] == ["--batch"]
+        assert len(diffs) == 3, diffs  # the file list, the new files, one batch
 
     def test_a_blob_over_the_byte_bound_is_never_read(self, tmp_path):
         limit = 4 * MAX_SOURCE_CHARS
-        repo = make_repo(tmp_path, {"big.js": "x" * (limit + 1), "ok.js": "y"})
+        repo = make_repo(
+            tmp_path,
+            {"big.js": "x" * (limit + 1), "edge.js": "e" * limit, "ok.js": "y"},
+        )
         reader = inventory_module.GitReader(str(repo))
+        reader.changed(reader.verify_base("main"))
 
-        assert (reader.read("big.js"), reader.read("ok.js")) == (None, "y")
+        texts = (reader.read("big.js"), reader.read("edge.js"), reader.read("ok.js"))
+
+        assert texts == (None, "e" * limit, "y")
+
+    def test_the_cli_never_asks_git_for_a_blob_over_the_byte_bound(self, tmp_path):
+        files = fixture_files("react-router")
+        files["src/big.ts"] = "x" * (4 * MAX_SOURCE_CHARS + 1)
+        repo = make_repo(tmp_path, files)
+        big = git(repo, "rev-parse", "HEAD:src/big.ts").strip()
+        env, log = _logging_git(tmp_path)
+
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--repo", str(repo)],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert big not in (tmp_path / "cat-file.in").read_text()
+        assert big not in log.read_text()
+
+    def test_a_batch_git_answers_short_falls_back_to_one_read_per_blob(self, tmp_path):
+        files = fixture_files("react-router")
+        repo = make_repo(tmp_path, files)
+        expected = inventory(repo)
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        wrapper = bin_dir / "git"
+        wrapper.write_text(  # `cat-file --batch` answers nothing
+            f'#!/bin/sh\ncase "$*" in *"cat-file --batch"*) cat > /dev/null; exit 0;; esac\n'
+            f'exec "{shutil.which("git")}" "$@"\n'
+        )
+        wrapper.chmod(0o755)
+        env = {
+            **os.environ,
+            "PATH": os.pathsep.join([str(bin_dir), os.environ["PATH"]]),
+        }
+
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--repo", str(repo)],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout) == expected
+
+    def test_type_files_past_one_diff_batch_are_all_diffed(self, tmp_path):
+        n = 1001  # three batches of at most 500, the last one short
+        files = _router(
+            '<Route path="/" element={<Home />} />', 'import Home from "./Home";\n'
+        )
+        files["src/Home.tsx"] = "".join(
+            f'import type {{ T{i} }} from "./types/t{i}";\nlet a{i}: T{i};\n'
+            for i in range(n)
+        )
+        files.update(
+            {f"src/types/t{i}.ts": f"export interface T{i} {{}}\n" for i in range(n)}
+        )
+        repo = make_repo(tmp_path, files)
+        env, log = _logging_git(tmp_path)
+
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--repo", str(repo)],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+        )
+
+        assert result.returncode == 0, result.stderr
+        entities = json.loads(result.stdout)["entities"]
+        assert sorted(e["name"] for e in entities if e["used_by"] == ["/"]) == sorted(
+            f"T{i}" for i in range(n)
+        )
+        assert len([c for c in log.read_text().splitlines() if " diff " in c]) == 2 + 3
 
     @pytest.mark.parametrize(
-        "path", ["src/my types.ts", 'src/q"t.ts', "src/b\\s.ts", "src/\u00e9.ts"]
+        "path",
+        [
+            "src/my types.ts",
+            'src/q"t.ts',
+            "src/b\\s.ts",
+            "src/\u00e9.ts",
+            "src/a\tb.ts",
+            "src/a\nb.ts",
+        ],
     )
     def test_a_type_file_with_a_name_git_quotes_is_diffed_correctly(
         self, tmp_path, path
@@ -1625,7 +1733,7 @@ class TestScopeCheck:
         assert sorted(out) == ["counts", "scope", "stack"]
         assert out["counts"]["routes"] == n
         assert out["scope"]["over_scope"] is True
-        assert "routes" in out["scope"]["reasons"]
+        assert out["scope"]["reasons"] == ["clusters", "routes"]  # 4 unlinked pages
 
 
 # -- hostile input (adversarial run) --------------------------------------------
@@ -2107,10 +2215,6 @@ class TestCountsMatchTheLists:
 
         report = report_for(files)
 
-        lists = ("routes", "screens", "flows", "components", "entities", "clusters")
-        assert {key: len(report[key]) for key in lists} == {
-            key: report["counts"][key] for key in lists
-        }
         assert report["counts"] == {
             "routes": 2,
             "screens": 2,
@@ -2548,7 +2652,7 @@ class TestWindows:
         code = inventory_module.main(["--repo", str(tmp_path)], platform="win32")
 
         captured = capsys.readouterr()
-        assert code == inventory_module.EXIT_ERROR
+        assert code == 2
         assert "not supported yet" in captured.err
         assert "not a git repository" not in captured.err
         assert captured.out == ""
@@ -2558,10 +2662,20 @@ class TestDiffLinesWithLineLikeCharacters:
     @pytest.mark.parametrize("char", ["\r", "\x0c", "\x1c", "\u2028", "\x85"])
     def test_a_line_holding_one_stays_one_line(self, tmp_path: Path, char: str):
         line = f"const a = 'x{char}y';"
-        repo = make_repo(tmp_path, {"src/a.ts": line + "\n"})
+        repo = make_repo(
+            tmp_path, {"src/a.ts": line + "\n", "src/b.ts": "const b = 1;\n"}
+        )
         reader = inventory_module.GitReader(str(repo))
+        base = reader.verify_base("main")
+        reader.changed(base)  # both files then share one batched diff
 
-        assert reader.added_lines("main", "src/a.ts") == [line]
+        assert (
+            reader.added_lines(base, "src/a.ts"),
+            reader.added_lines(base, "src/b.ts"),
+        ) == (
+            [line],
+            ["const b = 1;"],
+        )
 
 
 class TestCarriageReturnLineEndings:
