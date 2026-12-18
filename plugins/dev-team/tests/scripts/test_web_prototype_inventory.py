@@ -1702,16 +1702,12 @@ class TestPathologicalInput:
         assert out == "[]"
 
     def test_a_route_tag_that_never_closes_is_read_in_bounded_time(self):
-        out = _bounded(
-            "import web_prototype_detectors as d\n"
-            "text = 'react-router <Route path={\\n' * 40_000\n"
-            # double-waiver: B1 — the real Reader (GitReader) runs git as a subprocess
-            "d.detect_react_router(['a.tsx'], type('R', (), {\n"
-            "    'read': lambda self, p: text, 'exists': lambda self, p: False})())\n"
-            "print('done')\n"
+        out = _bounded_report(
+            "files = {'src/App.tsx': 'react-router <Route path={\\n' * 35_000}\n",
+            "report['routes']",
         )
 
-        assert out == "done"
+        assert out == "[]"
 
     def test_many_exported_types_in_one_file_are_matched_in_bounded_time(self):
         out = _bounded_report(
@@ -1730,33 +1726,52 @@ class TestPathologicalInput:
         assert out == "35000"
 
     @pytest.mark.parametrize(
-        "code",
+        "setup",
         [
+            pytest.param("app = APP + '<!--' * 240_000", id="unclosed-html-comments"),
             pytest.param(
-                "d.strip_comments('<!--' * 250_000)", id="unclosed-html-comments"
+                "app = APP.replace('</Routes>',"
+                " '<Route path=\"/x\" element={<X' + ' ' * 900_000 + '} /></Routes>')",
+                id="jsx-tag-with-no-end",
             ),
-            pytest.param("d._rendered('<X' + ' ' * 900_000)", id="jsx-tag-with-no-end"),
             pytest.param(
-                "d._object_route_nodes('{' * 300_000 + \"{path:''}\" * 70_000)",
+                "app = APP + '{' * 300_000 + \"{path:''}\" * 70_000",
                 id="routes-under-deep-braces",
             ),
             pytest.param(
-                "d._imports_by_name('import {' * 120_000)", id="unclosed-imports"
+                "files['src/pages/Home.tsx'] = 'import {' * 120_000",
+                id="unclosed-imports",
             ),
             pytest.param(
-                "d._module('export{' * 140_000)",
+                "files['src/pages/index.ts'] += 'export{' * 140_000",
                 id="unclosed-reexports",
             ),
             pytest.param(
-                "d._OBJ_COMPONENT.findall(\"path:''\" * 120_000)",
+                "files['src/router.ts'] = (\n"
+                "    'import { createRouter } from \"vue-router\";\\n' + \"path:''\" * 120_000\n"
+                ")",
                 id="paths-with-no-component",
             ),
         ],
     )
-    def test_a_megabyte_of_hostile_input_is_read_in_bounded_time(self, code):
-        out = _bounded(f"import web_prototype_detectors as d\n{code}\nprint('done')\n")
+    def test_a_megabyte_of_hostile_input_is_read_in_bounded_time(self, setup):
+        out = _bounded_report(
+            "APP = (\n"
+            "    'import { Route, Routes } from \"react-router-dom\";\\n'\n"
+            "    'import { Home } from \"./pages\";\\n'\n"
+            "    'export default () => <Routes><Route path=\"/\" element={<Home />} /></Routes>;\\n'\n"
+            ")\n"
+            "app = APP\n"
+            "files = {\n"
+            "    'src/pages/index.ts': 'export { Home } from \"./Home\";\\n',\n"
+            "    'src/pages/Home.tsx': 'export function Home() { return null; }\\n',\n"
+            "}\n"
+            f"{setup}\n"
+            "files['src/App.tsx'] = app\n",
+            "report['stack']",
+        )
 
-        assert out == "done"
+        assert out == "['react-router']"
 
     def test_many_routes_in_one_file_resolve_their_screens_in_bounded_time(self):
         out = _bounded_report(
