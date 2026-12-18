@@ -1556,21 +1556,6 @@ def _bounded_report(setup: str, show: str, seconds: float = 30) -> str:
     )
 
 
-_MANY_TYPES = """\
-import web_prototype_inventory as m
-n = 35_000
-types = "".join(f"export interface T{i} {{}}\\n" for i in range(n))
-home = "".join(f"let a{i}: T{i};\\n" for i in range(n))
-files = {"src/types.ts": types, "src/Home.tsx": home}
-class R:
-    read = lambda self, p: files.get(p)
-    added_lines = lambda self, b, p: files[p].splitlines()
-    removed_lines = lambda self, b, p: []
-found = m._type_entities("main", "src/types.ts", files, lambda f, t: True, set(), R())
-print(sum(users == {"src/Home.tsx"} for *_, users in found))
-"""
-
-
 class TestPathologicalInput:
     def test_a_deeply_nested_package_json_is_not_a_next_app(self):
         files = fixture_files("sveltekit")
@@ -1625,8 +1610,19 @@ class TestPathologicalInput:
 
         assert out == "done"
 
-    def test_many_exported_types_are_matched_in_bounded_time(self):
-        out = _bounded(_MANY_TYPES)
+    def test_many_exported_types_in_one_file_are_matched_in_bounded_time(self):
+        out = _bounded_report(
+            "n = 35_000\n"
+            "files = {\n"
+            "    'src/types.ts': ''.join(f'export interface T{i} {{}}\\n' for i in range(n)),\n"
+            "    'src/Home.tsx': 'import type * as t from \"./types\";\\n'\n"
+            "    + ''.join(f'let a{i}: T{i};\\n' for i in range(n)),\n"
+            "    'src/App.tsx': 'import { Route, Routes } from \"react-router-dom\";\\n'\n"
+            "    'import Home from \"./Home\";\\n'\n"
+            "    'export default () => <Routes><Route path=\"/\" element={<Home />} /></Routes>;\\n',\n"
+            "}\n",
+            "sum(e['used_by'] == ['/'] for e in report['entities'])",
+        )
 
         assert out == "35000"
 
@@ -1688,6 +1684,23 @@ class TestPathologicalInput:
         )
 
         assert out == "11999"
+
+    def test_many_type_files_used_by_one_screen_are_matched_in_bounded_time(self):
+        out = _bounded_report(
+            "n = 8_000\n"
+            "files = {f'src/types/t{i}.ts': f'export interface T{i} {{}}\\n' for i in range(n)}\n"
+            "files['src/Home.tsx'] = ''.join(\n"
+            "    f'import type {{ T{i} }} from \"./types/t{i}\";\\nlet a{i}: T{i};\\n' for i in range(n)\n"
+            ")\n"
+            "files['src/App.tsx'] = (\n"
+            "    'import { Route, Routes } from \"react-router-dom\";\\n'\n"
+            "    'import Home from \"./Home\";\\n'\n"
+            "    'export default () => <Routes><Route path=\"/\" element={<Home />} /></Routes>;\\n'\n"
+            ")\n",
+            "sum(e['used_by'] == ['/'] for e in report['entities'])",
+        )
+
+        assert out == "8000"
 
 
 class TestCommentedOutCode:
@@ -2178,10 +2191,19 @@ class _CountingReader(MemReader):
     def __init__(self, files: dict[str, str], base_files: dict[str, str]) -> None:
         super().__init__(files, base_files)
         self.reads: dict[str, int] = {}
+        self.diffed: set[str] = set()
 
     def read(self, path: str) -> str | None:
         self.reads[path] = self.reads.get(path, 0) + 1
         return super().read(path)
+
+    def added_lines(self, base: str, path: str) -> list[str]:
+        self.diffed.add(path)
+        return super().added_lines(base, path)
+
+    def removed_lines(self, base: str, path: str) -> list[str]:
+        self.diffed.add(path)
+        return super().removed_lines(base, path)
 
 
 def _changed(files: dict[str, str]) -> list[ChangedFile]:
@@ -2197,6 +2219,14 @@ class TestEachSourceIsReadOnce:
 
         assert reader.reads
         assert max(reader.reads.values()) == 1
+
+    def test_only_files_that_declare_an_exported_type_are_diffed(self):
+        files = entity_app()
+        reader = _CountingReader(files, {"README.md": "base\n"})
+
+        build_report("main", _changed(files), reader)
+
+        assert reader.diffed == {"src/types.ts", "src/components/Button.tsx"}
 
 
 class TestOversizedSources:

@@ -63,7 +63,7 @@ import re
 import subprocess
 import sys
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, NamedTuple, Protocol
@@ -340,90 +340,100 @@ class _Entity(NamedTuple):
     users: set[str]  # the files that use it
 
 
+@dataclass
+class _ImportGraph:
+    """The changed source files and how they import each other.
+
+    `imports` holds every file a source imports (changed or not); `closures`
+    holds the changed files each source reaches. A file `user` reaches
+    `target` when a file in its closure imports `target`, so a re-export
+    (barrel) does not hide a use.
+    """
+
+    sources: Mapping[str, str]
+    imports: Mapping[str, set[str]]
+    closures: Mapping[str, set[str]]
+    _users: dict[str, set[str]] | None = None
+    _identifiers: dict[str, Counter[str]] = field(default_factory=dict)
+
+    def users_of(self, target: str) -> set[str]:
+        """The sources that reach `target`. One reverse index per report, so a
+        prototype with many type files does not walk each closure per type."""
+        if self._users is None:
+            self._users = {}
+            for user, closure in self.closures.items():
+                for reached in set().union(*(self.imports[c] for c in closure)):
+                    self._users.setdefault(reached, set()).add(user)
+        return self._users.get(target, set())
+
+    def identifiers(self, path: str) -> Counter[str]:
+        """How often each identifier-like word occurs in `path`, counted once."""
+        if path not in self._identifiers:
+            self._identifiers[path] = Counter(
+                _IDENTIFIER.findall(self.sources.get(path, ""))
+            )
+        return self._identifiers[path]
+
+
 def _entities(
     base: str,
     paths: list[str],
     new_files: set[str],
-    sources: Mapping[str, str],
-    raw_imports: Mapping[str, set[str]],
-    closures: Mapping[str, set[str]],
+    graph: _ImportGraph,
     ui_files: set[str],
     reader: InventoryReader,
 ) -> list[_Entity]:
-    """(name, kind, file, user files) for each entity the prototype added.
-
-    A file uses an entity when its text names it and its import closure reaches
-    the declaring file, so a re-export (barrel) does not hide the use.
-    """
-
-    def reaches(user: str, target: str) -> bool:
-        return any(target in raw_imports[c] for c in closures[user])
-
+    """(name, kind, file, user files) for each entity the prototype added."""
     found: list[_Entity] = []
     for path in paths:
         if path.endswith(".json"):
-            found.extend(_fixture_entity(path, new_files, sources, reaches))
+            found.extend(_fixture_entity(path, new_files, graph))
         elif path.endswith(_TYPE_SUFFIXES) and not _TEST_FILE.search(path):
-            found.extend(_type_entities(base, path, sources, reaches, ui_files, reader))
+            found.extend(_type_entities(base, path, graph, ui_files, reader))
     return found
 
 
 def _fixture_entity(
-    path: str,
-    new_files: set[str],
-    sources: Mapping[str, str],
-    reaches: Callable[[str, str], bool],
+    path: str, new_files: set[str], graph: _ImportGraph
 ) -> list[_Entity]:
     """The fixture a new JSON data file is, if it is one."""
     if path not in new_files or _is_tooling_json(path) or _TEST_FILE.search(path):
         return []
-    users = {
-        f
-        for f, text in sources.items()
-        if reaches(f, path) or posixpath.basename(path) in text
-    }
-    stem = posixpath.basename(path)[: -len(".json")]
-    return [_Entity(stem, "fixture", path, users)]
+    name = posixpath.basename(path)
+    users = graph.users_of(path) | {f for f, t in graph.sources.items() if name in t}
+    return [_Entity(name[: -len(".json")], "fixture", path, users)]
 
 
 def _type_entities(
     base: str,
     path: str,
-    sources: Mapping[str, str],
-    reaches: Callable[[str, str], bool],
+    graph: _ImportGraph,
     ui_files: set[str],
     reader: InventoryReader,
 ) -> list[_Entity]:
     """Each exported type the prototype declared in `path`: added, not an
-    edit of an existing type, and not inside a comment."""
-    edited = _exported_types(reader.removed_lines(base, path))
+    edit of an existing type, and not inside a comment. A file that declares
+    no exported type is not diffed."""
     declared_now = _exported_types(_lines(reader.read(path) or ""))
+    if not declared_now:
+        return []
+    edited = _exported_types(reader.removed_lines(base, path))
     added = _exported_types(reader.added_lines(base, path))
-    found = []
     names = sorted((added - edited) & declared_now)
     if not names:
-        return found
-    readers = {
-        f: _identifiers(text)
-        for f, text in sources.items()
-        if f != path and not _TEST_FILE.search(f) and reaches(f, path)
-    }
-    own = _identifiers(sources.get(path, "")) if path in ui_files else Counter()
+        return []
+    users = [f for f in graph.users_of(path) if f != path and not _TEST_FILE.search(f)]
+    own = graph.identifiers(path) if path in ui_files else Counter()
+    found = []
     for name in names:
-        users = {f for f, words in readers.items() if name in words}
+        using = {f for f in users if name in graph.identifiers(f)}
         if own[name] > 1:
-            users.add(path)  # a screen or component that uses its own type
-        found.append(_Entity(name, "type", path, users))
+            using.add(path)  # a screen or component that uses its own type
+        found.append(_Entity(name, "type", path, using))
     return found
 
 
 _IDENTIFIER = re.compile(r"[\w$]+")
-
-
-def _identifiers(text: str) -> Counter[str]:
-    """How often each identifier-like word occurs in `text`; one pass, so a
-    file with many types costs no more than one with a few."""
-    return Counter(_IDENTIFIER.findall(text))
 
 
 def _exported_types(lines: Iterable[str]) -> set[str]:
@@ -532,6 +542,7 @@ def _add_stack_findings(
 
     # A screen or router file does not own what another such file reaches.
     closures = {p: _closure(p, changed_imports, routing_files - {p}) for p in sources}
+    graph = _ImportGraph(sources, all_imports, closures)
     reach = {r.path: closures[r.file] for r in ordered if r.file}
     flows = _flows(reach, links, routes)
     components = _components(paths, routing_files, reach)
@@ -541,9 +552,7 @@ def _add_stack_findings(
             base,
             paths,
             {c.path for c in changed if c.is_new},
-            sources,
-            all_imports,
-            closures,
+            graph,
             screen_files | component_files,
             reader,
         ),
