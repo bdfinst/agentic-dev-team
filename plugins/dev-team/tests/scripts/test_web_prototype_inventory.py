@@ -14,6 +14,7 @@ import difflib
 import json
 import os
 import posixpath
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -378,6 +379,83 @@ class TestGitMissing:
         assert (result.returncode, result.stdout) == (2, "")
         assert result.stderr.startswith(PREFIX)
         assert result.stderr.count("\n") == 1
+
+
+def _logging_git(tmp_path: Path) -> tuple[dict[str, str], Path]:
+    """An environment whose `git` logs each call's arguments, then runs git."""
+    bin_dir, log = tmp_path / "bin", tmp_path / "git.log"
+    bin_dir.mkdir()
+    wrapper = bin_dir / "git"
+    wrapper.write_text(
+        f'#!/bin/sh\necho "$*" >> "{log}"\nexec "{shutil.which("git")}" "$@"\n'
+    )
+    wrapper.chmod(0o755)
+    path = os.pathsep.join([str(bin_dir), os.environ.get("PATH", "")])
+    return {**os.environ, "PATH": path, "LC_ALL": "C"}, log
+
+
+class TestGitCalls:
+    """The git work is a few calls per report, not one or two per changed file."""
+
+    def test_sources_are_read_and_diffed_in_a_few_git_calls(self, tmp_path):
+        files = _router(
+            '<Route path="/" element={<Home />} />', 'import Home from "./Home";\n'
+        )
+        files["src/Home.tsx"] = "".join(
+            f'import type {{ T{i} }} from "./types/t{i}";\nlet a{i}: T{i};\n'
+            for i in range(40)
+        )
+        files.update(
+            {f"src/types/t{i}.ts": f"export interface T{i} {{}}\n" for i in range(40)}
+        )
+        repo = make_repo(tmp_path, files)
+        env, log = _logging_git(tmp_path)
+
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--repo", str(repo)],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert len(json.loads(result.stdout)["entities"]) == 40
+        calls = log.read_text().splitlines()
+        reads = [c for c in calls if " show " in c or " cat-file " in c]
+        diffs = [c for c in calls if " diff " in c]
+        assert len(reads) <= 3, reads
+        assert len(diffs) <= 3, diffs
+
+    def test_a_blob_over_the_byte_bound_is_never_read(self, tmp_path):
+        limit = 4 * inventory_module.MAX_SOURCE_CHARS
+        repo = make_repo(tmp_path, {"big.js": "x" * (limit + 1), "ok.js": "y"})
+        reader = inventory_module.GitReader(str(repo))
+
+        assert (reader.read("big.js"), reader.read("ok.js")) == (None, "y")
+
+    @pytest.mark.parametrize(
+        "path", ["src/my types.ts", 'src/q"t.ts', "src/b\\s.ts", "src/\u00e9.ts"]
+    )
+    def test_a_type_file_with_a_name_git_quotes_is_diffed_correctly(
+        self, tmp_path, path
+    ):
+        before = "export interface Old { id: string }\n"
+        after = (
+            "export interface Old extends X { id: string }\nexport interface New {}\n"
+        )
+        files = react_app({"/a": ("A", "export default () => <p>A</p>;\n")})
+        files.update({path: after, "src/plain.ts": after.replace("New", "Plain")})
+        repo = make_repo(
+            tmp_path, files, base_files={path: before, "src/plain.ts": before}
+        )
+
+        report = inventory(repo)
+
+        assert sorted((e["name"], e["file"]) for e in report["entities"]) == [
+            ("New", path),
+            ("Plain", "src/plain.ts"),
+        ]
 
 
 class TestARefNamedLikeAnOption:

@@ -665,7 +665,17 @@ _DIFF_FLAGS = (
 
 def _nul_fields(output: str) -> list[str]:
     """The fields of `-z` output, without the empty one after the last NUL."""
-    return [field for field in output.split("\0") if field]
+    return [part for part in output.split("\0") if part]
+
+
+#: The largest blob the reader fetches, in bytes. UTF-8 takes at most four bytes
+#: a character, so a larger blob is over `MAX_SOURCE_CHARS` without reading it.
+MAX_BLOB_BYTES = 4 * MAX_SOURCE_CHARS
+#: Pathspecs per batched `git diff`, well under any argument-length limit.
+_DIFF_BATCH = 500
+# A path git would C-quote in diff headers even with core.quotepath off; such a
+# path is diffed on its own instead of being parsed out of a batch.
+_QUOTED_BY_GIT = re.compile(r'[\x00-\x1f\x7f"\\]')
 
 
 class GitError(Exception):
@@ -673,28 +683,39 @@ class GitError(Exception):
 
 
 class GitReader:
-    """`InventoryReader` over a git repository, plus the git calls the CLI needs."""
+    """`InventoryReader` over a git repository, plus the git calls the CLI needs.
+
+    Blobs of the changed files are read in one `git cat-file --batch` call and
+    their diffs in a few batched `git diff` calls, so the git work does not
+    grow by a process per file. A blob over `MAX_BLOB_BYTES` is never read.
+    """
 
     def __init__(self, repo: str) -> None:
         self._repo = repo
-        self._tracked: set[str] | None = None
+        self._sizes: dict[str, int | None] | None = None  # path -> blob size
+        self._changed: list[str] = []
         self._texts: dict[str, str | None] = {}
         self._diffs: dict[str, tuple[list[str], list[str]]] = {}
+        self._fetched = False
 
-    def _git(self, *args: str) -> str:
+    def _run(self, args: Iterable[str], stdin: bytes | None = None) -> bytes:
         try:
             result = subprocess.run(
                 ["git", "-C", self._repo, "-c", "core.quotepath=off", *args],
+                input=stdin,
                 capture_output=True,
                 check=False,
             )
         except OSError as exc:
             raise GitError(str(exc)) from exc
-        # Decoded by hand: text mode would turn a lone "\r" into a line break.
         if result.returncode != 0:
             message = result.stderr.decode("utf-8", "replace").strip()
-            raise GitError(message or f"git {args[0]} failed")
-        return result.stdout.decode("utf-8", "replace")
+            raise GitError(message or f"git {next(iter(args), '')} failed")
+        return result.stdout
+
+    def _git(self, *args: str) -> str:
+        # Decoded by hand: text mode would turn a lone "\r" into a line break.
+        return self._run(args).decode("utf-8", "replace")
 
     def default_base(self) -> tuple[str, str]:
         """The default branch as `(full ref, short name)`: what `origin/HEAD`
@@ -767,31 +788,42 @@ class GitReader:
                     path in created,
                 )
             )
+        self._changed = [c.path for c in changed]
         return changed
 
+    def _diff(self, base: str, paths: list[str]) -> str:
+        return self._git(
+            "diff",
+            *_DIFF_FLAGS,
+            "-U0",
+            "--no-renames",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            "--end-of-options",
+            f"{base}...HEAD",
+            "--",
+            *(f":(top,literal){p}" for p in paths),
+        )
+
     def _diff_lines(self, base: str, path: str) -> tuple[list[str], list[str]]:
-        if path not in self._diffs:
-            diff = self._git(
-                "diff",
-                *_DIFF_FLAGS,
-                "-U0",
-                "--no-renames",
-                "--end-of-options",
-                f"{base}...HEAD",
-                "--",
-                f":(top,literal){path}",
-            )
-            in_hunk = False
-            added: list[str] = []
-            removed: list[str] = []
-            for line in _lines(diff):
-                if line.startswith("@@"):
-                    in_hunk = True
-                elif in_hunk and line.startswith("+"):
-                    added.append(line[1:])
-                elif in_hunk and line.startswith("-"):
-                    removed.append(line[1:])
-            self._diffs[path] = (added, removed)
+        if path in self._diffs:
+            return self._diffs[path]
+        batch = [
+            p
+            for p in self._changed
+            if p.endswith(_TYPE_SUFFIXES)
+            and self._fits(p)
+            and not _QUOTED_BY_GIT.search(p)
+            and p not in self._diffs
+        ]
+        if path not in batch:  # a path git quotes: diffed on its own
+            self._diffs[path] = _hunk_lines(_lines(self._diff(base, [path])))
+            return self._diffs[path]
+        for start in range(0, len(batch), _DIFF_BATCH):
+            chunk = batch[start : start + _DIFF_BATCH]
+            by_file = _diff_lines_by_file(self._diff(base, chunk))
+            for p in chunk:
+                self._diffs[p] = by_file.get(p, ([], []))
         return self._diffs[path]
 
     def added_lines(self, base: str, path: str) -> list[str]:
@@ -800,21 +832,96 @@ class GitReader:
     def removed_lines(self, base: str, path: str) -> list[str]:
         return self._diff_lines(base, path)[1]
 
+    def _blob_sizes(self) -> dict[str, int | None]:
+        if self._sizes is None:
+            listing = self._git("ls-tree", "-r", "-l", "--full-tree", "-z", "HEAD")
+            self._sizes = {}
+            for record in _nul_fields(listing):
+                meta, path = record.split("\t", 1)
+                size = meta.split()[-1]
+                self._sizes[path] = int(size) if size.isdigit() else None
+        return self._sizes
+
+    def _fits(self, path: str) -> bool:
+        size = self._blob_sizes().get(path)
+        return size is not None and size <= MAX_BLOB_BYTES
+
     def exists(self, path: str) -> bool:
-        if self._tracked is None:
-            listing = self._git(
-                "ls-tree", "-r", "--full-tree", "--name-only", "-z", "HEAD"
-            )
-            self._tracked = set(_nul_fields(listing))
-        return path in self._tracked
+        return path in self._blob_sizes()
+
+    def _fetch_changed(self) -> None:
+        """Read every changed blob that fits in one `git cat-file --batch`."""
+        self._fetched = True
+        paths = [p for p in self._changed if self._fits(p) and "\n" not in p]
+        if not paths:
+            return
+        names = "".join(f"HEAD:{p}\n" for p in paths).encode()
+        out = self._run(["cat-file", "--batch"], names)
+        pos = 0
+        for path in paths:
+            end = out.find(b"\n", pos)
+            if end < 0:  # short output: the rest fall back to `git show`
+                return
+            header = out[pos:end].split()
+            pos = end + 1
+            if len(header) == 3 and header[1] == b"blob":
+                size = int(header[2])
+                self._texts[path] = out[pos : pos + size].decode("utf-8", "replace")
+                pos += size + 1  # the blob, then its newline
+            else:
+                self._texts[path] = None  # missing, or not a blob
 
     def read(self, path: str) -> str | None:
-        if path not in self._texts:
-            try:
-                self._texts[path] = self._git("show", f"HEAD:{path}")
-            except GitError:
-                self._texts[path] = None
+        if path in self._texts:
+            return self._texts[path]
+        if not self._fits(path):
+            return None
+        if not self._fetched:
+            self._fetch_changed()
+            if path in self._texts:
+                return self._texts[path]
+        try:
+            self._texts[path] = self._git("show", f"HEAD:{path}")
+        except GitError:
+            self._texts[path] = None
         return self._texts[path]
+
+
+def _hunk_lines(lines: Iterable[str]) -> tuple[list[str], list[str]]:
+    """(added, removed) lines of one file's `-U0` diff, header lines skipped."""
+    in_hunk = False
+    added: list[str] = []
+    removed: list[str] = []
+    for line in lines:
+        if line.startswith("@@"):
+            in_hunk = True
+        elif in_hunk and line.startswith("+"):
+            added.append(line[1:])
+        elif in_hunk and line.startswith("-"):
+            removed.append(line[1:])
+    return added, removed
+
+
+def _diff_lines_by_file(diff: str) -> dict[str, tuple[list[str], list[str]]]:
+    """(added, removed) lines per file of a multi-file `-U0` diff. A file's
+    section starts at `diff --git`; its name is on the `+++ b/` line, which no
+    hunk line can be, since every hunk line starts with `+`, `-`, or `\\`
+    after the `@@` line."""
+    sections: dict[str, list[str]] = {}
+    current: list[str] = []
+    in_header = False
+    for line in _lines(diff):
+        if line.startswith("diff --git "):
+            current, in_header = [], True
+        elif in_header and line.startswith("+++ b/"):
+            # Git ends the line with a tab when the path holds a space.
+            sections[line[len("+++ b/") :].removesuffix("\t")] = current
+        elif line.startswith("@@"):
+            in_header = False
+            current.append(line)
+        elif not in_header:
+            current.append(line)
+    return {path: _hunk_lines(lines) for path, lines in sections.items()}
 
 
 def main(argv: list[str] | None = None, *, platform: str | None = None) -> int:
