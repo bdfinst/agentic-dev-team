@@ -708,16 +708,19 @@ class GitError(Exception):
 class GitReader:
     """`InventoryReader` over a git repository, plus the git calls the CLI needs.
 
-    Blobs of the changed files are read in one `git cat-file --batch` call and
-    their diffs in a few batched `git diff` calls, so the git work does not
-    grow by a process per file. A blob over `MAX_BLOB_BYTES` is never read.
+    Blobs of the changed sources are read by object id in one
+    `git cat-file --batch` call and their diffs in a few batched `git diff`
+    calls, so the git work does not grow by a process per file. A blob over
+    `MAX_BLOB_BYTES` is never read, and a diff with either side over it never
+    runs.
     """
 
     def __init__(self, repo: str) -> None:
         self._repo = repo
-        self._sizes: dict[str, int | None] | None = None  # path -> blob size
+        self._head: dict[str, _Blob] | None = None
+        self._merge_base: dict[str, _Blob] | None = None
         self._changed: list[str] = []
-        self._texts: dict[str, str | None] = {}
+        self._texts: dict[str, str | None] = {}  # blob id -> text
         self._diffs: dict[str, tuple[list[str], list[str]]] = {}
         self._fetched = False
 
@@ -739,6 +742,11 @@ class GitReader:
     def _git(self, *args: str) -> str:
         # Decoded by hand: text mode would turn a lone "\r" into a line break.
         return self._run(args).decode("utf-8", "replace")
+
+    def _git_paths(self, *args: str) -> str:
+        # Paths round-trip to git unchanged: a byte that is not UTF-8 becomes a
+        # surrogate, which subprocess encodes back to the same byte.
+        return self._run(args).decode("utf-8", "surrogateescape")
 
     def default_base(self) -> tuple[str, str]:
         """The default branch as `(full ref, short name)`: what `origin/HEAD`
@@ -783,7 +791,7 @@ class GitReader:
 
     def changed(self, base: str) -> list[ChangedFile]:
         span = f"{base}...HEAD"
-        numstat = self._git(
+        numstat = self._git_paths(
             "diff",
             *_DIFF_FLAGS,
             "--numstat",
@@ -794,7 +802,7 @@ class GitReader:
         )
         created = set(
             _nul_fields(
-                self._git(
+                self._git_paths(
                     "diff",
                     *_DIFF_FLAGS,
                     "--name-only",
@@ -838,13 +846,17 @@ class GitReader:
     def _diff_lines(self, base: str, path: str) -> tuple[list[str], list[str]]:
         if path in self._diffs:
             return self._diffs[path]
+        if not (self._fits(path) and self._fits_merge_base(base, path)):
+            self._diffs[path] = ([], [])  # a side over the bound is never diffed
+            return self._diffs[path]
         batch = [
             p
             for p in self._changed
             if p.endswith(_TYPE_SUFFIXES)
-            and self._fits(p)
-            and not _QUOTED_BY_GIT.search(p)
+            and _batchable(p)
             and p not in self._diffs
+            and self._fits(p)
+            and self._fits_merge_base(base, p)
         ]
         if path not in batch:  # a path git quotes: diffed on its own
             self._diffs[path] = _hunk_lines(_lines(self._diff(base, [path])))
@@ -862,59 +874,83 @@ class GitReader:
     def removed_lines(self, base: str, path: str) -> list[str]:
         return self._diff_lines(base, path)[1]
 
-    def _blob_sizes(self) -> dict[str, int | None]:
-        if self._sizes is None:
-            listing = self._git("ls-tree", "-r", "-l", "--full-tree", "-z", "HEAD")
-            self._sizes = {}
-            for record in _nul_fields(listing):
-                meta, path = record.split("\t", 1)
-                size = meta.split()[-1]
-                self._sizes[path] = int(size) if size.isdigit() else None
-        return self._sizes
+    def _tree(self, commit: str) -> dict[str, _Blob]:
+        listing = self._git_paths("ls-tree", "-r", "-l", "--full-tree", "-z", commit)
+        tree = {}
+        for record in _nul_fields(listing):
+            meta, path = record.split("\t", 1)
+            _mode, kind, oid, size = meta.split()
+            if kind == "blob" and size.isdigit():
+                tree[path] = _Blob(oid, int(size))
+        return tree
+
+    def _head_tree(self) -> dict[str, _Blob]:
+        if self._head is None:
+            self._head = self._tree("HEAD")
+        return self._head
 
     def _fits(self, path: str) -> bool:
-        size = self._blob_sizes().get(path)
-        return size is not None and size <= MAX_BLOB_BYTES
+        blob = self._head_tree().get(path)
+        return blob is not None and blob.size <= MAX_BLOB_BYTES
+
+    def _fits_merge_base(self, base: str, path: str) -> bool:
+        """Whether the base side of `path`'s diff is absent or within the bound."""
+        if self._merge_base is None:
+            commit = self._git("merge-base", "--end-of-options", base, "HEAD").strip()
+            self._merge_base = self._tree(commit)
+        blob = self._merge_base.get(path)
+        return blob is None or blob.size <= MAX_BLOB_BYTES
 
     def exists(self, path: str) -> bool:
-        return path in self._blob_sizes()
+        return path in self._head_tree()
 
-    def _fetch_changed(self) -> None:
-        """Read every changed blob that fits in one `git cat-file --batch`."""
-        self._fetched = True
-        paths = [p for p in self._changed if self._fits(p) and "\n" not in p]
-        if not paths:
-            return
-        names = "".join(f"HEAD:{p}\n" for p in paths).encode()
-        out = self._run(["cat-file", "--batch"], names)
+    def _fetch(self, oids: list[str]) -> None:
+        """Read the blobs `oids` names in one `git cat-file --batch`. Each input
+        line is an object id, so no path can name another object."""
+        out = self._run(
+            ["cat-file", "--batch"], "".join(f"{o}\n" for o in oids).encode()
+        )
         pos = 0
-        for path in paths:
+        for oid in oids:
             end = out.find(b"\n", pos)
-            if end < 0:  # short output: the rest fall back to `git show`
-                return
-            header = out[pos:end].split()
+            header = out[pos:end].split() if end >= 0 else []
+            if len(header) != 3 or not header[2].isdigit():
+                return  # short or odd output: the rest are read one by one
             pos = end + 1
-            if len(header) == 3 and header[1] == b"blob":
-                size = int(header[2])
-                self._texts[path] = out[pos : pos + size].decode("utf-8", "replace")
-                pos += size + 1  # the blob, then its newline
-            else:
-                self._texts[path] = None  # missing, or not a blob
+            size = int(header[2])
+            if header[1] == b"blob" and size <= MAX_BLOB_BYTES:
+                self._texts[oid] = out[pos : pos + size].decode("utf-8", "replace")
+            pos += size + 1  # the content, then its newline
 
     def read(self, path: str) -> str | None:
-        if path in self._texts:
-            return self._texts[path]
         if not self._fits(path):
             return None
-        if not self._fetched:
-            self._fetch_changed()
-            if path in self._texts:
-                return self._texts[path]
-        try:
-            self._texts[path] = self._git("show", f"HEAD:{path}")
-        except GitError:
-            self._texts[path] = None
-        return self._texts[path]
+        oid = self._head_tree()[path].oid
+        if oid not in self._texts and not self._fetched:
+            # The changed sources are read together, each distinct blob once.
+            self._fetched = True
+            sources = [p for p in self._changed if p.endswith(_SOURCE_SUFFIXES)]
+            wanted = {self._head_tree()[p].oid for p in sources if self._fits(p)}
+            self._fetch(sorted(wanted | {oid}))
+        if oid not in self._texts:
+            try:
+                self._texts[oid] = self._git("cat-file", "blob", oid)
+            except GitError:
+                self._texts[oid] = None
+        return self._texts[oid]
+
+
+class _Blob(NamedTuple):
+    oid: str
+    size: int
+
+
+def _batchable(path: str) -> bool:
+    """Whether git writes `path` in a diff header as it is: nothing git quotes,
+    and no byte that is not UTF-8, so the header decodes to the same string."""
+    return not _QUOTED_BY_GIT.search(path) and not any(
+        "\udc80" <= c <= "\udcff" for c in path
+    )
 
 
 def _hunk_lines(lines: Iterable[str]) -> tuple[list[str], list[str]]:

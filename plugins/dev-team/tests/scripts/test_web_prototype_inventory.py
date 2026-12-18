@@ -414,12 +414,16 @@ class TestGitMissing:
 
 
 def _logging_git(tmp_path: Path) -> tuple[dict[str, str], Path]:
-    """An environment whose `git` logs each call's arguments, then runs git."""
+    """An environment whose `git` logs each call's arguments, then runs git. The
+    input of `cat-file` goes to `cat-file.in` beside the log."""
     bin_dir, log = tmp_path / "bin", tmp_path / "git.log"
     bin_dir.mkdir()
+    real, stdin_log = shutil.which("git"), tmp_path / "cat-file.in"
     wrapper = bin_dir / "git"
     wrapper.write_text(
-        f'#!/bin/sh\necho "$*" >> "{log}"\nexec "{shutil.which("git")}" "$@"\n'
+        f'#!/bin/sh\necho "$*" >> "{log}"\n'
+        f'case "$*" in *cat-file*) tee -a "{stdin_log}" | "{real}" "$@"; exit $?;; esac\n'
+        f'exec "{real}" "$@"\n'
     )
     wrapper.chmod(0o755)
     path = os.pathsep.join([str(bin_dir), os.environ.get("PATH", "")])
@@ -488,6 +492,115 @@ class TestGitCalls:
             ("New", path),
             ("Plain", "src/plain.ts"),
         ]
+
+
+class TestBlobsAreReadByObjectId:
+    """The reader names each blob by its id, so a path cannot name another
+    blob than the one whose size was checked."""
+
+    def _reader(self, repo: Path):
+        reader = inventory_module.GitReader(str(repo))
+        reader.changed(reader.verify_base("main"))
+        return reader
+
+    def test_a_path_ending_in_a_carriage_return_reads_its_own_blob(self, tmp_path):
+        repo = make_repo(
+            tmp_path,
+            {
+                "src/a.ts\r": "export interface Small {}\n",
+                "src/a.ts": "x" * (4 * MAX_SOURCE_CHARS + 1),
+            },
+        )
+
+        reader = self._reader(repo)
+
+        assert (reader.read("src/a.ts\r"), reader.read("src/a.ts")) == (
+            "export interface Small {}\n",
+            None,
+        )
+
+    def test_a_path_that_is_not_utf8_reads_its_own_blob(self, tmp_path):
+        repo = make_repo(tmp_path, {"src/keep.ts": "export {};\n"})
+
+        def add(path: bytes, text: str) -> None:
+            oid = (
+                subprocess.run(
+                    ["git", "-C", str(repo), "hash-object", "-w", "--stdin"],
+                    input=text.encode(),
+                    capture_output=True,
+                    check=True,
+                )
+                .stdout.decode()
+                .strip()
+            )
+            subprocess.run(
+                [
+                    b"git",
+                    b"-C",
+                    str(repo).encode(),
+                    b"update-index",
+                    b"--add",
+                    b"--cacheinfo",
+                    b"100644," + oid.encode() + b"," + path,
+                ],
+                check=True,
+            )
+
+        add(b"src/b\xff.ts", "small\n")
+        add("src/b\ufffd.ts".encode(), "x" * (4 * MAX_SOURCE_CHARS + 1))
+        git(repo, "commit", "-q", "-m", "odd names")
+
+        reader = self._reader(repo)
+
+        assert (reader.read("src/b\udcff.ts"), reader.read("src/b\ufffd.ts")) == (
+            "small\n",
+            None,
+        )
+
+    def test_a_type_file_over_the_bound_at_the_base_is_never_diffed(self, tmp_path):
+        files = react_app({"/a": ("A", "export default () => <p>A</p>;\n")})
+        files["src/t.ts"] = "export interface Old {}\nexport interface New {}\n"
+        repo = make_repo(
+            tmp_path,
+            files,
+            base_files={
+                "src/t.ts": "export interface Old {}\n"
+                + "x" * (4 * MAX_SOURCE_CHARS + 1)
+            },
+        )
+        env, log = _logging_git(tmp_path)
+
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--repo", str(repo)],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout)["entities"] == []
+        assert [c for c in log.read_text().splitlines() if "src/t.ts" in c] == []
+
+    def test_sources_with_the_same_content_are_fetched_once(self, tmp_path):
+        files = _router(
+            '<Route path="/" element={<Home />} />', 'import Home from "./Home";\n'
+        )
+        files.update({f"src/same{i}.ts": "export const x = 1;\n" for i in range(30)})
+        repo = make_repo(tmp_path, files)
+        env, _log = _logging_git(tmp_path)
+
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--repo", str(repo)],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+        )
+
+        assert result.returncode == 0, result.stderr
+        names = (tmp_path / "cat-file.in").read_text().splitlines()
+        assert len(names) == len(set(names)) == 2  # App.tsx and the one shared blob
 
 
 class TestOversizedSourcesEndToEnd:
