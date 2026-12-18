@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Studio Ceramics</title>
+    <style>
+      body { background: #ffffff; color: #1a1a1a; font-family: system-ui, sans-serif; }
+      :focus-visible { outline: 3px solid #005fcc; outline-offset: 2px; }
+      .grid { display: grid; grid-template-columns: repeat(2, 1fr); list-style: none; }
+      .icon-btn { border: 1px solid #1a1a1a; background: #ffffff; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Studio Ceramics</h1>
+      <nav aria-label="Primary"><a href="/shop">Shop</a> <a href="/about">About</a> <a href="/contact">Contact</a></nav>
+    </header>
+
+    <main>
+      <h2>New this week</h2>
+      <ul class="grid">
+        <li>
+          <figure>
+            <img src="mug.jpg" alt="Blue ceramic mug with a wide handle" width="240" height="240" />
+            <figcaption>Harbor mug</figcaption>
+          </figure>
+        </li>
+        <li>
+          <figure>
+            <img src="bowl.jpg" alt="Shallow speckled serving bowl" width="240" height="240" />
+            <figcaption>Dune bowl</figcaption>
+          </figure>
+        </li>
+        <li>
+          <figure>
+            <img src="vase.jpg" alt="Tall white vase with a narrow neck" width="240" height="240" />
+            <figcaption>Tide vase</figcaption>
+          </figure>
+        </li>
+        <li>
+          <figure>
+            <img src="plate.jpg" alt="Set of four matte green dinner plates" width="240" height="240" />
+            <figcaption>Fern plates</figcaption>
+          </figure>
+        </li>
+      </ul>
+
+      <h2>Care guide</h2>
+      <h3>Washing</h3>
+      <p>Hand wash with a soft sponge and mild soap.</p>
+      <h3>Storage</h3>
+      <p>Stack bowls with a cloth between each piece.</p>
+
+      <section aria-labelledby="basketTitle">
+        <h2 id="basketTitle">Your basket</h2>
+        <p>
+          Harbor mug
+          <button type="button" class="icon-btn" aria-label="Remove Harbor mug from basket">
+            <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" fill="none" /></svg>
+          </button>
+        </p>
+        <p>
+          Dune bowl
+          <button type="button" class="icon-btn" aria-label="Remove Dune bowl from basket">
+            <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" fill="none" /></svg>
+          </button>
+        </p>
+        <p>
+          <svg role="img" aria-label="Free shipping" width="16" height="16" viewBox="0 0 16 16"><path d="M1 8h10l3-4v8H1z" fill="currentColor" /></svg>
+          Free shipping over $50
+        </p>
+        <p>
+          <svg role="img" aria-label="Fragile item" width="16" height="16" viewBox="0 0 16 16"><path d="M8 1l7 13H1z" fill="currentColor" /></svg>
+          Ships in protective packaging
+        </p>
+      </section>
+    </main>
+
+    <div class="page-footer"><p>Studio Ceramics, 12 Kiln Road</p></div>
+  </body>
+</html>

@@ -14,25 +14,30 @@ def cases_needed(units: int, case_size: int) -> int:
     return cases
 
 
+def has_case_size(item: Item) -> bool:
+    """Return whether the item has a positive case size."""
+    return item.case_size > 0
+
+
 def check_item(item: Item) -> list[str]:
     """Return the reasons an item cannot be reordered; empty when it can."""
     problems = []
     if item.is_discontinued:
         problems.append(f"{item.sku} is discontinued")
-    if item.case_size <= 0:
+    if not has_case_size(item):
         problems.append(f"{item.sku} has no case size")
     return problems
 
 
 def total_cases_to_order(warehouse: Warehouse) -> int:
-    """Sum the cases needed by every item below its reorder point."""
+    """Sum the cases needed by every orderable item with a case size that is below its reorder point."""
     total = 0
     for item in warehouse.items:
         if item.is_discontinued:
             continue
         if item.on_hand >= item.reorder_point:
             continue
-        if item.case_size <= 0:
+        if not has_case_size(item):
             continue
         total += cases_needed(item.target_level - item.on_hand, item.case_size)
     return total
@@ -44,7 +49,7 @@ def count_low_stock(warehouse: Warehouse) -> int:
     for item in warehouse.items:
         if item.is_discontinued:
             continue
-        if item.case_size <= 0:
+        if not has_case_size(item):
             continue
         if item.on_hand < item.reorder_point:
             count += 1

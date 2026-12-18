@@ -1,6 +1,6 @@
 ---
 name: artifact-lifecycle
-description: "Report on skill and agent usage data from ~/.claude/metrics/artifact-usage.json, classifying each artifact as active, stale (>= 30 days unused), or an archive candidate. Use when: \"review artifact lifecycle\", \"find stale skills\"."
+description: "Classify skills and agents in ~/.claude/metrics/artifact-usage.json as active, stale (30+ days unused), or archive candidates. Use when: \"review artifact lifecycle\", \"find stale skills\"."
 user-invocable: true
 allowed-tools: Read, Glob, Bash(date *), Write
 ---

@@ -1,0 +1,9 @@
+{
+  "name": "vet",
+  "version": "0.2.0",
+  "description": "Validate code changes with a few broad reviewers that load knowledge per change: a small always-loaded core, knowledge cards selected by a deterministic resolver, and section lookup for the rest. Experimental alternative to dev-team's review roster, built to compare review architectures (#2664).",
+  "author": {
+    "name": "Bryan Finster",
+    "email": ""
+  }
+}

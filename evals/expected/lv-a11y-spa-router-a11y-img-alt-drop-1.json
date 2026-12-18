@@ -1,0 +1,55 @@
+{
+  "fixture": "lv-a11y-spa-router-a11y-img-alt-drop-1",
+  "description": "Generated from lv-a11y-spa-router: image with no alt attribute at app.html line 17; a correct review reports a11y-img-alt-drop-app-line-17.",
+  "applicableAgents": [
+    "a11y-review"
+  ],
+  "agents": {
+    "a11y-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "a11y-img-alt-drop-app-line-17",
+          "anyOf": [
+            "alt",
+            "alternative text",
+            "text alternative",
+            "accessible name",
+            "missing alt"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "app.html",
+                "line": 17
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "a11y-img-alt-drop:1",
+        "seed": "lv-a11y-spa-router",
+        "note": "Label follows from the mutation: image with no alt attribute at app.html line 17. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/a11y-review.md § Detect."
+      }
+    }
+  }
+}

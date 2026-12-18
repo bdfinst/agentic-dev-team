@@ -1,0 +1,55 @@
+{
+  "fixture": "lv-react-notifications-react-setstate-in-render-1",
+  "description": "Generated from lv-react-notifications: state set directly in the component body, during render at NotificationCenter.tsx line 82; a correct review reports react-setstate-in-render-NotificationCenter-line-82.",
+  "applicableAgents": [
+    "react-reactivity-review"
+  ],
+  "agents": {
+    "react-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "react-setstate-in-render-NotificationCenter-line-82",
+          "anyOf": [
+            "render",
+            "during render",
+            "infinite",
+            "loop",
+            "re-render",
+            "body"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "NotificationCenter.tsx",
+                "line": 82
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "react-setstate-in-render:1",
+        "seed": "lv-react-notifications",
+        "note": "Label follows from the mutation: state set directly in the component body, during render at NotificationCenter.tsx line 82. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

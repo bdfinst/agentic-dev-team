@@ -1,5 +1,6 @@
 """A metrics registry shared by request-handling threads."""
 
+import queue
 import threading
 
 
@@ -89,19 +90,28 @@ def count_requests(registry, handlers, requests):
     return registry.export()
 
 
-def _probe(registry, name, probe):
-    registry.set_gauge(name, probe())
+def _probe(registry, name, probe, failures):
+    try:
+        registry.set_gauge(name, probe())
+    except Exception as error:
+        failures.put(error)
 
 
 def sample_gauges(registry, probes):
-    """Read every probe on its own thread and store each reading as a gauge."""
+    """Read every probe on its own thread and store each reading as a gauge.
+
+    When a probe raises, the first error is raised after all the probes have finished.
+    """
+    failures = queue.SimpleQueue()
     readers = []
     for name, probe in probes.items():
-        reader = threading.Thread(target=_probe, args=(registry, name, probe))
+        reader = threading.Thread(target=_probe, args=(registry, name, probe, failures))
         reader.start()
         readers.append(reader)
     for reader in readers:
         reader.join()
+    if not failures.empty():
+        raise failures.get()
     return registry.export()
 
 
@@ -113,16 +123,29 @@ class Flusher:
         self._sink = sink
         self._interval = interval
         self._halt = threading.Event()
+        self._error = None
         self._thread = threading.Thread(target=self._run)
 
     def start(self):
         self._thread.start()
 
     def _run(self):
-        while not self._halt.wait(self._interval):
-            self._sink(self._registry.export())
+        try:
+            while not self._halt.wait(self._interval):
+                self._sink(self._registry.export())
+        except Exception as error:
+            self._error = error
 
     def stop(self):
-        """Stop the loop and wait until the thread has written its last report."""
+        """Stop the loop and wait until the thread has exited.
+
+        Return False when the loop never started. Raise the error that ended the loop, when
+        the sink raised one.
+        """
         self._halt.set()
+        if self._thread.ident is None:
+            return False
         self._thread.join()
+        if self._error is not None:
+            raise self._error
+        return True

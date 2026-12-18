@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-booking-drop-idempotency-guard-1",
-  "description": "Generated from lv-cc-booking: the duplicate check is removed from `confirm` (booking.py line 43); a correct review reports drop-idempotency-guard-booking-line-43.",
+  "description": "Generated from lv-cc-booking: the duplicate check is removed from `confirm` (booking.py line 54); a correct review reports drop-idempotency-guard-booking-line-54.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-idempotency-guard-booking-line-43",
+          "id": "drop-idempotency-guard-booking-line-54",
           "anyOf": [
             "idempot",
             "duplicate",
@@ -45,11 +45,11 @@
             "places": [
               {
                 "file": "booking.py",
-                "line": 42
+                "line": 53
               },
               {
                 "file": "booking.py",
-                "line": 43
+                "line": 54
               }
             ],
             "within": 5
@@ -62,7 +62,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-idempotency-guard:1",
         "seed": "lv-cc-booking",
-        "note": "Label follows from the mutation: the duplicate check is removed from `confirm` (booking.py line 43). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Idempotency, side effects in retry-able operations."
+        "note": "Label follows from the mutation: the duplicate check is removed from `confirm` (booking.py line 54). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Idempotency, side effects in retry-able operations."
       }
     }
   }

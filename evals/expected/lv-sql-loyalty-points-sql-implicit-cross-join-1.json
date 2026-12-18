@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-sql-loyalty-points-sql-implicit-cross-join-1",
+  "description": "Generated from lv-sql-loyalty-points: comma-separated FROM list with no join condition at points.sql line 59; a correct review reports sql-implicit-cross-join-points-line-59.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sql-implicit-cross-join-points-line-59",
+          "anyOf": [
+            "cross join",
+            "cartesian",
+            "join condition",
+            "multipl",
+            "implicit join",
+            "comma",
+            "sql.correctness.implicit-cross-join"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "points.sql",
+                "line": 59
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-implicit-cross-join:1",
+        "seed": "lv-sql-loyalty-points",
+        "note": "Label follows from the mutation: comma-separated FROM list with no join condition at points.sql line 59. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/sql-review.md § Detect."
+      }
+    }
+  }
+}

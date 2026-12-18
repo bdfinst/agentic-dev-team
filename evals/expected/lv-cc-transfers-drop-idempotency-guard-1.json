@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-transfers-drop-idempotency-guard-1",
-  "description": "Generated from lv-cc-transfers: the duplicate check is removed from `transfer` (transfers.py line 80); a correct review reports drop-idempotency-guard-transfers-line-80.",
+  "description": "Generated from lv-cc-transfers: the duplicate check is removed from `transfer` (transfers.py line 87); a correct review reports drop-idempotency-guard-transfers-line-87.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-idempotency-guard-transfers-line-80",
+          "id": "drop-idempotency-guard-transfers-line-87",
           "anyOf": [
             "idempot",
             "duplicate",
@@ -45,11 +45,11 @@
             "places": [
               {
                 "file": "transfers.py",
-                "line": 79
+                "line": 86
               },
               {
                 "file": "transfers.py",
-                "line": 80
+                "line": 87
               }
             ],
             "within": 5
@@ -62,7 +62,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-idempotency-guard:1",
         "seed": "lv-cc-transfers",
-        "note": "Label follows from the mutation: the duplicate check is removed from `transfer` (transfers.py line 80). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Idempotency, side effects in retry-able operations."
+        "note": "Label follows from the mutation: the duplicate check is removed from `transfer` (transfers.py line 87). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Idempotency, side effects in retry-able operations."
       }
     }
   }

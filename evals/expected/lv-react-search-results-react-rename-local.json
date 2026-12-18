@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-react-search-results-react-rename-local",
+  "description": "Generated from lv-react-search-results: `categories` of SearchResults renamed to `categoryOptions`; a correct review reports nothing.",
+  "applicableAgents": [
+    "react-reactivity-review"
+  ],
+  "agents": {
+    "react-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "react-rename-local",
+        "seed": "lv-react-search-results",
+        "note": "Label follows from the mutation: `categories` of SearchResults renamed to `categoryOptions`. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

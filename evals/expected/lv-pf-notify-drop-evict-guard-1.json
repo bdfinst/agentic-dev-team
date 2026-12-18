@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-notify-drop-evict-guard-1",
-  "description": "Generated from lv-pf-notify: the eviction that keeps a collection bounded is removed from `add` (notify.py line 88); a correct review reports drop-evict-guard-notify-line-88.",
+  "description": "Generated from lv-pf-notify: the eviction that keeps a collection bounded is removed from `add` (notify.py line 89); a correct review reports drop-evict-guard-notify-line-89.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-evict-guard-notify-line-88",
+          "id": "drop-evict-guard-notify-line-89",
           "anyOf": [
             "evict",
             "unbounded",
@@ -47,11 +47,11 @@
             "places": [
               {
                 "file": "notify.py",
-                "line": 87
+                "line": 88
               },
               {
                 "file": "notify.py",
-                "line": 88
+                "line": 89
               }
             ],
             "within": 5
@@ -64,7 +64,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-evict-guard:1",
         "seed": "lv-pf-notify",
-        "note": "Label follows from the mutation: the eviction that keeps a collection bounded is removed from `add` (notify.py line 88). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Unbounded growth, caches without size limits or eviction."
+        "note": "Label follows from the mutation: the eviction that keeps a collection bounded is removed from `add` (notify.py line 89). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Unbounded growth, caches without size limits or eviction."
       }
     }
   }

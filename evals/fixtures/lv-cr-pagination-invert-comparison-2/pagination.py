@@ -64,7 +64,12 @@ def summary(page, pages, total_items):
 
 
 def collect_pages(items, page_size):
-    """Split `items` into consecutive pages of at most `page_size` items."""
+    """Split `items` into consecutive pages of at most `page_size` items.
+
+    Raises ValueError when page_size is not positive.
+    """
+    if page_size <= 0:
+        raise ValueError("page_size must be positive")
     pages = []
     current = []
     for item in items:

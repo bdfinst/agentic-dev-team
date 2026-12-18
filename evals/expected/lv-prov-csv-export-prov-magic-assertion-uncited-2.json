@@ -1,0 +1,64 @@
+{
+  "fixture": "lv-prov-csv-export-prov-magic-assertion-uncited-2",
+  "description": "Generated from lv-prov-csv-export: test assertion with a magic value whose citation of the spec was removed at test_export.py line 22; a correct review reports prov-magic-assertion-uncited-test_export-line-22.",
+  "applicableAgents": [
+    "ai-provenance-review"
+  ],
+  "agents": {
+    "ai-provenance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "prov-magic-assertion-uncited-test_export-line-22",
+          "anyOf": [
+            "magic",
+            "verification",
+            "unverified",
+            "no evidence",
+            "unexplained",
+            "rationale",
+            "uncited"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test_rows_end_with_crlf"
+            ],
+            "places": [
+              {
+                "file": "test_export.py",
+                "line": 21
+              },
+              {
+                "file": "test_export.py",
+                "line": 22
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "prov-magic-assertion-uncited:2",
+        "seed": "lv-prov-csv-export",
+        "note": "Label follows from the mutation: test assertion with a magic value whose citation of the spec was removed at test_export.py line 22. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Verification debt."
+      }
+    }
+  }
+}

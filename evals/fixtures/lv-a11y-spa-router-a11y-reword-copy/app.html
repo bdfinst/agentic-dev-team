@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mail</title>
+    <style>
+      body { background: #ffffff; color: #1a1a1a; font-family: system-ui, sans-serif; }
+      :focus-visible { outline: 3px solid #005fcc; outline-offset: 2px; }
+      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+      .meta { color: #595959; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav aria-label="Main"><a href="#/inbox">Inbox</a> <a href="#/sent">Sent</a> <a href="#/drafts">Drafts</a></nav>
+      <img src="avatar.png" alt="Signed in as Priya Raman" width="32" height="32" />
+      <button type="button" id="composeBtn" aria-label="Write a new message">
+        <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16"><path d="M2 14l1-4 8-8 3 3-8 8z" fill="currentColor" /></svg>
+      </button>
+    </header>
+
+    <main id="view"></main>
+
+    <section aria-label="Messages">
+    <p>
+      <label for="filterBox">Filter messages</label>
+      <input id="filterBox" type="search" />
+    </p>
+    <p id="resultCount" class="meta" aria-live="polite"></p>
+    <ul id="messageList"></ul>
+    <section id="detailPanel" hidden>
+      <h2 id="detailTitle" tabindex="-1">Message</h2>
+      <p id="detailBody"></p>
+    </section>
+    <section id="composePanel" hidden>
+      <h2 id="composeTitle" tabindex="-1">Write a message</h2>
+      <button type="button" id="saveDraftBtn">Save draft</button>
+    </section>
+    </section>
+
+    <div id="announcer" class="sr-only" role="status" aria-live="polite"></div>
+    <div id="toast" class="meta" role="status" aria-live="polite"></div>
+
+    <script>
+      const titles = { inbox: "Inbox", sent: "Sent", drafts: "Drafts" };
+      const messages = ["Welcome aboard", "Invoice 4821", "Lunch on Friday"];
+
+      function renderRoute(route) {
+        const view = document.getElementById("view");
+        view.innerHTML = `<h1>${titles[route]}</h1>`;
+        document.title = `${titles[route]} - Mail`;
+        document.getElementById("announcer").textContent = `${titles[route]} loaded`;
+      }
+
+      function applyFilter(term) {
+        const hits = messages.filter((m) => m.toLowerCase().includes(term.toLowerCase()));
+        document.getElementById("messageList").innerHTML = hits.map((m) => `<li><button type="button" onclick="openDetail('${m}')">${m}</button></li>`).join("");
+        document.getElementById("resultCount").textContent = `${hits.length} messages match`;
+      }
+
+      function openDetail(subject) {
+        const panel = document.getElementById("detailPanel");
+        document.getElementById("detailBody").textContent = `Body of ${subject}`;
+        panel.hidden = false;
+        document.getElementById("detailTitle").focus();
+      }
+
+      function openCompose() {
+        const panel = document.getElementById("composePanel");
+        panel.hidden = false;
+        document.getElementById("composeTitle").focus();
+      }
+
+      function saveDraft() {
+        document.getElementById("toast").textContent = "Draft saved";
+      }
+
+      window.addEventListener("hashchange", () => renderRoute(location.hash.slice(2) || "inbox"));
+      document.getElementById("filterBox").addEventListener("input", (e) => applyFilter(e.target.value));
+      document.getElementById("composeBtn").addEventListener("click", openCompose);
+      document.getElementById("saveDraftBtn").addEventListener("click", saveDraft);
+      renderRoute("inbox");
+    </script>
+  </body>
+</html>

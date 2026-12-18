@@ -1,0 +1,56 @@
+{
+  "fixture": "lv-fp-route-planner-fp-let-never-reassigned-1",
+  "description": "Generated from lv-fp-route-planner: let on a binding that is never reassigned at routes.ts line 62; a correct review reports fp-let-never-reassigned-routes-line-62.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-let-never-reassigned-routes-line-62",
+          "anyOf": [
+            "let",
+            "const",
+            "reassign",
+            "never",
+            "prefer-const"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "routes.ts",
+                "line": 62
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-let-never-reassigned:1",
+        "seed": "lv-fp-route-planner",
+        "note": "Label follows from the mutation: let on a binding that is never reassigned at routes.ts line 62. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

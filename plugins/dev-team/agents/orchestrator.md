@@ -98,6 +98,8 @@ judgement rather than a tool.
 
 Each agent declares `model:` (an alias, a full model ID, or `inherit`) and `effort:` (`low|medium|high|xhigh|max`) directly in its frontmatter — the native Claude Code sub-agent contract (see `plugins/marketplace-dev/knowledge/agent-contract.json`). The harness resolves both fields itself before dispatch. There is no plugin-side PreToolUse hook, routing map, or per-environment ladder file in this path — ADR 0026 retired that machinery once the native fields were confirmed to already do what it was built to provide. See ADR 0004/0008/0021/0023/0024/0025 for why the retired system existed and ADR 0026 for why it doesn't anymore.
 
+The frontmatter `model:` value is the starting tier. When `DEV_TEAM_TIER_ESCALATION` is `on`, `/code-review` and `/build` dispatches can be raised above it by `escalate_tier.py`. Every other skill dispatches the frontmatter tier. Rules: [ADR 0026 amendment (2026-12-12)](../../../docs/adr/0026-adopt-native-model-effort-agent-frontmatter-retire-the-band-resolver.md#amendment-2026-12-12). Whole-file load: `${CLAUDE_PLUGIN_ROOT}/knowledge/tier-dispatch-protocol.md`.
+
 ### Effort guidance (informational)
 
 Pick an agent's `effort:` value by the *kind* of reasoning its task needs — not by naming a model, and not by copying a peer agent. This guide names no agents on purpose: a per-agent list drifts out of sync with frontmatter the moment a value changes.

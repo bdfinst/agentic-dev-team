@@ -29,8 +29,8 @@ def test_a_check_in_on_the_next_day_extends_the_streak():
     assert check_in(streak_ending_monday(4), MONDAY + timedelta(days=1)).length == 5
 
 
-def test_a_check_in_after_a_gap_of_two_days_starts_a_new_streak():
-    assert check_in(streak_ending_monday(10), MONDAY + timedelta(days=2)).length == 1
+def test_a_check_in_after_a_gap_of_three_days_starts_a_new_streak():
+    assert check_in(streak_ending_monday(10), MONDAY + timedelta(days=3)).length == 1
 
 
 def test_a_second_check_in_on_the_same_day_changes_nothing():

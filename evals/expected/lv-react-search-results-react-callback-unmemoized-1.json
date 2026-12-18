@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-react-search-results-react-callback-unmemoized-1",
+  "description": "Generated from lv-react-search-results: callback passed to a memoized child is recreated on every render at SearchResults.tsx line 108; a correct review reports react-callback-unmemoized-SearchResults-line-108.",
+  "applicableAgents": [
+    "react-reactivity-review"
+  ],
+  "agents": {
+    "react-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "react-callback-unmemoized-SearchResults-line-108",
+          "anyOf": [
+            "usecallback",
+            "memo",
+            "new function",
+            "every render",
+            "identity",
+            "re-render",
+            "defeat"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "SearchResults.tsx",
+                "line": 108
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "react-callback-unmemoized:1",
+        "seed": "lv-react-search-results",
+        "note": "Label follows from the mutation: callback passed to a memoized child is recreated on every render at SearchResults.tsx line 108. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

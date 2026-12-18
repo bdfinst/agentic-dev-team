@@ -1,0 +1,61 @@
+{
+  "fixture": "lv-fp-settings-merge-fp-array-push-1",
+  "description": "Generated from lv-fp-settings-merge: push or an in-place write on an array the caller owns at settings.ts line 14; a correct review reports fp-array-push-settings-line-14.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-array-push-settings-line-14",
+          "anyOf": [
+            "push",
+            "mutat",
+            "spread",
+            "immutab",
+            "in place",
+            "in-place",
+            "caller"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "settings.ts",
+                "line": 14
+              },
+              {
+                "file": "settings.ts",
+                "line": 15
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-array-push:1",
+        "seed": "lv-fp-settings-merge",
+        "note": "Label follows from the mutation: push or an in-place write on an array the caller owns at settings.ts line 14. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

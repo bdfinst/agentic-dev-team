@@ -1,0 +1,1281 @@
+{
+  "schema_version": 1,
+  "run_id": "20261215T222335Z-correctness-review-opus-high-221a",
+  "status": "complete",
+  "abort_reason": null,
+  "created": "2026-12-15T22:23:35Z",
+  "git_sha": "24e0e7fd7ee80a42ca75d56ff14251bd08604ad1",
+  "agent": "correctness-review",
+  "grader": "expected-findings",
+  "judge": null,
+  "tier_change_eligible": true,
+  "fidelity": "read-only-profile",
+  "knowledge_dir": "plugins/dev-team/knowledge",
+  "session_config": null,
+  "arms": [
+    {
+      "label": "B-generalist",
+      "model": "opus",
+      "model_id": "claude-opus-5-5",
+      "model_id_note": null,
+      "effort": "high",
+      "prompt_source": "evals/lens-validation/baseline-generalist.md",
+      "prompt_sha256": "f02b63a1c811c34d74c184749ae836a79a4d91b239f37357467769c0b6eddfbc",
+      "tools_enabled": [
+        "Read",
+        "Grep",
+        "Glob"
+      ],
+      "tools_withheld": [
+        "mcp__codegraph__*",
+        "mcp__plugin_repowise_repowise__get_context",
+        "mcp__plugin_repowise_repowise__get_symbol",
+        "mcp__plugin_repowise_repowise__search_codebase",
+        "mcp__plugin_repowise_repowise__get_risk"
+      ],
+      "trials_per_fixture": 5,
+      "estimated_cost_usd": 0.39751400000000003,
+      "estimated_judge_cost_usd": 0.0,
+      "session_config": {
+        "model": "claude-opus-5-5",
+        "permissionMode": "default",
+        "tools": [
+          "Glob",
+          "Grep",
+          "Read"
+        ],
+        "mcp_servers": [],
+        "plugins": [
+          "cc-plugin-agents-md",
+          "cc-plugin-telemetry",
+          "cc-plugin-privacy",
+          "cc-plugin-plugin-authoring",
+          "cc-plugin-verbs"
+        ],
+        "cwd": "<staged>"
+      },
+      "fixtures": [
+        {
+          "stem": "vr-runner-abort-leaks-network",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "B-generalist",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.18298399999999998,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 38.8990705840406,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.1344286,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 31.13744320801925,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.1398478,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 35.012030333979055,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 4,
+              "outcome": "pass",
+              "cost_usd": 0.1334282,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 31.010528124985285,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 5,
+              "outcome": "pass",
+              "cost_usd": 0.1360682,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 33.827074375003576,
+              "matched_severity": "error"
+            }
+          ]
+        },
+        {
+          "stem": "vr-runner-unit-mismatch",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "B-generalist",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.14119179999999998,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 35.50599124998553,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.13831179999999998,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 33.45540795795387,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.161626,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 37.13396920898231,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 4,
+              "outcome": "pass",
+              "cost_usd": 0.1468722,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 37.07297337503405,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-generalist",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 5,
+              "outcome": "pass",
+              "cost_usd": 0.1368726,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 32.496306415996514,
+              "matched_severity": "error"
+            }
+          ]
+        }
+      ],
+      "totals": {
+        "timeout": 0,
+        "cli_error": 0,
+        "tool_violation": 0,
+        "parse_failure": 0,
+        "judge_error": 0,
+        "graded_fail": 0,
+        "pass": 10,
+        "clean_fixture_false_positives": 0,
+        "actual_cost_usd": 1.4516312,
+        "unreported_trials_estimate_usd": 0.0,
+        "judge_cost_usd": 0.0
+      }
+    },
+    {
+      "label": "B-correctness",
+      "model": "opus",
+      "model_id": "claude-opus-5-5",
+      "model_id_note": null,
+      "effort": "high",
+      "prompt_source": "plugins/dev-team/agents/correctness-review.md",
+      "prompt_sha256": "4c637f9bc5ecb588c2c9e70360bc5b176faacf33adc2d0fcf1f27ac935509bf8",
+      "tools_enabled": [
+        "Read",
+        "Grep",
+        "Glob"
+      ],
+      "tools_withheld": [
+        "mcp__codegraph__*",
+        "mcp__plugin_repowise_repowise__get_context",
+        "mcp__plugin_repowise_repowise__get_symbol",
+        "mcp__plugin_repowise_repowise__search_codebase",
+        "mcp__plugin_repowise_repowise__get_risk"
+      ],
+      "trials_per_fixture": 5,
+      "estimated_cost_usd": 1.33371,
+      "estimated_judge_cost_usd": 0.0,
+      "session_config": {
+        "model": "claude-opus-5-5",
+        "permissionMode": "default",
+        "tools": [
+          "Glob",
+          "Grep",
+          "Read"
+        ],
+        "mcp_servers": [],
+        "plugins": [
+          "cc-plugin-agents-md",
+          "cc-plugin-telemetry",
+          "cc-plugin-privacy",
+          "cc-plugin-plugin-authoring",
+          "cc-plugin-verbs",
+          "cc-plugin-easel"
+        ],
+        "cwd": "<staged>"
+      },
+      "fixtures": [
+        {
+          "stem": "vr-runner-abort-leaks-network",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "B-correctness",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.2665916,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 36.51491954101948,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.2203344,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 38.638257583021186,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.2128574,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 35.682424125028774,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 4,
+              "outcome": "pass",
+              "cost_usd": 0.21635700000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 37.16526799998246,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 5,
+              "outcome": "pass",
+              "cost_usd": 0.22159700000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 39.94812220800668,
+              "matched_severity": "error"
+            }
+          ]
+        },
+        {
+          "stem": "vr-runner-unit-mismatch",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "B-correctness",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.2189802,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 37.32435337500647,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.2914576,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 37.80353991698939,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.2134218,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 34.25330375001067,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 4,
+              "outcome": "pass",
+              "cost_usd": 0.223266,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 38.75417099997867,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "B-correctness",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 5,
+              "outcome": "pass",
+              "cost_usd": 0.22110180000000001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 39.17717541597085,
+              "matched_severity": "error"
+            }
+          ]
+        }
+      ],
+      "totals": {
+        "timeout": 0,
+        "cli_error": 0,
+        "tool_violation": 0,
+        "parse_failure": 0,
+        "judge_error": 0,
+        "graded_fail": 0,
+        "pass": 10,
+        "clean_fixture_false_positives": 0,
+        "actual_cost_usd": 2.3059648,
+        "unreported_trials_estimate_usd": 0.0,
+        "judge_cost_usd": 0.0
+      }
+    },
+    {
+      "label": "vet",
+      "model": "opus",
+      "model_id": "claude-opus-5-5",
+      "model_id_note": null,
+      "effort": "high",
+      "prompt_source": "plugins/vet/agents/changed-code-vetter.md",
+      "prompt_sha256": "267e7299e65cac93126af7e74701b6619857c359c2b6ae269292e9ddb0c746ea",
+      "tools_enabled": [
+        "Read",
+        "Grep",
+        "Glob"
+      ],
+      "tools_withheld": [
+        "mcp__codegraph__*",
+        "mcp__plugin_repowise_repowise__get_context",
+        "mcp__plugin_repowise_repowise__get_symbol",
+        "mcp__plugin_repowise_repowise__search_codebase",
+        "mcp__plugin_repowise_repowise__get_risk"
+      ],
+      "trials_per_fixture": 5,
+      "estimated_cost_usd": 2.1819699999999997,
+      "estimated_judge_cost_usd": 0.0,
+      "session_config": {
+        "model": "claude-opus-5-5",
+        "permissionMode": "default",
+        "tools": [
+          "Glob",
+          "Grep",
+          "Read"
+        ],
+        "mcp_servers": [],
+        "plugins": [
+          "cc-plugin-agents-md",
+          "cc-plugin-telemetry",
+          "cc-plugin-privacy",
+          "cc-plugin-plugin-authoring",
+          "cc-plugin-verbs"
+        ],
+        "cwd": "<staged>"
+      },
+      "fixtures": [
+        {
+          "stem": "vr-runner-abort-leaks-network",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "vet",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.3729376,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 56.4206967499922,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "vet",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.2028954,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 57.84330945805414,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "vet",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.21114399999999997,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 59.58603295800276,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "vet",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 4,
+              "outcome": "pass",
+              "cost_usd": 0.2178946,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 63.378402124973945,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "vet",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 5,
+              "outcome": "pass",
+              "cost_usd": 0.213239,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 61.869703082949854,
+              "matched_severity": "error"
+            }
+          ]
+        },
+        {
+          "stem": "vr-runner-unit-mismatch",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "vet",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.2068808,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 58.098341959004756,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "vet",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.3710932,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 54.69905687501887,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "vet",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.2110786,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 59.44299762498122,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "vet",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 4,
+              "outcome": "pass",
+              "cost_usd": 0.19680259999999997,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 53.548042083042674,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "vet",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 5,
+              "outcome": "pass",
+              "cost_usd": 0.21386299999999997,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 60.56614495796384,
+              "matched_severity": "error"
+            }
+          ]
+        }
+      ],
+      "totals": {
+        "timeout": 0,
+        "cli_error": 0,
+        "tool_violation": 0,
+        "parse_failure": 0,
+        "judge_error": 0,
+        "graded_fail": 0,
+        "pass": 10,
+        "clean_fixture_false_positives": 0,
+        "actual_cost_usd": 2.4178287999999997,
+        "unreported_trials_estimate_usd": 0.0,
+        "judge_cost_usd": 0.0
+      }
+    },
+    {
+      "label": "vet-split",
+      "model": "opus",
+      "model_id": "claude-opus-5-5",
+      "model_id_note": null,
+      "effort": "high",
+      "prompt_source": "plugins/vet/agents/changed-code-vetter.md",
+      "prompt_sha256": "8f2d9dee97d07df8bab7f611e07ec9ee287aed6e56710932077b540f55536228",
+      "tools_enabled": [
+        "Read",
+        "Grep",
+        "Glob"
+      ],
+      "tools_withheld": [
+        "mcp__codegraph__*",
+        "mcp__plugin_repowise_repowise__get_context",
+        "mcp__plugin_repowise_repowise__get_symbol",
+        "mcp__plugin_repowise_repowise__search_codebase",
+        "mcp__plugin_repowise_repowise__get_risk"
+      ],
+      "trials_per_fixture": 5,
+      "estimated_cost_usd": 2.1819699999999997,
+      "estimated_judge_cost_usd": 0.0,
+      "session_config": {
+        "model": "claude-opus-5-5",
+        "permissionMode": "default",
+        "tools": [
+          "Glob",
+          "Grep",
+          "Read"
+        ],
+        "mcp_servers": [],
+        "plugins": [
+          "cc-plugin-agents-md",
+          "cc-plugin-telemetry",
+          "cc-plugin-privacy",
+          "cc-plugin-plugin-authoring",
+          "cc-plugin-verbs",
+          "cc-plugin-easel"
+        ],
+        "cwd": "<staged>"
+      },
+      "fixtures": [
+        {
+          "stem": "vr-runner-abort-leaks-network",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "vet-split",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.2086068,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 38.526042541954666,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "vet-split",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.1482414,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 37.66767308296403,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "vet-split",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.15714099999999998,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 41.47785491700051,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "vet-split",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 4,
+              "outcome": "pass",
+              "cost_usd": 0.149401,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 38.27473850001115,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "vet-split",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 5,
+              "outcome": "pass",
+              "cost_usd": 0.15226060000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 39.222812042047735,
+              "matched_severity": "error"
+            }
+          ]
+        },
+        {
+          "stem": "vr-runner-unit-mismatch",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "vet-split",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.1500054,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 37.89378520799801,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "vet-split",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.21053080000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 39.057018083985895,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "vet-split",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.1525046,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 38.08217899996089,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "vet-split",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 4,
+              "outcome": "pass",
+              "cost_usd": 0.16674460000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 44.55048691597767,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "vet-split",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 5,
+              "outcome": "pass",
+              "cost_usd": 0.1520646,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 38.323162458022125,
+              "matched_severity": "error"
+            }
+          ]
+        }
+      ],
+      "totals": {
+        "timeout": 0,
+        "cli_error": 0,
+        "tool_violation": 0,
+        "parse_failure": 0,
+        "judge_error": 0,
+        "graded_fail": 0,
+        "pass": 10,
+        "clean_fixture_false_positives": 0,
+        "actual_cost_usd": 1.6475008,
+        "unreported_trials_estimate_usd": 0.0,
+        "judge_cost_usd": 0.0
+      }
+    },
+    {
+      "label": "correctness-review",
+      "model": "opus",
+      "model_id": "claude-opus-5-5",
+      "model_id_note": null,
+      "effort": "high",
+      "prompt_source": "plugins/dev-team/agents/correctness-review.md",
+      "prompt_sha256": "4c637f9bc5ecb588c2c9e70360bc5b176faacf33adc2d0fcf1f27ac935509bf8",
+      "tools_enabled": [
+        "Read",
+        "Grep",
+        "Glob"
+      ],
+      "tools_withheld": [
+        "mcp__codegraph__*",
+        "mcp__plugin_repowise_repowise__get_context",
+        "mcp__plugin_repowise_repowise__get_symbol",
+        "mcp__plugin_repowise_repowise__search_codebase",
+        "mcp__plugin_repowise_repowise__get_risk"
+      ],
+      "trials_per_fixture": 5,
+      "estimated_cost_usd": null,
+      "estimated_judge_cost_usd": null,
+      "session_config": {
+        "model": "claude-opus-5-5",
+        "permissionMode": "default",
+        "tools": [
+          "Glob",
+          "Grep",
+          "Read"
+        ],
+        "mcp_servers": [],
+        "plugins": [
+          "cc-plugin-agents-md",
+          "cc-plugin-telemetry",
+          "cc-plugin-privacy",
+          "cc-plugin-plugin-authoring",
+          "cc-plugin-verbs",
+          "cc-plugin-easel"
+        ],
+        "cwd": "<staged>"
+      },
+      "fixtures": [
+        {
+          "stem": "vr-runner-abort-leaks-network",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "correctness-review",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.2665916,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 36.51491954101948,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "correctness-review",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.2203344,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 38.638257583021186,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "correctness-review",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.2128574,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 35.682424125028774,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "correctness-review",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 4,
+              "outcome": "pass",
+              "cost_usd": 0.21635700000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 37.16526799998246,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "correctness-review",
+              "case_id": "vr-runner-abort-leaks-network",
+              "trial_index": 5,
+              "outcome": "pass",
+              "cost_usd": 0.22159700000000002,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 39.94812220800668,
+              "matched_severity": "error"
+            }
+          ]
+        },
+        {
+          "stem": "vr-runner-unit-mismatch",
+          "kind": "directory",
+          "expected_clean": false,
+          "trials": [
+            {
+              "arm": "correctness-review",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 1,
+              "outcome": "pass",
+              "cost_usd": 0.2189802,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 37.32435337500647,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "correctness-review",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 2,
+              "outcome": "pass",
+              "cost_usd": 0.2914576,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 37.80353991698939,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "correctness-review",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 3,
+              "outcome": "pass",
+              "cost_usd": 0.2134218,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 34.25330375001067,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "correctness-review",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 4,
+              "outcome": "pass",
+              "cost_usd": 0.223266,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 38.75417099997867,
+              "matched_severity": "error"
+            },
+            {
+              "arm": "correctness-review",
+              "case_id": "vr-runner-unit-mismatch",
+              "trial_index": 5,
+              "outcome": "pass",
+              "cost_usd": 0.22110180000000001,
+              "cost_reported": true,
+              "grader_messages": [],
+              "error": null,
+              "judge_cost_usd": null,
+              "metrics": {
+                "recall_met": true,
+                "verdict_correct": true,
+                "cap_violated": false
+              },
+              "wall_clock_s": 39.17717541597085,
+              "matched_severity": "error"
+            }
+          ]
+        }
+      ],
+      "totals": null,
+      "same_as": "B-correctness"
+    }
+  ],
+  "lens_validation": {
+    "lens": "correctness-review",
+    "trials_per_case": 5,
+    "cases": [
+      "vr-runner-abort-leaks-network",
+      "vr-runner-unit-mismatch"
+    ],
+    "lens_cases": [
+      "vr-runner-abort-leaks-network",
+      "vr-runner-unit-mismatch"
+    ],
+    "grading_lenses": {
+      "vr-runner-abort-leaks-network": "correctness-review",
+      "vr-runner-unit-mismatch": "correctness-review"
+    },
+    "unconvertible_cases": []
+  }
+}

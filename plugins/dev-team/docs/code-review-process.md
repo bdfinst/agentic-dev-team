@@ -283,7 +283,7 @@ The round cap normally binds before the iteration limit. The final report includ
 
 Output format depends on the `--json` flag:
 
-- **JSON** — a single aggregated object. It holds `overall`, `agents[]`, `totals`, `topFindings`, `tokenEstimate`, `dispatchFailures`, and `ledgerSkipped`. A non-empty `dispatchFailures`, or a fix loop that exits by escalation, forces `overall` to `fail`. CI can consume it. The object is the only stdout output. The run writes no report file and skips step 8.
+- **JSON** — a single aggregated object. It holds `overall`, `agents[]`, `totals`, `topFindings`, `tokenEstimate`, `dispatchFailures`, `escalations`, and `ledgerSkipped`. A non-empty `dispatchFailures`, or a fix loop that exits by escalation, forces `overall` to `fail`. CI can consume it. The object is the only stdout output. The run writes no report file and skips step 8.
 - **Prose** — a markdown report following [`knowledge/review-template.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/knowledge/review-template.md). The run also writes it to `.dev-team-reports/code-review.md` unless `--internal` is set. It contains a summary table, pre-flight status, institutional context, issues by file (sorted by severity), a loop iteration table, recommendations, and tool availability.
 
 The report renders each remaining issue (not auto-fixed) as one line with its `severity/confidence`, such as `warning/none`. The fix-loop log marks a fix that broke the tests as `[auto-fix failed — human review required]`.

@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.7.8](https://github.com/bdfinst/agentic-dev-team/compare/security-assessment-v3.7.7...security-assessment-v3.7.8) (2026-12-11)
+
+
+### Miscellaneous
+
+* **deps:** bump com.fasterxml.jackson.core:jackson-databind ([#2647](https://github.com/bdfinst/agentic-dev-team/issues/2647)) ([a24c8e2](https://github.com/bdfinst/agentic-dev-team/commit/a24c8e27a6e37a5e526695a4ba646af6d01bbe99))
+
 ## [3.7.7](https://github.com/bdfinst/agentic-dev-team/compare/security-assessment-v3.7.6...security-assessment-v3.7.7) (2026-12-03)
 
 

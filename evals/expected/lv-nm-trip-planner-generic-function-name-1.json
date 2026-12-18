@@ -1,6 +1,6 @@
 {
   "fixture": "lv-nm-trip-planner-generic-function-name-1",
-  "description": "Generated from lv-nm-trip-planner: `estimate_leg_duration` is renamed `process_data`, a generic verb; a correct review reports generic-function-name-trip_planner-line-27.",
+  "description": "Generated from lv-nm-trip-planner: `estimate_leg_hours` is renamed `process_data`, a generic verb; a correct review reports generic-function-name-trip_planner-line-27.",
   "applicableAgents": [
     "naming-review"
   ],
@@ -36,7 +36,7 @@
           ],
           "near": {
             "names": [
-              "estimate_leg_duration",
+              "estimate_leg_hours",
               "process_data"
             ],
             "places": [
@@ -55,7 +55,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "generic-function-name:1",
         "seed": "lv-nm-trip-planner",
-        "note": "Label follows from the mutation: `estimate_leg_duration` is renamed `process_data`, a generic verb. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Intent: functions not describing action)."
+        "note": "Label follows from the mutation: `estimate_leg_hours` is renamed `process_data`, a generic verb. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Intent: functions not describing action)."
       }
     }
   }

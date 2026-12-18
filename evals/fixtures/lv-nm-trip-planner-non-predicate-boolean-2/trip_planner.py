@@ -24,7 +24,7 @@ def _leg_hours(leg: Leg) -> float:
     return leg.distance_km / leg.avg_speed_kmh
 
 
-def estimate_leg_duration(leg: Leg) -> float:
+def estimate_leg_hours(leg: Leg) -> float:
     """Compute the driving time of a leg, with a rest break when it is long."""
     driving_hours = _leg_hours(leg)
     should_rest = driving_hours > MAX_CONTINUOUS_HOURS

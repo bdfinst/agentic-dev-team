@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-transfers-drop-lock-1",
-  "description": "Generated from lv-cc-transfers: `with self._lock` is removed from `open`, so its body runs unlocked (transfers.py line 62); a correct review reports drop-lock-transfers-line-62.",
+  "description": "Generated from lv-cc-transfers: `with self._lock` is removed from `open`, so its body runs unlocked (transfers.py line 65); a correct review reports drop-lock-transfers-line-65.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-lock-transfers-line-62",
+          "id": "drop-lock-transfers-line-65",
           "anyOf": [
             "without the lock",
             "unlocked",
@@ -59,11 +59,11 @@
             "places": [
               {
                 "file": "transfers.py",
-                "line": 62
+                "line": 65
               },
               {
                 "file": "transfers.py",
-                "line": 66
+                "line": 69
               }
             ],
             "within": 5
@@ -76,7 +76,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-lock:1",
         "seed": "lv-cc-transfers",
-        "note": "Label follows from the mutation: `with self._lock` is removed from `open`, so its body runs unlocked (transfers.py line 62). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Race conditions, and Shared state safety."
+        "note": "Label follows from the mutation: `with self._lock` is removed from `open`, so its body runs unlocked (transfers.py line 65). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Race conditions, and Shared state safety."
       }
     }
   }

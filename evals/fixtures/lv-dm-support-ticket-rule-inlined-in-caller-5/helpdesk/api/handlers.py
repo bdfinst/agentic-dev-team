@@ -29,4 +29,4 @@ def post_closure(service: TicketService, ticket_id: str) -> dict:
 def quote_ticket(service: TicketService, ticket_id: str) -> dict:
     """Return what the first change would involve, without applying it."""
     ticket = service.find(ticket_id)
-    return {"overdue": ticket.is_overdue(), "credit": abs(ticket.hours_left) * ticket.CREDIT_PER_HOUR}
+    return {"overdue": ticket.is_overdue(), "credit": max(-ticket.hours_left, 0) * ticket.CREDIT_PER_HOUR}

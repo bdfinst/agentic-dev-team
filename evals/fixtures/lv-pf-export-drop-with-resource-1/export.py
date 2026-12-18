@@ -17,7 +17,7 @@ HISTORY_SIZE = 100
 
 @lru_cache(maxsize=32)
 def load_template(template_path):
-    """Text of a report template; each template is read from disk once."""
+    """Text of a report template; a template is read from disk once while it stays cached."""
     return template_path.read_text(encoding="utf-8")
 
 
@@ -28,11 +28,10 @@ def export_report(db_path, report_id, out_path):
     """
     conn = sqlite3.connect(db_path)
     title = conn.execute(TITLE_SQL, (report_id,)).fetchone()[0]
-    lines = conn.execute(ROWS_SQL, (report_id,)).fetchall()
     count = 0
     with out_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
-        for name, amount in lines:
+        for name, amount in conn.execute(ROWS_SQL, (report_id,)):
             row = [title, name, amount]
             writer.writerow(row)
             count += 1

@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-booking-drop-await-3",
-  "description": "Generated from lv-cc-booking: `await` is removed from the call to `self.release` in `hold_many` (booking.py line 61); a correct review reports drop-await-booking-line-61.",
+  "description": "Generated from lv-cc-booking: `await` is removed from the call to `self.hold` in `hold_for` (booking.py line 81); a correct review reports drop-await-booking-line-81.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-await-booking-line-61",
+          "id": "drop-await-booking-line-81",
           "anyOf": [
             "await",
             "unawaited",
@@ -34,13 +34,13 @@
           ],
           "near": {
             "names": [
-              "hold_many",
-              "self.release"
+              "hold_for",
+              "self.hold"
             ],
             "places": [
               {
                 "file": "booking.py",
-                "line": 61
+                "line": 81
               }
             ],
             "within": 5
@@ -53,7 +53,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-await:3",
         "seed": "lv-cc-booking",
-        "note": "Label follows from the mutation: `await` is removed from the call to `self.release` in `hold_many` (booking.py line 61). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
+        "note": "Label follows from the mutation: `await` is removed from the call to `self.hold` in `hold_for` (booking.py line 81). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
       }
     }
   }

@@ -1,0 +1,62 @@
+{
+  "fixture": "lv-prov-csv-export-prov-encoding-assumption-bare-1",
+  "description": "Generated from lv-prov-csv-export: encoding or normalization choice with its explanatory comment removed at export.py line 29; a correct review reports prov-encoding-assumption-bare-export-line-29.",
+  "applicableAgents": [
+    "ai-provenance-review"
+  ],
+  "agents": {
+    "ai-provenance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "prov-encoding-assumption-bare-export-line-29",
+          "anyOf": [
+            "encoding",
+            "unicode",
+            "utf",
+            "charset",
+            "escap"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "to_bytes"
+            ],
+            "places": [
+              {
+                "file": "export.py",
+                "line": 28
+              },
+              {
+                "file": "export.py",
+                "line": 29
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "prov-encoding-assumption-bare:1",
+        "seed": "lv-prov-csv-export",
+        "note": "Label follows from the mutation: encoding or normalization choice with its explanatory comment removed at export.py line 29. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Regeneration-risk candidates."
+      }
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "fixture": "lv-fp-route-planner-fp-array-shift-1",
+  "description": "Generated from lv-fp-route-planner: shift, pop or unshift on an array parameter at routes.ts line 36; a correct review reports fp-array-shift-routes-line-36.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-array-shift-routes-line-36",
+          "anyOf": [
+            "shift",
+            "pop",
+            "unshift",
+            "mutat",
+            "slice",
+            "spread",
+            "in place",
+            "in-place"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "routes.ts",
+                "line": 36
+              },
+              {
+                "file": "routes.ts",
+                "line": 37
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-array-shift:1",
+        "seed": "lv-fp-route-planner",
+        "note": "Label follows from the mutation: shift, pop or unshift on an array parameter at routes.ts line 36. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

@@ -7,6 +7,7 @@ import html
 import logging
 import os
 import sqlite3
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -76,6 +77,13 @@ def render_profile(profile: Profile) -> str:
     return f"<section><h2>{name}</h2><p>{bio}</p></section>"
 
 
+def view_profile(conn: sqlite3.Connection, viewer_id: int, user_id: int) -> str:
+    profile = load_profile(conn, user_id)
+    if profile.visibility == "private" and viewer_id != user_id:
+        raise PermissionError("this profile is private")
+    return render_profile(profile)
+
+
 def avatar_file(user_id: int, filename: str) -> Path:
     return AVATAR_ROOT / str(user_id) / os.path.basename(filename)
 
@@ -102,7 +110,7 @@ def confirm_email_change(
     conn: sqlite3.Connection, user_id: int, presented_token: str
 ) -> bool:
     row = conn.execute(
-        "SELECT pending_token, new_email FROM email_changes WHERE user_id = ?",
+        "SELECT pending_token, new_email, expires_at FROM email_changes WHERE user_id = ?",
         (user_id,),
     ).fetchone()
     if not presented_token.isascii():
@@ -111,6 +119,9 @@ def confirm_email_change(
         logger.warning(
             "email change rejected for user %s with token %s", user_id, presented_token
         )
+        return False
+    if row["expires_at"] <= time.time():
+        logger.warning("email change expired for user %s", user_id)
         return False
     claimed = conn.execute(
         "DELETE FROM email_changes WHERE user_id = ? AND pending_token = ?",

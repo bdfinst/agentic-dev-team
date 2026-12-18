@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-ro-stock-restock-ro-dead-commented-code-1",
+  "description": "Generated from lv-ro-stock-restock: a line of code is left commented out at restock.py line 96; a correct review reports ro-dead-commented-code-restock-line-96.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ro-dead-commented-code-restock-line-96",
+          "anyOf": [
+            "commented",
+            "commented-out",
+            "dead code",
+            "leftover"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "days_of_cover"
+            ],
+            "places": [
+              {
+                "file": "restock.py",
+                "line": 96
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-dead-commented-code:1",
+        "seed": "lv-ro-stock-restock",
+        "note": "Label follows from the mutation: a line of code is left commented out at restock.py line 96. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § High (this session)."
+      }
+    }
+  }
+}

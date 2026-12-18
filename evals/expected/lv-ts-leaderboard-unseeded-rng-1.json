@@ -1,0 +1,74 @@
+{
+  "fixture": "lv-ts-leaderboard-unseeded-rng-1",
+  "description": "Generated from lv-ts-leaderboard: the seed of the random generator in shuffled_scores dropped, so test_a_shuffled_insert_order_gives_the_same_ranking gets different data on every run; a correct review reports unseeded-rng-test_leaderboard-line-16.",
+  "applicableAgents": [
+    "test-smell-review"
+  ],
+  "agents": {
+    "test-smell-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests for test smells, test-double misuse and test-level placement. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "unseeded-rng-test_leaderboard-line-16",
+          "anyOf": [
+            "erratic",
+            "flaky",
+            "non-determin",
+            "nondetermin",
+            "unseeded",
+            "not seeded",
+            "no seed",
+            "different on every run",
+            "differs on every run"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "smell",
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "shuffled_scores",
+              "test_a_shuffled_insert_order_gives_the_same_ranking"
+            ],
+            "places": [
+              {
+                "file": "test_leaderboard.py",
+                "line": 16
+              },
+              {
+                "file": "test_leaderboard.py",
+                "line": 82
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "unseeded-rng:1",
+        "seed": "lv-ts-leaderboard",
+        "note": "Label follows from the mutation: the seed of the random generator in shuffled_scores dropped, so test_a_shuffled_insert_order_gives_the_same_ranking gets different data on every run. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-smell-review.md § Detect (Behavior smells: Erratic Test, random values)."
+      }
+    }
+  }
+}

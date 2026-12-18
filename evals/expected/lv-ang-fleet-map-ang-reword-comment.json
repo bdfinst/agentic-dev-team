@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-ang-fleet-map-ang-reword-comment",
+  "description": "Generated from lv-ang-fleet-map: wording of fleet-map.component.ts line 5 changed, meaning kept; a correct review reports nothing.",
+  "applicableAgents": [
+    "angular-reactivity-review"
+  ],
+  "agents": {
+    "angular-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ang-reword-comment",
+        "seed": "lv-ang-fleet-map",
+        "note": "Label follows from the mutation: wording of fleet-map.component.ts line 5 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

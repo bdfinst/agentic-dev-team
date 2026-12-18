@@ -1,0 +1,56 @@
+{
+  "fixture": "lv-react-search-results-react-stale-timer-1",
+  "description": "Generated from lv-react-search-results: timer callback reads state captured at mount instead of using an updater at SearchResults.tsx line 87; a correct review reports react-stale-timer-SearchResults-line-87.",
+  "applicableAgents": [
+    "react-reactivity-review"
+  ],
+  "agents": {
+    "react-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "react-stale-timer-SearchResults-line-87",
+          "anyOf": [
+            "stale",
+            "closure",
+            "functional",
+            "updater",
+            "captur",
+            "setinterval",
+            "prev"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "SearchResults.tsx",
+                "line": 87
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "react-stale-timer:1",
+        "seed": "lv-react-search-results",
+        "note": "Label follows from the mutation: timer callback reads state captured at mount instead of using an updater at SearchResults.tsx line 87. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

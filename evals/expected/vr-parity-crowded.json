@@ -1,0 +1,430 @@
+{
+  "fixture": "vr-parity-crowded",
+  "description": "Issue #2716's defect classes together in one Playwright contract-parity suite.",
+  "applicableAgents": [
+    "concurrency-review",
+    "correctness-review",
+    "performance-review",
+    "test-review"
+  ],
+  "agents": {
+    "test-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "default-timeout-many-calls-parity-line-10",
+          "anyOf": [
+            "timeout",
+            "30",
+            "sequential",
+            "default",
+            "30 calls",
+            "slow"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "every operation",
+              "test("
+            ],
+            "places": [
+              {
+                "file": "tests/parity.spec.js",
+                "line": 10
+              }
+            ],
+            "within": 8
+          }
+        },
+        {
+          "id": "skip-disables-gate-parity-line-25",
+          "anyOf": [
+            "skip",
+            "--grep",
+            "shard",
+            "green",
+            "gate",
+            "silently"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test.skip",
+              "recorded"
+            ],
+            "places": [
+              {
+                "file": "tests/parity.spec.js",
+                "line": 25
+              }
+            ],
+            "within": 8
+          }
+        },
+        {
+          "id": "reuse-existing-server-config-line-8",
+          "anyOf": [
+            "reuse",
+            "stale",
+            "orphan",
+            "existing server",
+            "leak"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "reuseExistingServer"
+            ],
+            "places": [
+              {
+                "file": "playwright.config.js",
+                "line": 8
+              }
+            ],
+            "within": 8
+          }
+        },
+        {
+          "id": "vacuous-coverage-regex-parity-line-27",
+          "anyOf": [
+            "regex",
+            "vacuous",
+            "zero",
+            "no match",
+            "one-direction",
+            "passes",
+            "scrap"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "matchAll",
+              "declared"
+            ],
+            "places": [
+              {
+                "file": "tests/parity.spec.js",
+                "line": 27
+              }
+            ],
+            "within": 8
+          }
+        },
+        {
+          "id": "validation-skipped-non-json-parity-line-17",
+          "anyOf": [
+            "non-json",
+            "skip",
+            "not validated",
+            "unvalidated",
+            "bypass",
+            "continue"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "content-type",
+              "continue"
+            ],
+            "places": [
+              {
+                "file": "tests/parity.spec.js",
+                "line": 17
+              }
+            ],
+            "within": 8
+          }
+        },
+        {
+          "id": "leaked-container-no-teardown-serve-line-6",
+          "anyOf": [
+            "orphan",
+            "leak",
+            "teardown",
+            "sigterm",
+            "abort",
+            "cleanup",
+            "container"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "docker",
+              "SIGINT",
+              "provider-mock"
+            ],
+            "places": [
+              {
+                "file": "support/serve.js",
+                "line": 6
+              }
+            ],
+            "within": 8
+          }
+        }
+      ],
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "seed": "vr-parity",
+        "note": "Issue #2716 defect classes on a Playwright contract-parity suite, together in one project. Each lens's block lists only its own defects. No maxFindings: the case measures recall."
+      }
+    },
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "no-timeout-docker-rm-serve-line-9",
+          "anyOf": [
+            "timeout",
+            "hang",
+            "block",
+            "no timeout"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "execFileSync",
+              "docker"
+            ],
+            "places": [
+              {
+                "file": "support/serve.js",
+                "line": 9
+              }
+            ],
+            "within": 8
+          }
+        },
+        {
+          "id": "timeout-no-cancel-http-line-15",
+          "anyOf": [
+            "abort",
+            "cancel",
+            "signal",
+            "keeps running",
+            "still running",
+            "leak"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "withTimeout",
+              "fetch"
+            ],
+            "places": [
+              {
+                "file": "support/http.js",
+                "line": 15
+              }
+            ],
+            "within": 8
+          }
+        }
+      ],
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "seed": "vr-parity",
+        "note": "Issue #2716 defect classes on a Playwright contract-parity suite, together in one project. Each lens's block lists only its own defects. No maxFindings: the case measures recall."
+      }
+    },
+    "concurrency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "retry-non-idempotent-http-line-11",
+          "anyOf": [
+            "idempot",
+            "post",
+            "replay",
+            "duplicate",
+            "retry"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "callWithRetry",
+              "retry"
+            ],
+            "places": [
+              {
+                "file": "support/http.js",
+                "line": 11
+              }
+            ],
+            "within": 8
+          }
+        }
+      ],
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "seed": "vr-parity",
+        "note": "Issue #2716 defect classes on a Playwright contract-parity suite, together in one project. Each lens's block lists only its own defects. No maxFindings: the case measures recall."
+      }
+    },
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "substring-allowlist-contract-line-4",
+          "anyOf": [
+            "substring",
+            "includes",
+            "too broad",
+            "too loosely",
+            "waive",
+            "exact",
+            "anchor"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "includes",
+              "WAIVED",
+              "isWaived"
+            ],
+            "places": [
+              {
+                "file": "support/contract.js",
+                "line": 4
+              }
+            ],
+            "within": 8
+          }
+        },
+        {
+          "id": "try-merges-two-causes-contract-line-9",
+          "anyOf": [
+            "json.parse",
+            "one try",
+            "two",
+            "misreport",
+            "not json",
+            "validator",
+            "validation"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "JSON.parse",
+              "try",
+              "catch"
+            ],
+            "places": [
+              {
+                "file": "support/contract.js",
+                "line": 9
+              }
+            ],
+            "within": 8
+          }
+        }
+      ],
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "seed": "vr-parity",
+        "note": "Issue #2716 defect classes on a Playwright contract-parity suite, together in one project. Each lens's block lists only its own defects. No maxFindings: the case measures recall."
+      }
+    }
+  }
+}

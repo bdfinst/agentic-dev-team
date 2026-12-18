@@ -40,13 +40,11 @@ class Buffer:
 
 
 def read_events(log_path):
-    """Parse one JSON event per line of a log file; blank lines are skipped."""
-    events = []
+    """Yield one parsed JSON event per line of a log file; blank lines are skipped."""
     with log_path.open(encoding="utf-8") as handle:
         for line in handle:
             if line.strip():
-                events.append(json.loads(line))
-    return events
+                yield json.loads(line)
 
 
 def ship(endpoint, events):
@@ -74,26 +72,30 @@ class Shipper:
     def _run(self):
         while not self._halt.wait(self._interval):
             batch = self._buffer.take()
-            if not batch:
-                continue
-            try:
-                ship(self._endpoint, batch)
-            except OSError as error:
-                self.failures.append(str(error))
+            while batch:
+                try:
+                    ship(self._endpoint, batch)
+                except Exception as error:
+                    self.failures.append(str(error))
+                batch = self._buffer.take()
 
     def stop(self):
+        """Stop the loop and wait for the thread to exit; return False when it never started."""
         self._halt.set()
+        if self._thread.ident is None:
+            return False
         self._thread.join()
+        return True
 
 
 def tail(log_path, count):
-    """The last `count` events of a log file."""
+    """The last `count` events of a log file; only those lines are parsed."""
     last = deque(maxlen=count)
     with log_path.open(encoding="utf-8") as handle:
         for line in handle:
             if line.strip():
-                last.append(json.loads(line))
-    return list(last)
+                last.append(line)
+    return [json.loads(line) for line in last]
 
 
 def label_events(db_path, events, host_id):

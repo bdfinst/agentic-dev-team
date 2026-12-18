@@ -250,6 +250,30 @@ def test_a_resumed_run_recomputes_tier_change_eligibility_over_both_sessions(
     assert lens_world.written()["tier_change_eligible"] is True
 
 
+def test_a_narrowed_run_resumes_with_the_same_only_cases(
+    lens_world, harmless_termination_signals
+):
+    artifact_path = interrupted_run(lens_world, "--only-cases", *FINDING_CASES)
+
+    code, calls = resume(lens_world, artifact_path, "--only-cases", *FINDING_CASES)
+
+    assert code == 0
+    assert {stem for _label, stem in calls} <= set(FINDING_CASES)
+    assert lens_world.written()["status"] == "complete"
+
+
+def test_a_narrowed_run_does_not_resume_without_its_only_cases(
+    lens_world, harmless_termination_signals, capsys
+):
+    artifact_path = interrupted_run(lens_world, "--only-cases", *FINDING_CASES)
+
+    code, calls = resume(lens_world, artifact_path)
+
+    assert code == 2
+    assert calls == []
+    assert "cases changed" in capsys.readouterr().err
+
+
 def test_resume_is_refused_for_another_lens(
     lens_world, harmless_termination_signals, capsys
 ):

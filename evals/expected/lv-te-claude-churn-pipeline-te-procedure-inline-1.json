@@ -1,0 +1,59 @@
+{
+  "fixture": "lv-te-claude-churn-pipeline-te-procedure-inline-1",
+  "description": "Generated from lv-te-claude-churn-pipeline: multi-step procedure in CLAUDE.md that belongs in a skill at CLAUDE.md line 38; a correct review reports te-procedure-inline-CLAUDE-line-38.",
+  "applicableAgents": [
+    "token-efficiency-review"
+  ],
+  "agents": {
+    "token-efficiency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "te-procedure-inline-CLAUDE-line-38",
+          "anyOf": [
+            "skill",
+            "procedure",
+            "multi-step",
+            "step-by-step",
+            "workflow"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "CLAUDE.md",
+                "line": 38
+              },
+              {
+                "file": "CLAUDE.md",
+                "line": 48
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "te-procedure-inline:1",
+        "seed": "lv-te-claude-churn-pipeline",
+        "note": "Label follows from the mutation: multi-step procedure in CLAUDE.md that belongs in a skill at CLAUDE.md line 38. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/token-efficiency-review.md § CLAUDE.md."
+      }
+    }
+  }
+}

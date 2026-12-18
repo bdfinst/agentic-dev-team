@@ -1,0 +1,56 @@
+{
+  "fixture": "lv-react-video-player-react-stale-timer-1",
+  "description": "Generated from lv-react-video-player: timer callback reads state captured at mount instead of using an updater at VideoPlayer.tsx line 77; a correct review reports react-stale-timer-VideoPlayer-line-77.",
+  "applicableAgents": [
+    "react-reactivity-review"
+  ],
+  "agents": {
+    "react-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "react-stale-timer-VideoPlayer-line-77",
+          "anyOf": [
+            "stale",
+            "closure",
+            "functional",
+            "updater",
+            "captur",
+            "setinterval",
+            "prev"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "VideoPlayer.tsx",
+                "line": 77
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "react-stale-timer:1",
+        "seed": "lv-react-video-player",
+        "note": "Label follows from the mutation: timer callback reads state captured at mount instead of using an updater at VideoPlayer.tsx line 77. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

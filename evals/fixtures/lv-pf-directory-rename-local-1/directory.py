@@ -10,11 +10,12 @@ from urllib.request import urlopen
 USERS_SQL = "SELECT id, name, team FROM user WHERE id IN ({marks})"
 TEAMS_SQL = "SELECT id, name FROM team"
 ROLE_SQL = "SELECT level FROM role WHERE name = ?"
-SEARCH_SQL = "SELECT id, name FROM user WHERE name LIKE ? LIMIT ?"
+SEARCH_SQL = "SELECT id, name FROM user WHERE name LIKE ? ESCAPE '\\' LIMIT ?"
 AVATAR_URL = "https://avatars.example/{user_id}.png"
 AVATAR_TIMEOUT = 2
 CACHE_SIZE = 1000
 RECENT_LOOKUPS = 50
+BATCH = 500
 
 
 @lru_cache(maxsize=512)
@@ -44,10 +45,17 @@ class UserCache:
 
 
 def load_users(db_path, user_ids):
-    """Records for `user_ids` from one query, with team names from one more query."""
-    marks = ",".join("?" * len(user_ids))
+    """Records for `user_ids` from one query per BATCH ids, with team names from one more query.
+
+    Return the user records and the team names by id.
+    """
+    ids = list(user_ids)
     with closing(sqlite3.connect(db_path)) as conn:
-        rows = conn.execute(USERS_SQL.format(marks=marks), list(user_ids)).fetchall()
+        rows = []
+        for start in range(0, len(ids), BATCH):
+            group = ids[start : start + BATCH]
+            marks = ",".join("?" * len(group))
+            rows.extend(conn.execute(USERS_SQL.format(marks=marks), group))
         groups = dict(conn.execute(TEAMS_SQL))
         users = []
         for user_id, name, team_id in rows:
@@ -57,7 +65,10 @@ def load_users(db_path, user_ids):
 
 
 def access_levels(db_path, names):
-    """Access level per name: 'admin' gets the admin level, everyone else level 1."""
+    """Access level per name: 'admin' gets the admin level, everyone else level 1.
+
+    Return the levels and the admin level.
+    """
     with closing(sqlite3.connect(db_path)) as conn:
         admin_level = conn.execute(ROLE_SQL, ("admin",)).fetchone()[0]
         levels = {}
@@ -71,7 +82,8 @@ def access_levels(db_path, names):
 def search(db_path, prefix, limit=50):
     """Up to `limit` users whose name starts with `prefix`."""
     with closing(sqlite3.connect(db_path)) as conn:
-        cursor = conn.execute(SEARCH_SQL, (prefix + "%", limit))
+        escaped = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        cursor = conn.execute(SEARCH_SQL, (escaped + "%", limit))
         return cursor.fetchall()
 
 

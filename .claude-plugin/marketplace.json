@@ -18,11 +18,11 @@
       "repository": "https://github.com/bdfinst/agentic-dev-team",
       "source": {
         "path": "plugins/dev-team",
-        "ref": "dev-team-v16.0.0",
+        "ref": "dev-team-v16.2.0",
         "source": "git-subdir",
         "url": "https://github.com/bdfinst/agentic-dev-team.git"
       },
-      "version": "16.0.0"
+      "version": "16.2.0"
     },
     {
       "author": {
@@ -35,11 +35,11 @@
       "repository": "https://github.com/bdfinst/agentic-dev-team",
       "source": {
         "path": "plugins/security-assessment",
-        "ref": "security-assessment-v3.7.7",
+        "ref": "security-assessment-v3.7.8",
         "source": "git-subdir",
         "url": "https://github.com/bdfinst/agentic-dev-team.git"
       },
-      "version": "3.7.7"
+      "version": "3.7.8"
     },
     {
       "author": {
@@ -52,11 +52,28 @@
       "repository": "https://github.com/bdfinst/agentic-dev-team",
       "source": {
         "path": "plugins/marketplace-dev",
-        "ref": "marketplace-dev-v1.3.1",
+        "ref": "marketplace-dev-v1.3.2",
         "source": "git-subdir",
         "url": "https://github.com/bdfinst/agentic-dev-team.git"
       },
-      "version": "1.3.1"
+      "version": "1.3.2"
+    },
+    {
+      "author": {
+        "name": "Bryan Finster"
+      },
+      "description": "Validate code changes with a few broad reviewers that load knowledge per change: a small always-loaded core, knowledge cards selected by a deterministic resolver, and section lookup for the rest. Experimental alternative to dev-team's review roster, built to compare review architectures (#2664).",
+      "homepage": "https://github.com/bdfinst/agentic-dev-team",
+      "license": "MIT",
+      "name": "vet",
+      "repository": "https://github.com/bdfinst/agentic-dev-team",
+      "source": {
+        "path": "plugins/vet",
+        "ref": "vet-v0.2.0",
+        "source": "git-subdir",
+        "url": "https://github.com/bdfinst/agentic-dev-team.git"
+      },
+      "version": "0.2.0"
     }
   ]
 }

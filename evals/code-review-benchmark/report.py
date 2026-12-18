@@ -12,12 +12,16 @@ Reads `results.jsonl` (+ `skipped.jsonl`) and writes `report.md`, in order:
 - Test verification, only when a record has a verification result.
 - A noise summary, so the operator can eyeball whether the flow is
   quiet-and-precise or noisy-and-broad.
+- Tier escalation on vs off, only when a record carries an `escalation_arm`:
+  the off-arm baseline, the on-arm figures, the on-minus-off deltas, and each
+  signal's fire rate per arm.
 - Skipped, only when `skipped.jsonl` has rows.
 """
 
 from __future__ import annotations
 
 import json
+import sys
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from pathlib import Path
@@ -38,6 +42,16 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
             except (json.JSONDecodeError, ValueError):
                 continue
     return records
+
+
+def _total_cost_usd(
+    results: list[dict[str, Any]], skipped: list[dict[str, Any]]
+) -> float:
+    """Summed `cost_usd` across both files — a case skipped for "unparseable
+    --json output" still paid for a real dispatch (#1000). A missing or `None`
+    field (a case that never dispatched, or a record from before the field
+    existed) counts as $0.00 rather than raising."""
+    return sum((r.get("cost_usd") or 0.0) for r in list(results) + list(skipped))
 
 
 # Metric helpers, grouped by denominator.
@@ -191,6 +205,145 @@ def _group_by(
     return grouped
 
 
+ESCALATION_HEADING = "## Tier escalation: on vs off"
+ARM_OFF = "off"
+ARM_ON = "on"
+ESCALATION_ARMS = (ARM_OFF, ARM_ON)
+
+
+def _arm_records(records: list[dict[str, Any]], arm: str) -> list[dict[str, Any]]:
+    return [r for r in records if r.get("escalation_arm") == arm]
+
+
+def _missing_arms(records: list[dict[str, Any]]) -> list[str]:
+    """The benchmark arms with no record, once any record names an arm.
+
+    Records that carry no `escalation_arm` make a plain run, not a comparison,
+    so it has no missing arm."""
+    present = {r.get("escalation_arm") for r in records}
+    if not present & set(ESCALATION_ARMS):
+        return []
+    return [arm for arm in ESCALATION_ARMS if arm not in present]
+
+
+def missing_escalation_arms(results_dir: Any) -> list[str]:
+    """The benchmark arms with no record in `results_dir`'s result files."""
+    results_dir = Path(results_dir)
+    return _missing_arms(
+        _read_jsonl(results_dir / "results.jsonl")
+        + _read_jsonl(results_dir / "skipped.jsonl")
+    )
+
+
+def _arm_reviews(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Every scored review: each record's buggy review and each completed fixed
+    review. A review's `escalations` lists the dispatches that ran above their
+    frontmatter tier."""
+    return list(results) + _fixed_review_tally(results)["completed_reviews"]
+
+
+def _signal_fire_counts(reviews: list[dict[str, Any]]) -> Counter[str]:
+    """Reviews in which each signal fired in at least one escalation entry.
+
+    `escalations` is model output: anything but a list of objects whose
+    `signals` key holds a list of string signal ids is skipped."""
+    fired: Counter[str] = Counter()
+    for review in reviews:
+        escalations = review.get("escalations")
+        signal_ids: set[str] = set()
+        for entry in escalations if isinstance(escalations, list) else []:
+            entry_ids = entry.get("signals") if isinstance(entry, dict) else None
+            if isinstance(entry_ids, list):
+                signal_ids.update(s for s in entry_ids if isinstance(s, str))
+        fired.update(signal_ids)
+    return fired
+
+
+def _fmt_fraction(count: int, total: int) -> str:
+    if not total:
+        return "n/a (0 reviews)"
+    return f"{count}/{total} ({count / total:.0%})"
+
+
+def _arm_figures(
+    results: list[dict[str, Any]], skipped: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Catch rate, fixed-revision false-positive rate, and total cost of one arm."""
+    tally = _fixed_review_tally(results)
+    completed = len(tally["completed_reviews"])
+    return {
+        "catch_rate": _recall(results)["recall"],
+        "false_positive_rate": (
+            tally["false_positive_count"] / completed if completed else None
+        ),
+        "cost": _total_cost_usd(results, skipped),
+    }
+
+
+def _fmt_rate(rate: float | None) -> str:
+    return "n/a" if rate is None else f"{rate:.0%}"
+
+
+def _fmt_arm_figures(figures: dict[str, Any]) -> str:
+    return (
+        f"catch rate {_fmt_rate(figures['catch_rate'])}; "
+        f"fixed-revision false-positive rate "
+        f"{_fmt_rate(figures['false_positive_rate'])}; "
+        f"cost ${figures['cost']:.2f}"
+    )
+
+
+def _fmt_rate_delta(on: float | None, off: float | None) -> str:
+    if on is None or off is None:
+        return "n/a"
+    return f"{(on - off) * 100:+.1f} pp"
+
+
+def _fmt_cost_delta(on: float, off: float) -> str:
+    delta = on - off
+    return f"{'-' if delta < 0 else '+'}${abs(delta):.2f}"
+
+
+def _escalation_section(
+    results: list[dict[str, Any]], skipped: list[dict[str, Any]], missing: list[str]
+) -> list[str]:
+    lines = [ESCALATION_HEADING, ""]
+    if missing:
+        lines.append(f"Comparison unavailable: missing arm(s): {', '.join(missing)}.")
+        lines.append("")
+        return lines
+
+    by_arm = {
+        arm: (_arm_records(results, arm), _arm_records(skipped, arm))
+        for arm in ESCALATION_ARMS
+    }
+    figures = {arm: _arm_figures(*by_arm[arm]) for arm in ESCALATION_ARMS}
+    off, on = figures[ARM_OFF], figures[ARM_ON]
+    lines.append(f"Off-arm baseline: {_fmt_arm_figures(off)}")
+    lines.append(f"On arm: {_fmt_arm_figures(on)}")
+    lines.append(
+        "Delta (on - off): "
+        f"catch rate {_fmt_rate_delta(on['catch_rate'], off['catch_rate'])}; "
+        "fixed-revision false-positive rate "
+        f"{_fmt_rate_delta(on['false_positive_rate'], off['false_positive_rate'])}; "
+        f"cost {_fmt_cost_delta(on['cost'], off['cost'])}"
+    )
+    lines.append("")
+
+    reviews = {arm: _arm_reviews(by_arm[arm][0]) for arm in ESCALATION_ARMS}
+    fired = {arm: _signal_fire_counts(reviews[arm]) for arm in ESCALATION_ARMS}
+    lines.append("| Signal | Off fire rate | On fire rate |")
+    lines.append("| --- | --- | --- |")
+    for signal in sorted(set(fired[ARM_OFF]) | set(fired[ARM_ON])):
+        lines.append(
+            f"| {signal} "
+            f"| {_fmt_fraction(fired[ARM_OFF][signal], len(reviews[ARM_OFF]))} "
+            f"| {_fmt_fraction(fired[ARM_ON][signal], len(reviews[ARM_ON]))} |"
+        )
+    lines.append("")
+    return lines
+
+
 def build_report(results_dir: Any) -> str:
     """Build the report.md text from `results_dir`'s results.jsonl/skipped.jsonl."""
     results_dir = Path(results_dir)
@@ -203,12 +356,7 @@ def build_report(results_dir: Any) -> str:
     lines.append(f"Overall recall: {_fmt_recall(overall)}")
     if skipped:
         lines.append(f"Skipped: {len(skipped)} (see Skipped section below)")
-    # #1000: sum cost_usd across BOTH results.jsonl and skipped.jsonl — a
-    # case skipped for "unparseable --json output" still paid for a real
-    # dispatch, so its cost counts too. `.get("cost_usd") or 0.0` treats a
-    # missing/None field (a case that never dispatched, or an older record
-    # from before this field existed) as $0.00 rather than raising.
-    total_cost = sum((r.get("cost_usd") or 0.0) for r in list(results) + list(skipped))
+    total_cost = _total_cost_usd(results, skipped)
     lines.append(f"Total cost: ${total_cost:.2f}")
     lines.append("")
 
@@ -286,6 +434,11 @@ def build_report(results_dir: Any) -> str:
         lines.append("No hit runs to compute noise from.")
     lines.append("")
 
+    if any(r.get("escalation_arm") for r in results + skipped):
+        lines.extend(
+            _escalation_section(results, skipped, _missing_arms(results + skipped))
+        )
+
     if skipped:
         lines.append("## Skipped")
         lines.append("")
@@ -308,9 +461,25 @@ def write_report(results_dir: Any) -> Path:
     return report_path
 
 
-if __name__ == "__main__":
-    import sys
+def report_missing_arms(results_dir: Any) -> list[str]:
+    """Name any missing escalation arm on stderr and return the list."""
+    missing = missing_escalation_arms(results_dir)
+    if missing:
+        print(
+            f"code-review-benchmark: escalation comparison incomplete — missing "
+            f"arm(s): {', '.join(missing)}",
+            file=sys.stderr,
+        )
+    return missing
 
-    target = sys.argv[1] if len(sys.argv) > 1 else "evals/code-review-benchmark/results"
-    path = write_report(target)
+
+def write_report_and_status(results_dir: Any) -> int:
+    """Write the report; exit status 1 when an escalation arm is missing."""
+    path = write_report(results_dir)
     print(f"Wrote {path}")
+    return 1 if report_missing_arms(results_dir) else 0
+
+
+if __name__ == "__main__":
+    target = sys.argv[1] if len(sys.argv) > 1 else "evals/code-review-benchmark/results"
+    raise SystemExit(write_report_and_status(target))

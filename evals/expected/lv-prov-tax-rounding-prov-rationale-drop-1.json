@@ -1,0 +1,64 @@
+{
+  "fixture": "lv-prov-tax-rounding-prov-rationale-drop-1",
+  "description": "Generated from lv-prov-tax-rounding: non-obvious production decision with its rationale comment removed at tax.py line 14; a correct review reports prov-rationale-drop-tax-line-14.",
+  "applicableAgents": [
+    "ai-provenance-review"
+  ],
+  "agents": {
+    "ai-provenance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "prov-rationale-drop-tax-line-14",
+          "anyOf": [
+            "rationale",
+            "undocumented",
+            "no adr",
+            "non-obvious",
+            "unexplained",
+            "no comment",
+            "no explanation"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "line_tax_cents"
+            ],
+            "places": [
+              {
+                "file": "tax.py",
+                "line": 13
+              },
+              {
+                "file": "tax.py",
+                "line": 14
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "prov-rationale-drop:1",
+        "seed": "lv-prov-tax-rounding",
+        "note": "Label follows from the mutation: non-obvious production decision with its rationale comment removed at tax.py line 14. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Verification debt."
+      }
+    }
+  }
+}

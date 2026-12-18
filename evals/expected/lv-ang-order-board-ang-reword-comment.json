@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-ang-order-board-ang-reword-comment",
+  "description": "Generated from lv-ang-order-board: wording of order-board.component.ts line 13 changed, meaning kept; a correct review reports nothing.",
+  "applicableAgents": [
+    "angular-reactivity-review"
+  ],
+  "agents": {
+    "angular-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ang-reword-comment",
+        "seed": "lv-ang-order-board",
+        "note": "Label follows from the mutation: wording of order-board.component.ts line 13 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

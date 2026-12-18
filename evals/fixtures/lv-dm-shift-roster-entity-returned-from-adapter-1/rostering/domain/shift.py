@@ -56,7 +56,7 @@ class Shift:
 
     @property
     def pay(self) -> float:
-        return self.duration_hours * self.hourly_rate + self.overtime_hours * self.hourly_rate * self.OVERTIME_PREMIUM
+        return self.duration_hours * self.hourly_rate + self.overtime_cost()
 
     def can_assign(self) -> bool:
         return self.is_open and self.duration_hours > 0

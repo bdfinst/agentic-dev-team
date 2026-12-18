@@ -1,0 +1,56 @@
+{
+  "fixture": "lv-a11y-signup-form-a11y-outline-none-1",
+  "description": "Generated from lv-a11y-signup-form: focus outline removed with no replacement at signup.html line 9; a correct review reports a11y-outline-none-signup-line-9.",
+  "applicableAgents": [
+    "a11y-review"
+  ],
+  "agents": {
+    "a11y-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "a11y-outline-none-signup-line-9",
+          "anyOf": [
+            "focus",
+            "outline",
+            "indicator",
+            "visible",
+            "focus-visible",
+            "keyboard"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "signup.html",
+                "line": 9
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "a11y-outline-none:1",
+        "seed": "lv-a11y-signup-form",
+        "note": "Label follows from the mutation: focus outline removed with no replacement at signup.html line 9. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/a11y-review.md § Detect."
+      }
+    }
+  }
+}

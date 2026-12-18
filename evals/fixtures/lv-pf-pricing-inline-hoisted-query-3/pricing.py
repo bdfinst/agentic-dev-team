@@ -12,8 +12,10 @@ PRICES_SQL = "SELECT sku, price FROM price WHERE sku IN ({marks})"
 CURRENCY_SQL = "SELECT factor FROM currency WHERE code = ?"
 RATE_URL = "https://rates.example/v1/{region}"
 RATE_TIMEOUT = 4
+RATE_MAX_BYTES = 64
 CACHE_LIMIT = 256
 HISTORY = 50
+BATCH = 500
 
 
 @lru_cache(maxsize=CACHE_LIMIT)
@@ -23,9 +25,15 @@ def cents(amount):
 
 
 def fetch_rate(region):
-    """Current tax rate for `region` from the rates service; gives up after RATE_TIMEOUT seconds."""
+    """Current tax rate for `region` from the rates service; gives up after RATE_TIMEOUT seconds.
+
+    Raise ValueError when the reply is longer than RATE_MAX_BYTES.
+    """
     with urlopen(RATE_URL.format(region=region), timeout=RATE_TIMEOUT) as reply:
-        return float(reply.read())
+        body = reply.read(RATE_MAX_BYTES + 1)
+    if len(body) > RATE_MAX_BYTES:
+        raise ValueError("the rate reply is longer than RATE_MAX_BYTES")
+    return float(body)
 
 
 class RateCache:
@@ -46,13 +54,16 @@ class RateCache:
 def price_lines(db_path, region, lines):
     """Price (sku, quantity) lines including tax; return the lines and the tax rate.
 
-    Prices come from one batched query and the tax rate is read once.
+    Prices come from one query per BATCH skus and the tax rate is read once.
     """
     skus = [sku for sku, _ in lines]
-    marks = ",".join("?" * len(skus))
     with closing(sqlite3.connect(db_path)) as conn:
         tax = conn.execute(TAX_SQL, (region,)).fetchone()[0]
-        prices = dict(conn.execute(PRICES_SQL.format(marks=marks), skus))
+        prices = {}
+        for start in range(0, len(skus), BATCH):
+            group = skus[start : start + BATCH]
+            marks = ",".join("?" * len(group))
+            prices.update(conn.execute(PRICES_SQL.format(marks=marks), group))
         missing = [sku for sku in skus if sku not in prices]
         if missing:
             raise KeyError(missing[0])
@@ -70,7 +81,7 @@ def apply_discount(db_path, code, amounts):
         percent = conn.execute(DISCOUNT_SQL, (code,)).fetchone()[0]
         reduced = []
         for amount in amounts:
-            kept = 1 - conn.execute(DISCOUNT_SQL, (code,)).fetchone()[0] / 100
+            kept = 1 - percent / 100
             reduced.append(round(amount * kept, 2))
     return reduced, percent
 
@@ -81,7 +92,7 @@ def convert(db_path, currency, amounts):
         factor = conn.execute(CURRENCY_SQL, (currency,)).fetchone()[0]
         converted = []
         for amount in amounts:
-            scaled = amount * factor
+            scaled = amount * conn.execute(CURRENCY_SQL, (currency,)).fetchone()[0]
             converted.append(round(scaled, 2))
     return converted, factor
 

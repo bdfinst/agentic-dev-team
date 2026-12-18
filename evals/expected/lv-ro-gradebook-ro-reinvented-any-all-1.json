@@ -1,0 +1,65 @@
+{
+  "fixture": "lv-ro-gradebook-ro-reinvented-any-all-1",
+  "description": "Generated from lv-ro-gradebook: a hand-written loop with an early return computes what any() or all() computes at gradebook.py line 87; a correct review reports ro-reinvented-any-all-gradebook-line-87.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ro-reinvented-any-all-gradebook-line-87",
+          "anyOf": [
+            "any()",
+            "all()",
+            "built-in",
+            "builtin",
+            "reinvent",
+            "hand-rolled",
+            "hand-written",
+            "early return"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "any_late"
+            ],
+            "places": [
+              {
+                "file": "gradebook.py",
+                "line": 87
+              },
+              {
+                "file": "gradebook.py",
+                "line": 90
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-reinvented-any-all:1",
+        "seed": "lv-ro-gradebook",
+        "note": "Label follows from the mutation: a hand-written loop with an early return computes what any() or all() computes at gradebook.py line 87. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § Use the platform (suggestion)."
+      }
+    }
+  }
+}

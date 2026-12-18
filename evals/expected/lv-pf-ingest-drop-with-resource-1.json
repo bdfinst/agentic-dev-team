@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-ingest-drop-with-resource-1",
-  "description": "Generated from lv-pf-ingest: `handle` is opened without `with` in `read_events`, so it is closed only on garbage collection (ingest.py line 45); a correct review reports drop-with-resource-ingest-line-45.",
+  "description": "Generated from lv-pf-ingest: `handle` is opened without `with` in `read_events`, so it is closed only on garbage collection (ingest.py line 44); a correct review reports drop-with-resource-ingest-line-44.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-with-resource-ingest-line-45",
+          "id": "drop-with-resource-ingest-line-44",
           "anyOf": [
             "leak",
             "context manager",
@@ -48,11 +48,11 @@
             "places": [
               {
                 "file": "ingest.py",
-                "line": 45
+                "line": 44
               },
               {
                 "file": "ingest.py",
-                "line": 48
+                "line": 47
               }
             ],
             "within": 5
@@ -65,7 +65,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-with-resource:1",
         "seed": "lv-pf-ingest",
-        "note": "Label follows from the mutation: `handle` is opened without `with` in `read_events`, so it is closed only on garbage collection (ingest.py line 45). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+        "note": "Label follows from the mutation: `handle` is opened without `with` in `read_events`, so it is closed only on garbage collection (ingest.py line 44). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
       }
     }
   }

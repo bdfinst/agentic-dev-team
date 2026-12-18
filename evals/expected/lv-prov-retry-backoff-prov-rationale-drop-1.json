@@ -1,0 +1,64 @@
+{
+  "fixture": "lv-prov-retry-backoff-prov-rationale-drop-1",
+  "description": "Generated from lv-prov-retry-backoff: non-obvious production decision with its rationale comment removed at backoff.py line 11; a correct review reports prov-rationale-drop-backoff-line-11.",
+  "applicableAgents": [
+    "ai-provenance-review"
+  ],
+  "agents": {
+    "ai-provenance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "prov-rationale-drop-backoff-line-11",
+          "anyOf": [
+            "rationale",
+            "undocumented",
+            "no adr",
+            "non-obvious",
+            "unexplained",
+            "no comment",
+            "no explanation"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "delay_ms"
+            ],
+            "places": [
+              {
+                "file": "backoff.py",
+                "line": 10
+              },
+              {
+                "file": "backoff.py",
+                "line": 11
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "prov-rationale-drop:1",
+        "seed": "lv-prov-retry-backoff",
+        "note": "Label follows from the mutation: non-obvious production decision with its rationale comment removed at backoff.py line 11. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Verification debt."
+      }
+    }
+  }
+}

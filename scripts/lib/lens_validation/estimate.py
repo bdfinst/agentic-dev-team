@@ -162,7 +162,7 @@ def estimate_lens(
 
 
 def _inputs_sha256(arm: Arm, fixtures: Iterable[ResolvedFixture]) -> str:
-    """A digest of the arm's model, effort and prompt and of each case, whatever order the cases come in.
+    """A digest of the arm's model, effort and prompt(s) and of each case, whatever order the cases come in.
 
     The knowledge files an agent may load are not covered.
     """
@@ -182,6 +182,10 @@ def _inputs_sha256(arm: Arm, fixtures: Iterable[ResolvedFixture]) -> str:
         "prompt": arm.require_prompt().text,
         "cases": cases,
     }
+    if arm.case_prompts:
+        # Only an arm with per-case prompts adds the key, so every other arm's
+        # digest, and the approvals already recorded for it, stay as they were.
+        inputs["case_prompts"] = {stem: p.text for stem, p in arm.case_prompts}
     return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
 
 

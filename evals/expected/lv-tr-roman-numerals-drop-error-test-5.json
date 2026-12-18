@@ -48,7 +48,11 @@
             "places": [
               {
                 "file": "test_roman.py",
-                "line": 47
+                "line": 49
+              },
+              {
+                "file": "test_roman.py",
+                "line": 50
               },
               {
                 "file": "roman.py",

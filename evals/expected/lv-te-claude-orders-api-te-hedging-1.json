@@ -1,0 +1,55 @@
+{
+  "fixture": "lv-te-claude-orders-api-te-hedging-1",
+  "description": "Generated from lv-te-claude-orders-api: rule softened with hedging language at CLAUDE.md line 14; a correct review reports te-hedging-CLAUDE-line-14.",
+  "applicableAgents": [
+    "token-efficiency-review"
+  ],
+  "agents": {
+    "token-efficiency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "te-hedging-CLAUDE-line-14",
+          "anyOf": [
+            "hedg",
+            "might want",
+            "consider",
+            "perhaps",
+            "tentative"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "CLAUDE.md",
+                "line": 14
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "te-hedging:1",
+        "seed": "lv-te-claude-orders-api",
+        "note": "Label follows from the mutation: rule softened with hedging language at CLAUDE.md line 14. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/token-efficiency-review.md § LLM-Native Validation."
+      }
+    }
+  }
+}

@@ -42,6 +42,9 @@ Spec fields (one agent block of an `evals/expected` entry)::
                        The text searched for names is the same text the keywords are searched in.
     maxFindings        cap on the findings counted
     maxBySeverity      {severity: cap}
+    ignoreSeverities   [severity]: findings of these severities are not counted by
+                       `maxFindings`; any other severity, including one the output
+                       contract does not name, is counted
 """
 
 from __future__ import annotations
@@ -80,8 +83,11 @@ def grade_finding_ids(spec: dict, actual: dict) -> list[str]:
             )
 
     cap = spec.get("maxFindings")
-    if cap is not None and len(findings) > cap:
-        fails.append(f"maxFindings: expected at most {cap}, got {len(findings)}")
+    # A list, not a set: a malformed finding's severity may be unhashable.
+    ignored = list(spec.get("ignoreSeverities", []))
+    counted = [f for f in findings if f.get("severity") not in ignored]
+    if cap is not None and len(counted) > cap:
+        fails.append(f"maxFindings: expected at most {cap}, got {len(counted)}")
     for severity, severity_cap in spec.get("maxBySeverity", {}).items():
         count = sum(1 for finding in findings if finding.get("severity") == severity)
         if count > severity_cap:

@@ -20,7 +20,7 @@ import pytest
 from _label_checks import agent_headings, label_problems, without_docstrings
 from eval_fixture_coverage import LENS_VALIDATION_PROFILE, coverage
 from eval_fixture_gen_lib.core import SEEDS, MutationError, generate, load_tree
-from eval_fixture_gen_lib.mutations_code import surface
+from eval_fixture_gen_lib.mutations_code import _targets, surface
 from eval_graders.finding_ids import grade_finding_ids
 from lens_validation.case_grading import grading_spec
 
@@ -40,7 +40,7 @@ SITE_TABLES = {
 CODE_FILE = {
     spec.stem: spec.code
     for table in SITE_TABLES.values()
-    for spec in surface.parse_sites(table)
+    for spec in surface.parse_surface_sites(table)
 }
 
 # The sites whose mutant would not give one unambiguous finding, by reason.
@@ -286,7 +286,7 @@ def test_a_label_refuses_a_severity_the_contract_does_not_give_the_defect(
 def test_a_defect_cites_contract_headings_that_exist(defect):
     assert defect.section in agent_headings(defect.lens)
     if defect.knowledge:
-        owasp = (REPO_ROOT / surface._OWASP_FILE).read_text(encoding="utf-8")
+        owasp = (REPO_ROOT / _targets._OWASP_FILE).read_text(encoding="utf-8")
         assert f"## {defect.knowledge}" in owasp.splitlines()
 
 

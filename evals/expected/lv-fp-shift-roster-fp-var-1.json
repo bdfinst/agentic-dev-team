@@ -1,0 +1,55 @@
+{
+  "fixture": "lv-fp-shift-roster-fp-var-1",
+  "description": "Generated from lv-fp-shift-roster: var in place of const at roster.ts line 91; a correct review reports fp-var-roster-line-91.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-var-roster-line-91",
+          "anyOf": [
+            "var",
+            "const",
+            "let",
+            "no-var"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "roster.ts",
+                "line": 91
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-var:1",
+        "seed": "lv-fp-shift-roster",
+        "note": "Label follows from the mutation: var in place of const at roster.ts line 91. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

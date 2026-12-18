@@ -1,0 +1,59 @@
+{
+  "fixture": "lv-te-ts-inventory-te-commented-code-3",
+  "description": "Generated from lv-te-ts-inventory: more than five lines of commented-out code at inventory.ts line 77; a correct review reports te-commented-code-inventory-line-77.",
+  "applicableAgents": [
+    "token-efficiency-review"
+  ],
+  "agents": {
+    "token-efficiency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "te-commented-code-inventory-line-77",
+          "anyOf": [
+            "commented-out",
+            "commented out",
+            "dead code",
+            "disabled code",
+            "unused code"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "inventory.ts",
+                "line": 77
+              },
+              {
+                "file": "inventory.ts",
+                "line": 82
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "te-commented-code:3",
+        "seed": "lv-te-ts-inventory",
+        "note": "Label follows from the mutation: more than five lines of commented-out code at inventory.ts line 77. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/token-efficiency-review.md § Documentation."
+      }
+    }
+  }
+}

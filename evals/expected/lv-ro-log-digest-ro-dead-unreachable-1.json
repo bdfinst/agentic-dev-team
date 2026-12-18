@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-ro-log-digest-ro-dead-unreachable-1",
+  "description": "Generated from lv-ro-log-digest: a statement follows a return, so it can never run at digest.py line 78; a correct review reports ro-dead-unreachable-digest-line-78.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ro-dead-unreachable-digest-line-78",
+          "anyOf": [
+            "unreachable",
+            "dead code",
+            "never run",
+            "never executes",
+            "never execute",
+            "after the return",
+            "after return"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "level_counts"
+            ],
+            "places": [
+              {
+                "file": "digest.py",
+                "line": 78
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-dead-unreachable:1",
+        "seed": "lv-ro-log-digest",
+        "note": "Label follows from the mutation: a statement follows a return, so it can never run at digest.py line 78. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § High (this session)."
+      }
+    }
+  }
+}

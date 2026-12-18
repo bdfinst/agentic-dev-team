@@ -1,0 +1,56 @@
+{
+  "fixture": "lv-react-map-markers-react-no-deps-array-1",
+  "description": "Generated from lv-react-map-markers: useEffect has no dependency array, so it runs after every render at MapMarkers.tsx line 84; a correct review reports react-no-deps-array-MapMarkers-line-84.",
+  "applicableAgents": [
+    "react-reactivity-review"
+  ],
+  "agents": {
+    "react-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "react-no-deps-array-MapMarkers-line-84",
+          "anyOf": [
+            "dependency array",
+            "no dependency",
+            "without a dependency",
+            "every render",
+            "second argument",
+            "deps"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "MapMarkers.tsx",
+                "line": 84
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "react-no-deps-array:1",
+        "seed": "lv-react-map-markers",
+        "note": "Label follows from the mutation: useEffect has no dependency array, so it runs after every render at MapMarkers.tsx line 84. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

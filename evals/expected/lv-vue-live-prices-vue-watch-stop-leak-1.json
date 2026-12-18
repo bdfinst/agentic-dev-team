@@ -1,0 +1,62 @@
+{
+  "fixture": "lv-vue-live-prices-vue-watch-stop-leak-1",
+  "description": "Generated from lv-vue-live-prices: watcher created in a composable keeps no stop handle at useLivePrices.ts line 78; a correct review reports vue-watch-stop-leak-useLivePrices-line-78.",
+  "applicableAgents": [
+    "vue-reactivity-review"
+  ],
+  "agents": {
+    "vue-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "vue-watch-stop-leak-useLivePrices-line-78",
+          "anyOf": [
+            "stop",
+            "handle",
+            "dispose",
+            "cleanup",
+            "clean up",
+            "leak",
+            "onscopedispose",
+            "unregister"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "useLivePrices.ts",
+                "line": 77
+              },
+              {
+                "file": "useLivePrices.ts",
+                "line": 78
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vue-watch-stop-leak:1",
+        "seed": "lv-vue-live-prices",
+        "note": "Label follows from the mutation: watcher created in a composable keeps no stop handle at useLivePrices.ts line 78. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

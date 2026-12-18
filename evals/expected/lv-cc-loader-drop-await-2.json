@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-loader-drop-await-2",
-  "description": "Generated from lv-cc-loader: `await` is removed from the call to `self.get` in `get_many` (loader.py line 33); a correct review reports drop-await-loader-line-33.",
+  "description": "Generated from lv-cc-loader: `await` is removed from the call to `self._fetch` in `get` (loader.py line 31); a correct review reports drop-await-loader-line-31.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-await-loader-line-33",
+          "id": "drop-await-loader-line-31",
           "anyOf": [
             "await",
             "unawaited",
@@ -34,12 +34,14 @@
           ],
           "near": {
             "names": [
-              "get_many"
+              "`get`",
+              "get(",
+              ".get"
             ],
             "places": [
               {
                 "file": "loader.py",
-                "line": 33
+                "line": 31
               }
             ],
             "within": 5
@@ -52,7 +54,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-await:2",
         "seed": "lv-cc-loader",
-        "note": "Label follows from the mutation: `await` is removed from the call to `self.get` in `get_many` (loader.py line 33). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
+        "note": "Label follows from the mutation: `await` is removed from the call to `self._fetch` in `get` (loader.py line 31). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
       }
     }
   }

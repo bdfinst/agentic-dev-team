@@ -1,0 +1,74 @@
+{
+  "fixture": "lv-ts-config-loader-unseeded-rng-1",
+  "description": "Generated from lv-ts-config-loader: the seed of the random generator in random_rows dropped, so test_many_generated_rows_all_parse gets different data on every run; a correct review reports unseeded-rng-test_settings-line-19.",
+  "applicableAgents": [
+    "test-smell-review"
+  ],
+  "agents": {
+    "test-smell-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests for test smells, test-double misuse and test-level placement. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "unseeded-rng-test_settings-line-19",
+          "anyOf": [
+            "erratic",
+            "flaky",
+            "non-determin",
+            "nondetermin",
+            "unseeded",
+            "not seeded",
+            "no seed",
+            "different on every run",
+            "differs on every run"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "smell",
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "random_rows",
+              "test_many_generated_rows_all_parse"
+            ],
+            "places": [
+              {
+                "file": "test_settings.py",
+                "line": 19
+              },
+              {
+                "file": "test_settings.py",
+                "line": 75
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "unseeded-rng:1",
+        "seed": "lv-ts-config-loader",
+        "note": "Label follows from the mutation: the seed of the random generator in random_rows dropped, so test_many_generated_rows_all_parse gets different data on every run. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-smell-review.md § Detect (Behavior smells: Erratic Test, random values)."
+      }
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "fixture": "lv-te-claude-monorepo-te-filler-2",
+  "description": "Generated from lv-te-claude-monorepo: conversational filler added to a rule at CLAUDE.md line 30; a correct review reports te-filler-CLAUDE-line-30.",
+  "applicableAgents": [
+    "token-efficiency-review"
+  ],
+  "agents": {
+    "token-efficiency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "te-filler-CLAUDE-line-30",
+          "anyOf": [
+            "filler",
+            "please note",
+            "important to",
+            "conversational",
+            "remember to"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "CLAUDE.md",
+                "line": 30
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "te-filler:2",
+        "seed": "lv-te-claude-monorepo",
+        "note": "Label follows from the mutation: conversational filler added to a rule at CLAUDE.md line 30. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/token-efficiency-review.md § LLM-Native Validation."
+      }
+    }
+  }
+}

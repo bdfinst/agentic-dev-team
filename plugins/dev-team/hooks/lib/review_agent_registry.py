@@ -25,11 +25,26 @@ from pathlib import Path
 # is never one of this registry's own agents.
 _PLUGIN_PREFIX = "dev-team:"
 
+# Reviewers from the companion `vet` plugin (#2664), by their installed,
+# plugin-qualified dispatch name, mapped to the bare name the ledger records.
+# Only the qualified form counts: these agents live in another plugin, so a
+# bare-named dispatch is never one of them. A closed set, like the registry.
+# Their dispatches are recorded like any review lens's; whether they satisfy
+# the PR gate's roster check is decided there (`review_roster_coverage`,
+# only under `DEV_TEAM_REVIEW_ENGINE=vet`).
+EXTERNAL_REVIEWERS = {
+    "vet:changed-code-vetter": "changed-code-vetter",
+    "vet:system-vetter": "system-vetter",
+}
+EXTERNAL_REVIEWER_NAMES = frozenset(EXTERNAL_REVIEWERS.values())
+
 
 def strip_plugin_prefix(subagent_type: str) -> str:
     """Normalize a dispatch's `subagent_type` to the bare agent name this
     registry's closed set uses, stripping only this plugin's own
-    `dev-team:` qualifier."""
+    `dev-team:` qualifier, or mapping an `EXTERNAL_REVIEWERS` name."""
+    if subagent_type in EXTERNAL_REVIEWERS:
+        return EXTERNAL_REVIEWERS[subagent_type]
     if subagent_type.startswith(_PLUGIN_PREFIX):
         return subagent_type[len(_PLUGIN_PREFIX) :]
     return subagent_type
@@ -83,7 +98,7 @@ def default_agents_dir() -> Path:
 def is_registered_review_lens(subagent_type: str) -> bool:
     """True when `subagent_type` (raw, or plugin-qualified like
     `dev-team:security-review`) names a registered `agents/*-review.md`
-    review lens.
+    review lens, or is one of the `EXTERNAL_REVIEWERS` by its qualified name.
 
     Encapsulates the repeated three-step check — `strip_plugin_prefix` ->
     read the registered review-agent set via `default_agents_dir()` ->
@@ -101,6 +116,8 @@ def is_registered_review_lens(subagent_type: str) -> bool:
     """
     if not subagent_type:
         return False
+    if subagent_type in EXTERNAL_REVIEWERS:
+        return True
     name = strip_plugin_prefix(subagent_type)
     registered = read_registered_review_agent_names(default_agents_dir())
     return bool(registered) and name in registered

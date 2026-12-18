@@ -1,0 +1,55 @@
+{
+  "fixture": "lv-te-skill-changelog-te-hedging-1",
+  "description": "Generated from lv-te-skill-changelog: rule softened with hedging language at SKILL.md line 21; a correct review reports te-hedging-SKILL-line-21.",
+  "applicableAgents": [
+    "token-efficiency-review"
+  ],
+  "agents": {
+    "token-efficiency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "te-hedging-SKILL-line-21",
+          "anyOf": [
+            "hedg",
+            "might want",
+            "consider",
+            "perhaps",
+            "tentative"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "SKILL.md",
+                "line": 21
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "te-hedging:1",
+        "seed": "lv-te-skill-changelog",
+        "note": "Label follows from the mutation: rule softened with hedging language at SKILL.md line 21. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/token-efficiency-review.md § LLM-Native Validation."
+      }
+    }
+  }
+}

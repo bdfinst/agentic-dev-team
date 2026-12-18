@@ -1,0 +1,59 @@
+{
+  "fixture": "lv-ro-shipping-quotes-ro-dead-commented-code-1",
+  "description": "Generated from lv-ro-shipping-quotes: a line of code is left commented out at shipping.py line 114; a correct review reports ro-dead-commented-code-shipping-line-114.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ro-dead-commented-code-shipping-line-114",
+          "anyOf": [
+            "commented",
+            "commented-out",
+            "dead code",
+            "leftover"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`banner`",
+              "banner(",
+              ".banner"
+            ],
+            "places": [
+              {
+                "file": "shipping.py",
+                "line": 114
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-dead-commented-code:1",
+        "seed": "lv-ro-shipping-quotes",
+        "note": "Label follows from the mutation: a line of code is left commented out at shipping.py line 114. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § High (this session)."
+      }
+    }
+  }
+}

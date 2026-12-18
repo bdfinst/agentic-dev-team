@@ -1,0 +1,79 @@
+{
+  "fixture": "lv-ts-config-loader-eager-test-4",
+  "description": "Generated from lv-ts-config-loader: the test test_a_value_may_contain_an_equals_sign merged into test_a_row_without_an_equals_sign_is_rejected, so one test checks two behaviors; a correct review reports eager-test-test_settings-line-42.",
+  "applicableAgents": [
+    "test-smell-review"
+  ],
+  "agents": {
+    "test-smell-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests for test smells, test-double misuse and test-level placement. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "eager-test-test_settings-line-42",
+          "anyOf": [
+            "eager test",
+            "multiple behaviors",
+            "multiple behaviours",
+            "more than one behavior",
+            "more than one behaviour",
+            "two behaviors",
+            "two behaviours",
+            "several behaviors",
+            "split test",
+            "does too much"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "smell",
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test_a_row_without_an_equals_sign_is_rejected",
+              "test_a_value_may_contain_an_equals_sign"
+            ],
+            "places": [
+              {
+                "file": "test_settings.py",
+                "line": 41
+              },
+              {
+                "file": "test_settings.py",
+                "line": 42
+              },
+              {
+                "file": "test_settings.py",
+                "line": 39
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "eager-test:4",
+        "seed": "lv-ts-config-loader",
+        "note": "Label follows from the mutation: the test test_a_value_may_contain_an_equals_sign merged into test_a_row_without_an_equals_sign_is_rejected, so one test checks two behaviors. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-smell-review.md § Detect (Code smells: Obscure Test, sub-type Eager Test)."
+      }
+    }
+  }
+}

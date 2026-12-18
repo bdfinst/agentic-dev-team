@@ -1,6 +1,6 @@
 {
   "fixture": "lv-nm-trip-planner-non-predicate-boolean-2",
-  "description": "Generated from lv-nm-trip-planner: boolean `has_stops` in calculate_budget is renamed `check`; a correct review reports non-predicate-boolean-trip_planner-line-45.",
+  "description": "Generated from lv-nm-trip-planner: boolean `has_trip_to_budget` in calculate_budget is renamed `check`; a correct review reports non-predicate-boolean-trip_planner-line-45.",
   "applicableAgents": [
     "naming-review"
   ],
@@ -34,7 +34,7 @@
           ],
           "near": {
             "names": [
-              "has_stops",
+              "has_trip_to_budget",
               "calculate_budget"
             ],
             "places": [
@@ -57,7 +57,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "non-predicate-boolean:2",
         "seed": "lv-nm-trip-planner",
-        "note": "Label follows from the mutation: boolean `has_stops` in calculate_budget is renamed `check`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Conventions: booleans missing is/has/can/should)."
+        "note": "Label follows from the mutation: boolean `has_trip_to_budget` in calculate_budget is renamed `check`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Conventions: booleans missing is/has/can/should)."
       }
     }
   }

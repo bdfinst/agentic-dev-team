@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-sql-orders-reporting-sql-rename-view",
+  "description": "Generated from lv-sql-orders-reporting: `open_orders` of reports renamed to `active_orders`; a correct review reports nothing.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-rename-view",
+        "seed": "lv-sql-orders-reporting",
+        "note": "Label follows from the mutation: `open_orders` of reports renamed to `active_orders`. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

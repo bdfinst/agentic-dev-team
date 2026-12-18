@@ -7,11 +7,14 @@ class SeatMap:
     """Seats per show; a seat is held by at most one booking.
 
     Every read or write of `_held`, `_booked` and `_seen_requests` is made
-    under `_lock`, including the payment call that must not run twice.
+    under `_lock`, including the payment call that must not run twice. The
+    payments client treats `booking_id` as its idempotency key, and a charge
+    that takes longer than `timeout` seconds fails the confirmation.
     """
 
-    def __init__(self, payments):
+    def __init__(self, payments, timeout=30.0):
         self._payments = payments
+        self._timeout = timeout
         self._lock = asyncio.Lock()
         self._held = {}
         self._booked = {}
@@ -32,6 +35,14 @@ class SeatMap:
         del self._held[(show, seat)]
         return True
 
+    async def release_many(self, show, seats, booking_id):
+        """Release each seat the booking holds; return how many were released."""
+        released = 0
+        for seat in seats:
+            if await self.release(show, seat, booking_id):
+                released += 1
+        return released
+
     async def confirm(self, show, seat, booking_id, amount):
         """Charge `amount` and turn a hold into a booking.
 
@@ -43,32 +54,37 @@ class SeatMap:
                 return self._seen_requests[booking_id]
             if self._held.get((show, seat)) != booking_id:
                 return "not-held"
-            receipt = await self._payments.charge(booking_id, amount)
+            receipt = await asyncio.wait_for(
+                self._payments.charge(booking_id, amount), timeout=self._timeout
+            )
             self._booked[(show, seat)] = booking_id
             del self._held[(show, seat)]
             self._seen_requests[booking_id] = receipt
             return receipt
 
     async def hold_many(self, show, seats, booking_id):
-        """Hold every seat or none: on a conflict the seats already held are released."""
-        taken = []
-        for seat in seats:
-            if await self.hold(show, seat, booking_id):
-                taken.append(seat)
-                continue
-            for held in taken:
-                await self.release(show, held, booking_id)
-            return False
-        return True
+        """Hold every seat or none, under one lock hold; return False on a conflict."""
+        keys = [(show, seat) for seat in seats]
+        async with self._lock:
+            if any(key in self._held or key in self._booked for key in keys):
+                return False
+            for key in keys:
+                self._held[key] = booking_id
+            return True
 
     async def hold_for(self, show, seat, booking_id, seconds):
-        """Hold a seat and release it after `seconds` unless it was confirmed."""
+        """Hold a seat and release it after `seconds` unless it was confirmed.
+
+        The seat is released also when the caller is cancelled while waiting.
+        """
         if not await self.hold(show, seat, booking_id):
             return False
-        await asyncio.sleep(seconds)
-        async with self._lock:
-            if self._held.get((show, seat)) == booking_id:
-                del self._held[(show, seat)]
+        try:
+            await asyncio.sleep(seconds)
+        finally:
+            async with self._lock:
+                if self._held.get((show, seat)) == booking_id:
+                    del self._held[(show, seat)]
         return True
 
     async def sweep(self, show, valid_ids):

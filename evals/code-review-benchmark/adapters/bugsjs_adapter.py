@@ -104,7 +104,7 @@ def list_bugs(project: str, bugsjs_home: str) -> list[BenchmarkCase]:
     return cases
 
 
-def _bug_ref(case: BenchmarkCase, revision: Revision) -> str:
+def bug_ref(case: BenchmarkCase, revision: Revision) -> str:
     bug_tag = f"tags/Bug-{case.bug_id}"
     return pick_revision(revision, buggy=f"{bug_tag}^", fixed=bug_tag)
 
@@ -123,7 +123,7 @@ def checkout(
     if both the clone and checkout succeed. An unknown `revision` is a
     caller bug and raises `ValueError`.
     """
-    ref = _bug_ref(case, revision)
+    ref = bug_ref(case, revision)
     repo_url = (case.extra or {}).get("repo_url")
     if not repo_url:
         return False
@@ -250,8 +250,8 @@ def ground_truth(
                 "--no-ext-diff",
                 "--src-prefix=a/",
                 "--dst-prefix=b/",
-                _bug_ref(case, "buggy"),
-                _bug_ref(case, "fixed"),
+                bug_ref(case, "buggy"),
+                bug_ref(case, "fixed"),
             ],
             cwd=cloned_repo_dir,
             capture_output=True,

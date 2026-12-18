@@ -64,7 +64,7 @@ class Ticket:
         return self.hours_left < 0 and not self.is_closed
 
     def credit_amount(self) -> float:
-        return abs(self.hours_left) * self.CREDIT_PER_HOUR
+        return max(-self.hours_left, 0) * self.CREDIT_PER_HOUR
 
     def resolve(self) -> None:
         if self._status is not TicketStatus.OPEN:

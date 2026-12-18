@@ -1,0 +1,65 @@
+{
+  "fixture": "lv-prov-late-fees-prov-magic-constant-bare-1",
+  "description": "Generated from lv-prov-late-fees: inline magic number with its explanatory comment removed at fees.py line 18; a correct review reports prov-magic-constant-bare-fees-line-18.",
+  "applicableAgents": [
+    "ai-provenance-review"
+  ],
+  "agents": {
+    "ai-provenance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "prov-magic-constant-bare-fees-line-18",
+          "anyOf": [
+            "magic",
+            "constant",
+            "load-bearing",
+            "regenerat",
+            "literal",
+            "hard-coded",
+            "hardcoded",
+            "arbitrary"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "late_fee_cents"
+            ],
+            "places": [
+              {
+                "file": "fees.py",
+                "line": 17
+              },
+              {
+                "file": "fees.py",
+                "line": 18
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "prov-magic-constant-bare:1",
+        "seed": "lv-prov-late-fees",
+        "note": "Label follows from the mutation: inline magic number with its explanatory comment removed at fees.py line 18. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/ai-provenance-review.md § Regeneration-risk candidates."
+      }
+    }
+  }
+}

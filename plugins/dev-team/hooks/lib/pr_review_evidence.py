@@ -85,7 +85,9 @@ def _missing_lenses_message(missing: list[str]) -> str:
         f"BLOCKED: Review lenses required for this branch diff were not "
         f"dispatched: {', '.join(missing)}. A partial panel does not open "
         "the PR gate — run /dev-team:code-review, which dispatches the roster "
-        "required_roster.py computes for this diff, before opening a PR.\n"
+        "required_roster.py computes for this diff, before opening a PR. "
+        "Under DEV_TEAM_REVIEW_ENGINE=vet, /vet's partition reviewers cover "
+        "the lenses vet has cards for; dispatch any other lens named here.\n"
     )
 
 

@@ -55,6 +55,7 @@ if str(_HOOKS_LIB) not in sys.path:
     sys.path.insert(0, str(_HOOKS_LIB))
 
 import pr_review_evidence  # type: ignore[import-not-found]
+import review_engine  # type: ignore[import-not-found]
 import unimportable_module  # type: ignore[import-not-found]
 
 _ppr_spec = _importlib_util.spec_from_file_location("pre_pr_review_direct", _HOOK)
@@ -785,6 +786,56 @@ def test_single_real_dispatch_then_gh_pr_create_blocks_end_to_end(repo: Path) ->
     assert result.returncode == 2
     assert "were not dispatched" in result.stdout
     assert (repo / ".claude" / "memory" / ".pr-review-passed").is_file()
+
+
+# --- DEV_TEAM_REVIEW_ENGINE=vet: vet's partition reviewers ---------------------
+
+
+def _vet_dispatches(repo: Path) -> list[str]:
+    """The qualified vet reviewers that cover the `repo` fixture's roster."""
+    return sorted(
+        {f"vet:{review_engine.VET_LENS_PARTITIONS[lens]}" for lens in _roster(repo)}
+    )
+
+
+def test_vet_partition_reviewers_open_the_gate_under_the_vet_engine(
+    repo: Path,
+) -> None:
+    for agent in _vet_dispatches(repo):
+        _run_ledger_dispatch(repo, agent)
+    _write_gate_file_via_branch_diff_cli(repo)
+
+    result = _run(
+        {"tool_input": {"command": "gh pr create"}, "cwd": str(repo)},
+        repo,
+        {review_engine.ENGINE_ENV: "vet"},
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_vet_partition_reviewers_do_not_open_the_gate_by_default(repo: Path) -> None:
+    for agent in _vet_dispatches(repo):
+        _run_ledger_dispatch(repo, agent)
+    _write_gate_file_via_branch_diff_cli(repo)
+
+    result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
+    assert result.returncode == 2
+    assert "were not dispatched" in result.stdout
+
+
+def test_a_bare_named_vetter_dispatch_is_not_vet_evidence(repo: Path) -> None:
+    """Only the plugin-qualified name is vet's reviewer: a bare
+    `changed-code-vetter` could be any project's agent."""
+    for agent in _vet_dispatches(repo):
+        _run_ledger_dispatch(repo, agent.removeprefix("vet:"))
+    _write_gate_file_via_branch_diff_cli(repo)
+
+    result = _run(
+        {"tool_input": {"command": "gh pr create"}, "cwd": str(repo)},
+        repo,
+        {review_engine.ENGINE_ENV: "vet"},
+    )
+    assert result.returncode == 2
 
 
 # --- evidence module that cannot load -----------------------------------------

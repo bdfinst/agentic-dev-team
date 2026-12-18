@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-react-checkout-wizard-react-context-unstable-1",
+  "description": "Generated from lv-react-checkout-wizard: context provider value is a new object on every render at CheckoutWizard.tsx line 103; a correct review reports react-context-unstable-CheckoutWizard-line-103.",
+  "applicableAgents": [
+    "react-reactivity-review"
+  ],
+  "agents": {
+    "react-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "react-context-unstable-CheckoutWizard-line-103",
+          "anyOf": [
+            "context",
+            "provider",
+            "value",
+            "new object",
+            "every render",
+            "usememo",
+            "re-render"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "CheckoutWizard.tsx",
+                "line": 103
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "react-context-unstable:1",
+        "seed": "lv-react-checkout-wizard",
+        "note": "Label follows from the mutation: context provider value is a new object on every render at CheckoutWizard.tsx line 103. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

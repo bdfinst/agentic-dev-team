@@ -1,0 +1,75 @@
+{
+  "fixture": "lv-pf-mirror-drop-with-resource-1",
+  "description": "Generated from lv-pf-mirror: `response` is opened without `with` in `fetch_listing`, so it is closed only on garbage collection (mirror.py line 23); a correct review reports drop-with-resource-mirror-line-23.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-with-resource-mirror-line-23",
+          "anyOf": [
+            "leak",
+            "context manager",
+            "never closed",
+            "not closed",
+            "unclosed",
+            "never close",
+            "left open",
+            "without closing",
+            "not released",
+            "no close",
+            "file descriptor",
+            "`with`",
+            "with statement",
+            "with block",
+            "try/finally"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "fetch_listing",
+              "`response`",
+              "response(",
+              ".response"
+            ],
+            "places": [
+              {
+                "file": "mirror.py",
+                "line": 23
+              },
+              {
+                "file": "mirror.py",
+                "line": 24
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-with-resource:1",
+        "seed": "lv-pf-mirror",
+        "note": "Label follows from the mutation: `response` is opened without `with` in `fetch_listing`, so it is closed only on garbage collection (mirror.py line 23). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+      }
+    }
+  }
+}

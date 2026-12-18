@@ -22,7 +22,7 @@ Run the script as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/gap
 
    Exit 2 means an input cannot be trusted. Print `Gap sweep skipped: <stderr text>`. Write `<stderr text>` to `round-1/gap-sweep-skipped.txt` with the Write tool, so step 7 can report the skip. Leave `round-1/aggregate.json` as it is, and continue with the refute pass.
 
-3. **Dispatch.** Dispatch `correctness-review` as one subagent. Pass its `model:` and `effort:` frontmatter as declared, and do not override them. Send the prompt text from step 2, then the file list and the diff that step 4 gave this lens. Do not add the focus list again, because the prompt already holds it. Save the reply, unchanged, with the Write tool to `round-1/gap-sweep.txt`.
+3. **Dispatch.** Dispatch `correctness-review` as one subagent. Tier dispatch: [tier-dispatch-protocol.md](../../../knowledge/tier-dispatch-protocol.md). Send the prompt text from step 2, then the file list and the diff that step 4 gave this lens. Do not add the focus list again, because the prompt already holds it. Save the reply, unchanged, with the Write tool to `round-1/gap-sweep.txt`.
 
    The sweep is dispatched once per run, with at most two dispatches per run: the second only as the retry in step 4. A hung subagent counts as no reply: detect it as [`knowledge/long-run-waiting.md`](../../../knowledge/long-run-waiting.md#detecting-a-hung-subagent) describes. Save only the reply of the attempt you are waiting for. Discard a reply that arrives from a superseded attempt (a hung subagent you already retried): do not write it.
 
@@ -32,7 +32,7 @@ Run the script as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/gap
    sh "${CLAUDE_PLUGIN_ROOT}/hooks/py.sh" "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/validate_review_output.py" --agent correctness-review --file .claude/memory/refute-pass/<run-id>/round-1/gap-sweep.txt
    ```
 
-   When the exit code is 1, or when no reply came, dispatch the same prompt once more and save the new reply over the old one. This is at most one retry. A second invalid or missing reply is not retried. Leave the last reply (or no file) as it is, and the next step reports the sweep as failed.
+   When the exit code is 1, or when no reply came, dispatch the same prompt once more and save the new reply over the old one. Tier dispatch: [tier-dispatch-protocol.md](../../../knowledge/tier-dispatch-protocol.md), "Retry after a validator failure". This is at most one retry. A second invalid or missing reply is not retried. Leave the last reply (or no file) as it is, and the next step reports the sweep as failed.
 
 5. **Fold.** Run `gap_sweep.py fold` as below. Write its output over `round-1/aggregate.json` with the Write tool.
 

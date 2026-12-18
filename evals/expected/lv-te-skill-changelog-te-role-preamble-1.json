@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-te-skill-changelog-te-role-preamble-1",
+  "description": "Generated from lv-te-skill-changelog: role preamble added to a prompt file at SKILL.md line 7; a correct review reports te-role-preamble-SKILL-line-7.",
+  "applicableAgents": [
+    "token-efficiency-review"
+  ],
+  "agents": {
+    "token-efficiency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "te-role-preamble-SKILL-line-7",
+          "anyOf": [
+            "role preamble",
+            "preamble",
+            "you are an",
+            "act as",
+            "as an expert",
+            "persona"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "SKILL.md",
+                "line": 7
+              },
+              {
+                "file": "SKILL.md",
+                "line": 8
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "te-role-preamble:1",
+        "seed": "lv-te-skill-changelog",
+        "note": "Label follows from the mutation: role preamble added to a prompt file at SKILL.md line 7. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/token-efficiency-review.md § LLM-Native Validation."
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-loader-drop-await-4",
-  "description": "Generated from lv-cc-loader: `await` is removed from the call to `asyncio.gather` in `warm` (loader.py line 60); a correct review reports drop-await-loader-line-60.",
+  "description": "Generated from lv-cc-loader: `await` is removed from the call to `self._loader` in `refresh` (loader.py line 44); a correct review reports drop-await-loader-line-44.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-await-loader-line-60",
+          "id": "drop-await-loader-line-44",
           "anyOf": [
             "await",
             "unawaited",
@@ -34,15 +34,14 @@
           ],
           "near": {
             "names": [
-              "`warm`",
-              "warm(",
-              ".warm",
-              "asyncio.gather"
+              "`refresh`",
+              "refresh(",
+              ".refresh"
             ],
             "places": [
               {
                 "file": "loader.py",
-                "line": 60
+                "line": 44
               }
             ],
             "within": 5
@@ -55,7 +54,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-await:4",
         "seed": "lv-cc-loader",
-        "note": "Label follows from the mutation: `await` is removed from the call to `asyncio.gather` in `warm` (loader.py line 60). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
+        "note": "Label follows from the mutation: `await` is removed from the call to `self._loader` in `refresh` (loader.py line 44). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
       }
     }
   }

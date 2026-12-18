@@ -6,6 +6,7 @@ import ast
 
 from ..core import MutationKind, Target, register_mutation
 from ._edit import operator_swap_targets
+from ._targets import ERROR_OR_WARNING
 
 LT_TO_LE = "lt-to-le"
 register_mutation(MutationKind(LT_TO_LE, "comparison"))
@@ -18,7 +19,6 @@ _LT_TO_LE_KEYWORDS = (
     "inclusive",
     "less than or equal",
 )
-_BOUNDARY_SEVERITIES = ("error", "warning")
 
 
 def lt_to_le_targets(
@@ -32,7 +32,7 @@ def lt_to_le_targets(
         "<=",
         finding_id_prefix=LT_TO_LE,
         keywords=_LT_TO_LE_KEYWORDS,
-        severities=_BOUNDARY_SEVERITIES,
+        severities=ERROR_OR_WARNING,
         provenance=provenance,
     )
 
@@ -76,7 +76,7 @@ def boundary_targets(
             new,
             finding_id_prefix=name,
             keywords=keywords,
-            severities=_BOUNDARY_SEVERITIES,
+            severities=ERROR_OR_WARNING,
             provenance=provenance,
         )
         for name, (ast_type, new, keywords) in _BOUNDARY_SWAPS.items()

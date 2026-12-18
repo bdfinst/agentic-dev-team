@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-vue-inventory-table-vue-rename-local",
+  "description": "Generated from lv-vue-inventory-table: `direction` of InventoryTable renamed to `sortSign`; a correct review reports nothing.",
+  "applicableAgents": [
+    "vue-reactivity-review"
+  ],
+  "agents": {
+    "vue-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vue-rename-local",
+        "seed": "lv-vue-inventory-table",
+        "note": "Label follows from the mutation: `direction` of InventoryTable renamed to `sortSign`. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

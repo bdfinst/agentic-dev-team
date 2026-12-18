@@ -1,6 +1,6 @@
 {
   "fixture": "lv-st-recipe-scaling-nesting-depth-2",
-  "description": "Generated from lv-st-recipe-scaling: the guard clauses of `count_scalable` become four nested levels; a correct review reports nesting-depth-rules-line-45.",
+  "description": "Generated from lv-st-recipe-scaling: the guard clauses of `count_scalable` become four nested levels; a correct review reports nesting-depth-rules-line-55.",
   "applicableAgents": [
     "structure-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "nesting-depth-rules-line-45",
+          "id": "nesting-depth-rules-line-55",
           "anyOf": [
             "nest",
             "depth",
@@ -40,11 +40,11 @@
             "places": [
               {
                 "file": "recipes/rules.py",
-                "line": 45
+                "line": 55
               },
               {
                 "file": "recipes/rules.py",
-                "line": 48
+                "line": 58
               }
             ],
             "within": 5

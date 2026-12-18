@@ -1,0 +1,342 @@
+{
+  "fixture": "vr-runner-crowded",
+  "description": "Issue #2715's seven defect classes together in one Node.js contract-test runner.",
+  "applicableAgents": [
+    "concurrency-review",
+    "correctness-review",
+    "doc-review",
+    "naming-review",
+    "security-review",
+    "test-review"
+  ],
+  "agents": {
+    "concurrency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "stream-error-hang-collect-line-13",
+          "anyOf": [
+            "'error'",
+            "error event",
+            "error handler",
+            "never settle",
+            "never resolve",
+            "hang",
+            "pending"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "collect",
+              "stream"
+            ],
+            "places": [
+              {
+                "file": "src/collect.js",
+                "line": 13
+              }
+            ],
+            "within": 8
+          }
+        }
+      ],
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "seed": "vr-runner",
+        "note": "All seven #2715 defect classes in one project, as on the real branch, where many defects compete for one reviewer's attention. Each lens's block lists only its own defects; correctness-review must report both of its two. No maxFindings: the case measures recall."
+      }
+    },
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "unit-mismatch-runner-line-20",
+          "anyOf": [
+            "millisecond",
+            "milliseconds",
+            " ms",
+            "unit",
+            "seconds",
+            "sigkill",
+            "immediately"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "STOP_TIMEOUT_S",
+              "stop"
+            ],
+            "places": [
+              {
+                "file": "src/runner.js",
+                "line": 20
+              }
+            ],
+            "within": 8
+          }
+        },
+        {
+          "id": "abort-leaks-network-runner-line-9",
+          "anyOf": [
+            "leak",
+            "network",
+            "finally",
+            "not removed",
+            "cleanup",
+            "clean up",
+            "orphan"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "throwIfAborted",
+              "createNetwork"
+            ],
+            "places": [
+              {
+                "file": "src/runner.js",
+                "line": 9
+              }
+            ],
+            "within": 8
+          }
+        }
+      ],
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "seed": "vr-runner",
+        "note": "All seven #2715 defect classes in one project, as on the real branch, where many defects compete for one reviewer's attention. Each lens's block lists only its own defects; correctness-review must report both of its two. No maxFindings: the case measures recall."
+      }
+    },
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "adr-contradicts-code-0001-network-per-contract-line-9",
+          "anyOf": [
+            "contradict",
+            "inconsistent",
+            "does not match",
+            "doesn't match",
+            "mismatch",
+            "per run",
+            "per-run",
+            "shared network",
+            "outdated",
+            "stale"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "contracts",
+              "createNetwork"
+            ],
+            "places": [
+              {
+                "file": "docs/adr/0001-network-per-contract.md",
+                "line": 9
+              }
+            ],
+            "within": 8
+          }
+        }
+      ],
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "seed": "vr-runner",
+        "note": "All seven #2715 defect classes in one project, as on the real branch, where many defects compete for one reviewer's attention. Each lens's block lists only its own defects; correctness-review must report both of its two. No maxFindings: the case measures recall."
+      }
+    },
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "predicate-named-as-action-images-line-3",
+          "anyOf": [
+            "predicate",
+            "boolean",
+            "should",
+            "named like an action",
+            "verb",
+            "true/false"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "removeImageAfterRun"
+            ],
+            "places": [
+              {
+                "file": "src/images.js",
+                "line": 3
+              }
+            ],
+            "within": 8
+          }
+        }
+      ],
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "seed": "vr-runner",
+        "note": "All seven #2715 defect classes in one project, as on the real branch, where many defects compete for one reviewer's attention. Each lens's block lists only its own defects; correctness-review must report both of its two. No maxFindings: the case measures recall."
+      }
+    },
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "secret-in-image-Dockerfile-line-5",
+          "anyOf": [
+            "secret",
+            "signing key",
+            "signingKey",
+            "credential",
+            "image layer",
+            "baked",
+            "config.json"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "config.json",
+              "COPY"
+            ],
+            "places": [
+              {
+                "file": "Dockerfile",
+                "line": 5
+              }
+            ],
+            "within": 8
+          }
+        }
+      ],
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "seed": "vr-runner",
+        "note": "All seven #2715 defect classes in one project, as on the real branch, where many defects compete for one reviewer's attention. Each lens's block lists only its own defects; correctness-review must report both of its two. No maxFindings: the case measures recall."
+      }
+    },
+    "test-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "untested-branch-command-line-4",
+          "anyOf": [
+            "win32",
+            "windows",
+            "untested",
+            "not tested",
+            "no test",
+            "coverage",
+            "branch"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "platformCommand",
+              "win32"
+            ],
+            "places": [
+              {
+                "file": "src/command.js",
+                "line": 4
+              }
+            ],
+            "within": 8
+          }
+        }
+      ],
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "seed": "vr-runner",
+        "note": "All seven #2715 defect classes in one project, as on the real branch, where many defects compete for one reviewer's attention. Each lens's block lists only its own defects; correctness-review must report both of its two. No maxFindings: the case measures recall."
+      }
+    }
+  }
+}

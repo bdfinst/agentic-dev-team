@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-sql-session-maintenance-sql-null-equality-1",
+  "description": "Generated from lv-sql-session-maintenance: comparison with NULL through an operator, which is never true at maintenance.sql line 58; a correct review reports sql-null-equality-maintenance-line-58.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sql-null-equality-maintenance-line-58",
+          "anyOf": [
+            "null",
+            "unknown",
+            "never match",
+            "never true",
+            "is null",
+            "is not null",
+            "sql.correctness.null-equality"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "maintenance.sql",
+                "line": 58
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-null-equality:1",
+        "seed": "lv-sql-session-maintenance",
+        "note": "Label follows from the mutation: comparison with NULL through an operator, which is never true at maintenance.sql line 58. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/sql-review.md § Detect."
+      }
+    }
+  }
+}

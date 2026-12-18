@@ -29,4 +29,4 @@ def post_expiry(service: CouponService, coupon_id: str) -> dict:
 def quote_coupon(service: CouponService, coupon_id: str) -> dict:
     """Return what the first change would involve, without applying it."""
     coupon = service.find(coupon_id)
-    return {"redeemable": coupon.remaining_value > 0 and coupon.uses_left > 0, "leftover": coupon.leftover_value()}
+    return {"redeemable": coupon.is_active and coupon.remaining_value > 0 and coupon.uses_left > 0, "leftover": coupon.leftover_value()}

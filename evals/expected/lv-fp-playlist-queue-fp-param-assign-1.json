@@ -1,0 +1,62 @@
+{
+  "fixture": "lv-fp-playlist-queue-fp-param-assign-1",
+  "description": "Generated from lv-fp-playlist-queue: a property of a parameter assigned in place at queue.ts line 34; a correct review reports fp-param-assign-queue-line-34.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-param-assign-queue-line-34",
+          "anyOf": [
+            "param",
+            "argument",
+            "mutat",
+            "assign",
+            "input",
+            "caller",
+            "in place",
+            "in-place"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "queue.ts",
+                "line": 34
+              },
+              {
+                "file": "queue.ts",
+                "line": 35
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-param-assign:1",
+        "seed": "lv-fp-playlist-queue",
+        "note": "Label follows from the mutation: a property of a parameter assigned in place at queue.ts line 34. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}
