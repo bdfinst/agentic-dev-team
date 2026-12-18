@@ -45,7 +45,8 @@ isolated entities. These three thresholds are UNCALIBRATED first guesses, not
 measured values; revise them once real prototypes have been graduated.
 
 Exit 0 on success, exit 2 on a git or I/O error (message on stderr, nothing on
-stdout). Stdlib only (ADR 0014/0015); needs git 2.28 or later (`--no-relative`).
+stdout). Stdlib only (ADR 0014/0015); needs git 2.28.0 or later, the first
+release with `--no-relative`.
 
 Usage: `web_prototype_inventory.py [--repo DIR] [--base REF] [--scope]`. With
 `--scope` it prints only the stack, the counts, and the scope check.
@@ -446,11 +447,11 @@ def _type_entities(
     if not names:
         return []
     users = [f for f in graph.users_of(path) if f != path and not _TEST_FILE.search(f)]
-    own = graph.identifiers(path) if path in ui_files else Counter()
+    own_identifiers = graph.identifiers(path) if path in ui_files else Counter()
     found = []
     for name in names:
         using = {f for f in users if name in graph.identifiers(f)}
-        if own[name] > 1:
+        if own_identifiers[name] > 1:
             using.add(path)  # a screen or component that uses its own type
         found.append(_Candidate(name, "type", path, using))
     return found

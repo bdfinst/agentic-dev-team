@@ -418,7 +418,9 @@ def _jsx_route_nodes(text: str) -> list[_RouteNode]:
     return nodes
 
 
-_COMMENT_STARTS = ("//", "/*", "<!--")
+_BLOCK_OPEN, _BLOCK_CLOSE = "/*", "*/"
+_HTML_OPEN, _HTML_CLOSE = "<!--", "-->"
+_COMMENT_STARTS = ("//", _BLOCK_OPEN, _HTML_OPEN)
 
 
 _LINE_END = re.compile(r"[\r\n]")
@@ -437,11 +439,12 @@ def _skip_literal(text: str, start: int, last_close: int) -> int:
     if text.startswith("//", start):
         end = _LINE_END.search(text, start)
         return len(text) if end is None else end.start()
-    if text.startswith("/*", start):
-        end = text.find("*/", start + 2)
-        return len(text) if end < 0 else end + 2
-    if text.startswith("<!--", start) and last_close >= start + 4:
-        return text.find("-->", start + 4) + 3
+    if text.startswith(_BLOCK_OPEN, start):
+        end = text.find(_BLOCK_CLOSE, start + len(_BLOCK_OPEN))
+        return len(text) if end < 0 else end + len(_BLOCK_CLOSE)
+    body = start + len(_HTML_OPEN)
+    if text.startswith(_HTML_OPEN, start) and last_close >= body:
+        return text.find(_HTML_CLOSE, body) + len(_HTML_CLOSE)
     quote = text[start]
     if quote not in "\"'`" or not _opens_string(text, start):
         return start
@@ -465,7 +468,7 @@ def strip_comments(text: str) -> str:
     A `'` or `"` that does not close on its line (an apostrophe in markup text)
     hides the comments after it on that line, which are then kept.
     """
-    last_close = text.rfind("-->")
+    last_close = text.rfind(_HTML_CLOSE)
     kept: list[str] = []
     start = i = 0
     while i < len(text):
@@ -487,7 +490,7 @@ def _brace_blocks(text: str) -> list[tuple[int | None, str]]:
     A brace inside a string or a comment does not count. Strings stay in the
     block's text; comments are dropped. Outer blocks come before inner ones.
     """
-    last_close = text.rfind("-->")
+    last_close = text.rfind(_HTML_CLOSE)
     blocks: list[tuple[int | None, list[str]]] = []
     open_blocks: list[int] = []
     i = 0
