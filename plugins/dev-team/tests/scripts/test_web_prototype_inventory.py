@@ -352,9 +352,25 @@ class TestGitFailure:
         assert result.returncode == 2
         assert result.stdout == ""
         assert result.stderr == (
-            f"{PREFIX}no default branch: origin/HEAD, main, and master all fail"
-            " to resolve\n"
+            f"{PREFIX}no default branch: origin/HEAD, origin/main, origin/master,"
+            " main, and master all fail to resolve\n"
         )
+
+    def test_a_remote_main_is_the_base_when_origin_head_is_unset(self, tmp_path):
+        repo = make_repo(tmp_path, {"src/app.tsx": "export {};\n"}, default="trunk")
+        git(repo, "update-ref", "refs/remotes/origin/main", "trunk")
+
+        report = inventory(repo)
+
+        assert (report["base"], report["files_changed"]) == ("origin/main", 1)
+
+    def test_main_is_the_base_when_main_and_master_both_exist(self, tmp_path):
+        repo = make_repo(tmp_path, {"src/app.tsx": "export {};\n"})
+        git(repo, "update-ref", "refs/heads/master", "HEAD")
+
+        report = inventory(repo)
+
+        assert (report["base"], report["files_changed"]) == ("main", 1)
 
     def test_a_directory_that_is_not_a_repository_reports_gits_own_error(
         self, tmp_path

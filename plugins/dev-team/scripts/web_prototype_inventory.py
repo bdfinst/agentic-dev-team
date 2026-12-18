@@ -719,7 +719,8 @@ class GitReader:
 
     def default_base(self) -> tuple[str, str]:
         """The default branch as `(full ref, short name)`: what `origin/HEAD`
-        names, else local `main`, else `master`. Git gets the full ref, so a tag
+        names, else `origin/main`, `origin/master`, local `main`, then local
+        `master`. Git gets the full ref, so a tag
         `main` or a local branch `origin/main` cannot stand in for it."""
         self._git("rev-parse", "--git-dir")  # surfaces git's own "not a repository"
         try:
@@ -729,7 +730,12 @@ class GitReader:
         except GitError:
             head = ""
         candidates = [head] if head.startswith("refs/remotes/") else []
-        candidates += ["refs/heads/main", "refs/heads/master"]
+        candidates += [
+            "refs/remotes/origin/main",
+            "refs/remotes/origin/master",
+            "refs/heads/main",
+            "refs/heads/master",
+        ]
         for ref in candidates:
             try:
                 self._git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
@@ -737,7 +743,8 @@ class GitReader:
                 continue
             return ref, ref.removeprefix("refs/heads/").removeprefix("refs/remotes/")
         raise GitError(
-            "no default branch: origin/HEAD, main, and master all fail to resolve"
+            "no default branch: origin/HEAD, origin/main, origin/master, main, and"
+            " master all fail to resolve"
         )
 
     def verify_base(self, base: str) -> str:
@@ -933,7 +940,11 @@ def main(argv: list[str] | None = None, *, platform: str | None = None) -> int:
         "--repo", default=".", help="repository to inspect (default: .)"
     )
     parser.add_argument(
-        "--base", help="base ref (default: origin/HEAD, else local main, else master)"
+        "--base",
+        help=(
+            "base ref (default: origin/HEAD, else origin/main, origin/master,"
+            " local main, then local master)"
+        ),
     )
     parser.add_argument(
         "--scope",
