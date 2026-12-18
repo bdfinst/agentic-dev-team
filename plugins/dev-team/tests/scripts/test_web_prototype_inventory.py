@@ -13,6 +13,7 @@ from __future__ import annotations
 import difflib
 import json
 import os
+import posixpath
 import subprocess
 import sys
 from pathlib import Path
@@ -2331,14 +2332,17 @@ class TestLazyComponentBindings:
 
 
 def _router(routes: str, imports: str = "", **files: str) -> dict[str, str]:
-    """A React Router app whose `<Routes>` holds `routes`; `files` maps a
-    name under src/ (dots for slashes are not needed) to its source."""
+    """A React Router app whose `<Routes>` holds `routes`. `files` maps a path
+    under src/ to its source; a path with no extension gets `.tsx`."""
     return {
         "src/App.tsx": (
             'import { Route, Routes } from "react-router-dom";\n'
             f"{imports}export default () => <Routes>{routes}</Routes>;\n"
         ),
-        **{f"src/{name}.tsx": text for name, text in files.items()},
+        **{
+            f"src/{name}" + ("" if "." in posixpath.basename(name) else ".tsx"): text
+            for name, text in files.items()
+        },
     }
 
 
@@ -2422,14 +2426,57 @@ class TestRouteDetectorBranches:
             '<Route path="/o" element={<Orders />} />',
             'import { Orders } from "./pages";\n',
             **{
-                "pages/index": 'export { Inner as Orders } from "./Inner";\n',
+                "pages/index.ts": 'export { Inner as Orders } from "./Inner";\n',
                 "pages/Inner": "export function Inner() { return null; }\n",
             },
         )
-        files["src/pages/index.ts"] = files.pop("src/pages/index.tsx")
 
         assert report_for(files)["screens"] == [
             {"route": "/o", "file": "src/pages/Inner.tsx"}
+        ]
+
+    def test_an_aliased_import_from_a_barrel_leads_to_the_declaring_file(self):
+        files = _router(
+            '<Route path="/o" element={<OrdersPage />} />',
+            'import { Orders as OrdersPage } from "./pages";\n',
+            **{
+                "pages/index.ts": 'export { Orders } from "./Orders";\n',
+                "pages/Orders": "export function Orders() { return null; }\n",
+            },
+        )
+
+        report = report_for(files)
+
+        assert report["screens"] == [{"route": "/o", "file": "src/pages/Orders.tsx"}]
+        assert report["components"] == []
+
+    def test_a_renamed_reexport_is_followed_under_its_source_name(self):
+        files = _router(
+            '<Route path="/o" element={<Orders />} />',
+            'import { Orders } from "./pages";\n',
+            **{
+                "pages/index.ts": 'export { Inner as Orders } from "./more";\n',
+                "pages/more.ts": 'export { Inner } from "./Inner";\n',
+                "pages/Inner": "export function Inner() { return null; }\n",
+            },
+        )
+
+        assert report_for(files)["screens"] == [
+            {"route": "/o", "file": "src/pages/Inner.tsx"}
+        ]
+
+    def test_a_default_reexport_is_followed_under_the_imported_name(self):
+        files = _router(
+            '<Route path="/o" element={<Orders />} />',
+            'import { Orders } from "./pages";\n',
+            **{
+                "pages/index.ts": 'export { default as Orders } from "./Orders";\n',
+                "pages/Orders": "export default function Orders() { return null; }\n",
+            },
+        )
+
+        assert report_for(files)["screens"] == [
+            {"route": "/o", "file": "src/pages/Orders.tsx"}
         ]
 
     def test_a_barrel_chain_is_followed_only_so_far(self):
