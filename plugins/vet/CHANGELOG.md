@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/bdfinst/agentic-dev-team/compare/vet-v0.2.0...vet-v0.3.0) (2026-12-19)
+
+
+### Features
+
+* **vet:** add card-group reviewers and recall fixtures for the issue 2715 misses ([#2717](https://github.com/bdfinst/agentic-dev-team/issues/2717)) ([e3b20fe](https://github.com/bdfinst/agentic-dev-team/commit/e3b20fe6b92f544cfd17d2540f24ba9f5bdeae66))
+* **vet:** add checklist items and a recall fixture for the issue 2716 misses ([#2719](https://github.com/bdfinst/agentic-dev-team/issues/2719)) ([654ec8f](https://github.com/bdfinst/agentic-dev-team/commit/654ec8fe62864b6b04d8aa7a255ecb260567a3cb))
+
 ## [0.2.0](https://github.com/bdfinst/agentic-dev-team/compare/vet-v0.1.0...vet-v0.2.0) (2026-12-15)
 
 

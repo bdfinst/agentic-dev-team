@@ -1,5 +1,18 @@
 # Changelog
 
+## [16.3.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v16.2.0...dev-team-v16.3.0) (2026-12-19)
+
+
+### Features
+
+* **vet:** add checklist items and a recall fixture for the issue 2716 misses ([#2719](https://github.com/bdfinst/agentic-dev-team/issues/2719)) ([654ec8f](https://github.com/bdfinst/agentic-dev-team/commit/654ec8fe62864b6b04d8aa7a255ecb260567a3cb))
+* **web-prototype:** add the prototype inventory script ([#2659](https://github.com/bdfinst/agentic-dev-team/issues/2659)) ([874962f](https://github.com/bdfinst/agentic-dev-team/commit/874962fa162616a9b58c04d5fe700364cc496b45))
+
+
+### Bug Fixes
+
+* **hooks:** read the dispatch prompt past leading attachment rows ([#2725](https://github.com/bdfinst/agentic-dev-team/issues/2725)) ([81258fc](https://github.com/bdfinst/agentic-dev-team/commit/81258fc206ddbaac38fe6243739e4071a3aac0e6))
+
 ## [16.2.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v16.1.0...dev-team-v16.2.0) (2026-12-15)
 
 
