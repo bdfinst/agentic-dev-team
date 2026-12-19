@@ -18,11 +18,11 @@
       "repository": "https://github.com/bdfinst/agentic-dev-team",
       "source": {
         "path": "plugins/dev-team",
-        "ref": "dev-team-v16.2.0",
+        "ref": "dev-team-v16.3.0",
         "source": "git-subdir",
         "url": "https://github.com/bdfinst/agentic-dev-team.git"
       },
-      "version": "16.2.0"
+      "version": "16.3.0"
     },
     {
       "author": {
@@ -69,11 +69,11 @@
       "repository": "https://github.com/bdfinst/agentic-dev-team",
       "source": {
         "path": "plugins/vet",
-        "ref": "vet-v0.2.0",
+        "ref": "vet-v0.3.0",
         "source": "git-subdir",
         "url": "https://github.com/bdfinst/agentic-dev-team.git"
       },
-      "version": "0.2.0"
+      "version": "0.3.0"
     }
   ]
 }
