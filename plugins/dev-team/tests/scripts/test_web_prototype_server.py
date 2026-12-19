@@ -1183,6 +1183,83 @@ class TestInstall:
     def test_no_marker_means_install_never_ran(self, main_repo):
         assert wps.install_state(wps.paths(main_repo), main_repo) is None
 
+    def test_a_command_past_its_timeout_is_stopped_with_its_children(self, tmp_path):
+        pid_file = tmp_path / "child.pid"
+        started = time.monotonic()
+
+        code, output = wps.run_shell(
+            f"sleep 30 & echo $! > {shlex.quote(str(pid_file))}; wait",
+            tmp_path,
+            timeout_s=2,
+        )
+
+        assert code == wps.TIMED_OUT_EXIT_CODE
+        assert "timed out after 2 s" in output
+        assert time.monotonic() - started < 15
+        assert pid_file.exists(), "the shell never started its child"
+        _assert_ends(int(pid_file.read_text()))
+
+    def test_a_timeout_returns_though_a_process_outside_the_group_holds_the_pipe(
+        self, tmp_path
+    ):
+        pid_file = tmp_path / "escaped.pid"
+        escape = (
+            "import os, sys, time; os.setsid();"
+            "open(sys.argv[1], 'w').write(str(os.getpid())); time.sleep(60)"
+        )
+        command = (
+            f"{shlex.quote(sys.executable)} -c {shlex.quote(escape)} "
+            f"{shlex.quote(str(pid_file))} & wait"
+        )
+        started = time.monotonic()
+        try:
+            code, output = wps.run_shell(command, tmp_path, timeout_s=2)
+
+            assert code == wps.TIMED_OUT_EXIT_CODE
+            assert "timed out after 2 s" in output
+            assert time.monotonic() - started < 2 + wps.DRAIN_AFTER_KILL_S + 5
+        finally:
+            if pid_file.exists():
+                with contextlib.suppress(ProcessLookupError, ValueError):
+                    os.kill(int(pid_file.read_text()), signal.SIGKILL)
+
+    def test_an_interrupted_install_stops_the_commands_it_started(self, tmp_path):
+        pid_file = tmp_path / "child.pid"
+        runner = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                (
+                    # a runner started from a background job inherits an
+                    # ignored SIGINT; answer it as a terminal's Ctrl-C would
+                    "import signal; signal.signal(signal.SIGINT,"
+                    " signal.default_int_handler);"
+                    "import sys; sys.path.insert(0, sys.argv[1]);"
+                    "import web_prototype_server as wps;"
+                    "wps.run_shell(sys.argv[2], sys.argv[3], timeout_s=60)"
+                ),
+                str(SCRIPTS_DIR),
+                f"sleep 30 & echo $! > {shlex.quote(str(pid_file))}; wait",
+                str(tmp_path),
+            ],
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            for _ in range(100):
+                if pid_file.exists() and pid_file.read_text().strip():
+                    break
+                time.sleep(0.1)
+            child = int(pid_file.read_text())
+
+            runner.send_signal(signal.SIGINT)
+
+            assert runner.wait(timeout=10) != 0
+            _assert_ends(child)
+        finally:
+            if runner.poll() is None:
+                runner.kill()
+                runner.wait(timeout=10)
+
     def test_the_default_runner_reports_the_exit_code_and_both_output_streams(
         self, tmp_path
     ):
@@ -1221,6 +1298,25 @@ def _write_state(repo: Path, **fields) -> Path:
     }
     where.state.write_text(json.dumps({**state, **fields}))
     return where.state
+
+
+def _pid_lives(pid: int) -> bool:
+    """True while `pid` is a process that is not a zombie."""
+    stat = subprocess.run(
+        ["ps", "-o", "stat=", "-p", str(pid)],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    return bool(stat) and not stat.startswith("Z")
+
+
+def _assert_ends(pid: int) -> None:
+    for _ in range(100):
+        if not _pid_lives(pid):
+            return
+        time.sleep(0.1)
+    raise AssertionError(f"process {pid} still runs")
 
 
 def _runtime(
@@ -1910,7 +2006,9 @@ class TestWorktreeLock:
         assert world.spawned == []
         assert world.killed == []
         assert json.loads(state.read_text())["pid"] == 4242
-        assert "another start, stop, find, or install" in capsys.readouterr().err
+        assert (
+            "another start, stop, find, install, or remove" in capsys.readouterr().err
+        )
 
     def test_a_start_that_fails_releases_the_lock(self, main_repo, capsys):
         _configured(main_repo, "--cmd", "serve {port}")
@@ -2354,7 +2452,9 @@ class TestInstallLockAndStatus:
         assert code == wps.EXIT_FAILED
         assert installer.commands == []
         assert not where.install_marker.exists()
-        assert "another start, stop, find, or install" in capsys.readouterr().err
+        assert (
+            "another start, stop, find, install, or remove" in capsys.readouterr().err
+        )
 
     @pytest.mark.parametrize(
         ("results", "expected"),
@@ -2427,6 +2527,8 @@ class TestHandEditedInput:
             {"pid": True},
             {"url": None},
             {"url": 41500},
+            {"pid": 2**31},
+            {"url": "http://127.0.0.1:65536"},
         ],
     )
     def test_a_state_file_no_server_could_have_written_is_discarded_unsignalled(
@@ -2444,6 +2546,23 @@ class TestHandEditedInput:
         assert code == wps.EXIT_OK
         assert killed == []
         assert not state.exists()
+
+    @pytest.mark.parametrize(
+        "change",
+        [{"pid": 2}, {"pid": 2**31 - 1}, {"url": "http://127.0.0.1:65535"}],
+        ids=["lowest-pid", "highest-pid", "highest-port"],
+    )
+    def test_a_state_file_at_the_bounds_is_trusted(self, main_repo, change):
+        state = _write_state(main_repo, **change)
+        recorded_pid = json.loads(state.read_text())["pid"]
+        killed: list[int] = []
+
+        code = wps.main(
+            ["stop", "--repo", str(main_repo)], runtime=_runtime(killed=killed)
+        )
+
+        assert code == wps.EXIT_OK
+        assert killed == [recorded_pid]
 
     def test_a_state_file_that_is_not_an_object_is_discarded(self, main_repo):
         where = wps.paths(main_repo)
