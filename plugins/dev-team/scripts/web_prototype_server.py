@@ -721,7 +721,7 @@ def pick_free_port() -> int:
 
 #: The longest an install may run; past it the package manager's whole
 #: process group is killed, so a hung install cannot hold the worktree lock.
-INSTALL_TIMEOUT_S = 30 * 60
+INSTALL_TIMEOUT_S = 10 * 60
 
 #: The exit code `run_shell` reports for a command it stopped at its timeout.
 TIMED_OUT_EXIT_CODE = 124
