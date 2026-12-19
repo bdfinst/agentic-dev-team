@@ -807,17 +807,15 @@ class TestGoneWorktreeWithALiveServer:
         assert reason in refused(repo, "create", "login")
 
     @pytest.mark.parametrize(
-        "start_epoch", [None, True], ids=["no-start-time", "not-an-int"]
+        "recorded", [{}, {"start_epoch": True}], ids=["no-start-time", "not-an-int"]
     )
     def test_a_group_with_no_recorded_start_time_does_not_block(
-        self, repo: Path, orphaned_group, start_epoch
+        self, repo: Path, orphaned_group, recorded
     ):
         ok(repo, "create", "login")
         path = target(repo, "login")
-        state = {k: v for k, v in orphaned_group.items() if k != "start_epoch"}
-        if start_epoch is not None:
-            state["start_epoch"] = start_epoch
-        _write_server_state(path, state)
+        without_start = {k: v for k, v in orphaned_group.items() if k != "start_epoch"}
+        _write_server_state(path, {**without_start, **recorded})
         shutil.rmtree(path)
 
         report = ok(repo, "status", "login")
