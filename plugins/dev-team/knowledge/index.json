@@ -1726,6 +1726,10 @@
       "summary": "Per-scenario roll-up correlating a `/gherkin-derive`-discovered surface with",
       "anchor": "gherkin-derive-effectivenessjsonl"
     },
+    "`model-tiers.jsonl`": {
+      "summary": "Model-tier escalation log (`scripts/lib/tier_log.py` owns the schema; the kind",
+      "anchor": "model-tiersjsonl"
+    },
     "Benefit-measurement streams (#2201)": {
       "summary": "**Added by #2201** (epic #2200, slice 0).",
       "anchor": "benefit-measurement-streams-2201"
@@ -2167,6 +2171,28 @@
     "Phase transitions": {
       "summary": "1.",
       "anchor": "phase-transitions"
+    }
+  },
+  "plugins/dev-team/knowledge/tier-dispatch-protocol.md": {
+    "One dispatch": {
+      "summary": "1.",
+      "anchor": "one-dispatch"
+    },
+    "Values per caller": {
+      "summary": "| Caller | `--skill` | `--task-type` | `--dispatch-kind` |",
+      "anchor": "values-per-caller"
+    },
+    "Exit codes of `decide`": {
+      "summary": "| Exit | Meaning | Action |",
+      "anchor": "exit-codes-of-decide"
+    },
+    "Retry after a validator failure": {
+      "summary": "A retry follows a first dispatch that failed `validate_review_output.py` or, for `/build`, a failed gate.",
+      "anchor": "retry-after-a-validator-failure"
+    },
+    "Verification under `--deep`": {
+      "summary": "**Second check.** Run it only when the `decide` that chose the first verifier's tier printed `mode` `on`.",
+      "anchor": "verification-under-deep"
     }
   },
   "plugins/dev-team/knowledge/value-patterns.md": {
@@ -5449,6 +5475,16 @@
     "Integration": {
       "summary": "The progress-guardian agent tracks step completion against this plan",
       "anchor": "integration"
+    }
+  },
+  "plugins/dev-team/skills/pr-review-gate/SKILL.md": {
+    "Write the gate": {
+      "summary": "Run the writer with the arguments you were given:",
+      "anchor": "write-the-gate"
+    },
+    "What the writer checks": {
+      "summary": "The writer checks the dispatch ledger against the lens roster it recomputes from the branch diff.",
+      "anchor": "what-the-writer-checks"
     }
   },
   "plugins/dev-team/skills/pr/SKILL.md": {

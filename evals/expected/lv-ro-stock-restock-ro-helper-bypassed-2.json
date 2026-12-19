@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-ro-stock-restock-ro-helper-bypassed-2",
+  "description": "Generated from lv-ro-stock-restock: an inline expression repeats the body of a helper the module already defines at restock.py line 88; a correct review reports ro-helper-bypassed-restock-line-88.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ro-helper-bypassed-restock-line-88",
+          "anyOf": [
+            "helper",
+            "already defined",
+            "existing function",
+            "instead of calling",
+            "reinvent",
+            "inline",
+            "duplicat"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "purchase_orders"
+            ],
+            "places": [
+              {
+                "file": "restock.py",
+                "line": 88
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-helper-bypassed:2",
+        "seed": "lv-ro-stock-restock",
+        "note": "Label follows from the mutation: an inline expression repeats the body of a helper the module already defines at restock.py line 88. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § Use the platform (suggestion)."
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-jobqueue-drop-idempotency-guard-1",
-  "description": "Generated from lv-cc-jobqueue: the duplicate check is removed from `submit` (jobqueue.py line 38); a correct review reports drop-idempotency-guard-jobqueue-line-38.",
+  "description": "Generated from lv-cc-jobqueue: the duplicate check is removed from `submit` (jobqueue.py line 43); a correct review reports drop-idempotency-guard-jobqueue-line-43.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-idempotency-guard-jobqueue-line-38",
+          "id": "drop-idempotency-guard-jobqueue-line-43",
           "anyOf": [
             "idempot",
             "duplicate",
@@ -45,11 +45,11 @@
             "places": [
               {
                 "file": "jobqueue.py",
-                "line": 37
+                "line": 42
               },
               {
                 "file": "jobqueue.py",
-                "line": 38
+                "line": 43
               }
             ],
             "within": 5
@@ -62,7 +62,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-idempotency-guard:1",
         "seed": "lv-cc-jobqueue",
-        "note": "Label follows from the mutation: the duplicate check is removed from `submit` (jobqueue.py line 38). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Idempotency, side effects in retry-able operations."
+        "note": "Label follows from the mutation: the duplicate check is removed from `submit` (jobqueue.py line 43). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Idempotency, side effects in retry-able operations."
       }
     }
   }

@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-sql-orders-reporting-sql-select-star-1",
+  "description": "Generated from lv-sql-orders-reporting: view defined by SELECT *, so it changes when a table column changes at reports.sql line 72; a correct review reports sql-select-star-reports-line-72.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sql-select-star-reports-line-72",
+          "anyOf": [
+            "select *",
+            "select star",
+            "wildcard",
+            "explicit column",
+            "named column",
+            "column list",
+            "schema change",
+            "sql.schema.select-star"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "reports.sql",
+                "line": 72
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-select-star:1",
+        "seed": "lv-sql-orders-reporting",
+        "note": "Label follows from the mutation: view defined by SELECT *, so it changes when a table column changes at reports.sql line 72. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/sql-review.md § Detect."
+      }
+    }
+  }
+}

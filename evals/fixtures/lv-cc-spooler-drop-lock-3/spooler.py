@@ -65,8 +65,13 @@ class Spooler:
 
 
 def print_all(spooler, printer, workers):
-    """Print every queued job with `workers` concurrent printers; return the ids in finishing order."""
+    """Print every queued job with `workers` concurrent printers; return the ids in finishing order.
+
+    A job whose printer raises is dropped, and the first error is raised once every
+    printer is done.
+    """
     finished = []
+    failures = []
     finished_lock = threading.Lock()
 
     def work():
@@ -74,7 +79,12 @@ def print_all(spooler, printer, workers):
             job = spooler.next_job()
             if job is None:
                 return
-            printer(job)
+            try:
+                printer(job)
+            except BaseException as error:
+                with finished_lock:
+                    failures.append(error)
+                continue
             spooler.record_printed(job[1])
             with finished_lock:
                 finished.append(job[0])
@@ -84,6 +94,8 @@ def print_all(spooler, printer, workers):
         thread.start()
     for thread in threads:
         thread.join()
+    if failures:
+        raise failures[0]
     return list(finished)
 
 
@@ -112,4 +124,5 @@ class Monitor:
     def stop(self):
         """Stop the loop and wait for the thread to exit."""
         self._halt.set()
-        self._thread.join()
+        if self._thread.ident is not None:
+            self._thread.join()

@@ -1,0 +1,52 @@
+{
+  "fixture": "lv-setup-fleet-telemetry-setup-agent-effort-invalid-1",
+  "description": "Generated from lv-setup-fleet-telemetry: agent effort outside low, medium, high, xhigh and max at plugins/fleet-telemetry/agents/proto-editor.md line 6; a correct review reports setup-agent-effort-invalid-proto-editor-line-6.",
+  "applicableAgents": [
+    "claude-setup-review"
+  ],
+  "agents": {
+    "claude-setup-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "setup-agent-effort-invalid-proto-editor-line-6",
+          "anyOf": [
+            "effort",
+            "low, medium",
+            "xhigh"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "plugins/fleet-telemetry/agents/proto-editor.md",
+                "line": 6
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "setup-agent-effort-invalid:1",
+        "seed": "lv-setup-fleet-telemetry",
+        "note": "Label follows from the mutation: agent effort outside low, medium, high, xhigh and max at plugins/fleet-telemetry/agents/proto-editor.md line 6. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/claude-setup-review.md § Optional fields with constrained values."
+      }
+    }
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "fixture": "lv-ang-stock-signals-ang-signal-read-outside-2",
+  "description": "Generated from lv-ang-stock-signals: signal read once outside a reactive context and stored in a plain field at stock-panel.component.ts line 48; a correct review reports ang-signal-read-outside-stock-panel.component-line-48.",
+  "applicableAgents": [
+    "angular-reactivity-review"
+  ],
+  "agents": {
+    "angular-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ang-signal-read-outside-stock-panel.component-line-48",
+          "anyOf": [
+            "outside",
+            "reactive context",
+            "plain",
+            "snapshot",
+            "stale",
+            "computed",
+            "loses",
+            "live",
+            "tracking"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "stock-panel.component.ts",
+                "line": 48
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ang-signal-read-outside:2",
+        "seed": "lv-ang-stock-signals",
+        "note": "Label follows from the mutation: signal read once outside a reactive context and stored in a plain field at stock-panel.component.ts line 48. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/angular-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

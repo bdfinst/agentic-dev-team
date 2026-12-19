@@ -12,5 +12,5 @@ def to_checkout_dto(checkout: Checkout) -> dict:
         "status": checkout.status.value,
         "renewals_left": checkout.renewals_left,
         "late_fee": checkout.late_fee,
-        "renewable": checkout.renewals_left > 0 and not checkout.has_reservation,
+        "renewable": checkout.is_on_loan and checkout.renewals_left > 0 and not checkout.has_reservation,
     }

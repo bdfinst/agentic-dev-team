@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-vue-live-prices-vue-effect-self-write-1",
+  "description": "Generated from lv-vue-live-prices: watchEffect writes a ref it also reads at useLivePrices.ts line 98; a correct review reports vue-effect-self-write-useLivePrices-line-98.",
+  "applicableAgents": [
+    "vue-reactivity-review"
+  ],
+  "agents": {
+    "vue-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "vue-effect-self-write-useLivePrices-line-98",
+          "anyOf": [
+            "infinite",
+            "loop",
+            "self",
+            "writes",
+            "re-run",
+            "recursive",
+            "cycle"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "useLivePrices.ts",
+                "line": 98
+              },
+              {
+                "file": "useLivePrices.ts",
+                "line": 99
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vue-effect-self-write:1",
+        "seed": "lv-vue-live-prices",
+        "note": "Label follows from the mutation: watchEffect writes a ref it also reads at useLivePrices.ts line 98. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

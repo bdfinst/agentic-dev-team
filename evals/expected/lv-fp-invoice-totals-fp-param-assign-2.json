@@ -1,0 +1,62 @@
+{
+  "fixture": "lv-fp-invoice-totals-fp-param-assign-2",
+  "description": "Generated from lv-fp-invoice-totals: a property of a parameter assigned in place at invoice.ts line 45; a correct review reports fp-param-assign-invoice-line-45.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-param-assign-invoice-line-45",
+          "anyOf": [
+            "param",
+            "argument",
+            "mutat",
+            "assign",
+            "input",
+            "caller",
+            "in place",
+            "in-place"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "invoice.ts",
+                "line": 45
+              },
+              {
+                "file": "invoice.ts",
+                "line": 46
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-param-assign:2",
+        "seed": "lv-fp-invoice-totals",
+        "note": "Label follows from the mutation: a property of a parameter assigned in place at invoice.ts line 45. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

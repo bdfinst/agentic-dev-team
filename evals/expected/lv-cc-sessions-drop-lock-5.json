@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-sessions-drop-lock-5",
-  "description": "Generated from lv-cc-sessions: `with self._lock` is removed from `reap`, so its body runs unlocked (sessions.py line 53); a correct review reports drop-lock-sessions-line-53.",
+  "description": "Generated from lv-cc-sessions: `with self._lock` is removed from `revoke_user`, so its body runs unlocked (sessions.py line 52); a correct review reports drop-lock-sessions-line-52.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-lock-sessions-line-53",
+          "id": "drop-lock-sessions-line-52",
           "anyOf": [
             "without the lock",
             "unlocked",
@@ -54,14 +54,12 @@
           ],
           "near": {
             "names": [
-              "`reap`",
-              "reap(",
-              ".reap"
+              "revoke_user"
             ],
             "places": [
               {
                 "file": "sessions.py",
-                "line": 53
+                "line": 52
               },
               {
                 "file": "sessions.py",
@@ -78,7 +76,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-lock:5",
         "seed": "lv-cc-sessions",
-        "note": "Label follows from the mutation: `with self._lock` is removed from `reap`, so its body runs unlocked (sessions.py line 53). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Race conditions, and Shared state safety."
+        "note": "Label follows from the mutation: `with self._lock` is removed from `revoke_user`, so its body runs unlocked (sessions.py line 52). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Race conditions, and Shared state safety."
       }
     }
   }

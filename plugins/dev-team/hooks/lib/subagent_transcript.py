@@ -158,9 +158,15 @@ def message_text(message: object) -> str | None:
 
 
 def first_turn_text(records: list[dict]) -> str | None:
-    if not records:
-        return None
-    return message_text(records[0].get("message"))
+    """Text of the first record that carries a `message`: the dispatch prompt.
+
+    A transcript can open with rows that carry no `message`, such as the
+    `attachment` rows Claude Code writes before the prompt, so the first row
+    is not always the first turn."""
+    for rec in records:
+        if isinstance(rec.get("message"), dict):
+            return message_text(rec["message"])
+    return None
 
 
 def _tool_use_inputs(records: list[dict], name: str) -> Iterator[dict]:

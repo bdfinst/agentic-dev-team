@@ -13,12 +13,12 @@ def test_an_allowed_file_within_the_limit_returns_201_and_its_stored_name():
 
 
 def test_a_file_of_exactly_the_size_limit_is_accepted():
-    status, _ = upload([("scan.pdf", MAX_UPLOAD_BYTES)])
+    status, _ = upload([("scan.png", MAX_UPLOAD_BYTES)])
     assert status == 201
 
 
 def test_a_file_one_byte_over_the_size_limit_is_refused_with_413():
-    assert upload([("scan.pdf", MAX_UPLOAD_BYTES + 1)]) == (
+    assert upload([("scan.png", MAX_UPLOAD_BYTES + 1)]) == (
         413,
         {"error": "file too large"},
     )
@@ -47,11 +47,8 @@ def test_a_stored_name_is_lower_case_with_hyphens_for_spaces():
 
 
 def test_a_long_name_is_cut_to_the_maximum_length_and_keeps_its_extension():
-    _, body = upload([("a" * 150 + ".png", 10)])
-    assert (len(body["stored"][0]), body["stored"][0].endswith(".png")) == (
-        MAX_NAME_LENGTH,
-        True,
-    )
+    _, body = upload([("a" * 146 + ".png", 10)])
+    assert body["stored"] == ["a" * (MAX_NAME_LENGTH - len(".png")) + ".png"]
 
 
 @pytest.mark.parametrize(

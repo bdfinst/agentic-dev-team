@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.2](https://github.com/bdfinst/agentic-dev-team/compare/marketplace-dev-v1.3.1...marketplace-dev-v1.3.2) (2026-12-11)
+
+
+### Miscellaneous
+
+* **deps:** bump com.fasterxml.jackson.core:jackson-databind ([#2647](https://github.com/bdfinst/agentic-dev-team/issues/2647)) ([a24c8e2](https://github.com/bdfinst/agentic-dev-team/commit/a24c8e27a6e37a5e526695a4ba646af6d01bbe99))
+
 ## [1.3.1](https://github.com/bdfinst/agentic-dev-team/compare/marketplace-dev-v1.3.0...marketplace-dev-v1.3.1) (2026-12-03)
 
 

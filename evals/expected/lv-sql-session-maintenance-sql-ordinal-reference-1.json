@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-sql-session-maintenance-sql-ordinal-reference-1",
+  "description": "Generated from lv-sql-session-maintenance: GROUP BY or ORDER BY names a select-list position at maintenance.sql line 73; a correct review reports sql-ordinal-reference-maintenance-line-73.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sql-ordinal-reference-maintenance-line-73",
+          "anyOf": [
+            "ordinal",
+            "position",
+            "column number",
+            "select list",
+            "select-list",
+            "by number",
+            "numeric reference",
+            "sql.schema.ordinal-reference"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "maintenance.sql",
+                "line": 73
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-ordinal-reference:1",
+        "seed": "lv-sql-session-maintenance",
+        "note": "Label follows from the mutation: GROUP BY or ORDER BY names a select-list position at maintenance.sql line 73. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/sql-review.md § Detect."
+      }
+    }
+  }
+}

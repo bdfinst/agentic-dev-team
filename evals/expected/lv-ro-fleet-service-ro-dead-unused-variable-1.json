@@ -1,0 +1,59 @@
+{
+  "fixture": "lv-ro-fleet-service-ro-dead-unused-variable-1",
+  "description": "Generated from lv-ro-fleet-service: a variable is assigned and never read at fleet.py line 108; a correct review reports ro-dead-unused-variable-fleet-line-108.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ro-dead-unused-variable-fleet-line-108",
+          "anyOf": [
+            "unused",
+            "never used",
+            "never read",
+            "not used",
+            "assigned but",
+            "dead code"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "fleet_status"
+            ],
+            "places": [
+              {
+                "file": "fleet.py",
+                "line": 108
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-dead-unused-variable:1",
+        "seed": "lv-ro-fleet-service",
+        "note": "Label follows from the mutation: a variable is assigned and never read at fleet.py line 108. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § High (this session)."
+      }
+    }
+  }
+}

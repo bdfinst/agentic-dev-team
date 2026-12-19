@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-fp-shift-roster-fp-global-state-1",
+  "description": "Generated from lv-fp-shift-roster: a global written from a pure function at roster.ts line 70; a correct review reports fp-global-state-roster-line-70.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-global-state-roster-line-70",
+          "anyOf": [
+            "global",
+            "window",
+            "process.env",
+            "mutat",
+            "shared state",
+            "external state",
+            "side effect"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "roster.ts",
+                "line": 70
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-global-state:1",
+        "seed": "lv-fp-shift-roster",
+        "note": "Label follows from the mutation: a global written from a pure function at roster.ts line 70. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

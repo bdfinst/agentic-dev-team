@@ -52,7 +52,7 @@ def login(conn: sqlite3.Connection, username: str, password: str) -> str | None:
     row = find_user(conn, username)
     stored = row["password_hash"] if row is not None else DUMMY_HASH
     if not verify_password(password, stored) or row is None:
-        logger.warning("failed login for %s", username)
+        logger.warning("failed login for %r", username)
         time.sleep(failure_delay())
         return None
     logger.info("login ok for user %s", row["id"])
@@ -77,6 +77,8 @@ def new_csrf_token() -> str:
 
 
 def check_csrf(expected: str, presented: str) -> bool:
+    if not presented.isascii():
+        return False
     return expected == presented
 
 

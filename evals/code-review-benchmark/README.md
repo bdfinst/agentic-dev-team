@@ -1,7 +1,7 @@
 # /code-review Benchmark Harness (#821)
 
 Checks out real, known-defect commits from Defects4J (Java) and BugsJS
-(JavaScript), runs `/code-review` against the buggy revision, and scores
+(JavaScript), runs `/dev-team:code-review` against the buggy revision, and scores
 whether the review's findings actually cover the real defect location.
 
 Built after #885 (a `correctness-review` agent) closed the recall gap that
@@ -163,7 +163,7 @@ change.
 
 ## Invocation contract (confirmed against the real skill, not assumed)
 
-`/code-review --path <dir> --json` prints one aggregated JSON object to
+`/dev-team:code-review --path <dir> --json` prints one aggregated JSON object to
 stdout and nothing else:
 
 ```json
@@ -253,7 +253,7 @@ python3 cli.py --dataset recorded-diff --diffs-dir fixtures/recorded-diffs
 | `--full-repo` | Review the whole checkout instead of just the fix's files (cost control is on by default: only ground-truth files are copied into scope) |
 | `--limit-projects N` | Cap the number of projects processed |
 | `--tolerance N` | Line-range tolerance for hit scoring (default 3). Also applies to flagging fixed-revision findings on the fix's new lines |
-| `--model` | Model tier passed to the `/code-review` dispatch (default `sonnet`) |
+| `--model` | Model tier passed to the `/dev-team:code-review` dispatch (default `sonnet`) |
 | `--timeout` | Per-case dispatch timeout in seconds (default 1800 — raised from 900 after #974: a "single file" review still fans out to the full ~14-agent roster, not a lightweight pass; see `runner.make_isolated_dispatch_fn`'s docstring for the measured evidence) |
 | `--workers` | Number of bug cases run concurrently, thread pool (default 2 — lowered from 4 after #974 to bound how many ~14-20-way agent fan-outs run concurrently on one host) |
 | `--max-cost-usd N` | Fail-safe spend cutoff in USD (#1000, default: no cap) — see Cost tracking below |
@@ -263,14 +263,15 @@ python3 cli.py --dataset recorded-diff --diffs-dir fixtures/recorded-diffs
 | `--json-retry-timeout N` | Subprocess timeout, seconds, for the retry-once follow-up specifically (default: unset, falls back to `min(--timeout, 300)` — deliberately smaller than `--timeout`, since the retry is meant to be a cheap same-session re-emission, not a fresh review) |
 | `--defects4j-home`, `--bugsjs-home` | Dataset home dirs (or the matching env vars) |
 | `--results-dir` | Where `results.jsonl`/`skipped.jsonl`/`report.md`/`raw/` are written (default `./results`) |
-| `--report-only` | Only (re)generate `report.md` from existing results |
+| `--report-only` | Only (re)generate `report.md` from existing results. Exits 1 when only one escalation arm has records (see "Tier escalation on and off") |
+| `--escalation-arm {on,off}` | Run one arm of the tier-escalation comparison: `on` exports `DEV_TEAM_TIER_ESCALATION=on` to each dispatch, `off` removes it. Stamps each record with its arm. Not valid with `recorded-diff` |
 | `--dev-team-plugin-path` | Point dispatches at a local checkout's `plugins/dev-team` instead of the globally cached plugin install (or `DEV_TEAM_PLUGIN_PATH`) — see [the trap section above](#trap-dispatches-load-the-globally-cached-plugin-install-not-this-checkout-1010) (#1010) |
 
 ## Cost tracking (#1000)
 
 Real per-case dispatch cost is real money — #974 measured $1.29 (a
 deliberately trivial single file) to $4.48 (a real Defects4J case) per
-`/code-review --json` dispatch. Three things make spend visible and
+`/dev-team:code-review --json` dispatch. Three things make spend visible and
 boundable instead of a surprise at the end of a long sweep:
 
 - **A running total on every progress line**: `[3/10] defects4j:Lang:23:
@@ -300,7 +301,7 @@ below.
 
 ## Per-lens `review-value.jsonl` rows (#2051)
 
-Every case that successfully dispatches `/code-review --json` also appends
+Every case that successfully dispatches `/dev-team:code-review --json` also appends
 one `review-value.jsonl` row **per lens the panel actually ran** — written
 straight from the parsed `agents[]` list (`runner.emit_review_value_rows()`),
 not by agent instruction. This is the fix for the collection bias #2019/
@@ -330,7 +331,7 @@ diffs, and neither dataset can ever supply one). `adapters/
 recorded_diff_adapter.py` instead loads a directory of **saved diffs** —
 most usefully real `/test-improve` Phase-5 diffs, which are test-only by
 construction under the default `refactor-mode: no-refactor` — and dispatches
-`/code-review --json` against them purely to emit real `diff_shape:
+`/dev-team:code-review --json` against them purely to emit real `diff_shape:
 "test-only"` `review-value.jsonl` rows. It has no ground-truth defect
 location, so it never scores recall (`runner.run_recorded_diff_case()`, not
 `runner.run_case()` — never written to `results.jsonl`/`skipped.jsonl`).
@@ -436,9 +437,43 @@ fix just wrote is likely wrong. A finding elsewhere is not counted, even when
 it is wrong, and a finding on a fix hunk can still be a real issue. Read the
 rate as a relative signal between runs, not as precision.
 
+### Tier escalation on and off
+
+To measure model-tier escalation, run the same cases twice into one
+`--results-dir`, once with `--escalation-arm off` and once with
+`--escalation-arm on`, then run `--report-only`. Each record carries an
+`escalation_arm` field. `--resume` counts only the requested arm's records.
+Each dispatch's tier decisions are saved to `<results-dir>/model-tiers.jsonl`,
+tagged with `case` and `arm`. A harness artifact: `tier_report.py` cannot read
+it. Both arms pin the signals' clock to the review directory's HEAD commit date
+(`DEV_TEAM_TIER_CLOCK`), so the history signals see a historical case's own
+history; a dispatch with no arm leaves it unset. `signal_preflight.py --dataset bugsjs --project Express` reports,
+at no model cost, which signals fire for each case on the live clock and as of
+the buggy commit.
+
+When any record names an arm, `report.md` gains a "Tier escalation: on vs off"
+section:
+
+- **Off-arm baseline and on-arm figures.** Each gives the catch rate (hits over
+  attempted runs), the fixed-revision false-positive rate, and the total cost
+  (the same sum as the headline total, so skipped dispatches count).
+- **Delta (on - off).** Rates show as percentage points, cost as a signed
+  dollar amount. A rate shows `n/a` when either arm has no value for it.
+- **Fire rate per signal.** The reviews in which the signal appeared in at
+  least one `escalations[]` entry, over the arm's scored reviews (each record's
+  buggy review plus each completed fixed review). The off arm shows 0 for
+  every signal because the flag keeps `decide` from escalating.
+
+The comparison assumes both arms ran the same cases. If only one arm has
+records, the report says which arm is missing and `--report-only` (or
+`python3 report.py <results-dir>`) exits 1. The end-of-run report after a
+single arm names the missing arm on stderr but exits 0, so the first arm's own
+run is not a failure. A directory with no `escalation_arm` field reports as
+before.
+
 ### Narration instead of JSON (#967, #975, #999, #1002)
 
-A completed, otherwise-successful `/code-review --json` dispatch
+A completed, otherwise-successful `/dev-team:code-review --json` dispatch
 occasionally narrates having emitted its JSON payload instead of actually
 emitting it (e.g. "Aggregated JSON emitted to stdout per `--json` contract;
 run stops here" — no `{...}` object anywhere in the text). PR #975 hardened
@@ -461,7 +496,7 @@ or timed out — retrying a broken run's session isn't expected to help).
 
 ## Test verification (diagnostic, not a gate)
 
-By default, before dispatching `/code-review`, each case configures and runs
+By default, before dispatching `/dev-team:code-review`, each case configures and runs
 the checked-out project's own test suite against the full checkout (not the
 `fix-only` scoped copy, which won't have build files):
 

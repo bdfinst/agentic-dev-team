@@ -1,0 +1,1048 @@
+{
+  "accepted-risks-schema.md": {
+    "Authoring policy": {
+      "anchor": "authoring-policy",
+      "summary": "Rules are **additive**, never removed silently."
+    },
+    "Field semantics": {
+      "anchor": "field-semantics",
+      "summary": "**`id`**: kebab-case, unique within the file."
+    },
+    "File location and format": {
+      "anchor": "file-location-and-format",
+      "summary": "Location: repo root, filename `ACCEPTED-RISKS.md` (exact case, singular)"
+    },
+    "Initialization": {
+      "anchor": "initialization",
+      "summary": "When `/code-review` runs in a repo without `ACCEPTED-RISKS.md`, the agent does NOT create one automatically."
+    },
+    "Matching algorithm": {
+      "anchor": "matching-algorithm",
+      "summary": "For each finding F in the unified finding envelope:"
+    },
+    "Out of scope": {
+      "anchor": "out-of-scope",
+      "summary": "**This schema does NOT cover severity-threshold suppression.** Lowering severity is a review-agent configuration concern, not a project policy concern."
+    },
+    "Purpose": {
+      "anchor": "purpose",
+      "summary": "A project-local `ACCEPTED-RISKS.md` at the repo root declares findings the team has explicitly accepted as known risks."
+    },
+    "Report output": {
+      "anchor": "report-output",
+      "summary": "After a review run:"
+    },
+    "Rule schema": {
+      "anchor": "rule-schema",
+      "summary": "**`id`**: kebab-case, unique within the file."
+    }
+  },
+  "architecture-assessment.md": {
+    "ADR Compliance Checks": {
+      "anchor": "adr-compliance-checks",
+      "summary": "| Check | How to detect |"
+    },
+    "Database Change Safety": {
+      "anchor": "database-change-safety",
+      "summary": "When the changeset includes schema migrations or DDL, a change must keep every release deployable and reversible."
+    },
+    "Dependency Direction Checks": {
+      "anchor": "dependency-direction-checks",
+      "summary": "| Check | Signal |"
+    },
+    "Discovery sequence": {
+      "anchor": "discovery-sequence",
+      "summary": "1."
+    },
+    "Exploration Patterns": {
+      "anchor": "exploration-patterns",
+      "summary": "Map the architectural landscape before detecting issues."
+    },
+    "Layer Boundary Rules": {
+      "anchor": "layer-boundary-rules",
+      "summary": "Standard layered architecture enforces dependency direction:"
+    },
+    "MCP-Enhanced Analysis": {
+      "anchor": "mcp-enhanced-analysis",
+      "summary": "If a code knowledge graph MCP is available (e.g., GitNexus):"
+    },
+    "Pattern Consistency Checks": {
+      "anchor": "pattern-consistency-checks",
+      "summary": "Flag when new code diverges from established patterns for the same concern:"
+    },
+    "Prohibited Practice Detection": {
+      "anchor": "prohibited-practice-detection",
+      "summary": "Grep for patterns that architecture docs explicitly ban:"
+    }
+  },
+  "cd-test-architecture.md": {
+    "Boundaries": {
+      "anchor": "boundaries",
+      "summary": "\"Minimal tooling\" means prefer in-memory doubles + a real browser + testcontainers for adapter checks (and, where the gate rule allows, per-test isolated instances) \u2014 not a sprawl of test frameworks."
+    },
+    "Determinism Techniques (minimal tooling)": {
+      "anchor": "determinism-techniques-minimal-tooling",
+      "summary": "**Inject the clock.** Replace system time with a fixed clock in every time-dependent test (`Clock.fixed(...)`)."
+    },
+    "Do not depend on provider cooperation": {
+      "anchor": "do-not-depend-on-provider-cooperation",
+      "summary": "Consumer-driven contract verification \u2014 where the *provider* runs your contract in *their* pipeline and is blocked from deploying a breaking change \u2014 only works when teams collaborate closely and use tooling that enforces it."
+    },
+    "Double Validation (keeping doubles honest)": {
+      "anchor": "double-validation-keeping-doubles-honest",
+      "summary": "A double that drifts from reality gives false confidence \u2014 the central risk of double-based isolation."
+    },
+    "E2E candidate criteria": {
+      "anchor": "e2e-candidate-criteria",
+      "summary": "Apply these only after the gate above holds; they do not restate its four conditions."
+    },
+    "How Component Tests Run Without Configuring Dependencies": {
+      "anchor": "how-component-tests-run-without-configuring-dependencies",
+      "summary": "The component test is the workhorse of a CD gate."
+    },
+    "Outside-In First: Baseline Before Refactor": {
+      "anchor": "outside-in-first-baseline-before-refactor",
+      "summary": "You rarely start from a clean slate."
+    },
+    "Terminology Reconciliation (read this if you also use the Fowler files)": {
+      "anchor": "terminology-reconciliation-read-this-if-you-also-use-the-fowler-files",
+      "summary": "This file uses **MinimumCD vocabulary**, which differs from the Fowler-based `test-pyramid.md` and `microservice-testing.md`:"
+    },
+    "Tests Must Live With the Code (out-of-repo testing is an anti-pattern)": {
+      "anchor": "tests-must-live-with-the-code-out-of-repo-testing-is-an-anti-pattern",
+      "summary": "A component's tests belong **in the component's repository and pipeline**."
+    },
+    "The Adapter Rule (own your boundaries)": {
+      "anchor": "the-adapter-rule-own-your-boundaries",
+      "summary": "Wrap every third-party client (SDK, HTTP client, broker client, DB driver) in **a thin adapter the team owns**, then double the *adapter* in component tests \u2014 never mock the third-party SDK directly."
+    },
+    "The E2E Justification Gate": {
+      "anchor": "the-e2e-justification-gate",
+      "summary": "E2E tests are non-deterministic and never gate a pre-merge build (see"
+    },
+    "The Pre-Merge Gate Rule": {
+      "anchor": "the-pre-merge-gate-rule",
+      "summary": "Pre-merge (the gate that blocks a merge) contains **only**: static analysis, unit, component, and contract tests."
+    },
+    "The Pyramid Is a Cost Heuristic, Not a Target Shape": {
+      "anchor": "the-pyramid-is-a-cost-heuristic-not-a-target-shape",
+      "summary": "The pyramid expresses that tests get more expensive \u2014 slower, flakier, longer"
+    },
+    "The Six Test Types": {
+      "anchor": "the-six-test-types",
+      "summary": "| Type | Verifies | Owns | Dependencies | Deterministic?"
+    },
+    "The defense you own": {
+      "anchor": "the-defense-you-own",
+      "summary": "1."
+    }
+  },
+  "ci-cd-file-scope.md": {
+    "Empty-scan reporting": {
+      "anchor": "empty-scan-reporting",
+      "summary": "If a target has no files in any of these classes, record an empty scan"
+    },
+    "Glob list": {
+      "anchor": "glob-list",
+      "summary": "The canonical glob list for \"files that carry CI/CD pipeline configuration.\""
+    }
+  },
+  "codegraph-vs-graphify.md": {
+    "CodeGraph": {
+      "anchor": "codegraph",
+      "summary": "Third-party tool (<https://github.com/colbymchenry/codegraph>)."
+    },
+    "CodeGraph (2)": {
+      "anchor": "codegraph-1",
+      "summary": "Offered opt-in during `/project-init`'s Step 4c"
+    },
+    "Graphify": {
+      "anchor": "graphify",
+      "summary": "A knowledge-graph tool (`graphifyy` on PyPI) that is multi-modal: it ingests"
+    },
+    "Graphify (2)": {
+      "anchor": "graphify-1",
+      "summary": "A repo-level tool with its own native `/graphify` skill"
+    },
+    "How each is installed and invoked here": {
+      "anchor": "how-each-is-installed-and-invoked-here",
+      "summary": "Offered opt-in during `/project-init`'s Step 4c"
+    },
+    "None is guaranteed to be present": {
+      "anchor": "none-is-guaranteed-to-be-present",
+      "summary": "All three are optional and independently adopted per project:"
+    },
+    "Repowise": {
+      "anchor": "repowise",
+      "summary": "A codebase-documentation / wiki engine (`repowise` on PyPI) that indexes a"
+    },
+    "Repowise (2)": {
+      "anchor": "repowise-1",
+      "summary": "Offered opt-in during `/project-init`'s Step 4c"
+    },
+    "Routing precedence": {
+      "anchor": "routing-precedence",
+      "summary": "This is guidance for the *model* choosing which tool to reach for \u2014 it is"
+    },
+    "What each tool is": {
+      "anchor": "what-each-tool-is",
+      "summary": "Third-party tool (<https://github.com/colbymchenry/codegraph>)."
+    },
+    "When to use which": {
+      "anchor": "when-to-use-which",
+      "summary": "**CodeGraph** for fast structural queries while editing \u2014 callers,"
+    }
+  },
+  "component-test-patterns.md": {
+    "API Consumer": {
+      "anchor": "api-consumer",
+      "summary": "Exposes endpoints **and** calls upstream services."
+    },
+    "API Provider": {
+      "anchor": "api-provider",
+      "summary": "Exposes endpoints, owns its data store, no outbound internal calls."
+    },
+    "Batch": {
+      "anchor": "batch",
+      "summary": "Triggered by cron/queue/scheduler to process data and write output/state."
+    },
+    "CLI / Library": {
+      "anchor": "cli-library",
+      "summary": "Binary or package consumed via CLI or an exported API."
+    },
+    "Event Consumer": {
+      "anchor": "event-consumer",
+      "summary": "Consumes messages from a broker (Kafka/SQS/RabbitMQ/PubSub)."
+    },
+    "Event Producer": {
+      "anchor": "event-producer",
+      "summary": "Publishes messages to a broker (often paired with a consumer in the same service)."
+    },
+    "Identify the Component's Pattern": {
+      "anchor": "identify-the-components-pattern",
+      "summary": "| If the component\u2026 | Pattern | Group |"
+    },
+    "Quick Reference: Isolation Strategy by Pattern": {
+      "anchor": "quick-reference-isolation-strategy-by-pattern",
+      "summary": "| Pattern | Double to run pre-merge without config | Validated by |"
+    },
+    "Scheduled Job": {
+      "anchor": "scheduled-job",
+      "summary": "Triggered by cron/queue/scheduler to process data and write output/state."
+    },
+    "Services": {
+      "anchor": "services",
+      "summary": "Exposes endpoints, owns its data store, no outbound internal calls."
+    },
+    "Stateful Service": {
+      "anchor": "stateful-service",
+      "summary": "Long-lived in-memory state: caches, aggregates, coordinators, websocket gateways, real-time engines."
+    },
+    "UI": {
+      "anchor": "ui",
+      "summary": "Renders data and accepts interaction against backend APIs."
+    },
+    "User Interface": {
+      "anchor": "user-interface",
+      "summary": "Renders data and accepts interaction against backend APIs."
+    }
+  },
+  "database-test-patterns.md": {
+    "CD pipeline placement": {
+      "anchor": "cd-pipeline-placement",
+      "summary": "A real database makes a test roughly **an order of magnitude slower** than an in-memory equivalent \u2014 Meszaros cites ~50\u00d7 for round-trips."
+    },
+    "First question: does this test need a real database at all?": {
+      "anchor": "first-question-does-this-test-need-a-real-database-at-all",
+      "summary": "Most logic that *uses* data does not need to test the *database engine*."
+    },
+    "How this connects to the rest of the toolkit": {
+      "anchor": "how-this-connects-to-the-rest-of-the-toolkit",
+      "summary": "**`cd-test-architecture.md`** \u2014 owns the determinism\u2192pipeline-stage decision; this file supplies the persistence-specific isolation/teardown that makes a DB test gate-eligible."
+    },
+    "Isolation: keep test runs from colliding": {
+      "anchor": "isolation-keep-test-runs-from-colliding",
+      "summary": "| Pattern | What it does | Trade-off |"
+    },
+    "Stored Procedure Test": {
+      "anchor": "stored-procedure-test",
+      "summary": "When logic lives in the database (procedures, triggers, functions), it still deserves a test: arrange inputs in tables/parameters, invoke the procedure, verify the returned result set or the resulting table state, then tear down (rollback or truncation)."
+    },
+    "Teardown: undo what the test did": {
+      "anchor": "teardown-undo-what-the-test-did",
+      "summary": "Pick the cheapest teardown that fully restores state."
+    }
+  },
+  "design-smells.md": {
+    "Abbreviations that obscure intent": {
+      "anchor": "abbreviations-that-obscure-intent",
+      "summary": "| Offender | Fix | Notes |"
+    },
+    "Design Smells \u2192 Pattern Mapping": {
+      "anchor": "design-smells-pattern-mapping",
+      "summary": "| Smell | Signature in code | Remediation pattern |"
+    },
+    "Finding Format": {
+      "anchor": "finding-format",
+      "summary": "When surfacing a design smell as a finding:"
+    },
+    "Generic verbs that hide intent": {
+      "anchor": "generic-verbs-that-hide-intent",
+      "summary": "| Offender | Fix | Reason |"
+    },
+    "Misleading names": {
+      "anchor": "misleading-names",
+      "summary": "| Offender | Why it misleads | Fix |"
+    },
+    "Naming Offender Catalog": {
+      "anchor": "naming-offender-catalog",
+      "summary": "| Offender | Fix | Notes |"
+    },
+    "Reinvented Built-in Cheat-Sheet": {
+      "anchor": "reinvented-built-in-cheat-sheet",
+      "summary": "The \"use the platform\" smell is **language-agnostic** \u2014 recognize the *concept*"
+    },
+    "Type-encoded names": {
+      "anchor": "type-encoded-names",
+      "summary": "| Offender | Fix |"
+    },
+    "What NOT to Flag": {
+      "anchor": "what-not-to-flag",
+      "summary": "A `switch` over a closed enumeration where adding a case is rare (e.g., `DayOfWeek`, `HttpMethod`) \u2014 polymorphism adds ceremony without benefit"
+    },
+    "What NOT to flag": {
+      "anchor": "what-not-to-flag-1",
+      "summary": "Loop counters: `i`, `j`, `k` are conventional"
+    },
+    "What NOT to flag (reinvented built-in)": {
+      "anchor": "what-not-to-flag-reinvented-built-in",
+      "summary": "A manual min/max (or similar) loop in a language/version that lacks the"
+    }
+  },
+  "directory-enumeration.md": {
+    "How this connects to the rest of the toolkit": {
+      "anchor": "how-this-connects-to-the-rest-of-the-toolkit",
+      "summary": "Cited by `skills/code-review/SKILL.md` and by review-agent/skill Skip or"
+    },
+    "The rule": {
+      "anchor": "the-rule",
+      "summary": "**Never `Read` a directory path to check whether something exists or to see"
+    },
+    "Why this is shared, not local": {
+      "anchor": "why-this-is-shared-not-local",
+      "summary": "This same hazard has been independently discovered and locally patched three"
+    }
+  },
+  "documentation-style.md": {
+    "ASD-STE100-derived precision": {
+      "anchor": "asd-ste100-derived-precision",
+      "summary": "These rules borrow STE's discipline."
+    },
+    "Google style \u2014 mechanics": {
+      "anchor": "google-style-mechanics",
+      "summary": "Address the reader as \"you\"."
+    },
+    "The three rules": {
+      "anchor": "the-three-rules",
+      "summary": "1."
+    },
+    "Zinsser's four principles": {
+      "anchor": "zinssers-four-principles",
+      "summary": "**Clarity.** Say what you mean."
+    }
+  },
+  "domain-modeling.md": {
+    "Abstraction Leaks": {
+      "anchor": "abstraction-leaks",
+      "summary": "| Leak type | Signal |"
+    },
+    "Anemic Domain Model": {
+      "anchor": "anemic-domain-model",
+      "summary": "Entities that are pure data holders (only getters/setters) while services"
+    },
+    "Anti-Pattern Recognition": {
+      "anchor": "anti-pattern-recognition",
+      "summary": "Logic belongs in the domain layer."
+    },
+    "Application service detection": {
+      "anchor": "application-service-detection",
+      "summary": "| Language | Grep patterns |"
+    },
+    "Boundary Violations": {
+      "anchor": "boundary-violations",
+      "summary": "| Violation | Signal |"
+    },
+    "Boundary entry point detection": {
+      "anchor": "boundary-entry-point-detection",
+      "summary": "| Language | Grep patterns |"
+    },
+    "Business Logic Misplacement": {
+      "anchor": "business-logic-misplacement",
+      "summary": "Logic belongs in the domain layer."
+    },
+    "Construction Without Invariants (missing Factory)": {
+      "anchor": "construction-without-invariants-missing-factory",
+      "summary": "| Signal | What it implies |"
+    },
+    "Entity / Model discovery": {
+      "anchor": "entity-model-discovery",
+      "summary": "| Glob pattern | What it finds |"
+    },
+    "Exploration Patterns": {
+      "anchor": "exploration-patterns",
+      "summary": "Map the project structure before detecting issues."
+    },
+    "Implicit Concepts (missing Specification / Policy)": {
+      "anchor": "implicit-concepts-missing-specification-policy",
+      "summary": "A named business rule hiding inside scattered conditionals."
+    },
+    "ORM marker detection": {
+      "anchor": "orm-marker-detection",
+      "summary": "| Language | Grep patterns |"
+    },
+    "Supple Design Smells (domain model only)": {
+      "anchor": "supple-design-smells-domain-model-only",
+      "summary": "Scope these to **domain entities, value objects, and domain services** \u2014 general purity/coupling elsewhere belongs to `js-fp-review` and `structure-review`, not here."
+    },
+    "Ubiquitous Language Drift": {
+      "anchor": "ubiquitous-language-drift",
+      "summary": "Flag only internal inconsistency observable in code:"
+    }
+  },
+  "fixture-construction.md": {
+    "1. Construction patterns (how the fixture object is built)": {
+      "anchor": "1-construction-patterns-how-the-fixture-object-is-built",
+      "summary": "| Pattern | What it is | Use when | Cost / risk |"
+    },
+    "2. Setup location (where construction runs)": {
+      "anchor": "2-setup-location-where-construction-runs",
+      "summary": "| Location | What it is | Trade-off vs Fresh Fixture isolation |"
+    },
+    "3. Teardown (releasing what the test created)": {
+      "anchor": "3-teardown-releasing-what-the-test-created",
+      "summary": "| Pattern | What it is | Use when |"
+    },
+    "How this connects to the rest of the toolkit": {
+      "anchor": "how-this-connects-to-the-rest-of-the-toolkit",
+      "summary": "**`test-strategy.md`** \u2014 *which* fixture (lifecycle/design); this file is *how* it's constructed."
+    }
+  },
+  "frontend-component-architecture.md": {
+    "Component granularity": {
+      "anchor": "component-granularity",
+      "summary": "**God component**: one component mixing data fetching, business logic, layout,"
+    },
+    "Composition over configuration": {
+      "anchor": "composition-over-configuration",
+      "summary": "A component accumulating mode/variant flags that switch large rendering branches"
+    },
+    "Cross-feature / design-system reuse": {
+      "anchor": "cross-feature-design-system-reuse",
+      "summary": "The same visual primitive reimplemented independently in two feature folders"
+    },
+    "Detection categories": {
+      "anchor": "detection-categories",
+      "summary": "The same JSX/template subtree (markup structure + class/style + bindings) is"
+    },
+    "Duplicate render logic": {
+      "anchor": "duplicate-render-logic",
+      "summary": "The same JSX/template subtree (markup structure + class/style + bindings) is"
+    },
+    "Framework mapping": {
+      "anchor": "framework-mapping",
+      "summary": "Recognize the *concept*, then express the fix in the project's framework:"
+    },
+    "Inconsistent component APIs": {
+      "anchor": "inconsistent-component-apis",
+      "summary": "Sibling components that do the same job expose different contracts: event-handler"
+    },
+    "Library barrel / public exports": {
+      "anchor": "library-barrel-public-exports",
+      "summary": "A shared component library needs **one public entry point** \u2014 an `index`"
+    },
+    "Prop drilling": {
+      "anchor": "prop-drilling",
+      "summary": "State or callbacks threaded through intermediate components that do not use them,"
+    },
+    "Reusable-primitive extraction candidates": {
+      "anchor": "reusable-primitive-extraction-candidates",
+      "summary": "Repeated *patterns* that the codebase keeps re-implementing inline instead of"
+    },
+    "What NOT to flag": {
+      "anchor": "what-not-to-flag",
+      "summary": "Two occurrences (below the rule-of-three threshold) with no shared behavioral"
+    },
+    "When to extract (and when not to)": {
+      "anchor": "when-to-extract-and-when-not-to",
+      "summary": "**Rule of three.** Two occurrences are not yet duplication \u2014 they may diverge."
+    }
+  },
+  "internal-collaborator-doubling.md": {
+    "A declaration never exempts": {
+      "anchor": "a-declaration-never-exempts",
+      "summary": "`solitary` and `sociable` both survive as vocabulary, redefined: a"
+    },
+    "Non-reasons (normative, so the rule is falsifiable)": {
+      "anchor": "non-reasons-normative-so-the-rule-is-falsifiable",
+      "summary": "None of the following, alone, is a blocker \u2014 doubling on their basis alone"
+    },
+    "Patching internal functions": {
+      "anchor": "patching-internal-functions",
+      "summary": "Reaching into a module to replace a function (`unittest.mock.patch`,"
+    },
+    "See also": {
+      "anchor": "see-also",
+      "summary": "`test-doubles.md`'s \"Common Misuses\" table already flags mocking a"
+    },
+    "The rule": {
+      "anchor": "the-rule",
+      "summary": "In any test at or below the component layer, **a collaborator declared in"
+    },
+    "The three blockers (exhaustive)": {
+      "anchor": "the-three-blockers-exhaustive",
+      "summary": "Each is a property of **the collaborator**, never of the test."
+    },
+    "The waiver": {
+      "anchor": "the-waiver",
+      "summary": "An admitted double carries an inline comment marker at the double site,"
+    }
+  },
+  "microservice-testing.md": {
+    "Boundaries": {
+      "anchor": "boundaries",
+      "summary": "Not every codebase is microservices."
+    },
+    "Consumer-Driven Contracts (CDC)": {
+      "anchor": "consumer-driven-contracts-cdc",
+      "summary": "The mechanism that lets services deploy independently:"
+    },
+    "Contract test checks": {
+      "anchor": "contract-test-checks",
+      "summary": "A contract test verifies the interface boundary with doubles, not business logic, database state, or deep journeys."
+    },
+    "Smells specific to distributed testing (flag these)": {
+      "anchor": "smells-specific-to-distributed-testing-flag-these",
+      "summary": "| Smell | Signal | Fix |"
+    },
+    "The Layers (per service)": {
+      "anchor": "the-layers-per-service",
+      "summary": "| Layer | Scope | What it verifies | Doubles |"
+    },
+    "What to test where (microservice heuristics)": {
+      "anchor": "what-to-test-where-microservice-heuristics",
+      "summary": "**Business logic** \u2192 unit, in the owning service."
+    }
+  },
+  "object-calisthenics.md": {
+    "1. One Level of Indentation Per Method": {
+      "anchor": "1-one-level-of-indentation-per-method",
+      "summary": "If a method has nested `if`/`for`/`while`, extract the inner block into a named method."
+    },
+    "2. Don't Use the ELSE Keyword": {
+      "anchor": "2-dont-use-the-else-keyword",
+      "summary": "Replace `if/else` with guard clauses (early returns) or polymorphism."
+    },
+    "3. Wrap All Primitives and Strings": {
+      "anchor": "3-wrap-all-primitives-and-strings",
+      "summary": "Domain-meaningful primitives become value objects with validation."
+    },
+    "4. First-Class Collections": {
+      "anchor": "4-first-class-collections",
+      "summary": "Any class with a collection field should contain no other fields."
+    },
+    "5. One Dot Per Line (Law of Demeter)": {
+      "anchor": "5-one-dot-per-line-law-of-demeter",
+      "summary": "Don't chain through object graphs."
+    },
+    "6. Don't Abbreviate": {
+      "anchor": "6-dont-abbreviate",
+      "summary": "Names should be intention-revealing."
+    },
+    "7. Keep All Entities Small": {
+      "anchor": "7-keep-all-entities-small",
+      "summary": "Classes: under 200 lines"
+    },
+    "8. No Classes with More Than Two Instance Variables": {
+      "anchor": "8-no-classes-with-more-than-two-instance-variables",
+      "summary": "The spirit: classes should be small and focused."
+    },
+    "9. No Getters/Setters/Properties (Tell, Don't Ask)": {
+      "anchor": "9-no-getterssettersproperties-tell-dont-ask",
+      "summary": "Move behavior into the object that owns the data instead of exposing data for others to operate on."
+    },
+    "Applying Pragmatically": {
+      "anchor": "applying-pragmatically",
+      "summary": "These are training exercises, not absolute laws."
+    },
+    "The Rules": {
+      "anchor": "the-rules",
+      "summary": "If a method has nested `if`/`for`/`while`, extract the inner block into a named method."
+    }
+  },
+  "oracle-provenance.md": {
+    "CIRCULAR": {
+      "anchor": "circular",
+      "summary": "The expected value was captured from the system's own current output \u2014 golden files, snapshots, or assertions that encode \"what we produce today.\" There is no external justification that this output is correct."
+    },
+    "Coordination with test-smell-review": {
+      "anchor": "coordination-with-test-smell-review",
+      "summary": "`test-smell-review` already flags snapshot tests as a named smell (\"Snapshot Overuse\")."
+    },
+    "Detection Heuristics": {
+      "anchor": "detection-heuristics",
+      "summary": "Look for these signals at the assertion call site:"
+    },
+    "INDEPENDENT": {
+      "anchor": "independent",
+      "summary": "The expected value was computed independently of the system under test."
+    },
+    "Identifying CIRCULAR oracles": {
+      "anchor": "identifying-circular-oracles",
+      "summary": "Look for these signals at the assertion call site:"
+    },
+    "Identifying INDEPENDENT / SPEC-DERIVED oracles": {
+      "anchor": "identifying-independent-spec-derived-oracles",
+      "summary": "Positive signals:"
+    },
+    "Purpose": {
+      "anchor": "purpose",
+      "summary": "Classifies each test's expected value by how that value was determined."
+    },
+    "Relationship to Farley Score": {
+      "anchor": "relationship-to-farley-score",
+      "summary": "The Farley Score's \"Necessary\" property \u2014 tests that fail only when real bugs exist \u2014 correlates with SPEC-DERIVED and INDEPENDENT oracles."
+    },
+    "SPEC-DERIVED": {
+      "anchor": "spec-derived",
+      "summary": "The expected value is traceable to an external specification, standard, or documented requirement."
+    },
+    "Suite-level Ratio and Quality Cap": {
+      "anchor": "suite-level-ratio-and-quality-cap",
+      "summary": "Count the oracle class for each assertion in scope:"
+    },
+    "Taxonomy": {
+      "anchor": "taxonomy",
+      "summary": "The expected value is traceable to an external specification, standard, or documented requirement."
+    },
+    "When to flag AI-generated assertions as CIRCULAR": {
+      "anchor": "when-to-flag-ai-generated-assertions-as-circular",
+      "summary": "If the test was generated by an AI tool (comment, commit message, or file header says so) and the expected values match what the system produced with no additional derivation, classify as CIRCULAR \u2014 the AI captured the current output, not a verified specification."
+    }
+  },
+  "owasp-detection.md": {
+    "A01: Broken Access Control": {
+      "anchor": "a01-broken-access-control",
+      "summary": "| Pattern | Language | Grep Signal | Category |"
+    },
+    "A02: Cryptographic Failures": {
+      "anchor": "a02-cryptographic-failures",
+      "summary": "**Pattern-visible classes detected by semgrep rules (agent assesses exploitability only):**"
+    },
+    "A03: Injection": {
+      "anchor": "a03-injection",
+      "summary": "**Pattern-visible classes detected by semgrep rules (agent assesses exploitability only):**"
+    },
+    "A04: Insecure Design": {
+      "anchor": "a04-insecure-design",
+      "summary": "| Pattern | Language | Grep Signal | Category |"
+    },
+    "A05: Security Misconfiguration": {
+      "anchor": "a05-security-misconfiguration",
+      "summary": "**Pattern-visible classes detected by semgrep rules (agent assesses exploitability only):**"
+    },
+    "A06: Vulnerable Components": {
+      "anchor": "a06-vulnerable-components",
+      "summary": "| Detection method | Language |"
+    },
+    "A07: Authentication Failures": {
+      "anchor": "a07-authentication-failures",
+      "summary": "**Pattern-visible classes detected by semgrep rules (agent assesses exploitability only):**"
+    },
+    "A08: Data Integrity Failures": {
+      "anchor": "a08-data-integrity-failures",
+      "summary": "**Pattern-visible classes detected by semgrep rules (agent assesses exploitability only):**"
+    },
+    "A09: Logging & Monitoring Failures": {
+      "anchor": "a09-logging-monitoring-failures",
+      "summary": "| Pattern | Language | Grep Signal | Category |"
+    },
+    "A10: SSRF": {
+      "anchor": "a10-ssrf",
+      "summary": "| Pattern | Language | Grep Signal |"
+    },
+    "Hardcoded-key pattern": {
+      "anchor": "hardcoded-key-pattern",
+      "summary": "The runnable form of the pattern above."
+    }
+  },
+  "result-verification.md": {
+    "Assertion patterns": {
+      "anchor": "assertion-patterns",
+      "summary": "| Pattern | What it is | Use when | Fixes |"
+    },
+    "How this connects to the rest of the toolkit": {
+      "anchor": "how-this-connects-to-the-rest-of-the-toolkit",
+      "summary": "**`test-smells.md`** \u2014 the smells these fix: Assertion Roulette, Obscure Test, Fragile/Overspecified Test, Hard-Coded Values."
+    },
+    "Rules": {
+      "anchor": "rules",
+      "summary": "**One logical condition per test.** Several unrelated assertions in one method is an Eager Test \u2014 split it (`test-organization.md` / `test-refactoring.md`)."
+    },
+    "Verification style: state vs behavior": {
+      "anchor": "verification-style-state-vs-behavior",
+      "summary": "| Style | What it checks | Use when |"
+    }
+  },
+  "test-automation-maturity.md": {
+    "Abstraction patterns": {
+      "anchor": "abstraction-patterns",
+      "summary": "**Page Object / API client / DSL** \u2014 a fa\u00e7ade exposing domain actions (`loginAs(user)`, `placeOrder(...)`), hiding selectors/HTTP."
+    },
+    "Boundaries": {
+      "anchor": "boundaries",
+      "summary": "Maturity is about **maintainability under change**, not coverage or correctness \u2014 those are `farley-score` and `test-review`."
+    },
+    "Graduated disclosure (don't over-build)": {
+      "anchor": "graduated-disclosure-dont-over-build",
+      "summary": "Scale abstraction to suite size, not aspiration:"
+    },
+    "Maturity scale (diagnose from evidence, lowest rung first)": {
+      "anchor": "maturity-scale-diagnose-from-evidence-lowest-rung-first",
+      "summary": "| Rung | Signal in the suite | Risk |"
+    },
+    "Single-Point-of-Change test": {
+      "anchor": "single-point-of-change-test",
+      "summary": "Pick one volatile detail (a CSS selector, an endpoint path, a field name)."
+    },
+    "Smell: UI-based setup": {
+      "anchor": "smell-ui-based-setup",
+      "summary": "Driving the **UI** to establish preconditions (clicking through signup just to test checkout) is slow and flaky."
+    }
+  },
+  "test-automation-principles.md": {
+    "Goals \u2014 what the suite is *for*": {
+      "anchor": "goals-what-the-suite-is-for",
+      "summary": "A test is worth its maintenance cost only if it advances these."
+    },
+    "How this connects to the rest of the toolkit": {
+      "anchor": "how-this-connects-to-the-rest-of-the-toolkit",
+      "summary": "**`test-smells.md`** \u2014 each smell is the negative image of a principle here; that file is the detection layer, this is the *why*."
+    },
+    "The Principles \u2014 how to honor the goals": {
+      "anchor": "the-principles-how-to-honor-the-goals",
+      "summary": "The named principles, each with the test it should pass and the smell it prevents."
+    },
+    "Using this as a rubric (evaluation)": {
+      "anchor": "using-this-as-a-rubric-evaluation",
+      "summary": "For a given test or suite:"
+    }
+  },
+  "test-doubles.md": {
+    "Boundaries": {
+      "anchor": "boundaries",
+      "summary": "Don't flag a Fake (in-memory repo/DB) as \"not testing the real thing\" \u2014 at unit/integration level a Fake is a legitimate, often *better*, choice than a heavily-stubbed real dependency."
+    },
+    "Choosing a Double (decision flow)": {
+      "anchor": "choosing-a-double-decision-flow",
+      "summary": "---"
+    },
+    "Common Misuses (flag these)": {
+      "anchor": "common-misuses-flag-these",
+      "summary": "| Misuse | Why it's wrong | Fix |"
+    },
+    "How the double is built: Configurable vs. Hard-Coded": {
+      "anchor": "how-the-double-is-built-configurable-vs-hard-coded",
+      "summary": "The five doubles above are *roles*; this is the orthogonal question of *how the double gets its canned answers*."
+    },
+    "Relationship to testability": {
+      "anchor": "relationship-to-testability",
+      "summary": "If a collaborator can't be substituted at all (new-ed up internally, static singleton, hidden global), that's a **production-code** problem, not a test problem \u2014 introduce a seam per `testability-patterns.md` (constructor injection, interface extraction) before choosing a double."
+    },
+    "State Verification vs. Behavior Verification": {
+      "anchor": "state-verification-vs-behavior-verification",
+      "summary": "| | State verification | Behavior verification |"
+    },
+    "Test-Specific Subclass": {
+      "anchor": "test-specific-subclass",
+      "summary": "When you can't substitute a collaborator from outside \u2014 the dependency is created internally, or the thing you need to control is a *method of the SUT itself* \u2014 subclass the real class **in the test** and override just the seam method to inject an indirect input or null out an unwanted side effect."
+    },
+    "The Five Doubles": {
+      "anchor": "the-five-doubles",
+      "summary": "| Double | What it does | Verification style | Use when |"
+    }
+  },
+  "test-file-indicators.md": {
+    "Indicators by language": {
+      "anchor": "indicators-by-language",
+      "summary": "| Language | A file is a test when it\u2026 |"
+    }
+  },
+  "test-layer-ownership.md": {
+    "Antipatterns": {
+      "anchor": "antipatterns",
+      "summary": "Report each with its fix."
+    },
+    "Do not test consumed services": {
+      "anchor": "do-not-test-consumed-services",
+      "summary": "Test how the system parses the fields it needs."
+    },
+    "Duplication checks": {
+      "anchor": "duplication-checks",
+      "summary": "The same assertion in two types: keep it in the owner and remove it elsewhere."
+    },
+    "In band and out of band": {
+      "anchor": "in-band-and-out-of-band",
+      "summary": "**In band:** deterministic, runs in the pipeline, and blocks a build or deploy on failure."
+    },
+    "Ownership decision": {
+      "anchor": "ownership-decision",
+      "summary": "For each behavior, ask in order."
+    },
+    "Removal rule": {
+      "anchor": "removal-rule",
+      "summary": "Recommend removing an E2E only after replacement component tests pass and their doubles are validated by a contract test and an out-of-band integration test."
+    },
+    "What each type owns": {
+      "anchor": "what-each-type-owns",
+      "summary": "The per-type \"Owns\" column lives in *The Six Test Types* table in `cd-test-architecture.md`."
+    }
+  },
+  "test-organization.md": {
+    "How this connects to the rest of the toolkit": {
+      "anchor": "how-this-connects-to-the-rest-of-the-toolkit",
+      "summary": "**`fixture-construction.md`** \u2014 the Setup/Teardown phases."
+    },
+    "Parameterized Test": {
+      "anchor": "parameterized-test",
+      "summary": "When several test methods differ only by input/expected **data**, collapse them into a **Parameterized Test** \u2014 one test logic over many data rows."
+    },
+    "Sharing logic: composition over inheritance": {
+      "anchor": "sharing-logic-composition-over-inheritance",
+      "summary": "| Mechanism | What it is | Use when |"
+    },
+    "Test Discovery / Enumeration / Selection + naming": {
+      "anchor": "test-discovery-enumeration-selection-naming",
+      "summary": "The runner finds tests by **Test Discovery** (convention/annotation), builds a **Test Enumeration**, and runs a selected subset."
+    },
+    "Testcase Class grouping": {
+      "anchor": "testcase-class-grouping",
+      "summary": "| Grouping | One class per\u2026 | Use when | Trade-off |"
+    },
+    "The Four-Phase Test (the anchor)": {
+      "anchor": "the-four-phase-test-the-anchor",
+      "summary": "Every test follows four phases, visibly separated:"
+    }
+  },
+  "test-pyramid.md": {
+    "Anti-Patterns": {
+      "anchor": "anti-patterns",
+      "summary": "| Anti-pattern | Shape | Symptom | Fix |"
+    },
+    "Boundaries": {
+      "anchor": "boundaries",
+      "summary": "The pyramid is a heuristic, not a quota."
+    },
+    "How to use this during review": {
+      "anchor": "how-to-use-this-during-review",
+      "summary": "A unit-level test doing **real I/O** (DB, network, disk, sleep) is mis-layered \u2192 flag as **Slow Tests** smell; move the I/O to an integration test and double the boundary at unit level."
+    },
+    "Layer-Selection Heuristics": {
+      "anchor": "layer-selection-heuristics",
+      "summary": "Ask, for each thing you want to verify:"
+    },
+    "Other shapes (a strategy lens)": {
+      "anchor": "other-shapes-a-strategy-lens",
+      "summary": "The pyramid is the default, but the *right silhouette follows the architecture*."
+    },
+    "Shape \u2194 architecture fit": {
+      "anchor": "shape-architecture-fit",
+      "summary": "| If the codebase is\u2026 | Expected shape | A different shape signals |"
+    },
+    "The Layers": {
+      "anchor": "the-layers",
+      "summary": "| Layer | Scope | Speed | Doubles | What it proves |"
+    }
+  },
+  "test-refactoring.md": {
+    "1. Goals & Principles (the criteria a refactoring moves toward)": {
+      "anchor": "1-goals-principles-the-criteria-a-refactoring-moves-toward",
+      "summary": "**Goals \u2014 a good automated test is:**"
+    },
+    "2. Test Refactoring catalog (the behavior-preserving moves)": {
+      "anchor": "2-test-refactoring-catalog-the-behavior-preserving-moves",
+      "summary": "Each move removes a named smell (`test-smells.md`) and targets a pattern in a sibling file:"
+    },
+    "Decision flow": {
+      "anchor": "decision-flow",
+      "summary": "1."
+    },
+    "How this connects to the rest of the toolkit": {
+      "anchor": "how-this-connects-to-the-rest-of-the-toolkit",
+      "summary": "**`test-smells.md`** \u2014 the smells each refactoring removes."
+    }
+  },
+  "test-review-division-of-labor.md": {
+    "Shared signals \u2014 who reports when both run": {
+      "anchor": "shared-signals-who-reports-when-both-run",
+      "summary": "Several signals are detectable by both agents."
+    },
+    "The rule in one line": {
+      "anchor": "the-rule-in-one-line",
+      "summary": "When both agents run, `test-smell-review` defers the pure mechanics (missing"
+    },
+    "The two roles": {
+      "anchor": "the-two-roles",
+      "summary": "**`test-review`** owns the **tactical per-file gate**: an assertion is missing"
+    },
+    "test-smell-review \u2194 cd-test-architecture \u2014 double and drift overlap": {
+      "anchor": "test-smell-review-cd-test-architecture-double-and-drift-overlap",
+      "summary": "`cd-test-architecture` (whole application) and `test-smell-review` (per file) can both flag test-double problems."
+    },
+    "test-smell-review \u2194 test-design-advisor \u2014 remedy division": {
+      "anchor": "test-smell-review-test-design-advisor-remedy-division",
+      "summary": "`test-smell-review` and `test-design-advisor` both draw remedy guidance from the"
+    }
+  },
+  "test-smells.md": {
+    "Behavior Smells (only visible when tests run)": {
+      "anchor": "behavior-smells-only-visible-when-tests-run",
+      "summary": "| Smell | Detection signal | Why it hurts | Fix |"
+    },
+    "Boundaries": {
+      "anchor": "boundaries",
+      "summary": "A single behavior asserted with several related assertions on one object is **not** Eager Test or Assertion Roulette \u2014 that's normal."
+    },
+    "Code Smells (single test, readable now)": {
+      "anchor": "code-smells-single-test-readable-now",
+      "summary": "| Smell | Detection signal | Why it hurts | Fix |"
+    },
+    "Detection Workflow": {
+      "anchor": "detection-workflow",
+      "summary": "1."
+    },
+    "Layer Smells (per file, layer relocation)": {
+      "anchor": "layer-smells-per-file-layer-relocation",
+      "summary": "Detected per file by `test-smell-review`; the fix is moving the test or assertion to the owning layer (`test-layer-ownership.md`), so there is no xUnit remedy family."
+    },
+    "Project Smells (visible across the suite over time)": {
+      "anchor": "project-smells-visible-across-the-suite-over-time",
+      "summary": "| Smell | Detection signal | Why it hurts | Fix |"
+    },
+    "Smell Categories": {
+      "anchor": "smell-categories",
+      "summary": "xUnit Test Patterns groups smells into three levels."
+    }
+  },
+  "testability-patterns.md": {
+    "\"I Can't Test This Class\" Decision Flow": {
+      "anchor": "i-cant-test-this-class-decision-flow",
+      "summary": "> **Legacy code (no tests yet)?** Don't make the design change cold."
+    },
+    "Anti-Patterns Table": {
+      "anchor": "anti-patterns-table",
+      "summary": "| Anti-Pattern | Why It's Wrong | Correct Alternative |"
+    },
+    "Pattern 1: Constructor Injection (Replace Static Factories / Singletons)": {
+      "anchor": "pattern-1-constructor-injection-replace-static-factories-singletons",
+      "summary": "**Problem**: A class creates its own dependencies internally \u2014 `new ConcreteService()`, `ServiceLocator.get(T)`, static calls."
+    },
+    "Pattern 2: Test Data Builder": {
+      "anchor": "pattern-2-test-data-builder",
+      "summary": "**Problem**: Domain objects with many properties are painful to construct in every test."
+    },
+    "Pattern 3: Interface Extraction for Large Contexts": {
+      "anchor": "pattern-3-interface-extraction-for-large-contexts",
+      "summary": "**Problem**: Classes depend on a large context object with many properties."
+    },
+    "Pattern 4: Fake Data Generators (Test Data with Variation)": {
+      "anchor": "pattern-4-fake-data-generators-test-data-with-variation",
+      "summary": "**Problem**: Tests need realistic but controlled test data across many scenarios."
+    },
+    "Pattern 5: Dependency Lookup (retrofit seam for legacy)": {
+      "anchor": "pattern-5-dependency-lookup-retrofit-seam-for-legacy",
+      "summary": "**Problem**: A collaborator is constructed deep inside the system and there's no clean path to pass a test double down from the test \u2014 wiring DI through every intermediate layer would be invasive."
+    },
+    "Pattern 6: Humble Object (rescue logic from untestable shells)": {
+      "anchor": "pattern-6-humble-object-rescue-logic-from-untestable-shells",
+      "summary": "**Problem**: Meaningful logic lives inside an object that's expensive or impossible to instantiate in a unit test \u2014 a GUI control, a framework callback, an async worker/thread, a transaction-managing controller."
+    },
+    "Pattern 7: Test Hook (last resort \u2014 prefer any seam above)": {
+      "anchor": "pattern-7-test-hook-last-resort-prefer-any-seam-above",
+      "summary": "**Problem**: None of the above seams can be introduced (e.g."
+    },
+    "References": {
+      "anchor": "references",
+      "summary": "Michael Feathers, *Working Effectively with Legacy Code* \u2014 seam insertion, Parameterize Constructor, Extract Interface"
+    },
+    "The Design-for-Testability seam family": {
+      "anchor": "the-design-for-testability-seam-family",
+      "summary": "Constructor Injection (Pattern 1) is the common case, but it is one of a named family of seams from *xUnit Test Patterns* Ch."
+    }
+  },
+  "third-party-tool-tests.md": {
+    "Signs a test breaks the rule": {
+      "anchor": "signs-a-test-breaks-the-rule",
+      "summary": "A seeded-bad input whose only assertion is that the tool flags it."
+    },
+    "The rule": {
+      "anchor": "the-rule",
+      "summary": "Never write a test that checks a third-party tool works."
+    },
+    "What the team's own tests cover": {
+      "anchor": "what-the-teams-own-tests-cover",
+      "summary": "Test only the code the team owns that calls the tool:"
+    },
+    "What to do instead": {
+      "anchor": "what-to-do-instead",
+      "summary": "Verify the tool with its own native capability:"
+    }
+  },
+  "value-patterns.md": {
+    "Choosing a value source (decision flow)": {
+      "anchor": "choosing-a-value-source-decision-flow",
+      "summary": "---"
+    },
+    "How this connects to the rest of the toolkit": {
+      "anchor": "how-this-connects-to-the-rest-of-the-toolkit",
+      "summary": "**`test-smells.md`** \u2014 Hard-Coded Values, Irrelevant Information, Erratic Test (from random values) are the smells these patterns prevent or, misused, cause."
+    },
+    "Notes that matter when evaluating tests": {
+      "anchor": "notes-that-matter-when-evaluating-tests",
+      "summary": "**Derived vs. Literal trade-off.** Derived Values make a requirement's *relationship* explicit and survive legitimate change (raise the tax rate, the test follows)."
+    },
+    "The four value sources": {
+      "anchor": "the-four-value-sources",
+      "summary": "| Pattern | What it is | Use when | Risk if misused |"
+    }
+  },
+  "verification-mode.md": {
+    "Initial opt-ins": {
+      "anchor": "initial-opt-ins",
+      "summary": "| Agent | Verify tier | Why |"
+    },
+    "Out of scope": {
+      "anchor": "out-of-scope",
+      "summary": "Auto-inferring the tier from a finding's severity or confidence."
+    },
+    "Recording": {
+      "anchor": "recording",
+      "summary": "Every verification dispatch is recorded with `dispatch_purpose: \"verification\"`"
+    },
+    "Stage 1 \u2014 context narrowing (no routing change)": {
+      "anchor": "stage-1-context-narrowing-no-routing-change",
+      "summary": "A verification re-dispatch passes **only**:"
+    },
+    "Stage 2 \u2014 tier-down, declared per agent, never inferred": {
+      "anchor": "stage-2-tier-down-declared-per-agent-never-inferred",
+      "summary": "An agent may opt in to a cheaper tier **for verification dispatches only** by"
+    },
+    "The problem": {
+      "anchor": "the-problem",
+      "summary": "When a fix loop re-dispatches an agent to confirm a fix, that dispatch is"
+    },
+    "Why a body declaration, not frontmatter": {
+      "anchor": "why-a-body-declaration-not-frontmatter",
+      "summary": "Issue #1333 established that this plugin's own tooling metadata lives in the"
+    }
+  }
+}

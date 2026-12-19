@@ -1,6 +1,6 @@
 {
   "fixture": "lv-st-restock-nesting-depth-1",
-  "description": "Generated from lv-st-restock: the guard clauses of `total_cases_to_order` become four nested levels; a correct review reports nesting-depth-rules-line-30.",
+  "description": "Generated from lv-st-restock: the guard clauses of `total_cases_to_order` become four nested levels; a correct review reports nesting-depth-rules-line-35.",
   "applicableAgents": [
     "structure-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "nesting-depth-rules-line-30",
+          "id": "nesting-depth-rules-line-35",
           "anyOf": [
             "nest",
             "depth",
@@ -40,11 +40,11 @@
             "places": [
               {
                 "file": "restock/rules.py",
-                "line": 30
+                "line": 35
               },
               {
                 "file": "restock/rules.py",
-                "line": 33
+                "line": 38
               }
             ],
             "within": 5

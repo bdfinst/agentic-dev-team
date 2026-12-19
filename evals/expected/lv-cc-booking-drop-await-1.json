@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-booking-drop-await-1",
-  "description": "Generated from lv-cc-booking: `await` is removed from the call to `self._payments.charge` in `confirm` (booking.py line 47); a correct review reports drop-await-booking-line-47.",
+  "description": "Generated from lv-cc-booking: `await` is removed from the call to `self.release` in `release_many` (booking.py line 43); a correct review reports drop-await-booking-line-43.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-await-booking-line-47",
+          "id": "drop-await-booking-line-43",
           "anyOf": [
             "await",
             "unawaited",
@@ -34,15 +34,13 @@
           ],
           "near": {
             "names": [
-              "`confirm`",
-              "confirm(",
-              ".confirm",
-              "self._payments.charge"
+              "release_many",
+              "self.release"
             ],
             "places": [
               {
                 "file": "booking.py",
-                "line": 47
+                "line": 43
               }
             ],
             "within": 5
@@ -55,7 +53,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-await:1",
         "seed": "lv-cc-booking",
-        "note": "Label follows from the mutation: `await` is removed from the call to `self._payments.charge` in `confirm` (booking.py line 47). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
+        "note": "Label follows from the mutation: `await` is removed from the call to `self.release` in `release_many` (booking.py line 43). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
       }
     }
   }

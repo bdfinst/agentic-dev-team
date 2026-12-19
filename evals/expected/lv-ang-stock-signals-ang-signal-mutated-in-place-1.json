@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-ang-stock-signals-ang-signal-mutated-in-place-1",
+  "description": "Generated from lv-ang-stock-signals: object held in a signal mutated in place at stock-panel.component.ts line 83; a correct review reports ang-signal-mutated-in-place-stock-panel.component-line-83.",
+  "applicableAgents": [
+    "angular-reactivity-review"
+  ],
+  "agents": {
+    "angular-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ang-signal-mutated-in-place-stock-panel.component-line-83",
+          "anyOf": [
+            "in place",
+            "in-place",
+            "mutat",
+            "signal",
+            "update",
+            "reference",
+            "new object"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "stock-panel.component.ts",
+                "line": 83
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ang-signal-mutated-in-place:1",
+        "seed": "lv-ang-stock-signals",
+        "note": "Label follows from the mutation: object held in a signal mutated in place at stock-panel.component.ts line 83. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/angular-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

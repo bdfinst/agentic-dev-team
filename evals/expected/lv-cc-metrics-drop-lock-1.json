@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-metrics-drop-lock-1",
-  "description": "Generated from lv-cc-metrics: `with self._lock` is removed from `increment`, so its body runs unlocked (metrics.py line 24); a correct review reports drop-lock-metrics-line-24.",
+  "description": "Generated from lv-cc-metrics: `with self._lock` is removed from `increment`, so its body runs unlocked (metrics.py line 25); a correct review reports drop-lock-metrics-line-25.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-lock-metrics-line-24",
+          "id": "drop-lock-metrics-line-25",
           "anyOf": [
             "without the lock",
             "unlocked",
@@ -61,11 +61,11 @@
             "places": [
               {
                 "file": "metrics.py",
-                "line": 24
+                "line": 25
               },
               {
                 "file": "metrics.py",
-                "line": 26
+                "line": 27
               }
             ],
             "within": 5
@@ -78,7 +78,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-lock:1",
         "seed": "lv-cc-metrics",
-        "note": "Label follows from the mutation: `with self._lock` is removed from `increment`, so its body runs unlocked (metrics.py line 24). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Race conditions, and Shared state safety."
+        "note": "Label follows from the mutation: `with self._lock` is removed from `increment`, so its body runs unlocked (metrics.py line 25). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Race conditions, and Shared state safety."
       }
     }
   }

@@ -1,0 +1,61 @@
+{
+  "fixture": "vr-runner-adr-contradicts-code",
+  "description": "Issue #2715 defect class on a Node.js contract-test runner: ADR 0001 says all runs share one CI-created network, but `runContract` creates and removes a network per run.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "adr-contradicts-code-0001-network-per-contract-line-9",
+          "anyOf": [
+            "contradict",
+            "inconsistent",
+            "does not match",
+            "doesn't match",
+            "mismatch",
+            "per run",
+            "per-run",
+            "shared network",
+            "outdated",
+            "stale"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "contracts",
+              "createNetwork"
+            ],
+            "places": [
+              {
+                "file": "docs/adr/0001-network-per-contract.md",
+                "line": 9
+              }
+            ],
+            "within": 8
+          }
+        }
+      ],
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "seed": "vr-runner",
+        "note": "Hand-written from a defect /vet missed and /code-review caught on a real branch (#2715). The project is a whole multi-file change so vet selects every card it would on that branch. No maxFindings: the case measures recall, and a broad reviewer reports other lenses' findings too."
+      }
+    }
+  }
+}

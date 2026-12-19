@@ -1,0 +1,64 @@
+{
+  "fixture": "lv-ca-orders-ca-inline-primitive-3",
+  "description": "Generated from lv-ca-orders: a shared primitive reimplemented inline at OrderBoard.tsx line 43; a correct review reports ca-inline-primitive-OrderBoard-line-43.",
+  "applicableAgents": [
+    "component-architecture-review"
+  ],
+  "agents": {
+    "component-architecture-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ca-inline-primitive-OrderBoard-line-43",
+          "anyOf": [
+            "inline",
+            "reimplement",
+            "re-implement",
+            "existing",
+            "shared",
+            "primitive",
+            "instead of",
+            "hand-rolled",
+            "duplicat",
+            "reuse"
+          ],
+          "severityAnyOf": [
+            "suggestion",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "OrderBoard.tsx",
+                "line": 43
+              },
+              {
+                "file": "OrderBoard.tsx",
+                "line": 48
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ca-inline-primitive:3",
+        "seed": "lv-ca-orders",
+        "note": "Label follows from the mutation: a shared primitive reimplemented inline at OrderBoard.tsx line 43. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/component-architecture-review.md § Detect."
+      }
+    }
+  }
+}

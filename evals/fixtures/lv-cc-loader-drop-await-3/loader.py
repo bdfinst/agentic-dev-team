@@ -16,27 +16,32 @@ class LoadingCache:
         self._values = {}
         self.loads = 0
 
-    async def get(self, key):
-        """Return the cached value for `key`, loading it on the first miss."""
+    async def _fetch(self, key):
+        """The cached value for `key` and whether this call loaded it."""
         async with self._lock:
             if key in self._values:
-                return self._values[key]
+                return self._values[key], False
             value = await self._loader(key)
             self._values[key] = value
             self.loads += 1
-            return value
+            return value, True
+
+    async def get(self, key):
+        """Return the cached value for `key`, loading it on the first miss."""
+        value, _ = await self._fetch(key)
+        return value
 
     async def get_many(self, keys):
         """Values for `keys`, in order."""
         results = []
         for key in keys:
-            results.append(await self.get(key))
+            results.append(self.get(key))
         return results
 
     async def refresh(self, key):
         """Reload `key` unconditionally and return the new value."""
         async with self._lock:
-            value = self._loader(key)
+            value = await self._loader(key)
             self._values[key] = value
             self.loads += 1
             return value
@@ -55,16 +60,16 @@ class LoadingCache:
             self.loads = 0
 
     async def warm(self, keys):
-        """Load all keys concurrently; return how many loads were performed."""
-        before = self.loads
-        await asyncio.gather(*(self.get(key) for key in keys))
-        return self.loads - before
+        """Load all keys, one load at a time under the lock; return how many loads this call performed."""
+        fetched = await asyncio.gather(*(self._fetch(key) for key in keys))
+        return sum(1 for _, loaded in fetched if loaded)
 
     async def get_or_default(self, key, default):
-        """The value for `key`, or `default` when the load takes longer than the timeout."""
+        """The value for `key`, or `default` when waiting for the lock and loading it
+        take longer than the timeout."""
         try:
             return await asyncio.wait_for(self.get(key), timeout=self._timeout)
-        except TimeoutError:
+        except (TimeoutError, asyncio.TimeoutError):
             return default
 
     async def get_with_retry(self, key, attempts=3):

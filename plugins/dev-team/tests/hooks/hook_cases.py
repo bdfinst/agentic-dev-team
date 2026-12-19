@@ -1633,6 +1633,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "task_completion_metrics.py": NEVER_BLOCKS,
     "tdd_guard.py": NEVER_BLOCKS,
     "telemetry.py": NEVER_BLOCKS,
+    "tier_dispatch_recorder.py": NEVER_BLOCKS,
     "token_efficiency_review.py": NEVER_BLOCKS,
     "verify_guard.py": (
         BlockCase(

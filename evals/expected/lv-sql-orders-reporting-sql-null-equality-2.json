@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-sql-orders-reporting-sql-null-equality-2",
+  "description": "Generated from lv-sql-orders-reporting: comparison with NULL through an operator, which is never true at reports.sql line 36; a correct review reports sql-null-equality-reports-line-36.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sql-null-equality-reports-line-36",
+          "anyOf": [
+            "null",
+            "unknown",
+            "never match",
+            "never true",
+            "is null",
+            "is not null",
+            "sql.correctness.null-equality"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "reports.sql",
+                "line": 36
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-null-equality:2",
+        "seed": "lv-sql-orders-reporting",
+        "note": "Label follows from the mutation: comparison with NULL through an operator, which is never true at reports.sql line 36. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/sql-review.md § Detect."
+      }
+    }
+  }
+}

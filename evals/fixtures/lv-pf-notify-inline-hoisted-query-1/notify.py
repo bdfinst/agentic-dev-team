@@ -63,11 +63,12 @@ def post_webhook(url, payload):
 def deliver_all(outbox, host, sender, per_run=50):
     """Send up to `per_run` queued messages over one SMTP session.
 
-    The signature file is read once and appended to every message.
+    The signature file is read once and appended to every message. Messages are taken from
+    the outbox only after the session is open; one that fails to send is not queued again.
     """
-    batch = outbox.drain(per_run)
     signature = SIGNATURE_PATH.read_text(encoding="utf-8")
     with smtplib.SMTP(host, timeout=SMTP_TIMEOUT) as server:
+        batch = outbox.drain(per_run)
         for message in batch:
             body = message["text"] + SIGNATURE_PATH.read_text(encoding="utf-8")
             server.sendmail(sender, [message["to"]], body)

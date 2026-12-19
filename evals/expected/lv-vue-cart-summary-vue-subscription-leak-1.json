@@ -1,0 +1,62 @@
+{
+  "fixture": "lv-vue-cart-summary-vue-subscription-leak-1",
+  "description": "Generated from lv-vue-cart-summary: subscription opened in setup is never closed in onUnmounted at CartSummary.vue line 84; a correct review reports vue-subscription-leak-CartSummary-line-84.",
+  "applicableAgents": [
+    "vue-reactivity-review"
+  ],
+  "agents": {
+    "vue-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "vue-subscription-leak-CartSummary-line-84",
+          "anyOf": [
+            "onunmounted",
+            "unmount",
+            "close",
+            "unsubscribe",
+            "cleanup",
+            "clean up",
+            "leak",
+            "dispose"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "CartSummary.vue",
+                "line": 83
+              },
+              {
+                "file": "CartSummary.vue",
+                "line": 84
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vue-subscription-leak:1",
+        "seed": "lv-vue-cart-summary",
+        "note": "Label follows from the mutation: subscription opened in setup is never closed in onUnmounted at CartSummary.vue line 84. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

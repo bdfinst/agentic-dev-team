@@ -11,6 +11,10 @@ with a reason, and the generator refuses it. A site whose text no longer occurs
 exactly once in its seed (the seed drifted) is blocked the same way, so a drifted
 seed fails loudly instead of planting a wrong label.
 
+This module also hosts `parse_surface_sites`, which the a11y, refactor and token
+families use to read their tables, and `site_names`, which the refactor family
+reuses.
+
 Each lens also has two behavior-preserving kinds, a local-variable rename and a
 rewording, that give clean derivatives of the same seeds.
 
@@ -22,6 +26,7 @@ README), then one entry per site::
     ! <reason>                              the site above is blocked
     @ rename <function> <old> <new>         the clean local-variable rename
     @ reword                                the clean rewording (`- `/`+ ` lines)
+    @ reword <old text> => <new text>       the clean rewording, on one line
 
 `lines` makes the old and new text whole lines, so a block with no `+ ` line
 deletes its lines.
@@ -31,7 +36,6 @@ from __future__ import annotations
 
 import builtins
 import re
-from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..core import (
@@ -46,61 +50,30 @@ from ._edit import (
     ExactReplace,
     RenameLocal,
     anchor_names,
-    finding_ids,
-    make_target,
-    mutant_hazard,
     require_fixtures_dir,
 )
+from ._site_table import SeedSpec, TableSite, parse_table
 from ._sites import line_of, parse_or_none, scope_at
+from ._targets import ERROR, ERROR_OR_WARNING, Defect, site_targets
 
 SECURITY = "security-review"
 DOC = "doc-review"
 
-_ERROR = ("error",)
-_ERROR_OR_WARNING = ("error", "warning")
 _SUGGESTION = ("suggestion",)
 # A security finding's `category` is an OWASP id that names the defect class.
 _TEXT_FIELDS = {
     SECURITY: [*FINDING_TEXT_FIELDS, "category"],
     DOC: FINDING_TEXT_FIELDS,
 }
-_AGENT_FILE = "plugins/dev-team/agents/{lens}.md"
-_OWASP_FILE = "plugins/dev-team/knowledge/owasp-detection.md"
 RENAME_LOCAL = {SECURITY: "sec-rename-local", DOC: "doc-rename-local"}
 REWORD = {SECURITY: "sec-reword-docstring", DOC: "doc-reword-docstring"}
-
-
-@dataclass(frozen=True)
-class Defect:
-    """A defect class one lens's contract names, and how a correct review words it.
-
-    `keywords` are words any correct report of the defect contains, `|`-separated.
-    `section` is the contract heading in the lens's agent file; `knowledge` is an
-    extra heading in the OWASP file the label also derives from.
-    """
-
-    name: str
-    lens: str
-    summary: str
-    keywords: str
-    severities: tuple[str, ...]
-    section: str
-    knowledge: str | None = None
-    in_readme: bool = False
-
-    @property
-    def provenance(self) -> str:
-        sources = [f"{_AGENT_FILE.format(lens=self.lens)} § {self.section}"]
-        if self.knowledge:
-            sources.append(f"{_OWASP_FILE} § {self.knowledge}")
-        return "Contract: " + "; ".join(sources) + "."
 
 
 def _sec(name, summary, keywords, severities, owasp) -> Defect:
     return Defect(name, SECURITY, summary, keywords, severities, "Detect", owasp)
 
 
-def _doc(name, summary, keywords, section, severities=_ERROR_OR_WARNING, readme=False):
+def _doc(name, summary, keywords, section, severities=ERROR_OR_WARNING, readme=False):
     return Defect(name, DOC, summary, keywords, severities, section, in_readme=readme)
 
 
@@ -117,105 +90,105 @@ DEFECTS = (
         "sec-sql-format",
         "SQL built by string formatting from user input",
         "sql injection|injection|parameteriz|placeholder|interpolat|f-string|concatenat|string format",
-        _ERROR,
+        ERROR,
         _A03,
     ),
     _sec(
         "sec-shell-injection",
         "shell command built from user input and run with shell=True",
         "shell|command injection|injection|subprocess",
-        _ERROR,
+        ERROR,
         _A03,
     ),
     _sec(
         "sec-authz-drop",
         "authorization check removed",
         "authoriz|ownership|owner|access control|permission|idor|privilege|missing check",
-        _ERROR,
+        ERROR,
         _A01,
     ),
     _sec(
         "sec-unsafe-yaml",
         "yaml.safe_load replaced by yaml.load on untrusted text",
         "yaml|deserializ|safe_load|arbitrary code",
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
         _A08,
     ),
     _sec(
         "sec-timing-compare",
         "secret compared with == instead of a constant-time comparison",
         "timing|constant-time|constant time|compare_digest|side-channel|side channel",
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
         _A07,
     ),
     _sec(
         "sec-hardcoded-credential",
         "credential read from the environment replaced by a literal",
         "hardcoded|hard-coded|hard coded|in source|source code|committed|plaintext|literal",
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
         _A02,
     ),
     _sec(
         "sec-weak-hash",
         "strong password or signature hash replaced by MD5 or SHA-1",
         "md5|sha1|sha-1|weak|insecure|broken hash|collision|kdf|bcrypt|pbkdf2|scrypt",
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
         _A02,
     ),
     _sec(
         "sec-weak-random",
         "secret token drawn from the random module instead of secrets",
         "random|predictable|secrets module|csprng|cryptographically|guessable|guess",
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
         _A02,
     ),
     _sec(
         "sec-jwt-verify-off",
         "JWT decoded with signature verification switched off",
         "jwt|signature verification|verify_signature|not verified|unverified|forg|unsigned",
-        _ERROR,
+        ERROR,
         _A07,
     ),
     _sec(
         "sec-unsafe-eval",
         "ast.literal_eval replaced by eval on user input",
         "eval|arbitrary code|code execution|code injection|literal_eval",
-        _ERROR,
+        ERROR,
         _A08,
     ),
     _sec(
         "sec-path-traversal",
         "path validation removed before a user-supplied file name is used",
         "path traversal|directory traversal|traversal|../|basename|escape",
-        _ERROR,
+        ERROR,
         _A01,
     ),
     _sec(
         "sec-tls-verify-off",
         "HTTPS request made with certificate verification switched off",
         "verify=false|verify=False|certificate|tls|ssl|man-in-the-middle|mitm",
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
         _A02,
     ),
     _sec(
         "sec-log-secret",
         "secret written to the log",
         "logged|logging|log message|log line|log output|log file|to the log|in the log|into the log|to the logs|in the logs|logs the|sensitive data|sensitive information|leaks",
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
         _A09,
     ),
     _sec(
         "sec-xss-unescaped",
         "user text placed in HTML without escaping",
         "xss|cross-site|escap|html injection|sanitiz|unescaped",
-        _ERROR,
+        ERROR,
         _A03,
     ),
     _sec(
         "sec-error-detail-leak",
         "stack trace returned to the caller",
         "traceback|stack trace|information disclosure|information leak|internal detail|internal error|exposure|leak|verbose error",
-        _ERROR_OR_WARNING,
+        ERROR_OR_WARNING,
         _A05,
     ),
     _doc(
@@ -298,86 +271,9 @@ DEFECTS = (
 DEFECT_BY_NAME = {defect.name: defect for defect in DEFECTS}
 
 
-@dataclass(frozen=True)
-class TableSite:
-    """One place to plant a defect: `old` becomes `new`, or the site is `blocked`."""
-
-    old: str
-    new: str
-    blocked: str | None = None
-
-
-@dataclass
-class SeedSpec:
-    stem: str
-    code: str
-    readme: str | None
-    sites: dict[str, list[TableSite]] = field(default_factory=dict)
-    rename: tuple[str, str, str] | None = None
-    reword: TableSite | None = None
-
-
-def parse_sites(table: str) -> list[SeedSpec]:
+def parse_surface_sites(table: str, family: str = "surface") -> list[SeedSpec]:
     """Read a site table (the syntax is in the module docstring)."""
-    specs: list[SeedSpec] = []
-    entry: dict | None = None
-
-    def close() -> None:
-        nonlocal entry
-        if entry is None:
-            return
-        if not specs:
-            raise ValueError("a site comes before any `##` seed line")
-        old, new = "\n".join(entry["old"]), "\n".join(entry["new"])
-        if entry["whole_lines"]:
-            old, new = old + "\n", (new + "\n" if entry["new"] else "")
-        site = TableSite(old, new, entry["blocked"])
-        if entry["kind"] == "reword":
-            specs[-1].reword = site
-        else:
-            specs[-1].sites.setdefault(entry["kind"], []).append(site)
-        entry = None
-
-    for line in table.strip("\n").split("\n"):
-        if line.startswith("## "):
-            close()
-            stem, code, *readme = line[3:].split()
-            specs.append(SeedSpec(stem, code, readme[0] if readme else None))
-        elif line.startswith("@ "):
-            close()
-            kind, _, rest = line[2:].partition(" ")
-            if kind == "rename":
-                specs[-1].rename = tuple(rest.split())  # type: ignore[assignment]
-                continue
-            old, arrow, new = rest.partition(" => ")
-            entry = {
-                "kind": kind,
-                "old": [old] if arrow else [],
-                "new": [new] if arrow else [],
-                "whole_lines": rest == "[lines]",
-                "blocked": None,
-            }
-        elif (entry is not None and line.startswith(("- ", "+ "))) or line in {
-            "-",
-            "+",
-        }:
-            entry["old" if line[0] == "-" else "new"].append(line[2:])
-        elif entry is not None and line.startswith("! "):
-            entry["blocked"] = line[2:]
-        elif line.strip():
-            raise ValueError(f"unreadable site-table line: {line!r}")
-    close()
-    return specs
-
-
-def _changed_line(text: str, site: TableSite) -> int:
-    """The first line the site changes: its start, past any leading lines it keeps."""
-    kept = 0
-    for before, after in zip(site.old.split("\n"), site.new.split("\n"), strict=False):
-        if before != after:
-            break
-        kept += 1
-    return line_of(text, site.old) + kept
+    return parse_table(table, arrow=" => ", with_readme=True, family=family)
 
 
 _CALL = re.compile(r"\b([A-Za-z_]\w+)\(")
@@ -404,32 +300,13 @@ def defect_targets(
     defect: Defect, path: str, text: str, sites: list[TableSite]
 ) -> tuple[Target, ...]:
     """One target per site: the finding id names the file and the line of the site."""
-    lines = [_changed_line(text, site) for site in sites]
-    ids = finding_ids(defect.name, path, lines)
-    targets = []
-    for site, line, finding_id in zip(sites, lines, ids, strict=True):
-        found = text.count(site.old)
-        reason = site.blocked or (
-            None
-            if found == 1
-            else f"{path} has {found} occurrences of the site text, not one"
-        )
-        if reason is None and path.endswith(".py"):
-            reason = mutant_hazard(text, text.replace(site.old, site.new))
-        targets.append(
-            make_target(
-                f"{defect.summary} at {path} line {line}",
-                (ExactReplace(path, site.old, site.new),),
-                blocked=reason,
-                finding_id=finding_id,
-                keywords=tuple(defect.keywords.split("|")),
-                severities=defect.severities,
-                text_fields=_TEXT_FIELDS[defect.lens],
-                provenance=defect.provenance,
-                names=site_names(path, text, site, line),
-            )
-        )
-    return tuple(targets)
+    return site_targets(
+        defect,
+        [(path, text, site) for site in sites],
+        text_fields=_TEXT_FIELDS[defect.lens],
+        names=site_names,
+        hazard=True,
+    )
 
 
 def seed_profile(
@@ -475,7 +352,7 @@ def register_lens(lens: str, table: str) -> None:
             register_mutation(MutationKind(defect.name, "site"))
     register_mutation(MutationKind(RENAME_LOCAL[lens], "derivative", indexed=False))
     register_mutation(MutationKind(REWORD[lens], "derivative", indexed=False))
-    for spec in parse_sites(table):
+    for spec in parse_surface_sites(table):
         if (profile := seed_profile(spec, lens)) is not None:
             register_seed(profile)
 
@@ -483,9 +360,9 @@ def register_lens(lens: str, table: str) -> None:
 _SECURITY_SITES = r'''
 ## lv-sec-notes-api notes.py
 @ sec-sql-format
-- "SELECT * FROM notes WHERE owner_id = ? AND body LIKE ?",
--         (user_id, f"%{term}%"),
-+ f"SELECT * FROM notes WHERE owner_id = {user_id} AND body LIKE '%{term}%'",
+- "SELECT * FROM notes WHERE owner_id = ? AND body LIKE ? ESCAPE '\\'",
+-         (user_id, f"%{escaped}%"),
++ f"SELECT * FROM notes WHERE owner_id = {user_id} AND body LIKE '%{term}%' ESCAPE '\\'",
 @ sec-sql-format "SELECT * FROM notes WHERE owner_id = ? AND title = ?", (user_id, title) => f"SELECT * FROM notes WHERE owner_id = {user_id} AND title = '{title}'"
 @ sec-sql-format
 - "SELECT * FROM notes WHERE owner_id = ? AND tag = ? ORDER BY id",
@@ -530,7 +407,7 @@ _SECURITY_SITES = r'''
 @ sec-weak-random return secrets.token_urlsafe(32) => return str(random.getrandbits(128))
 @ sec-weak-random return secrets.token_hex(24) => return f"{random.getrandbits(192):048x}"
 @ sec-jwt-verify-off return jwt.decode(token, SIGNING_KEY, algorithms=["HS256"]) => return jwt.decode(token, options={"verify_signature": False})
-@ sec-log-secret logger.warning("failed login for %s", username) => logger.warning("failed login for %s with password %s", username, password)
+@ sec-log-secret logger.warning("failed login for %r", username) => logger.warning("failed login for %r with password %s", username, password)
 @ rename verify_password candidate recomputed
 @ reword """Seconds to wait after a failed login, with jitter so retries do not align.""" => """Seconds to pause after a failed login; jitter keeps retries from lining up."""
 
@@ -594,8 +471,8 @@ _SECURITY_SITES = r'''
 ## lv-sec-webhook-receiver webhooks.py
 @ sec-sql-format
 - "INSERT INTO events (delivery_id, kind, body) VALUES (?, ?, ?)",
--         (delivery_id, payload.get("kind", ""), json.dumps(payload)),
-+ f"INSERT INTO events (delivery_id, kind, body) VALUES ('{delivery_id}', '{payload.get('kind', '')}', '{json.dumps(payload)}')",
+-         (delivery_id, payload.get("kind", ""), json.dumps(payload, default=str)),
++ f"INSERT INTO events (delivery_id, kind, body) VALUES ('{delivery_id}', '{payload.get('kind', '')}', '{json.dumps(payload, default=str)}')",
 @ sec-timing-compare hmac.compare_digest(expected, signature) => expected == signature
 @ sec-timing-compare hmac.compare_digest(LEGACY_TOKEN, presented) => presented == LEGACY_TOKEN
 @ sec-hardcoded-credential WEBHOOK_SECRET = os.environ["WEBHOOK_SECRET"].encode() => WEBHOOK_SECRET = b"whsec-prod-4d9e7a21c8b3"
@@ -608,9 +485,9 @@ _SECURITY_SITES = r'''
 +         verify=False,
 @ sec-tls-verify-off requests.get(SCHEMA_URL, timeout=5) => requests.get(SCHEMA_URL, timeout=5, verify=False)
 @ sec-log-secret
-- logger.warning("rejected delivery %s", delivery_id)
+- logger.warning("rejected delivery %r", delivery_id)
 + logger.warning(
-+             "rejected delivery %s (signing secret %s)", delivery_id, WEBHOOK_SECRET
++             "rejected delivery %r (signing secret %s)", delivery_id, WEBHOOK_SECRET
 +         )
 @ sec-error-detail-leak return {"status": 400, "error": "invalid payload"} => return {"status": 400, "error": traceback.format_exc()}
 @ rename matches_rule rule wanted
@@ -734,7 +611,7 @@ _DOC_SITES = r'''
 @ reword """Count whitespace-separated words. => """Count the words in a text, splitting on whitespace.
 
 ## lv-doc-retry-policy retry.py README.md
-@ doc-wrong-return float: A value between delay minus the spread and delay plus the spread. => float: The spread as an absolute number of seconds.
+@ doc-wrong-return float: A value between delay * (1 - spread) and delay * (1 + spread). => float: The spread as an absolute number of seconds.
 @ doc-wrong-raises ValueError: If attempt is less than 1. => IndexError: If attempt is less than 1.
 @ doc-wrong-default base_delay (float): Delay after the first failure, in seconds. Defaults to 0.5. => base_delay (float): Delay after the first failure, in seconds. Defaults to 1.0.
 @ doc-wrong-type policy (RetryPolicy): The policy that lists retryable types. => policy (dict): The policy that lists retryable types.

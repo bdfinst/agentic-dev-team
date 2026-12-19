@@ -1,0 +1,55 @@
+{
+  "fixture": "lv-a11y-checkout-payment-a11y-required-drop-3",
+  "description": "Generated from lv-a11y-checkout-payment: required attributes removed from a field the label calls required at checkout.html line 27; a correct review reports a11y-required-drop-checkout-line-27.",
+  "applicableAgents": [
+    "a11y-review"
+  ],
+  "agents": {
+    "a11y-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "a11y-required-drop-checkout-line-27",
+          "anyOf": [
+            "required",
+            "aria-required",
+            "mandatory",
+            "indicat",
+            "programmatic"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "checkout.html",
+                "line": 27
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "a11y-required-drop:3",
+        "seed": "lv-a11y-checkout-payment",
+        "note": "Label follows from the mutation: required attributes removed from a field the label calls required at checkout.html line 27. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/a11y-review.md § Detect."
+      }
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "fixture": "lv-fp-form-rules-fp-var-1",
+  "description": "Generated from lv-fp-form-rules: var in place of const at rules.js line 60; a correct review reports fp-var-rules-line-60.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-var-rules-line-60",
+          "anyOf": [
+            "var",
+            "const",
+            "let",
+            "no-var"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "rules.js",
+                "line": 60
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-var:1",
+        "seed": "lv-fp-form-rules",
+        "note": "Label follows from the mutation: var in place of const at rules.js line 60. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

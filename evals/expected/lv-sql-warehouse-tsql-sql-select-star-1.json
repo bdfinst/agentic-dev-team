@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-sql-warehouse-tsql-sql-select-star-1",
+  "description": "Generated from lv-sql-warehouse-tsql: view defined by SELECT *, so it changes when a table column changes at stock.sql line 71; a correct review reports sql-select-star-stock-line-71.",
+  "applicableAgents": [
+    "sql-review"
+  ],
+  "agents": {
+    "sql-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sql-select-star-stock-line-71",
+          "anyOf": [
+            "select *",
+            "select star",
+            "wildcard",
+            "explicit column",
+            "named column",
+            "column list",
+            "schema change",
+            "sql.schema.select-star"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "stock.sql",
+                "line": 71
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sql-select-star:1",
+        "seed": "lv-sql-warehouse-tsql",
+        "note": "Label follows from the mutation: view defined by SELECT *, so it changes when a table column changes at stock.sql line 71. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/sql-review.md § Detect."
+      }
+    }
+  }
+}

@@ -88,6 +88,8 @@ allowed-confusables = ["×", "−", "–", "∼"]
 # together so the three cannot drift apart.
 [per-file-target-version]
 "plugins/dev-team/**" = "py310"
+# vet's scripts run on the user's interpreter too, under the same floor.
+"plugins/vet/**" = "py310"
 
 # plugins/security-assessment/harness/**'s own CLAUDE.md declares "Python
 # >= 3.10 available (red-team harness requires it)" (checked by that plugin's

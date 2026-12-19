@@ -66,6 +66,8 @@ def sign_link(token: str) -> str:
 
 
 def check_signature(token: str, signature: str) -> bool:
+    if not signature.isascii():
+        return False
     return hmac.compare_digest(sign_link(token), signature)
 
 
@@ -134,5 +136,5 @@ def pick_mirror() -> str:
 
 
 def download_failed(name: str) -> dict:
-    logger.error("download of %s failed\n%s", name, traceback.format_exc())
+    logger.error("download of %r failed\n%s", name, traceback.format_exc())
     return {"error": "download failed"}

@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-webhooks-drop-await-2",
-  "description": "Generated from lv-cc-webhooks: `await` is removed from the call to `self._store.save` in `receive` (webhooks.py line 31); a correct review reports drop-await-webhooks-line-31.",
+  "description": "Generated from lv-cc-webhooks: `await` is removed from the call to `self._store.save` in `_process` (webhooks.py line 31); a correct review reports drop-await-webhooks-line-31.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -34,9 +34,7 @@
           ],
           "near": {
             "names": [
-              "`receive`",
-              "receive(",
-              ".receive",
+              "_process",
               "self._store.save"
             ],
             "places": [
@@ -55,7 +53,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-await:2",
         "seed": "lv-cc-webhooks",
-        "note": "Label follows from the mutation: `await` is removed from the call to `self._store.save` in `receive` (webhooks.py line 31). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
+        "note": "Label follows from the mutation: `await` is removed from the call to `self._store.save` in `_process` (webhooks.py line 31). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
       }
     }
   }

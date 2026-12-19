@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-loader-drop-await-5",
-  "description": "Generated from lv-cc-loader: `await` is removed from the call to `asyncio.wait_for` in `get_or_default` (loader.py line 66); a correct review reports drop-await-loader-line-66.",
+  "description": "Generated from lv-cc-loader: `await` is removed from the call to `asyncio.gather` in `warm` (loader.py line 64); a correct review reports drop-await-loader-line-64.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-await-loader-line-66",
+          "id": "drop-await-loader-line-64",
           "anyOf": [
             "await",
             "unawaited",
@@ -34,13 +34,15 @@
           ],
           "near": {
             "names": [
-              "get_or_default",
-              "asyncio.wait_for"
+              "`warm`",
+              "warm(",
+              ".warm",
+              "asyncio.gather"
             ],
             "places": [
               {
                 "file": "loader.py",
-                "line": 66
+                "line": 64
               }
             ],
             "within": 5
@@ -53,7 +55,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-await:5",
         "seed": "lv-cc-loader",
-        "note": "Label follows from the mutation: `await` is removed from the call to `asyncio.wait_for` in `get_or_default` (loader.py line 66). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
+        "note": "Label follows from the mutation: `await` is removed from the call to `asyncio.gather` in `warm` (loader.py line 64). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
       }
     }
   }

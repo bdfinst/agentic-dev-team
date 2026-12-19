@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-booking-drop-lock-3",
-  "description": "Generated from lv-cc-booking: `with self._lock` is removed from `confirm`, so its body runs unlocked (booking.py line 42); a correct review reports drop-lock-booking-line-42.",
+  "description": "Generated from lv-cc-booking: `with self._lock` is removed from `confirm`, so its body runs unlocked (booking.py line 53); a correct review reports drop-lock-booking-line-53.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-lock-booking-line-42",
+          "id": "drop-lock-booking-line-53",
           "anyOf": [
             "without the lock",
             "unlocked",
@@ -61,11 +61,11 @@
             "places": [
               {
                 "file": "booking.py",
-                "line": 42
+                "line": 53
               },
               {
                 "file": "booking.py",
-                "line": 50
+                "line": 63
               }
             ],
             "within": 5
@@ -78,7 +78,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-lock:3",
         "seed": "lv-cc-booking",
-        "note": "Label follows from the mutation: `with self._lock` is removed from `confirm`, so its body runs unlocked (booking.py line 42). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Race conditions, and Shared state safety."
+        "note": "Label follows from the mutation: `with self._lock` is removed from `confirm`, so its body runs unlocked (booking.py line 53). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Race conditions, and Shared state safety."
       }
     }
   }

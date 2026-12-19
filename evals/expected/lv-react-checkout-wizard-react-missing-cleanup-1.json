@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-react-checkout-wizard-react-missing-cleanup-1",
+  "description": "Generated from lv-react-checkout-wizard: timer, listener or subscription opened in an effect and never released at CheckoutWizard.tsx line 62; a correct review reports react-missing-cleanup-CheckoutWizard-line-62.",
+  "applicableAgents": [
+    "react-reactivity-review"
+  ],
+  "agents": {
+    "react-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "react-missing-cleanup-CheckoutWizard-line-62",
+          "anyOf": [
+            "cleanup",
+            "clean up",
+            "clear",
+            "remove",
+            "unsubscribe",
+            "leak",
+            "close",
+            "teardown"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "CheckoutWizard.tsx",
+                "line": 62
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "react-missing-cleanup:1",
+        "seed": "lv-react-checkout-wizard",
+        "note": "Label follows from the mutation: timer, listener or subscription opened in an effect and never released at CheckoutWizard.tsx line 62. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

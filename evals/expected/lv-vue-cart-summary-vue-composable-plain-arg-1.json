@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-vue-cart-summary-vue-composable-plain-arg-1",
+  "description": "Generated from lv-vue-cart-summary: reactive property passed to a composable as a plain value at CartSummary.vue line 34; a correct review reports vue-composable-plain-arg-CartSummary-line-34.",
+  "applicableAgents": [
+    "vue-reactivity-review"
+  ],
+  "agents": {
+    "vue-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "vue-composable-plain-arg-CartSummary-line-34",
+          "anyOf": [
+            "toref",
+            "plain value",
+            "current value",
+            "not reactive",
+            "reactivity",
+            "lose",
+            "loses",
+            "ref"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "CartSummary.vue",
+                "line": 34
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vue-composable-plain-arg:1",
+        "seed": "lv-vue-cart-summary",
+        "note": "Label follows from the mutation: reactive property passed to a composable as a plain value at CartSummary.vue line 34. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

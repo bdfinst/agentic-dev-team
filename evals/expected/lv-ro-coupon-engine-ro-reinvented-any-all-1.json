@@ -1,0 +1,65 @@
+{
+  "fixture": "lv-ro-coupon-engine-ro-reinvented-any-all-1",
+  "description": "Generated from lv-ro-coupon-engine: a hand-written loop with an early return computes what any() or all() computes at coupons.py line 71; a correct review reports ro-reinvented-any-all-coupons-line-71.",
+  "applicableAgents": [
+    "refactor-opportunity-review"
+  ],
+  "agents": {
+    "refactor-opportunity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ro-reinvented-any-all-coupons-line-71",
+          "anyOf": [
+            "any()",
+            "all()",
+            "built-in",
+            "builtin",
+            "reinvent",
+            "hand-rolled",
+            "hand-written",
+            "early return"
+          ],
+          "severityAnyOf": [
+            "warning",
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "any_stackable"
+            ],
+            "places": [
+              {
+                "file": "coupons.py",
+                "line": 71
+              },
+              {
+                "file": "coupons.py",
+                "line": 74
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ro-reinvented-any-all:1",
+        "seed": "lv-ro-coupon-engine",
+        "note": "Label follows from the mutation: a hand-written loop with an early return computes what any() or all() computes at coupons.py line 71. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/refactor-opportunity-review.md § Use the platform (suggestion)."
+      }
+    }
+  }
+}

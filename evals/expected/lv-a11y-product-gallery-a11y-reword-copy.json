@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-a11y-product-gallery-a11y-reword-copy",
+  "description": "Generated from lv-a11y-product-gallery: wording of gallery.html line 51 changed, meaning kept; a correct review reports nothing.",
+  "applicableAgents": [
+    "a11y-review"
+  ],
+  "agents": {
+    "a11y-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "a11y-reword-copy",
+        "seed": "lv-a11y-product-gallery",
+        "note": "Label follows from the mutation: wording of gallery.html line 51 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

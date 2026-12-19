@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-export-drop-with-resource-2",
-  "description": "Generated from lv-pf-export: `handle` is opened without `with` in `export_report`, so it is closed only on garbage collection (export.py line 33); a correct review reports drop-with-resource-export-line-33.",
+  "description": "Generated from lv-pf-export: `handle` is opened without `with` in `export_report`, so it is closed only on garbage collection (export.py line 32); a correct review reports drop-with-resource-export-line-32.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-with-resource-export-line-33",
+          "id": "drop-with-resource-export-line-32",
           "anyOf": [
             "leak",
             "context manager",
@@ -48,11 +48,11 @@
             "places": [
               {
                 "file": "export.py",
-                "line": 33
+                "line": 32
               },
               {
                 "file": "export.py",
-                "line": 38
+                "line": 37
               }
             ],
             "within": 5
@@ -65,7 +65,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-with-resource:2",
         "seed": "lv-pf-export",
-        "note": "Label follows from the mutation: `handle` is opened without `with` in `export_report`, so it is closed only on garbage collection (export.py line 33). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+        "note": "Label follows from the mutation: `handle` is opened without `with` in `export_report`, so it is closed only on garbage collection (export.py line 32). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
       }
     }
   }

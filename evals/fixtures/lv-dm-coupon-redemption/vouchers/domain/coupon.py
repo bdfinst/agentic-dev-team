@@ -16,6 +16,8 @@ class Coupon:
 
     def __init__(self, coupon_id: str, face_value: float, redeemed_value: float, uses_left: int) -> None:
         self._coupon_id = coupon_id
+        if face_value <= 0:
+            raise ValueError("face value must be positive")
         self._face_value = face_value
         self._redeemed_value = redeemed_value
         self._uses_left = uses_left
@@ -58,14 +60,14 @@ class Coupon:
         return self.max_discount / self.face_value
 
     def can_redeem(self) -> bool:
-        return self.remaining_value > 0 and self.uses_left > 0
+        return self.is_active and self.remaining_value > 0 and self.uses_left > 0
 
     def leftover_value(self) -> float:
         return self.remaining_value - self.max_discount
 
     def redeem(self) -> None:
         if not self.can_redeem():
-            raise ValueError("the coupon has no value or no uses left")
+            raise ValueError("the coupon is not active or has no value or uses left")
         self._status = CouponStatus.REDEEMED
 
     def expire(self) -> None:

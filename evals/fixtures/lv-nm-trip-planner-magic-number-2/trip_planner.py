@@ -24,7 +24,7 @@ def _leg_hours(leg: Leg) -> float:
     return leg.distance_km / leg.avg_speed_kmh
 
 
-def estimate_leg_duration(leg: Leg) -> float:
+def estimate_leg_hours(leg: Leg) -> float:
     """Compute the driving time of a leg, with a rest break when it is long."""
     driving_hours = _leg_hours(leg)
     should_rest = driving_hours > MAX_CONTINUOUS_HOURS
@@ -42,8 +42,8 @@ def find_fuel_stops(legs: list[Leg], tank_range_km: float) -> list[Leg]:
 
 def calculate_budget(legs: list[Leg], nights: int, fuel_price_per_km: float) -> float:
     """Compute the fuel and per-diem cost of a trip."""
-    has_stops = len(legs) > 0 and nights > 0
-    if not has_stops:
+    has_trip_to_budget = len(legs) > 0 and nights > 0
+    if not has_trip_to_budget:
         return 0.0
     valid_legs = [leg for leg in legs if leg.avg_speed_kmh > 0]
     total_distance = sum(leg.distance_km for leg in valid_legs)

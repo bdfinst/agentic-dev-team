@@ -1,0 +1,52 @@
+{
+  "fixture": "lv-setup-chat-gateway-setup-agent-maxturns-invalid-1",
+  "description": "Generated from lv-setup-chat-gateway: agent maxTurns that is not a positive integer at plugins/chat-gateway/agents/handler-writer.md line 9; a correct review reports setup-agent-maxturns-invalid-handler-writer-line-9.",
+  "applicableAgents": [
+    "claude-setup-review"
+  ],
+  "agents": {
+    "claude-setup-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "setup-agent-maxturns-invalid-handler-writer-line-9",
+          "anyOf": [
+            "maxturns",
+            "max turns",
+            "positive integer"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "plugins/chat-gateway/agents/handler-writer.md",
+                "line": 9
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "setup-agent-maxturns-invalid:1",
+        "seed": "lv-setup-chat-gateway",
+        "note": "Label follows from the mutation: agent maxTurns that is not a positive integer at plugins/chat-gateway/agents/handler-writer.md line 9. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/claude-setup-review.md § Optional fields with constrained values."
+      }
+    }
+  }
+}

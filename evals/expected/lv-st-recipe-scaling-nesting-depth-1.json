@@ -1,6 +1,6 @@
 {
   "fixture": "lv-st-recipe-scaling-nesting-depth-1",
-  "description": "Generated from lv-st-recipe-scaling: the guard clauses of `shopping_total` become four nested levels; a correct review reports nesting-depth-rules-line-31.",
+  "description": "Generated from lv-st-recipe-scaling: the guard clauses of `shopping_total` become four nested levels; a correct review reports nesting-depth-rules-line-41.",
   "applicableAgents": [
     "structure-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "nesting-depth-rules-line-31",
+          "id": "nesting-depth-rules-line-41",
           "anyOf": [
             "nest",
             "depth",
@@ -40,11 +40,11 @@
             "places": [
               {
                 "file": "recipes/rules.py",
-                "line": 31
+                "line": 41
               },
               {
                 "file": "recipes/rules.py",
-                "line": 34
+                "line": 44
               }
             ],
             "within": 5

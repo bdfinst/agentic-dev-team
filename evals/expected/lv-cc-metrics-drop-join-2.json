@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-metrics-drop-join-2",
-  "description": "Generated from lv-cc-metrics: the wait on `reader` is removed from `sample_gauges` (metrics.py line 103); a correct review reports drop-join-metrics-line-103.",
+  "description": "Generated from lv-cc-metrics: the wait on `reader` is removed from `sample_gauges` (metrics.py line 111); a correct review reports drop-join-metrics-line-111.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-join-metrics-line-103",
+          "id": "drop-join-metrics-line-111",
           "anyOf": [
             "join",
             "does not wait",
@@ -43,11 +43,11 @@
             "places": [
               {
                 "file": "metrics.py",
-                "line": 102
+                "line": 110
               },
               {
                 "file": "metrics.py",
-                "line": 103
+                "line": 111
               }
             ],
             "within": 5
@@ -60,7 +60,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-join:2",
         "seed": "lv-cc-metrics",
-        "note": "Label follows from the mutation: the wait on `reader` is removed from `sample_gauges` (metrics.py line 103). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
+        "note": "Label follows from the mutation: the wait on `reader` is removed from `sample_gauges` (metrics.py line 111). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
       }
     }
   }

@@ -1,0 +1,62 @@
+{
+  "fixture": "lv-fp-shift-roster-fp-param-assign-1",
+  "description": "Generated from lv-fp-shift-roster: a property of a parameter assigned in place at roster.ts line 44; a correct review reports fp-param-assign-roster-line-44.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-param-assign-roster-line-44",
+          "anyOf": [
+            "param",
+            "argument",
+            "mutat",
+            "assign",
+            "input",
+            "caller",
+            "in place",
+            "in-place"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "roster.ts",
+                "line": 44
+              },
+              {
+                "file": "roster.ts",
+                "line": 45
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-param-assign:1",
+        "seed": "lv-fp-shift-roster",
+        "note": "Label follows from the mutation: a property of a parameter assigned in place at roster.ts line 44. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

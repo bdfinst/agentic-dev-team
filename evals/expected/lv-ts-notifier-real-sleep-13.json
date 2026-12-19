@@ -1,0 +1,68 @@
+{
+  "fixture": "lv-ts-notifier-real-sleep-13",
+  "description": "Generated from lv-ts-notifier: a real time.sleep(2) added to test_delivery_counts_the_channels_the_gateway_accepted before its assertion; a correct review reports real-sleep-test_notifier-line-91.",
+  "applicableAgents": [
+    "test-smell-review"
+  ],
+  "agents": {
+    "test-smell-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests for test smells, test-double misuse and test-level placement. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "real-sleep-test_notifier-line-91",
+          "anyOf": [
+            "sleep",
+            "slow test",
+            "slow tests",
+            "real time",
+            "wall-clock",
+            "wall clock",
+            "nondeterministic timing",
+            "real delay"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "smell",
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test_delivery_counts_the_channels_the_gateway_accepted"
+            ],
+            "places": [
+              {
+                "file": "test_notifier.py",
+                "line": 91
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "real-sleep:13",
+        "seed": "lv-ts-notifier",
+        "note": "Label follows from the mutation: a real time.sleep(2) added to test_delivery_counts_the_channels_the_gateway_accepted before its assertion. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-smell-review.md § Detect (Behavior smells: Slow Tests and Erratic Test, real timers)."
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 {
   "fixture": "lv-st-shipping-rates-duplicated-block-1",
-  "description": "Generated from lv-st-shipping-rates: `round_up_half` is inlined in `base_total`; a correct review reports duplicated-block-rules-line-41.",
+  "description": "Generated from lv-st-shipping-rates: `round_up_half` is inlined in `base_total`; a correct review reports duplicated-block-rules-line-51.",
   "applicableAgents": [
     "structure-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "duplicated-block-rules-line-41",
+          "id": "duplicated-block-rules-line-51",
           "anyOf": [
             "duplicat",
             "copy-paste",
@@ -43,11 +43,11 @@
             "places": [
               {
                 "file": "shipping/rules.py",
-                "line": 41
+                "line": 51
               },
               {
                 "file": "shipping/rules.py",
-                "line": 47
+                "line": 57
               }
             ],
             "within": 5

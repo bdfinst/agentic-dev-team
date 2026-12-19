@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-pricing-drop-with-resource-4",
-  "description": "Generated from lv-pf-pricing: `conn` is opened without `with` in `convert`, so it is closed only on garbage collection (pricing.py line 80); a correct review reports drop-with-resource-pricing-line-80.",
+  "description": "Generated from lv-pf-pricing: `conn` is opened without `with` in `convert`, so it is closed only on garbage collection (pricing.py line 91); a correct review reports drop-with-resource-pricing-line-91.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-with-resource-pricing-line-80",
+          "id": "drop-with-resource-pricing-line-91",
           "anyOf": [
             "leak",
             "context manager",
@@ -50,11 +50,11 @@
             "places": [
               {
                 "file": "pricing.py",
-                "line": 80
+                "line": 91
               },
               {
                 "file": "pricing.py",
-                "line": 85
+                "line": 96
               }
             ],
             "within": 5
@@ -67,7 +67,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-with-resource:4",
         "seed": "lv-pf-pricing",
-        "note": "Label follows from the mutation: `conn` is opened without `with` in `convert`, so it is closed only on garbage collection (pricing.py line 80). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+        "note": "Label follows from the mutation: `conn` is opened without `with` in `convert`, so it is closed only on garbage collection (pricing.py line 91). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
       }
     }
   }

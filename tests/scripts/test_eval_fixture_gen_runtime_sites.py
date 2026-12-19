@@ -7,6 +7,7 @@ it reaches a corpus.
 
 from __future__ import annotations
 
+import dataclasses
 import sys
 
 import ab_harness_path  # noqa: F401  (puts scripts/ on sys.path first)
@@ -99,6 +100,30 @@ def test_a_duplicate_check_with_nothing_after_it_that_changes_state_is_blocked()
     assert "changes state" in blocked.blocked
 
 
+def test_a_guard_on_an_unknown_key_is_blocked_while_a_repeat_check_stays_a_site():
+    source = (
+        "class Pool:\n"
+        "    def submit(self, key):\n"
+        "        if key in self._seen:\n"
+        "            return False\n"
+        "        self._seen.add(key)\n"
+        "        return True\n"
+        "\n"
+        "    def cancel(self, key):\n"
+        "        if key not in self._seen or key in self._running:\n"
+        "            return False\n"
+        "        self._cancelled.add(key)\n"
+        "        return True\n"
+    )
+
+    by_name = {
+        site.anchors[0]: site for site in sites(runtime.DROP_IDEMPOTENCY_GUARD, source)
+    }
+
+    assert by_name["submit"].blocked is None
+    assert "not a repeat call" in by_name["cancel"].blocked
+
+
 @pytest.mark.parametrize(
     ("literal", "is_blocked"),
     [
@@ -180,3 +205,61 @@ def test_a_rewrite_edit_refuses_a_tree_whose_site_moved_since_the_target_was_bui
     target.edits[0].apply(unchanged)
 
     assert "a != b" in unchanged["m.py"]
+
+
+JOIN_THEN_GET = """\
+def run(items):
+    results = make_queue()
+    threads = [make_thread(item, results) for item in items]
+    for thread in threads:
+        thread.join()
+    {after}
+"""
+
+
+def test_a_wait_before_a_get_guarded_by_an_emptiness_check_is_a_site():
+    source = JOIN_THEN_GET.format(
+        after="if not results.empty():\n        raise results.get()"
+    )
+
+    (site,) = sites(runtime.DROP_JOIN, source)
+
+    assert site.blocked is None
+
+
+def test_a_wait_before_a_get_per_worker_is_blocked_as_redundant():
+    source = JOIN_THEN_GET.format(after="return [results.get() for _ in items]")
+
+    (site,) = sites(runtime.DROP_JOIN, source)
+
+    assert "blocks on a queue" in site.blocked
+
+
+def test_the_sample_gauges_wait_in_the_metrics_seed_is_a_site():
+    seed = REPO_ROOT / "evals" / "fixtures" / "lv-cc-metrics" / "metrics.py"
+
+    targets = [
+        t
+        for t in runtime.rewrite_targets(
+            "metrics.py",
+            seed.read_text(encoding="utf-8"),
+            runtime.KINDS[runtime.DROP_JOIN],
+        )
+        if "`sample_gauges`" in t.summary
+    ]
+
+    assert [t.blocked for t in targets] == [None]
+
+
+@dataclasses.dataclass(frozen=True)
+class _TaggedRewrite(runtime.Rewrite):
+    tag: str = ""
+
+
+def test_blocking_a_site_sets_the_reason_and_keeps_every_other_field():
+    site = _TaggedRewrite(3, 10, 20, "new", "a summary", ("name",), None, tag="kept")
+
+    blocked = runtime._blocked(site, "because")
+
+    assert blocked.blocked == "because"
+    assert dataclasses.replace(blocked, blocked=None) == site

@@ -303,6 +303,7 @@ chk_sa_shell_suite()     { bash tests/security-assessment/scripts/run-all.sh; }
 # chk_hook_units below).
 chk_cost_regression() { bash scripts/cost-regression-check.sh; }
 chk_eval_corpus()     { python3 scripts/eval_grade.py --check-corpus; }
+chk_lens_validation() { python3 scripts/eval_fixture_coverage.py --lens-validation; }
 chk_oe_staleness()    { python3 scripts/oe_scoring_staleness.py --warn-only; }
 chk_citation_lint()   { python3 scripts/citation_lint.py --all; }  # advisory (#312)
 chk_md_references()   { python3 scripts/check_md_references.py; }
@@ -1001,6 +1002,7 @@ CHECKS=(
   "prefer-Python-over-bash audit (check-python-only.py)::chk_python_only"
   "test-shape gate: no new prose-pin or trivial-assert tests (test_audit.py --gate)::chk_test_shape"
   "eval corpus integrity (eval_grade.py --check-corpus)::chk_eval_corpus"
+  "lens-validation corpus minimums (eval_fixture_coverage.py --lens-validation)::chk_lens_validation"
   "OE scoring staleness (advisory; oe_scoring_staleness.py)::chk_oe_staleness"
   "citation drift lint (citation_lint.py, advisory)::chk_citation_lint"
   "markdown reference integrity (check_md_references.py)::chk_md_references"

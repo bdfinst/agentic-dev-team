@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-jobqueue-drop-join-1",
-  "description": "Generated from lv-cc-jobqueue: the wait on `self._jobs` is removed from `drain` (jobqueue.py line 80); a correct review reports drop-join-jobqueue-line-80.",
+  "description": "Generated from lv-cc-jobqueue: the wait on `self._jobs` is removed from `drain` (jobqueue.py line 105); a correct review reports drop-join-jobqueue-line-105.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-join-jobqueue-line-80",
+          "id": "drop-join-jobqueue-line-105",
           "anyOf": [
             "join",
             "does not wait",
@@ -45,11 +45,11 @@
             "places": [
               {
                 "file": "jobqueue.py",
-                "line": 79
+                "line": 104
               },
               {
                 "file": "jobqueue.py",
-                "line": 80
+                "line": 105
               }
             ],
             "within": 5
@@ -62,7 +62,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-join:1",
         "seed": "lv-cc-jobqueue",
-        "note": "Label follows from the mutation: the wait on `self._jobs` is removed from `drain` (jobqueue.py line 80). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
+        "note": "Label follows from the mutation: the wait on `self._jobs` is removed from `drain` (jobqueue.py line 105). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
       }
     }
   }

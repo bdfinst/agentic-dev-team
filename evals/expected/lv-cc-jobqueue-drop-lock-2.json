@@ -1,6 +1,6 @@
 {
   "fixture": "lv-cc-jobqueue-drop-lock-2",
-  "description": "Generated from lv-cc-jobqueue: `with self._lock` is removed from `submit`, so its body runs unlocked (jobqueue.py line 37); a correct review reports drop-lock-jobqueue-line-37.",
+  "description": "Generated from lv-cc-jobqueue: `with self._lock` is removed from `submit`, so its body runs unlocked (jobqueue.py line 42); a correct review reports drop-lock-jobqueue-line-42.",
   "applicableAgents": [
     "concurrency-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-lock-jobqueue-line-37",
+          "id": "drop-lock-jobqueue-line-42",
           "anyOf": [
             "without the lock",
             "unlocked",
@@ -61,11 +61,11 @@
             "places": [
               {
                 "file": "jobqueue.py",
-                "line": 37
+                "line": 42
               },
               {
                 "file": "jobqueue.py",
-                "line": 39
+                "line": 45
               }
             ],
             "within": 5
@@ -78,7 +78,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-lock:2",
         "seed": "lv-cc-jobqueue",
-        "note": "Label follows from the mutation: `with self._lock` is removed from `submit`, so its body runs unlocked (jobqueue.py line 37). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Race conditions, and Shared state safety."
+        "note": "Label follows from the mutation: `with self._lock` is removed from `submit`, so its body runs unlocked (jobqueue.py line 42). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Race conditions, and Shared state safety."
       }
     }
   }

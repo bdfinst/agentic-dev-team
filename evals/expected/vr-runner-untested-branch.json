@@ -1,0 +1,58 @@
+{
+  "fixture": "vr-runner-untested-branch",
+  "description": "Issue #2715 defect class on a Node.js contract-test runner: The `win32` branch of `platformCommand` has no test.",
+  "applicableAgents": [
+    "test-review"
+  ],
+  "agents": {
+    "test-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "untested-branch-command-line-4",
+          "anyOf": [
+            "win32",
+            "windows",
+            "untested",
+            "not tested",
+            "no test",
+            "coverage",
+            "branch"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "platformCommand",
+              "win32"
+            ],
+            "places": [
+              {
+                "file": "src/command.js",
+                "line": 4
+              }
+            ],
+            "within": 8
+          }
+        }
+      ],
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "seed": "vr-runner",
+        "note": "Hand-written from a defect /vet missed and /code-review caught on a real branch (#2715). The project is a whole multi-file change so vet selects every card it would on that branch. No maxFindings: the case measures recall, and a broad reviewer reports other lenses' findings too."
+      }
+    }
+  }
+}

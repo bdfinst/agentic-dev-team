@@ -29,4 +29,4 @@ def post_rejection(service: LoanService, loan_id: str) -> dict:
 def quote_loan(service: LoanService, loan_id: str) -> dict:
     """Return what the first change would involve, without applying it."""
     loan = service.find(loan_id)
-    return {"affordable": loan.monthly_income > 0 and loan.debt_ratio <= loan.MAX_DEBT_RATIO, "headroom": loan.monthly_headroom()}
+    return {"affordable": loan.debt_ratio <= loan.MAX_DEBT_RATIO, "headroom": loan.monthly_headroom()}

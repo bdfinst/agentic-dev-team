@@ -43,6 +43,7 @@
     "contextStrategy": "full-file"
   },
   "dispatchFailures": [],
+  "escalations": [],
   "topFindings": [
     {
       "severity": "warning",

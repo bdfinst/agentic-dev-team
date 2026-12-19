@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-te-claude-churn-pipeline-te-reword-line",
+  "description": "Generated from lv-te-claude-churn-pipeline: wording of CLAUDE.md line 29 changed, meaning kept; a correct review reports nothing.",
+  "applicableAgents": [
+    "token-efficiency-review"
+  ],
+  "agents": {
+    "token-efficiency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "te-reword-line",
+        "seed": "lv-te-claude-churn-pipeline",
+        "note": "Label follows from the mutation: wording of CLAUDE.md line 29 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

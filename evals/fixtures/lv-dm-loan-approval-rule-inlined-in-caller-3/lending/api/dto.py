@@ -12,5 +12,5 @@ def to_loan_dto(loan: Loan) -> dict:
         "status": loan.status.value,
         "debt_ratio": loan.debt_ratio,
         "approved": loan.approved_amount,
-        "affordable": loan.monthly_income > 0 and loan.debt_ratio <= loan.MAX_DEBT_RATIO,
+        "affordable": loan.debt_ratio <= loan.MAX_DEBT_RATIO,
     }

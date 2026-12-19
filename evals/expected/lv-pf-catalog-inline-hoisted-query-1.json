@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-catalog-inline-hoisted-query-1",
-  "description": "Generated from lv-pf-catalog: the value of `margin`, queried once before the loop, is queried on every pass (catalog.py line 97); a correct review reports inline-hoisted-query-catalog-line-97.",
+  "description": "Generated from lv-pf-catalog: the value of `margin`, queried once before the loop, is queried on every pass (catalog.py line 108); a correct review reports inline-hoisted-query-catalog-line-108.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "inline-hoisted-query-catalog-line-97",
+          "id": "inline-hoisted-query-catalog-line-108",
           "anyOf": [
             "n+1",
             "each iteration",
@@ -47,7 +47,7 @@
             "places": [
               {
                 "file": "catalog.py",
-                "line": 97
+                "line": 108
               }
             ],
             "within": 5
@@ -60,7 +60,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "inline-hoisted-query:1",
         "seed": "lv-pf-catalog",
-        "note": "Label follows from the mutation: the value of `margin`, queried once before the loop, is queried on every pass (catalog.py line 97). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. N+1 patterns, database queries inside loops."
+        "note": "Label follows from the mutation: the value of `margin`, queried once before the loop, is queried on every pass (catalog.py line 108). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. N+1 patterns, database queries inside loops."
       }
     }
   }

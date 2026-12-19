@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Notification settings</title>
+    <style>
+      body { background: #ffffff; color: #1a1a1a; font-family: system-ui, sans-serif; }
+      :focus-visible { outline: 3px solid #005fcc; outline-offset: 2px; }
+      .switch { display: inline-block; width: 2.5rem; height: 1.25rem; border: 2px solid #1a1a1a; border-radius: 1rem; }
+      .switch[aria-checked="true"] { background: #005fcc; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Notification settings</h1>
+
+      <section aria-labelledby="emailHeading">
+        <h2 id="emailHeading">Email</h2>
+        <div class="row">
+          <span id="digestLabel">Weekly digest</span>
+          <div id="digestSwitch" class="switch" role="switch" aria-checked="true" aria-labelledby="digestLabel" tabindex="0" onclick="toggle(this)" onkeydown="onSwitchKey(event, this)"></div>
+        </div>
+        <div class="row">
+          <span id="mentionLabel">Mentions</span>
+          <div id="mentionSwitch" class="switch" role="switch" aria-checked="true" aria-labelledby="mentionLabel" tabindex="0" onclick="toggle(this)" onkeydown="onSwitchKey(event, this)"></div>
+        </div>
+        <div class="row">
+          <span id="billingLabel">Billing receipts</span>
+          <div id="billingSwitch" class="switch" role="switch" aria-checked="false" aria-labelledby="billingLabel" tabindex="0" onclick="toggle(this)" onkeydown="onSwitchKey(event, this)"></div>
+        </div>
+      </section>
+
+      <section aria-labelledby="pushHeading">
+        <h2 id="pushHeading">Push</h2>
+        <div class="row">
+          <span id="replyLabel">Replies</span>
+          <div id="replySwitch" class="switch" role="switch" aria-checked="true" aria-labelledby="replyLabel" tabindex="0" onclick="toggle(this)" onkeydown="onSwitchKey(event, this)"></div>
+        </div>
+        <div class="row">
+          <span id="remindLabel">Reminders</span>
+          <div id="remindSwitch" class="switch" role="switch" aria-checked="false" aria-labelledby="remindLabel" tabindex="0" onclick="toggle(this)" onkeydown="onSwitchKey(event, this)"></div>
+        </div>
+        <div class="row">
+          <span id="newsLabel">Product news</span>
+          <div id="newsSwitch" class="switch" role="switch" aria-checked="false" aria-labelledby="newsLabel" tabindex="0" onclick="toggle(this)" onkeydown="onSwitchKey(event, this)"></div>
+        </div>
+      </section>
+
+      <p>
+        <button type="button" id="resetBtn" onclick="resetAll()">Reset to defaults</button>
+        <button type="button" id="testBtn" onclick="sendTest()">Send a test notification</button>
+        <a href="/help/notifications" class="help-link">Help</a>
+        <a href="/settings/export" class="export-link">Export settings</a>
+      </p>
+
+      <div id="saveStatus" role="status" aria-live="polite"></div>
+    </main>
+
+    <script>
+      function toggle(element) {
+        const on = element.getAttribute("aria-checked") === "true";
+        element.setAttribute("aria-checked", String(!on));
+        document.getElementById("saveStatus").textContent = "Setting saved";
+      }
+      function onSwitchKey(event, element) {
+        if (event.key === " " || event.key === "Enter") {
+          event.preventDefault();
+          toggle(element);
+        }
+      }
+      function resetAll() {
+        document.querySelectorAll(".switch").forEach((el) => el.setAttribute("aria-checked", "false"));
+        document.getElementById("saveStatus").textContent = "All settings reset";
+      }
+      function sendTest() {
+        document.getElementById("saveStatus").textContent = "Test notification sent";
+      }
+    </script>
+  </body>
+</html>

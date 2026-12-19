@@ -1,6 +1,6 @@
 {
   "fixture": "lv-dm-coupon-redemption-rule-inlined-in-caller-4",
-  "description": "Generated from lv-dm-coupon-redemption: `coupon.can_redeem` in the adapters layer of vouchers/api/handlers.py becomes `coupon.remaining_value > 0 and coupon.uses_left > 0`; a correct review reports rule-inlined-in-caller-handlers-line-32-1.",
+  "description": "Generated from lv-dm-coupon-redemption: `coupon.can_redeem` in the adapters layer of vouchers/api/handlers.py becomes `coupon.is_active and coupon.remaining_value > 0 and coupon.uses_left > 0`; a correct review reports rule-inlined-in-caller-handlers-line-32-1.",
   "applicableAgents": [
     "domain-review"
   ],
@@ -56,7 +56,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "rule-inlined-in-caller:4",
         "seed": "lv-dm-coupon-redemption",
-        "note": "Label follows from the mutation: `coupon.can_redeem` in the adapters layer of vouchers/api/handlers.py becomes `coupon.remaining_value > 0 and coupon.uses_left > 0`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/domain-review.md § Detect (Business logic placement)."
+        "note": "Label follows from the mutation: `coupon.can_redeem` in the adapters layer of vouchers/api/handlers.py becomes `coupon.is_active and coupon.remaining_value > 0 and coupon.uses_left > 0`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/domain-review.md § Detect (Business logic placement)."
       }
     }
   }

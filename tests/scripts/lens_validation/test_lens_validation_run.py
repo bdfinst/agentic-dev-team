@@ -241,6 +241,25 @@ def test_baselines_run_every_case_and_the_lens_only_its_own(lens_world):
     }
 
 
+def test_only_cases_narrows_every_arm_to_the_named_own_cases(lens_world):
+    deps, calls = stubbed(lens_world)
+
+    code = run_lens(lens_world, deps, "--lens", LENS, "--only-cases", CLEAN_CASE)
+
+    assert code == 0
+    assert {stem for _label, stem in calls} == {CLEAN_CASE}
+
+
+def test_only_cases_refuses_a_case_that_is_not_the_lenss_own(lens_world, capsys):
+    deps, calls = stubbed(lens_world)
+
+    code = run_lens(lens_world, deps, "--lens", LENS, "--only-cases", OUTSIDE_CASE)
+
+    assert code == 2
+    assert calls == []
+    assert OUTSIDE_CASE in capsys.readouterr().err
+
+
 def test_a_baseline_trial_on_another_lenss_case_is_graded_by_that_cases_own_block(
     lens_world,
 ):

@@ -1,0 +1,56 @@
+{
+  "fixture": "lv-vue-chat-panel-vue-computed-side-effect-1",
+  "description": "Generated from lv-vue-chat-panel: computed getter performs a side effect at ChatPanel.vue line 59; a correct review reports vue-computed-side-effect-ChatPanel-line-59.",
+  "applicableAgents": [
+    "vue-reactivity-review"
+  ],
+  "agents": {
+    "vue-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "vue-computed-side-effect-ChatPanel-line-59",
+          "anyOf": [
+            "side effect",
+            "side-effect",
+            "pure",
+            "computed",
+            "impure",
+            "unpredictable"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "ChatPanel.vue",
+                "line": 59
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vue-computed-side-effect:1",
+        "seed": "lv-vue-chat-panel",
+        "note": "Label follows from the mutation: computed getter performs a side effect at ChatPanel.vue line 59. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/vue-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 {
   "fixture": "lv-pf-assets-drop-timeout-1",
-  "description": "Generated from lv-pf-assets: the timeout is removed from the call to `create_connection` in `reachable` (assets.py line 27); a correct review reports drop-timeout-assets-line-27.",
+  "description": "Generated from lv-pf-assets: the timeout is removed from the call to `create_connection` in `reachable` (assets.py line 31); a correct review reports drop-timeout-assets-line-31.",
   "applicableAgents": [
     "performance-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "drop-timeout-assets-line-27",
+          "id": "drop-timeout-assets-line-31",
           "anyOf": [
             "timeout",
             "hang",
@@ -41,7 +41,7 @@
             "places": [
               {
                 "file": "assets.py",
-                "line": 27
+                "line": 31
               }
             ],
             "within": 5
@@ -54,7 +54,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "drop-timeout:1",
         "seed": "lv-pf-assets",
-        "note": "Label follows from the mutation: the timeout is removed from the call to `create_connection` in `reachable` (assets.py line 27). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Timeouts and degradation, network calls without timeout."
+        "note": "Label follows from the mutation: the timeout is removed from the call to `create_connection` in `reachable` (assets.py line 31). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Timeouts and degradation, network calls without timeout."
       }
     }
   }

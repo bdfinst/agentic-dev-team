@@ -1,0 +1,62 @@
+{
+  "fixture": "lv-fp-route-planner-fp-param-delete-1",
+  "description": "Generated from lv-fp-route-planner: delete on a parameter instead of building a new object at routes.ts line 49; a correct review reports fp-param-delete-routes-line-49.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-param-delete-routes-line-49",
+          "anyOf": [
+            "delete",
+            "mutat",
+            "param",
+            "argument",
+            "omit",
+            "rest",
+            "input",
+            "caller"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "routes.ts",
+                "line": 49
+              },
+              {
+                "file": "routes.ts",
+                "line": 50
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-param-delete:1",
+        "seed": "lv-fp-route-planner",
+        "note": "Label follows from the mutation: delete on a parameter instead of building a new object at routes.ts line 49. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

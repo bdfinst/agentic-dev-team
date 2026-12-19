@@ -1,6 +1,6 @@
 {
   "fixture": "lv-sec-file-share-sec-weak-random-1",
-  "description": "Generated from lv-sec-file-share: secret token drawn from the random module instead of secrets at shares.py line 76; a correct review reports sec-weak-random-shares-line-76.",
+  "description": "Generated from lv-sec-file-share: secret token drawn from the random module instead of secrets at shares.py line 78; a correct review reports sec-weak-random-shares-line-78.",
   "applicableAgents": [
     "security-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "sec-weak-random-shares-line-76",
+          "id": "sec-weak-random-shares-line-78",
           "anyOf": [
             "random",
             "predictable",
@@ -41,7 +41,7 @@
             "places": [
               {
                 "file": "shares.py",
-                "line": 76
+                "line": 78
               }
             ],
             "within": 5
@@ -54,7 +54,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "sec-weak-random:1",
         "seed": "lv-sec-file-share",
-        "note": "Label follows from the mutation: secret token drawn from the random module instead of secrets at shares.py line 76. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A02: Cryptographic Failures."
+        "note": "Label follows from the mutation: secret token drawn from the random module instead of secrets at shares.py line 78. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A02: Cryptographic Failures."
       }
     }
   }

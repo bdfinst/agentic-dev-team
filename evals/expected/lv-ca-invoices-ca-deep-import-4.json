@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-ca-invoices-ca-deep-import-4",
+  "description": "Generated from lv-ca-invoices: a component imported from its internal file although the barrel exports it at InvoiceBoard.tsx line 3; a correct review reports ca-deep-import-InvoiceBoard-line-3-4.",
+  "applicableAgents": [
+    "component-architecture-review"
+  ],
+  "agents": {
+    "component-architecture-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ca-deep-import-InvoiceBoard-line-3-4",
+          "anyOf": [
+            "barrel",
+            "deep",
+            "internal",
+            "directly",
+            "index",
+            "public entry"
+          ],
+          "severityAnyOf": [
+            "suggestion",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "InvoiceBoard.tsx",
+                "line": 3
+              },
+              {
+                "file": "InvoiceBoard.tsx",
+                "line": 4
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ca-deep-import:4",
+        "seed": "lv-ca-invoices",
+        "note": "Label follows from the mutation: a component imported from its internal file although the barrel exports it at InvoiceBoard.tsx line 3. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/component-architecture-review.md § Detect."
+      }
+    }
+  }
+}

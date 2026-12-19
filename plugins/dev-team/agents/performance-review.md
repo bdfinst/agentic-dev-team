@@ -52,7 +52,8 @@ Unbounded growth:
 
 Timeouts and degradation:
 
-- Network calls without timeout configuration
+- Network calls without timeout configuration — includes `fetch`, HTTP clients, and spawned subprocess or CLI calls (`docker rm`, `child_process`, `subprocess.run`) that can hang the caller
+- A timeout helper that rejects but never cancels the underlying call (no `AbortSignal`, kill, or close), leaving the work and its resources running
 - Missing circuit breakers on external service calls
 - No fallback for degraded dependencies
 - Blocking operations on latency-sensitive threads — JS/TS: blocking the event loop with CPU-heavy synchronous work; C#: blocking the ASP.NET thread pool with `.Result`/`.Wait()`; Java: blocking a servlet or reactive thread with `Thread.sleep()` or `Future.get()`

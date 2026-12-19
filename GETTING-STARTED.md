@@ -67,6 +67,16 @@ claude plugin install marketplace-dev@bfinster
 
 Then use `/scaffold-plugin <name>` to create a new plugin, `/scaffold-marketplace <owner>` for a new marketplace, or `/plugin-audit [dir]` to check an existing plugin for structural compliance. See the [marketplace-dev README](plugins/marketplace-dev/README.md) for the full command list.
 
+### Install `vet` (optional, experimental)
+
+Add this plugin to validate a change with a few broad reviewers that load only the knowledge matching the changed files, instead of one agent per lens. It exists to compare that design with dev-team's `/code-review`.
+
+```bash
+claude plugin install vet@bfinster
+```
+
+Then run `/vet` on a branch. See the [vet README](plugins/vet/README.md) for its options, using it as the PR gate, and comparing it with `/code-review`.
+
 ### Update an installed plugin
 
 Run `/upgrade` from any Claude Code session with `dev-team` installed. It:

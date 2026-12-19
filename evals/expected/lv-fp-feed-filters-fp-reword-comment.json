@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-fp-feed-filters-fp-reword-comment",
+  "description": "Generated from lv-fp-feed-filters: clean rewrite of filters.mjs line 1, behavior kept; a correct review reports nothing.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-reword-comment",
+        "seed": "lv-fp-feed-filters",
+        "note": "Label follows from the mutation: clean rewrite of filters.mjs line 1, behavior kept. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

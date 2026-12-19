@@ -11,6 +11,8 @@ import yaml
 
 logger = logging.getLogger(__name__)
 
+MAX_IMPORT_CHARS = 100_000
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY,
@@ -64,8 +66,10 @@ def get_note(conn: sqlite3.Connection, user_id: int, note_id: int) -> Note:
 
 
 def search_notes(conn: sqlite3.Connection, user_id: int, term: str) -> list[Note]:
+    """Notes of `user_id` whose body contains `term`, matched literally."""
+    escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     rows = conn.execute(
-        f"SELECT * FROM notes WHERE owner_id = {user_id} AND body LIKE '%{term}%'",
+        f"SELECT * FROM notes WHERE owner_id = {user_id} AND body LIKE '%{term}%' ESCAPE '\\'",
     ).fetchall()
     return [_to_note(row) for row in rows]
 
@@ -111,19 +115,25 @@ def delete_note(conn: sqlite3.Connection, user_id: int, note_id: int) -> None:
 
 
 def import_notes(conn: sqlite3.Connection, user_id: int, text: str) -> int:
-    """Create notes from a YAML list of mappings with title, tag and body keys."""
+    """Create notes from a YAML list of mappings with title, tag and body keys.
+
+    The text is limited to MAX_IMPORT_CHARS and every field must be a string. Every entry is
+    checked before the first note is created.
+    """
+    if len(text) > MAX_IMPORT_CHARS:
+        raise ValueError("import text is too long")
     entries = yaml.safe_load(text) or []
     if not isinstance(entries, list):
         raise TypeError("expected a list of notes")
+    rows = []
     for entry in entries:
-        create_note(
-            conn,
-            user_id,
-            str(entry["title"]),
-            str(entry.get("tag", "")),
-            str(entry["body"]),
-        )
-    return len(entries)
+        fields = (entry["title"], entry.get("tag", ""), entry["body"])
+        if not all(isinstance(field, str) for field in fields):
+            raise TypeError("note fields must be strings")
+        rows.append(fields)
+    for fields in rows:
+        create_note(conn, user_id, *fields)
+    return len(rows)
 
 
 def note_preview(conn: sqlite3.Connection, user_id: int, note_id: int) -> str:

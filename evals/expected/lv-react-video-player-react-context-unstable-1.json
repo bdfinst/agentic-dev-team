@@ -1,0 +1,57 @@
+{
+  "fixture": "lv-react-video-player-react-context-unstable-1",
+  "description": "Generated from lv-react-video-player: context provider value is a new object on every render at VideoPlayer.tsx line 98; a correct review reports react-context-unstable-VideoPlayer-line-98.",
+  "applicableAgents": [
+    "react-reactivity-review"
+  ],
+  "agents": {
+    "react-reactivity-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "react-context-unstable-VideoPlayer-line-98",
+          "anyOf": [
+            "context",
+            "provider",
+            "value",
+            "new object",
+            "every render",
+            "usememo",
+            "re-render"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "VideoPlayer.tsx",
+                "line": 98
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "react-context-unstable:1",
+        "seed": "lv-react-video-player",
+        "note": "Label follows from the mutation: context provider value is a new object on every render at VideoPlayer.tsx line 98. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/react-reactivity-review.md § Detect."
+      }
+    }
+  }
+}

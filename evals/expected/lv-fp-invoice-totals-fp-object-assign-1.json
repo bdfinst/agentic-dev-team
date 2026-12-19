@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-fp-invoice-totals-fp-object-assign-1",
+  "description": "Generated from lv-fp-invoice-totals: Object.assign into an existing object instead of a new target at invoice.ts line 54; a correct review reports fp-object-assign-invoice-line-54.",
+  "applicableAgents": [
+    "js-fp-review"
+  ],
+  "agents": {
+    "js-fp-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fp-object-assign-invoice-line-54",
+          "anyOf": [
+            "object.assign",
+            "assign",
+            "mutat",
+            "target",
+            "spread",
+            "caller",
+            "in place",
+            "in-place"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "invoice.ts",
+                "line": 54
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fp-object-assign:1",
+        "seed": "lv-fp-invoice-totals",
+        "note": "Label follows from the mutation: Object.assign into an existing object instead of a new target at invoice.ts line 54. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/js-fp-review.md § Detect."
+      }
+    }
+  }
+}

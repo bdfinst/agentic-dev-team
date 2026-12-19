@@ -199,6 +199,8 @@ SLICE_EXCLUSIONS = {
     "build_candidates_model.py": "stdlib collections.abc/dataclasses/json/math/pathlib/re/typing only; no floor-sensitive runtime API",
     "plan_summary_record.py": "stdlib argparse/dataclasses/os/pathlib/re/stat/sys/tempfile/typing only (plus build_candidates_model and plan_markdown); no floor-sensitive runtime API",
     "plan_markdown.py": "stdlib dataclasses/re only; no floor-sensitive runtime API",
+    "escalate_tier.py": "stdlib argparse/dataclasses/functools/importlib/json/os/pathlib/secrets/shutil/subprocess/sys/time only (plus lib/tier_ladder, lib/tier_log and lib/tier_attempts); no floor-sensitive runtime API",
+    "tier_report.py": "stdlib argparse/collections/json/pathlib/subprocess/sys only (plus lib/tier_log and lib/tier_attempts and hooks/lib/pricing); no floor-sensitive runtime API",
     "web_prototype_server.py": (
         "stdlib argparse/collections.abc/contextlib/dataclasses/datetime/enum/"
         "fcntl/hashlib/http.client/json/os/pathlib/re/shlex/signal/socket/subprocess/sys/"
@@ -225,6 +227,7 @@ SLICE_EXCLUSIONS = {
         "stdlib argparse/os/re/shlex/subprocess only; no floor-sensitive runtime API"
     ),
     "build_worktree_baseref.py": "stdlib json/os/pathlib only; no floor-sensitive runtime API",
+    "web_prototype_inventory.py": "stdlib argparse/collections/collections.abc/dataclasses/json/pathlib/posixpath/re/subprocess/sys/typing only (plus lib/web_prototype_detectors, which adds functools); no floor-sensitive runtime API",
     "check_agent_scope.py": "stdlib argparse/pathlib only; no floor-sensitive runtime API",
     "check_detect_tags.py": "stdlib re/pathlib/typing only (plus lib/detect_bullets); no floor-sensitive runtime API",
     "check_agent_tool_mapping.py": (

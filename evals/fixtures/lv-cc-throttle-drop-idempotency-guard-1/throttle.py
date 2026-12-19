@@ -112,19 +112,31 @@ class Quota:
 
 
 def _worker(registry, key, requests, results):
-    granted = sum(1 for _ in range(requests) if registry.allow(key))
+    try:
+        granted = sum(1 for _ in range(requests) if registry.allow(key))
+    except Exception as error:
+        results.put((key, error))
+        return
     results.put((key, granted))
 
 
 def hammer(registry, keys, requests):
-    """Send `requests` per key from one thread per key; return the granted counts."""
+    """Send `requests` per distinct key from one thread per key; return the granted counts.
+
+    The first error a thread hit is raised once every thread is done.
+    """
+    distinct = list(dict.fromkeys(keys))
     results = queue.Queue()
     threads = [
         threading.Thread(target=_worker, args=(registry, key, requests, results))
-        for key in keys
+        for key in distinct
     ]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join()
-    return dict(results.get() for _ in keys)
+    counts = dict(results.get() for _ in distinct)
+    for granted in counts.values():
+        if isinstance(granted, Exception):
+            raise granted
+    return counts
