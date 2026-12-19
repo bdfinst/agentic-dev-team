@@ -6,6 +6,8 @@ script as a subprocess, the way the skill runs it.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -64,6 +66,27 @@ def sleeper():
     if process.poll() is None:
         os.killpg(process.pid, signal.SIGKILL)
         process.wait(timeout=10)
+
+
+@pytest.fixture
+def orphaned_group():
+    """A process group whose leader has exited and been reaped while a member
+    still runs: the recorded state of a server that left workers behind."""
+    leader = subprocess.Popen(
+        ["sh", "-c", "sleep 60 >/dev/null 2>&1 & exit 0"], start_new_session=True
+    )
+    try:
+        started = _start_epoch(leader.pid)
+        leader.wait(timeout=10)
+        yield {
+            "pid": leader.pid,
+            "port": 1,
+            "url": "http://127.0.0.1:1",
+            "start_epoch": started,
+        }
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(leader.pid, signal.SIGKILL)
 
 
 def run(cwd: Path, *args: str) -> subprocess.CompletedProcess:
@@ -362,10 +385,16 @@ class TestWindows:
 
 
 def _write_install_marker(worktree: Path, state: str) -> None:
-    """Record an install result the way the dev-server script does."""
-    where = wps.paths(worktree)
-    where.state_dir.mkdir(parents=True, exist_ok=True)
-    wps.set_install_state(where, worktree, wps.InstallState(state))
+    """Record an install result through the dev-server script itself: an
+    install with no lockfile completes at once, and one whose package manager
+    fails leaves the marker incomplete."""
+    if state == "incomplete":
+        (worktree / "package-lock.json").write_text("{}\n")
+        _git(worktree, "add", "package-lock.json")
+        _git(worktree, "commit", "-q", "-m", "lockfile")
+    rt = wps.Runtime(run_install=lambda command, cwd: (1, "install failed\n"))
+    wps.install_dependencies(worktree, rt, io.StringIO(), io.StringIO())
+    assert wpw.install_status(worktree) == state
 
 
 def _occupy_with_a_dir(repo: Path, path: Path) -> None:
@@ -402,7 +431,7 @@ def _snapshot(path: Path) -> object:
     )
 
 
-class TestResumeStates:
+class TestStatusStates:
     def test_an_unused_name_reports_new_and_changes_nothing(self, repo: Path):
         before = worktree_list(repo)
         assert ok(repo, "status", "login") == {
@@ -694,7 +723,9 @@ class TestCreatesRunOneAtATime:
         assert not target(repo, "login").exists()
         ok(repo, "create", "login")
 
-    def test_a_new_prototype_waits_its_turn_too(self, repo: Path):
+    def test_a_create_of_a_new_prototype_is_refused_while_another_runs(
+        self, repo: Path
+    ):
         with wps.create_lock(wps.paths(repo)):
             message = refused(repo, "create", "login")
 
@@ -761,32 +792,30 @@ class TestGoneWorktreeWithALiveServer:
         assert ok(repo, "create", "login")["worktree"] == "present"
         assert sleeper.poll() is None
 
-    def test_a_group_whose_leader_has_exited_still_blocks(self, repo: Path):
+    def test_a_group_whose_leader_has_exited_still_blocks(
+        self, repo: Path, orphaned_group
+    ):
         ok(repo, "create", "login")
         path = target(repo, "login")
-        leader = subprocess.Popen(
-            ["sh", "-c", "sleep 60 >/dev/null 2>&1 & exit 0"], start_new_session=True
-        )
-        started = _start_epoch(leader.pid)
-        leader.wait(timeout=10)
-        try:
-            _write_server_state(
-                path,
-                {
-                    "pid": leader.pid,
-                    "port": 1,
-                    "url": "http://127.0.0.1:1",
-                    "start_epoch": started,
-                },
-            )
-            shutil.rmtree(path)
+        _write_server_state(path, orphaned_group)
+        shutil.rmtree(path)
 
-            reason = ok(repo, "status", "login")["reason"]
+        reason = ok(repo, "status", "login")["reason"]
 
-            assert f"kill -- -{leader.pid}" in reason
-            assert "end it with" in refused(repo, "create", "login")
-        finally:
-            os.killpg(leader.pid, signal.SIGKILL)
+        assert f"kill -- -{orphaned_group['pid']}" in reason
+        assert "check with ps -A -o pid,pgid,command" in reason
+        assert reason in refused(repo, "create", "login")
+
+    def test_a_malformed_state_of_a_gone_worktree_is_left_as_it_is(self, repo: Path):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        state = _admin_paths(repo, path).state
+        state.parent.mkdir(parents=True, exist_ok=True)
+        state.write_text("{not json")
+        shutil.rmtree(path)
+
+        assert ok(repo, "status", "login")["state"] == "resume"
+        assert state.read_text() == "{not json"
 
 
 class TestAddFailsAfterTheGoneRegistrationIsRemoved:
@@ -1186,6 +1215,19 @@ class TestSafeRemoval:
             os.killpg(server.pid, signal.SIGKILL)
             server.wait(timeout=10)
 
+    def test_refused_while_the_group_of_an_exited_server_lives(
+        self, repo: Path, orphaned_group
+    ):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        _write_server_state(path, orphaned_group)
+
+        message = refused(repo, "remove", "login")
+
+        assert f"kill -- -{orphaned_group['pid']}" in message
+        assert "then remove again" in message
+        assert path.exists()
+
     def test_remove_is_refused_while_the_server_lock_is_held(self, repo: Path):
         ok(repo, "create", "login")
         path = target(repo, "login")
@@ -1196,6 +1238,27 @@ class TestSafeRemoval:
         assert "another start, stop, find, install, or remove is running" in message
         assert path.exists()
         ok(repo, "remove", "login")
+
+
+class TestALockTakenAfterRemove:
+    def test_does_not_bring_the_removed_worktrees_admin_dir_back(self, repo: Path):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        late = wps.paths(path)  # read before the removal, used after it
+        ok(repo, "remove", "login")
+
+        with (
+            pytest.raises(wps.ScriptError, match="was the worktree removed"),
+            wps.worktree_lock(late),
+        ):
+            pass
+
+        assert not late.state_dir.parent.exists()
+        assert str(path) not in worktree_list(repo)
+
+
+#: How many files a refused remove names before it gives a count.
+LISTED_FILES = 20
 
 
 class TestDirtyRemovalIsRefused:
@@ -1243,7 +1306,6 @@ class TestDirtyRemovalIsRefused:
         assert path.exists()
 
     def test_a_long_list_shows_the_first_files_and_a_count(self, repo: Path):
-        assert wpw.MAX_LISTED_FILES < 50
         ok(repo, "create", "login")
         path = target(repo, "login")
         for n in range(50):
@@ -1252,19 +1314,19 @@ class TestDirtyRemovalIsRefused:
         lines = message_lines(refused(repo, "remove", "login"))
 
         assert lines == [
-            *(f"f{n:02}.txt" for n in range(wpw.MAX_LISTED_FILES)),
-            f"and {50 - wpw.MAX_LISTED_FILES} more",
+            *(f"f{n:02}.txt" for n in range(LISTED_FILES)),
+            f"and {50 - LISTED_FILES} more",
         ]
 
     def test_a_list_at_the_cap_has_no_count(self, repo: Path):
         ok(repo, "create", "login")
         path = target(repo, "login")
-        for n in range(wpw.MAX_LISTED_FILES):
+        for n in range(LISTED_FILES):
             (path / f"f{n:02}.txt").write_text("new\n")
 
         lines = message_lines(refused(repo, "remove", "login"))
 
-        assert lines == [f"f{n:02}.txt" for n in range(wpw.MAX_LISTED_FILES)]
+        assert lines == [f"f{n:02}.txt" for n in range(LISTED_FILES)]
 
     def test_a_wholly_ignored_directory_is_listed_once(self, repo: Path):
         (repo / ".gitignore").write_text("secrets\n")
@@ -1458,6 +1520,21 @@ class TestOperationsInProgress:
         assert ok(repo, "create", "login") == status
         assert "a bisect is in progress" in refused(repo, "remove", "login")
 
+    def test_a_bisect_that_keeps_head_on_the_branch_still_blocks_remove(
+        self, repo: Path
+    ):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        for index in range(3):
+            _commit(path, f"p{index}.txt", f"proto: {index}")
+        _git(path, "bisect", "start", "--no-checkout", "HEAD", "HEAD~3")
+        assert _git(path, "branch", "--show-current") == "proto/login"
+
+        assert ok(repo, "status", "login")["in_progress"] == "bisect"
+        assert ok(path, "where")["in_progress"] == "bisect"
+        assert "a bisect is in progress" in refused(repo, "remove", "login")
+        assert path.exists()
+
     def test_a_rebase_of_the_branch_in_the_main_checkout_is_blocked(self, repo: Path):
         _git(repo, "switch", "-q", "-c", "proto/login")
         _start_rebase(repo)
@@ -1583,7 +1660,7 @@ class TestOddPathsNeverTraceback:
 
         message = refused(tmp_path, "status", "a", "--repo", str(loop))
 
-        assert message.startswith("web-prototype worktree: ")
+        assert message.startswith("web-prototype worktree: not a git repository")
 
     def test_server_paths_read_git_output_that_is_not_utf8(
         self, repo: Path, tmp_path: Path, monkeypatch

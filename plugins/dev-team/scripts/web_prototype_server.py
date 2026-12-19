@@ -28,8 +28,10 @@ its own port or host gets exit 3. The answering socket counts as the server's wh
 `lsof` shows it in the spawned process group; without that evidence (no `lsof`, or
 a listener of another user) the check is "it is still alive 0.5 s after the first
 answer", not proof.
-`start`, `stop`, `find`, and `install` take a per-worktree lock, and `config set`
-a lock on the shared config; each fails at once when another run holds it.
+`start`, `stop`, `find`, and `install` take a per-worktree lock, which the
+worktree script's `remove` takes too, and `config set` a lock on the shared
+config; each fails at once when another run holds it. `install` stops a
+package manager that runs past `INSTALL_TIMEOUT_S`.
 
 Stdlib-only. See docs/python-hook-contract.md.
 """
@@ -57,7 +59,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from http.client import HTTPException
 from pathlib import Path
-from typing import Protocol, TextIO
+from typing import NamedTuple, Protocol, TextIO
 
 try:
     import fcntl
@@ -656,10 +658,10 @@ def is_live_group_leader(
     if stat is None or not stat.startswith(ZOMBIE_STAT_PREFIX):
         return True
     # A dead leader whose workers still run is still a server to stop.
-    return (has_live_members or group_has_live_members)(pid)
+    return (has_live_members or _group_has_live_members)(pid)
 
 
-def group_has_live_members(pgid: int) -> bool:
+def _group_has_live_members(pgid: int) -> bool:
     """True when a process other than a zombie is in group `pgid`. When `ps` cannot
     say, assume so: the caller then reports a failure instead of a success."""
     try:
@@ -704,7 +706,7 @@ def kill_process_group(pid: int) -> None:
     except ProcessLookupError:
         pass
     except PermissionError as err:
-        if group_has_live_members(pid):
+        if _group_has_live_members(pid):
             raise ScriptError(
                 f"not permitted to signal process group {pid}; it was not stopped"
             ) from err
@@ -717,9 +719,21 @@ def pick_free_port() -> int:
         return probe.getsockname()[1]
 
 
-def run_shell(command: str, cwd: Path) -> tuple[int, str]:
-    """Run a shell command to completion; return its exit code and combined output."""
-    result = subprocess.run(
+#: The longest an install may run; past it the package manager's whole
+#: process group is killed, so a hung install cannot hold the worktree lock.
+INSTALL_TIMEOUT_S = 30 * 60
+
+#: The exit code `run_shell` reports for a command it stopped at its timeout.
+TIMED_OUT_EXIT_CODE = 124
+
+
+def run_shell(
+    command: str, cwd: Path, *, timeout_s: float = INSTALL_TIMEOUT_S
+) -> tuple[int, str]:
+    """Run a shell command to completion, or until `timeout_s`; return its exit
+    code and combined output. The command runs in its own process group, so a
+    timeout, or an interrupt of this script, ends every process it started."""
+    process = subprocess.Popen(
         command,
         shell=True,  # the command comes from a lockfile table, never from user input
         cwd=cwd,
@@ -728,9 +742,24 @@ def run_shell(command: str, cwd: Path) -> tuple[int, str]:
         stderr=subprocess.STDOUT,
         text=True,
         errors="replace",
-        check=False,
+        start_new_session=True,
     )
-    return result.returncode, result.stdout
+    try:
+        output, _ = process.communicate(timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        _kill_group_quietly(process.pid)
+        output, _ = process.communicate()
+        return TIMED_OUT_EXIT_CODE, f"{output}\ntimed out after {timeout_s} s\n"
+    except BaseException:
+        _kill_group_quietly(process.pid)
+        process.wait()
+        raise
+    return process.returncode, output
+
+
+def _kill_group_quietly(pgid: int) -> None:
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(pgid, signal.SIGKILL)
 
 
 @dataclass(frozen=True)
@@ -879,7 +908,7 @@ def _write_state(
     _write_atomic(where.state, json.dumps(state, indent=2) + "\n")
 
 
-def peek_state(where: Paths) -> dict | None:
+def _peek_state(where: Paths) -> dict | None:
     """The recorded server, or None, changing nothing. None for a missing,
     unreadable, or malformed state file, and for one whose pid could not be a
     server's (0, 1, negative, above pid_t) or whose URL names a port above
@@ -905,23 +934,13 @@ def _load_state(where: Paths) -> object:
 
 
 def read_state(where: Paths) -> dict | None:
-    """The recorded server, or None; a state file `peek_state` rejects is
+    """The recorded server, or None; a state file `_peek_state` rejects is
     discarded."""
     if not where.state.exists():
         return None
-    state = peek_state(where)
+    state = _peek_state(where)
     if state is None:
         where.state.unlink(missing_ok=True)
-    return state
-
-
-def live_server(where: Paths, rt: Runtime) -> dict | None:
-    """The recorded state while its process may still be the server `start`
-    made (ours, or `ps` cannot tell), else None. Changes nothing, so a status
-    check may call it."""
-    state = peek_state(where)
-    if state is None or identify_server(state, rt) is Identity.NOT_OURS:
-        return None
     return state
 
 
@@ -962,6 +981,57 @@ def identify_server(state: dict, rt: Runtime) -> Identity:
     return Identity.NOT_OURS
 
 
+class LiveGroup(NamedTuple):
+    """The recorded server's process group while any of it may still run."""
+
+    pgid: int
+    leader_exited: bool  # only members of the group are left
+
+
+def surviving_group(where: Paths, rt: Runtime) -> LiveGroup | None:
+    """The recorded server's process group while it may still run, else None.
+    Changes nothing, so a status check may call it. The leader counts while it
+    may still be the process `start` made (ours, or `ps` cannot tell). Once the
+    leader has exited, its group id cannot be reused while a member lives, so
+    live members of a group whose recorded leader had a start time still
+    count: `find` and `stop` forget such a server, but its workers run on."""
+    state = _peek_state(where)
+    if state is None:
+        return None
+    pid = state["pid"]
+    if identify_server(state, rt) is not Identity.NOT_OURS:
+        return LiveGroup(pid, leader_exited=False)
+    recorded = state.get("start_epoch")
+    if (
+        isinstance(recorded, bool)
+        or not isinstance(recorded, int)
+        or _pid_exists(pid)
+        or not _group_has_live_members(pid)
+    ):
+        return None
+    return LiveGroup(pid, leader_exited=True)
+
+
+def _pid_exists(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def orphaned_group_advice(pgid: int) -> str:
+    """What to tell a user whose recorded server's leader exited, leaving
+    group `pgid`: nothing proves the group is the server's, so they check."""
+    return (
+        f"process group {pgid} still has live processes though the dev server "
+        f"that led it exited; check with ps -A -o pid,pgid,command that they "
+        f"are the dev server's, then end them with kill -- -{pgid}"
+    )
+
+
 def find_server(where: Paths, rt: Runtime) -> tuple[ServerStatus, dict | None]:
     """Confirm the recorded server is alive and answering. State left by a dead
     process is removed. State of a live process that does not answer is kept: only
@@ -1000,8 +1070,15 @@ class Locked(ScriptError):
 
 @contextlib.contextmanager
 def _exclusive_lock(lock: Path, busy_message: str):
-    """Hold `lock`, or raise `Locked` with `busy_message` at once."""
-    lock.parent.mkdir(parents=True, exist_ok=True)
+    """Hold `lock`, or raise `Locked` with `busy_message` at once. Makes the
+    lock's own directory but never its parent, a git dir: a worktree removed
+    after this run read its paths must not get its admin dir back."""
+    try:
+        lock.parent.mkdir(exist_ok=True)
+    except FileNotFoundError as err:
+        raise ScriptError(
+            f"{lock.parent.parent} is gone; was the worktree removed?"
+        ) from err
     with lock.open("a") as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -1229,7 +1306,7 @@ def install_state(where: Paths, repo: Path) -> InstallState | None:
     return state
 
 
-def set_install_state(where: Paths, repo: Path, state: InstallState) -> None:
+def _set_install_state(where: Paths, repo: Path, state: InstallState) -> None:
     _write_atomic(
         where.install_marker, f"{state.value}\n{_lockfile_fingerprint(repo)}\n"
     )
@@ -1260,10 +1337,10 @@ def _install_locked(
 ) -> int:
     command = detect(DiskFiles(repo)).install_command
     if command is None:
-        set_install_state(where, repo, InstallState.COMPLETE)
+        _set_install_state(where, repo, InstallState.COMPLETE)
         print("nothing to install: no lockfile found", file=out)
         return EXIT_OK
-    set_install_state(where, repo, InstallState.INCOMPLETE)
+    _set_install_state(where, repo, InstallState.INCOMPLETE)
     print(f"installing dependencies: {command}", file=out, flush=True)
     code, output = rt.run_install(command, repo)
     if code != 0:
@@ -1274,7 +1351,7 @@ def _install_locked(
         )
         print("\n".join(output.splitlines()[-LOG_TAIL_LINES:]), file=err)
         return EXIT_FAILED
-    set_install_state(where, repo, InstallState.COMPLETE)
+    _set_install_state(where, repo, InstallState.COMPLETE)
     print("dependencies installed", file=out)
     return EXIT_OK
 

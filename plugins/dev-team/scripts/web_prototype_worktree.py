@@ -37,9 +37,10 @@ yet" before it reads anything. A name has at most 64 characters.
              or a dev server started in the gone worktree still runs;
              `reason` names the directory or branch and what to do
 
-A worktree that a rebase or bisect detached counts as on the branch it left;
-`status`, `create`, and `where` then add `in_progress` (rebase or bisect), and
-`remove` refuses until it ends. A worktree whose directory is gone counts as
+A worktree in which a rebase or bisect runs, detached or still on its
+branch, makes `status`, `create`, and `where` add `in_progress` (rebase or
+bisect), and `remove` refuses until it ends; one that the operation detached
+counts as on the branch it left. A worktree whose directory is gone counts as
 missing. `create` then clears only that worktree's registration, never
 another's; when the worktree was mid-operation, that drops the operation's
 state, and `create` reports it as `discarded` (rebase or bisect). Creates run
@@ -52,14 +53,19 @@ refuses while the worktree has any uncommitted change or any ignored
 file outside a wholly ignored directory named in `REGENERATED_DIRS`, at any
 depth (it lists the paths: `git worktree remove` would delete an ignored
 `.env.local` for good), or
-while its dev server process still lives. It keeps the branch and prints the
-command that restores the worktree.
+while its dev server process still lives, or live processes remain in the
+group of one that exited. It checks the files last, just before git removes
+the worktree: a file written in that moment is not listed, and git deletes
+it if it is ignored. It keeps the branch and prints the command that
+restores the worktree.
 
 Limits: a bare main repository is not supported. Git older than 2.36 lacks
 `worktree list -z`; the script then reads the newline form, which cannot hold a
 path that contains a newline. A worktree with initialized submodules cannot be
 removed: git refuses, and the script relays its message. Each git command
-times out after `GIT_TIMEOUT_S` seconds.
+times out after `GIT_TIMEOUT_S` seconds, except `git worktree add` and
+`git worktree remove`, which run to the end: a kill midway leaves a half-made
+worktree.
 
 Stdlib-only. See docs/python-hook-contract.md.
 """
@@ -85,7 +91,7 @@ for _lib in (_HERE.parent / "hooks" / "lib", _HERE):
         sys.path.insert(0, str(_lib))
 
 import web_prototype_server as server
-from proto_branch import PROTO_PREFIX  # type: ignore[import-not-found]
+from proto_branch import HEADS_PREFIX, PROTO_PREFIX  # type: ignore[import-not-found]
 
 EXIT_OK = 0
 EXIT_REFUSED = 1
@@ -120,8 +126,6 @@ REGENERATED_DIRS = frozenset(
 #: The worktree directory's name: `<repo>-proto-<name>`.
 WORKTREE_INFIX = "-proto-"
 
-HEADS = "refs/heads/"
-
 #: Default branch names tried, in order, when `origin/HEAD` names none.
 FALLBACK_DEFAULT_BRANCHES = ("main", "master")
 
@@ -137,11 +141,15 @@ GIT_TIMEOUT_S = server.GIT_TIMEOUT_S
 
 
 def git(
-    checkout: Path, *args: str, check: bool = True, timeout_s: float = GIT_TIMEOUT_S
+    checkout: Path,
+    *args: str,
+    check: bool = True,
+    timeout_s: float | None = GIT_TIMEOUT_S,
 ) -> subprocess.CompletedProcess:
     """Run one git command in `checkout`. With `check`, a non-zero exit raises
     `Refused` carrying git's own message; a command that runs past
-    `timeout_s` always does."""
+    `timeout_s` always does. `None` waits for git to finish: for the commands
+    that add or remove a worktree, which a kill midway leaves half done."""
     try:
         result = subprocess.run(
             ["git", "-C", str(checkout), *args],
@@ -163,7 +171,12 @@ def git(
 def branch_exists(checkout: Path, branch: str) -> bool:
     return (
         git(
-            checkout, "show-ref", "--verify", "--quiet", HEADS + branch, check=False
+            checkout,
+            "show-ref",
+            "--verify",
+            "--quiet",
+            HEADS_PREFIX + branch,
+            check=False,
         ).returncode
         == 0
     )
@@ -184,6 +197,14 @@ def _exists(path: Path) -> bool:
     return os.path.lexists(path)
 
 
+class Operation(str, Enum):
+    """An unfinished git operation whose state lives in a worktree's git dir;
+    written to JSON as the plain value."""
+
+    REBASE = "rebase"
+    BISECT = "bisect"
+
+
 @dataclass(frozen=True)
 class Worktree:
     path: Path
@@ -191,7 +212,7 @@ class Worktree:
     bare: bool = False
     prunable: bool = False  # registered, but its directory is gone
     locked: bool = False
-    operation: str | None = None  # a rebase or bisect that detached `branch`
+    operation: Operation | None = None  # a rebase or bisect not yet ended
 
     @property
     def missing(self) -> bool:
@@ -217,7 +238,7 @@ def parse_worktree_list(text: str, separator: str) -> list[Worktree]:
             records.append(
                 Worktree(
                     path=Path(fields["worktree"]),
-                    branch=branch.removeprefix(HEADS) if branch else None,
+                    branch=branch.removeprefix(HEADS_PREFIX) if branch else None,
                     bare="bare" in fields,
                     prunable="prunable" in fields,
                     locked="locked" in fields,
@@ -236,33 +257,37 @@ def parse_worktree_list(text: str, separator: str) -> list[Worktree]:
 
 
 def worktrees(checkout: Path) -> list[Worktree]:
-    """Every worktree of the repository; the main worktree comes first. A
-    worktree detached by a rebase or bisect counts as on the branch it left."""
+    """Every worktree of the repository; the main worktree comes first. Each
+    carries the rebase or bisect still running in it, and one that the
+    operation detached counts as on the branch it left."""
     result = git(checkout, "worktree", "list", "--porcelain", "-z", check=False)
     if result.returncode == 0:
         found = parse_worktree_list(result.stdout, "\0")
     else:
         result = git(checkout, "worktree", "list", "--porcelain")
         found = parse_worktree_list(result.stdout, "\n")
-    if not any(w.branch is None and not w.bare for w in found):
-        return found
-    admin = _admin_dirs(checkout)
-    return [_with_operation(w, admin, checkout) for w in found]
+    admin_dir_by_path = _admin_dirs(checkout)
+    return [_with_operation(w, admin_dir_by_path, checkout) for w in found]
 
 
 def _with_operation(
-    worktree: Worktree, admin: dict[Path, Path], checkout: Path
+    worktree: Worktree, admin_dir_by_path: dict[Path, Path], checkout: Path
 ) -> Worktree:
-    if worktree.branch or worktree.bare:
+    """`worktree` with the operation that runs in it. A bisect can leave HEAD
+    on a branch (`--no-checkout`, or a checkout during it), so a worktree on a
+    branch is read too."""
+    if worktree.bare:
         return worktree
-    if worktree.missing:  # read what git kept in its admin dir
-        git_dir = admin.get(_resolved(worktree.path))
-        if git_dir is None:
-            return worktree
-        branch, operation = _operation_in(git_dir, checkout)
+    git_dir = admin_dir_by_path.get(_resolved(worktree.path))
+    if git_dir is not None:  # a linked worktree, present or gone
+        left, operation = _operation_in(git_dir, checkout)
+    elif not worktree.missing:  # the main worktree
+        left, operation = operation_branch(worktree.path)
     else:
-        branch, operation = operation_branch(worktree.path)
-    return dataclasses.replace(worktree, branch=branch, operation=operation)
+        return worktree
+    return dataclasses.replace(
+        worktree, branch=worktree.branch or left, operation=operation
+    )
 
 
 _resolved = server.resolved
@@ -276,45 +301,55 @@ def _admin_dirs(checkout: Path) -> dict[Path, Path]:
     if result.returncode != 0:
         return {}
     common = _resolved(checkout / result.stdout.strip())
-    found: dict[Path, Path] = {}
+    admin_dir_by_path: dict[Path, Path] = {}
     try:
-        admins = list((common / "worktrees").iterdir())
+        admin_dirs = list((common / "worktrees").iterdir())
     except OSError:
         return {}
-    for admin in admins:
-        pointer = _read_line(admin / "gitdir")
+    for admin_dir in admin_dirs:
+        pointer = _read_text(admin_dir / "gitdir")
         if pointer:
-            found[_resolved((admin / pointer).parent)] = admin
-    return found
+            admin_dir_by_path[_resolved((admin_dir / pointer).parent)] = admin_dir
+    return admin_dir_by_path
 
 
 #: Where a rebase records the branch it detached, under a worktree's git dir.
 _REBASE_HEAD_NAMES = ("rebase-merge/head-name", "rebase-apply/head-name")
 
 
-def operation_branch(path: Path) -> tuple[str | None, str | None]:
-    """The branch a rebase or bisect in `path` detached, and which operation;
-    (None, None) when none runs."""
+def operation_branch(path: Path) -> tuple[str | None, Operation | None]:
+    """The rebase or bisect that runs in `path` and the branch it started
+    from; (None, None) when none runs, and a None branch when it started on
+    no branch."""
     result = git(path, "rev-parse", "--git-dir", check=False)
     if result.returncode != 0:
         return None, None
     return _operation_in(_resolved(path / result.stdout.strip()), path)
 
 
-def _operation_in(git_dir: Path, checkout: Path) -> tuple[str | None, str | None]:
+#: The directories a rebase keeps under a worktree's git dir while it runs.
+_REBASE_DIRS = ("rebase-merge", "rebase-apply")
+
+
+def _operation_in(git_dir: Path, checkout: Path) -> tuple[str | None, Operation | None]:
     """`operation_branch` for the worktree whose git dir is `git_dir`; `checkout`
     is any checkout of the repository, to check that a branch exists."""
-    for name in _REBASE_HEAD_NAMES:
-        head = _read_line(git_dir / name)
-        if head and head.startswith(HEADS):
-            return head.removeprefix(HEADS), "rebase"
-    start = _read_line(git_dir / "BISECT_START")
-    if start and branch_exists(checkout, start.removeprefix(HEADS)):
-        return start.removeprefix(HEADS), "bisect"
-    return None, None
+    for head_name in _REBASE_HEAD_NAMES:
+        head = _read_text(git_dir / head_name)
+        if head and head.startswith(HEADS_PREFIX):
+            return head.removeprefix(HEADS_PREFIX), Operation.REBASE
+    if any((git_dir / rebase_dir).is_dir() for rebase_dir in _REBASE_DIRS):
+        return None, Operation.REBASE
+    start = _read_text(git_dir / "BISECT_START")
+    if start is None:
+        return None, None
+    start_branch = start.removeprefix(HEADS_PREFIX)
+    if start_branch and branch_exists(checkout, start_branch):
+        return start_branch, Operation.BISECT
+    return None, Operation.BISECT  # started on a commit, not a branch
 
 
-def _read_line(file: Path) -> str | None:
+def _read_text(file: Path) -> str | None:
     try:
         return file.read_text(encoding="utf-8").strip()
     except (OSError, UnicodeDecodeError):
@@ -419,72 +454,106 @@ class State(str, Enum):
     BLOCKED = "blocked"  # create would refuse, for the report's `reason`
 
 
+class WorktreePresence(str, Enum):
+    """Whether a prototype branch's worktree is on disk."""
+
+    PRESENT = "present"
+    MISSING = "missing"  # create adds it
+
+
+@dataclass(frozen=True)
+class Assessment:
+    """What `create` would do for one prototype: `status` reports it, and
+    `create` acts on it, so the two cannot disagree."""
+
+    name: str
+    branch: str
+    path: Path
+    state: State
+    reason: str | None = None  # BLOCKED: what blocks it and what to do
+    base: str | None = None  # NEW: the branch the prototype starts from
+    worktree: WorktreePresence | None = None  # RESUME
+    install: str | None = None  # RESUME with the worktree present
+    in_progress: Operation | None = None  # RESUME: a rebase or bisect there
+
+    def to_report(self) -> dict:
+        """The JSON report: every field that is set, enums as plain values."""
+        report = {
+            "name": self.name,
+            "branch": self.branch,
+            "path": str(self.path),
+            "state": self.state.value,
+        }
+        for key in ("reason", "base", "worktree", "install", "in_progress"):
+            value = getattr(self, key)
+            if value is not None:
+                report[key] = value.value if isinstance(value, Enum) else value
+        return report
+
+
 def status(repo_dir: Path, name: str) -> dict:
     """What `create` would do for prototype `name`, without changing anything."""
     check_name(name)
-    return _assess(load_repo(repo_dir), repo_dir, name)
+    return _assess(load_repo(repo_dir), repo_dir, name).to_report()
 
 
-def _assess(repo: Repo, repo_dir: Path, name: str) -> dict:
+def _assess(repo: Repo, repo_dir: Path, name: str) -> Assessment:
     branch = PROTO_PREFIX + name
     target = repo.target(name)
-    report = {"name": name, "branch": branch, "path": str(target)}
+
+    def blocked(reason: str) -> Assessment:
+        return Assessment(name, branch, target, State.BLOCKED, reason=reason)
+
     holder = repo.holding(branch)
     if holder is not None and holder is repo.main:
-        return {
-            **report,
-            "state": State.BLOCKED,
-            "reason": f"{branch} is checked out in the main checkout at "
-            f"{repo.main.path}; switch that checkout to another branch first",
-        }
+        return blocked(
+            f"{branch} is checked out in the main checkout at "
+            f"{repo.main.path}; switch that checkout to another branch first"
+        )
     if holder is not None and holder.missing and holder.locked:
-        return {
-            **report,
-            "state": State.BLOCKED,
-            "reason": f"the worktree of {branch} at {holder.path} is gone but "
-            f"locked; run git worktree unlock {shlex.quote(str(holder.path))}, "
-            "then create again",
-        }
+        return blocked(
+            f"the worktree of {branch} at {holder.path} is gone but locked; run "
+            f"git worktree unlock {shlex.quote(str(holder.path))}, then create again"
+        )
     if holder is not None and not holder.missing:
-        return {
-            **report,
-            "path": str(holder.path),
-            "state": State.RESUME,
-            "worktree": "present",
-            "install": install_status(holder.path),
-            **({"in_progress": holder.operation} if holder.operation else {}),
-        }
-    occupant_reason = _occupant(repo, target, holder)
-    if occupant_reason:
-        return {**report, "state": State.BLOCKED, "reason": occupant_reason}
-    server_reason = _live_server_of_gone(repo_dir, holder) if holder else None
-    if server_reason:
-        return {**report, "state": State.BLOCKED, "reason": server_reason}
+        return Assessment(
+            name,
+            branch,
+            holder.path,
+            State.RESUME,
+            worktree=WorktreePresence.PRESENT,
+            install=install_status(holder.path),
+            in_progress=holder.operation,
+        )
+    reason = _target_blocked_reason(repo, target, holder)
+    if reason is None and holder is not None:
+        reason = _live_server_of_gone(repo_dir, holder)
+    if reason:
+        return blocked(reason)
     branch_is_there = branch_exists(repo_dir, branch)
     if holder is not None and not branch_is_there:
-        return {
-            **report,
-            "state": State.BLOCKED,
-            "reason": f"{holder.path} is still registered for {branch}, which no "
-            "longer exists; run git worktree prune, then create again",
-        }
+        return blocked(
+            f"{holder.path} is still registered for {branch}, which no longer "
+            "exists; run git worktree prune, then create again"
+        )
     if branch_is_there:
-        discarded_operation = holder.operation if holder is not None else None
-        return {
-            **report,
-            "state": State.RESUME,
-            "worktree": "missing",
+        return Assessment(
+            name,
+            branch,
+            target,
+            State.RESUME,
+            worktree=WorktreePresence.MISSING,
             # create discards an unfinished operation with the registration
-            **({"in_progress": discarded_operation} if discarded_operation else {}),
-        }
+            in_progress=holder.operation if holder is not None else None,
+        )
     clash = _ref_clash(repo_dir, branch)
     if clash:
-        return {**report, "state": State.BLOCKED, "reason": clash}
+        return blocked(clash)
     try:
         base = default_branch(repo_dir)
     except Refused as err:
-        return {**report, "state": State.BLOCKED, "reason": str(err)}
-    return {**report, "state": State.NEW, "base": base}
+        return blocked(str(err))
+    return Assessment(name, branch, target, State.NEW, base=base)
 
 
 def _ref_clash(checkout: Path, branch: str) -> str | None:
@@ -500,14 +569,16 @@ def _ref_clash(checkout: Path, branch: str) -> str | None:
         "for-each-ref",
         "--count=1",
         "--format=%(refname:short)",
-        f"{HEADS}{branch}/",
+        f"{HEADS_PREFIX}{branch}/",
     ).stdout.strip()
     if under:
         return f"branch {under} exists, so git cannot create {branch}"
     return None
 
 
-def _occupant(repo: Repo, target: Path, registration: Worktree | None) -> str | None:
+def _target_blocked_reason(
+    repo: Repo, target: Path, registration: Worktree | None
+) -> str | None:
     """Why `target` cannot take the worktree, or None when it is free. A
     registration of the same branch at `target`, its directory gone, does not count; one
     elsewhere whose directory is back blocks, as git cannot remove it."""
@@ -522,9 +593,9 @@ def _occupant(repo: Repo, target: Path, registration: Worktree | None) -> str | 
         )
     if registration is not None and _same_path(registration.path, target):
         free = not _exists(target)
-        return None if free else _blocked_message(target)
+        return None if free else _target_taken_message(target)
     if _exists(target):
-        return _blocked_message(target)
+        return _target_taken_message(target)
     registered = repo.at(target)
     if registered is not None and registered.locked:
         return (
@@ -542,7 +613,7 @@ def _occupant(repo: Repo, target: Path, registration: Worktree | None) -> str | 
     return None
 
 
-def _blocked_message(target: Path) -> str:
+def _target_taken_message(target: Path) -> str:
     return (
         f"{target} already exists and is not this prototype's worktree; "
         "move it away, or run create with another name"
@@ -559,55 +630,57 @@ def create(repo_dir: Path, name: str) -> dict:
 
 
 def _create_locked(repo: Repo, repo_dir: Path, name: str) -> dict:
-    report = _assess(repo, repo_dir, name)
-    if report["state"] == State.BLOCKED:
-        raise Refused(report["reason"])
-    if report["state"] == State.RESUME and report["worktree"] == "present":
-        return report
-    target = Path(report["path"])
-    if report["state"] == State.NEW:
+    plan = _assess(repo, repo_dir, name)
+    if plan.state is State.BLOCKED:
+        raise Refused(str(plan.reason))
+    if plan.worktree is WorktreePresence.PRESENT:
+        return plan.to_report()
+    discarded = None
+    if plan.state is State.NEW:
         git(
             repo_dir,
             "worktree",
             "add",
             "-q",
             "-b",
-            report["branch"],
-            str(target),
-            HEADS + report["base"],
+            plan.branch,
+            str(plan.path),
+            HEADS_PREFIX + str(plan.base),
+            timeout_s=None,
         )
     else:
-        registration = repo.holding(report["branch"])
+        registration = repo.holding(plan.branch)
         if registration is None:
-            git(repo_dir, "worktree", "add", "-q", str(target), report["branch"])
+            git(
+                repo_dir,
+                "worktree",
+                "add",
+                "-q",
+                str(plan.path),
+                plan.branch,
+                timeout_s=None,
+            )
         else:
-            replace_gone_registration(repo_dir, registration, target)
-        discarded = report.pop("in_progress", None)
-        if discarded:  # the registration took the operation's state with it
-            report = {**report, "discarded": discarded}
-    return {
-        **report,
-        "worktree": "present",
-        "install": install_status(target),
-        "created": True,
-    }
-
-
-def _process_exists(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+            replace_gone_registration(repo_dir, registration, plan.path)
+            # the registration took the operation's state with it
+            discarded = plan.in_progress
+    added = dataclasses.replace(
+        plan,
+        worktree=WorktreePresence.PRESENT,
+        install=install_status(plan.path),
+        in_progress=None,
+    )
+    report = {**added.to_report(), "created": True}
+    if discarded:
+        report["discarded"] = discarded.value
+    return report
 
 
 def _paths_of_gone(repo_dir: Path, registration: Worktree) -> server.Paths | None:
     """The dev-server script's paths for a worktree whose directory is gone,
     from its admin dir (git cannot run there), or None when there is none."""
-    admin = _admin_dirs(repo_dir).get(_resolved(registration.path))
-    return server.paths_in(admin, admin.parent.parent) if admin else None
+    admin_dir = _admin_dirs(repo_dir).get(_resolved(registration.path))
+    return server.paths_in(admin_dir, admin_dir.parent.parent) if admin_dir else None
 
 
 def _live_server_of_gone(repo_dir: Path, registration: Worktree) -> str | None:
@@ -615,21 +688,18 @@ def _live_server_of_gone(repo_dir: Path, registration: Worktree) -> str | None:
     before the directory went, still runs. Its state goes with the
     registration, so nothing could find or stop it afterwards."""
     gone_paths = _paths_of_gone(repo_dir, registration)
-    state = server.peek_state(gone_paths) if gone_paths else None
-    if state is None:
+    live = server.surviving_group(gone_paths, server.Runtime()) if gone_paths else None
+    if live is None:
         return None
-    pid = state["pid"]
-    alive = server.live_server(gone_paths, server.Runtime()) is not None
-    # Once the leader has exited, its group id cannot be reused while any
-    # member lives, so members in that group are the server's. A live process
-    # with the pid that live_server rejects is a stranger: leave it alone.
-    orphaned = not alive and not _process_exists(pid)
-    if not alive and not (orphaned and server.group_has_live_members(pid)):
-        return None
+    if live.leader_exited:
+        return (
+            f"the directory {registration.path} is gone, and "
+            f"{server.orphaned_group_advice(live.pgid)}, then create again"
+        )
     return (
         f"the dev server started in {registration.path} (process group "
-        f"{pid}) still runs though the directory is gone; end it with "
-        f"kill -- -{pid}, then create again"
+        f"{live.pgid}) still runs though the directory is gone; end it with "
+        f"kill -- -{live.pgid}, then create again"
     )
 
 
@@ -642,19 +712,23 @@ def replace_gone_registration(
     branch = registration.branch or ""
     # Read again: the create lock keeps other creates out, but not a git
     # worktree prune or move run by hand since create looked.
-    now = load_repo(repo_dir).holding(branch)
-    if now is None or not _same_path(now.path, registration.path) or not now.missing:
+    current = load_repo(repo_dir).holding(branch)
+    if (
+        current is None
+        or not _same_path(current.path, registration.path)
+        or not current.missing
+    ):
         raise Refused(
             f"the worktree of {registration.branch} changed while create ran; "
             "run status again"
         )
-    git(repo_dir, "worktree", "remove", str(registration.path))
+    git(repo_dir, "worktree", "remove", str(registration.path), timeout_s=None)
     try:
-        git(repo_dir, "worktree", "add", "-q", str(target), branch)
+        git(repo_dir, "worktree", "add", "-q", str(target), branch, timeout_s=None)
     except Refused as err:
         dropped = (
-            f"; the {now.operation} in progress there was dropped"
-            if now.operation
+            f"; the {current.operation.value} in progress there was dropped"
+            if current.operation
             else ""
         )
         raise Refused(
@@ -678,13 +752,14 @@ def where(repo_dir: Path) -> dict:
     )
     top = Path(git(repo_dir, "rev-parse", "--show-toplevel").stdout.strip())
     head = git(repo_dir, "symbolic-ref", "--quiet", "HEAD", check=False)
-    branch = head.stdout.strip().removeprefix(HEADS) if head.returncode == 0 else None
-    operation = None
-    if branch is None:
-        branch, operation = operation_branch(repo_dir)
+    branch = (
+        head.stdout.strip().removeprefix(HEADS_PREFIX) if head.returncode == 0 else None
+    )
+    left, operation = operation_branch(repo_dir)
+    branch = branch or left
     report = {"path": str(top), "branch": branch}
     if operation:
-        report["in_progress"] = operation
+        report["in_progress"] = operation.value
     if git_dir == common_dir:
         return {**report, "kind": "main"}
     name = prototype_name_of(branch)
@@ -779,23 +854,40 @@ def _removable(repo: Repo, branch: str) -> Worktree:
         raise Refused(f"no worktree holds {branch}")
     if holder.operation:
         raise Refused(
-            f"a {holder.operation} is in progress in {holder.path}; finish or "
-            "abort it first"
+            f"a {holder.operation.value} is in progress in {holder.path}; finish "
+            "or abort it first"
         )
     return holder
 
 
 def remove_locked(
-    repo_dir: Path, found_before_lock: Worktree, name: str, server_paths: server.Paths
+    repo_dir: Path,
+    worktree_before_lock: Worktree,
+    name: str,
+    server_paths: server.Paths,
 ) -> dict:
     """The checks and the removal, under the dev-server script's worktree
-    lock, so no start, stop, find, or install runs in between. `found_before_lock` is the
-    worktree found before the lock; every check runs again here."""
+    lock, so no start, stop, find, or install runs in between.
+    `worktree_before_lock` is the worktree found before the lock; every check
+    runs again here, the file check last, just before git removes."""
     branch = PROTO_PREFIX + name
     repo = load_repo(repo_dir)
     holder = _removable(repo, branch)
-    if not _same_path(holder.path, found_before_lock.path):
+    if not _same_path(holder.path, worktree_before_lock.path):
         raise Refused(f"the worktree of {branch} moved while remove ran")
+    runtime = server.Runtime()
+    live = server.surviving_group(server_paths, runtime)
+    if live is not None and live.leader_exited:
+        raise Refused(
+            f"the dev server of {holder.path} exited, but "
+            f"{server.orphaned_group_advice(live.pgid)}, then remove again"
+        )
+    server_status, _ = server.find_server(server_paths, runtime)
+    if server_status is not server.ServerStatus.NOT_RUNNING:
+        raise Refused(
+            f"a dev server process still lives in {holder.path} "
+            f"({server_status.value}); stop it first"
+        )
     dirty = uncommitted_files(holder.path)
     if dirty:
         listed = [f"  {_shown(f)}" for f in dirty[:MAX_LISTED_FILES]]
@@ -805,13 +897,7 @@ def remove_locked(
             f"{holder.path} has uncommitted changes or ignored files; commit, "
             "move, or delete them first:\n" + "\n".join(listed)
         )
-    found, _ = server.find_server(server_paths, server.Runtime())
-    if found is not server.ServerStatus.NOT_RUNNING:
-        raise Refused(
-            f"a dev server process still lives in {holder.path} ({found.value}); "
-            "stop it first"
-        )
-    git(repo.main.path, "worktree", "remove", str(holder.path))
+    git(repo.main.path, "worktree", "remove", str(holder.path), timeout_s=None)
     return {
         "name": name,
         "branch": branch,

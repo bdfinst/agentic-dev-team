@@ -1183,6 +1183,26 @@ class TestInstall:
     def test_no_marker_means_install_never_ran(self, main_repo):
         assert wps.install_state(wps.paths(main_repo), main_repo) is None
 
+    def test_a_command_past_its_timeout_is_stopped_with_its_children(self, tmp_path):
+        pid_file = tmp_path / "child.pid"
+        started = time.monotonic()
+
+        code, output = wps.run_shell(
+            f"sleep 30 & echo $! > {shlex.quote(str(pid_file))}; wait",
+            tmp_path,
+            timeout_s=0.5,
+        )
+
+        assert code == wps.TIMED_OUT_EXIT_CODE
+        assert "timed out after 0.5 s" in output
+        assert time.monotonic() - started < 10
+        child = int(pid_file.read_text())
+        for _ in range(100):
+            if not _pid_lives(child):
+                break
+            time.sleep(0.1)
+        assert not _pid_lives(child)
+
     def test_the_default_runner_reports_the_exit_code_and_both_output_streams(
         self, tmp_path
     ):
@@ -1221,6 +1241,16 @@ def _write_state(repo: Path, **fields) -> Path:
     }
     where.state.write_text(json.dumps({**state, **fields}))
     return where.state
+
+
+def _pid_lives(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 def _runtime(
@@ -2450,6 +2480,22 @@ class TestHandEditedInput:
         assert code == wps.EXIT_OK
         assert killed == []
         assert not state.exists()
+
+    @pytest.mark.parametrize(
+        "change",
+        [{"pid": 2}, {"pid": 2**31 - 1}, {"url": "http://127.0.0.1:65535"}],
+        ids=["lowest-pid", "highest-pid", "highest-port"],
+    )
+    def test_a_state_file_at_the_bounds_is_trusted(self, main_repo, change):
+        _write_state(main_repo, **change)
+        killed: list[int] = []
+
+        code = wps.main(
+            ["stop", "--repo", str(main_repo)], runtime=_runtime(killed=killed)
+        )
+
+        assert code == wps.EXIT_OK
+        assert killed == [change.get("pid", 777)]
 
     def test_a_state_file_that_is_not_an_object_is_discarded(self, main_repo):
         where = wps.paths(main_repo)
