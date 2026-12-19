@@ -1230,6 +1230,10 @@ class TestInstall:
                 sys.executable,
                 "-c",
                 (
+                    # a runner started from a background job inherits an
+                    # ignored SIGINT; answer it as a terminal's Ctrl-C would
+                    "import signal; signal.signal(signal.SIGINT,"
+                    " signal.default_int_handler);"
                     "import sys; sys.path.insert(0, sys.argv[1]);"
                     "import web_prototype_server as wps;"
                     "wps.run_shell(sys.argv[2], sys.argv[3], timeout_s=60)"
