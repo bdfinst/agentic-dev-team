@@ -1,0 +1,147 @@
+openapi: 3.0.3
+info:
+  title: Spike Orders API
+  version: 1.0.0
+  description: Clean fixture plus one additive change, an optional note on Order.
+  contact:
+    name: Spike maintainers
+    url: https://example.com/contact
+  license:
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0.html
+servers:
+  - url: http://127.0.0.1:18080
+tags:
+  - name: orders
+    description: Order operations.
+paths:
+  /orders/{id}:
+    get:
+      operationId: getOrder
+      summary: Get one order
+      description: Returns one order by its id.
+      tags: [orders]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+          example: o-1
+      responses:
+        '200':
+          description: The order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+              examples:
+                existing:
+                  value:
+                    id: o-1
+                    sku: widget
+                    quantity: 2
+                with-note:
+                  summary: The order with the new optional field.
+                  value:
+                    id: o-1
+                    sku: widget
+                    quantity: 2
+                    note: gift
+        '404':
+          description: No order has this id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                missing:
+                  value:
+                    code: not_found
+                    message: No order o-404.
+  /orders:
+    post:
+      operationId: createOrder
+      summary: Create an order
+      description: Creates an order. Unknown request fields are ignored.
+      tags: [orders]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewOrder'
+            examples:
+              valid:
+                value:
+                  sku: widget
+                  quantity: 2
+              extra-field:
+                summary: A request with a field the provider does not define.
+                value:
+                  sku: widget
+                  quantity: 2
+                  giftWrap: true
+      responses:
+        '201':
+          description: Order created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+              examples:
+                created:
+                  value:
+                    id: o-1
+                    sku: widget
+                    quantity: 2
+        '400':
+          description: The request body is not valid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalid:
+                  value:
+                    code: invalid_request
+                    message: quantity must be an integer from 1 to 1000.
+components:
+  schemas:
+    NewOrder:
+      type: object
+      description: Request body. Open on purpose, so unknown fields are accepted.
+      required: [sku, quantity]
+      properties:
+        sku:
+          type: string
+          minLength: 1
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 1000
+    Order:
+      type: object
+      description: Response body. Closed, so an undocumented field is a defect.
+      required: [id, sku, quantity]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        sku:
+          type: string
+        quantity:
+          type: integer
+        note:
+          type: string
+    Error:
+      type: object
+      description: Error body.
+      required: [code, message]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        message:
+          type: string

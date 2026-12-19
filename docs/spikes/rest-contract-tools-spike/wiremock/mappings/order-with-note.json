@@ -1,0 +1,8 @@
+{
+  "request": {"method": "GET", "url": "/orders/o-1"},
+  "response": {
+    "status": 200,
+    "headers": {"Content-Type": "application/json"},
+    "jsonBody": {"id": "o-1", "sku": "widget", "quantity": 2, "note": "gift"}
+  }
+}
