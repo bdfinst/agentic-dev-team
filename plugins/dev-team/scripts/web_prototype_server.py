@@ -726,6 +726,10 @@ INSTALL_TIMEOUT_S = 30 * 60
 #: The exit code `run_shell` reports for a command it stopped at its timeout.
 TIMED_OUT_EXIT_CODE = 124
 
+#: How long `run_shell` reads a killed command's last output: a process that
+#: left its group can hold the pipe open for good.
+DRAIN_AFTER_KILL_S = 5
+
 
 def run_shell(
     command: str, cwd: Path, *, timeout_s: float = INSTALL_TIMEOUT_S
@@ -748,7 +752,16 @@ def run_shell(
         output, _ = process.communicate(timeout=timeout_s)
     except subprocess.TimeoutExpired:
         _kill_group_quietly(process.pid)
-        output, _ = process.communicate()
+        try:
+            output, _ = process.communicate(timeout=DRAIN_AFTER_KILL_S)
+        except subprocess.TimeoutExpired as err:
+            # a process outside the group still holds the pipe open
+            output = err.output or ""
+            if isinstance(output, bytes):
+                output = output.decode(errors="replace")
+            if process.stdout:
+                process.stdout.close()
+            process.wait()
         return TIMED_OUT_EXIT_CODE, f"{output}\ntimed out after {timeout_s} s\n"
     except BaseException:
         _kill_group_quietly(process.pid)

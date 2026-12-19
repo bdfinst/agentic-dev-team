@@ -806,6 +806,24 @@ class TestGoneWorktreeWithALiveServer:
         assert "check with ps -A -o pid,pgid,command" in reason
         assert reason in refused(repo, "create", "login")
 
+    @pytest.mark.parametrize(
+        "start_epoch", [None, True], ids=["no-start-time", "not-an-int"]
+    )
+    def test_a_group_with_no_recorded_start_time_does_not_block(
+        self, repo: Path, orphaned_group, start_epoch
+    ):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        state = {k: v for k, v in orphaned_group.items() if k != "start_epoch"}
+        if start_epoch is not None:
+            state["start_epoch"] = start_epoch
+        _write_server_state(path, state)
+        shutil.rmtree(path)
+
+        report = ok(repo, "status", "login")
+
+        assert (report["state"], report.get("reason")) == ("resume", None)
+
     def test_a_malformed_state_of_a_gone_worktree_is_left_as_it_is(self, repo: Path):
         ok(repo, "create", "login")
         path = target(repo, "login")
@@ -1254,7 +1272,7 @@ class TestALockTakenAfterRemove:
             pass
 
         assert not late.state_dir.parent.exists()
-        assert str(path) not in worktree_list(repo)
+        assert not path.exists()
 
 
 #: How many files a refused remove names before it gives a count.
@@ -1534,6 +1552,30 @@ class TestOperationsInProgress:
         assert ok(path, "where")["in_progress"] == "bisect"
         assert "a bisect is in progress" in refused(repo, "remove", "login")
         assert path.exists()
+
+    def test_an_am_in_progress_is_named_as_an_am(self, repo: Path):
+        ok(repo, "create", "login")
+        path = target(repo, "login")
+        (path / "page.txt").write_text("first\n")
+        _git(path, "add", "page.txt")
+        _git(path, "commit", "-q", "-m", "proto: page")
+        (path / "page.txt").write_text("second\n")
+        _git(path, "commit", "-q", "-am", "proto: change")
+        patch = _git(path, "format-patch", "-1", "-o", str(path.parent / "patches"))
+        _git(path, "reset", "-q", "--hard", "HEAD~1")
+        (path / "page.txt").write_text("other\n")
+        _git(path, "commit", "-q", "-am", "proto: other")
+        applied = subprocess.run(
+            ["git", "am", patch.strip()],
+            cwd=path,
+            capture_output=True,
+            env=hermetic_git_env(),
+            check=False,
+        )
+        assert applied.returncode != 0, "the patch should not apply"
+
+        assert ok(repo, "status", "login")["in_progress"] == "am"
+        assert "an am is in progress" in refused(repo, "remove", "login")
 
     def test_a_rebase_of_the_branch_in_the_main_checkout_is_blocked(self, repo: Path):
         _git(repo, "switch", "-q", "-c", "proto/login")

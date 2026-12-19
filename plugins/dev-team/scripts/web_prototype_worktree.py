@@ -203,6 +203,12 @@ class Operation(str, Enum):
 
     REBASE = "rebase"
     BISECT = "bisect"
+    AM = "am"  # git am keeps its state in rebase-apply, marked by `applying`
+
+    @property
+    def described(self) -> str:
+        """The operation with its article, for a message."""
+        return f"an {self.value}" if self is Operation.AM else f"a {self.value}"
 
 
 @dataclass(frozen=True)
@@ -338,6 +344,8 @@ def _operation_in(git_dir: Path, checkout: Path) -> tuple[str | None, Operation 
         head = _read_text(git_dir / head_name)
         if head and head.startswith(HEADS_PREFIX):
             return head.removeprefix(HEADS_PREFIX), Operation.REBASE
+    if (git_dir / "rebase-apply" / "applying").exists():
+        return None, Operation.AM
     if any((git_dir / rebase_dir).is_dir() for rebase_dir in _REBASE_DIRS):
         return None, Operation.REBASE
     start = _read_text(git_dir / "BISECT_START")
@@ -854,7 +862,7 @@ def _removable(repo: Repo, branch: str) -> Worktree:
         raise Refused(f"no worktree holds {branch}")
     if holder.operation:
         raise Refused(
-            f"a {holder.operation.value} is in progress in {holder.path}; finish "
+            f"{holder.operation.described} is in progress in {holder.path}; finish "
             "or abort it first"
         )
     return holder
