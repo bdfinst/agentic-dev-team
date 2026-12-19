@@ -887,8 +887,8 @@ def remove_locked(
     live = server.surviving_group(server_paths, runtime)
     if live is not None and live.leader_exited:
         raise Refused(
-            f"the dev server of {holder.path} exited, but "
-            f"{server.orphaned_group_advice(live.pgid)}, then remove again"
+            f"{holder.path}: {server.orphaned_group_advice(live.pgid)}, "
+            "then remove again"
         )
     server_status, _ = server.find_server(server_paths, runtime)
     if server_status is not server.ServerStatus.NOT_RUNNING:
