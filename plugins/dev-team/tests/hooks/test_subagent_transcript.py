@@ -168,13 +168,33 @@ def test_message_text_returns_none_without_a_text_block() -> None:
     assert subagent_transcript.message_text("not-a-dict") is None
 
 
-def test_first_turn_text_reads_the_first_record_only() -> None:
+def test_first_turn_text_reads_the_first_message_row_only() -> None:
     records = [
         {"message": {"content": "dispatch prompt"}},
         {"message": {"content": "later"}},
     ]
     assert subagent_transcript.first_turn_text(records) == "dispatch prompt"
     assert subagent_transcript.first_turn_text([]) is None
+
+
+_ATTACHMENT_ROW = {"type": "attachment", "attachment": {"type": "deferred_tools_delta"}}
+
+
+def test_first_turn_text_skips_leading_rows_without_a_message_dict() -> None:
+    records = [
+        _ATTACHMENT_ROW,
+        {"type": "user", "message": "not a dict"},
+        _ATTACHMENT_ROW,
+        {"type": "user", "message": {"content": "dispatch prompt"}},
+        {"message": {"content": "later"}},
+    ]
+    assert subagent_transcript.first_turn_text(records) == "dispatch prompt"
+
+
+def test_first_turn_text_is_none_when_no_row_carries_a_message() -> None:
+    assert (
+        subagent_transcript.first_turn_text([_ATTACHMENT_ROW, _ATTACHMENT_ROW]) is None
+    )
 
 
 # ---------------------------------------------------------------------------

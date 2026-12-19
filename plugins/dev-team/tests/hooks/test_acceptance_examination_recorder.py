@@ -184,6 +184,16 @@ def test_hook_written_met_record_passes_the_gate(repo: Path) -> None:
     assert examination_gate.load_and_check(repo / PLAN_ID) == []
 
 
+def test_attachment_rows_before_the_prompt_still_yield_a_met_record(
+    repo: Path,
+) -> None:
+    attachment = {"type": "attachment", "attachment": {"type": "deferred_tools_delta"}}
+    _stop(repo, [attachment, attachment, *_examiner_rows()])
+
+    assert _record(repo)["overall"] == "met"
+    assert _events(repo) == []
+
+
 # ---------------------------------------------------------------------------
 # Scenario: Filter and feature reads are not forbidden
 # ---------------------------------------------------------------------------

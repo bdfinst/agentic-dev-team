@@ -235,6 +235,31 @@ def test_clean_result_records_a_pass_row_per_in_scope_file(tmp_path: Path) -> No
         assert row["plugin_version"] == plugin_version.shipped_version()
 
 
+def test_attachment_rows_before_the_dispatch_prompt_still_record_verdicts(
+    tmp_path: Path,
+) -> None:
+    attachment = {"type": "attachment", "attachment": {"type": "deferred_tools_delta"}}
+    _write_file(tmp_path, "a.py")
+    transcript = _write_transcript(
+        tmp_path,
+        [
+            attachment,
+            attachment,
+            _dispatch_row(["a.py"]),
+            *_result_rows(
+                {"status": "pass", "issues": [], "summary": "clean"},
+                f"dev-team:{_REVIEW_AGENT}",
+            ),
+        ],
+    )
+
+    assert _run_main(tmp_path, transcript) == 0
+    assert [(r["file_path"], r["outcome"]) for r in _read_rows(tmp_path)] == [
+        ("a.py", "pass")
+    ]
+    assert _read_boundary_events(tmp_path) == []
+
+
 # ---------------------------------------------------------------------------
 # Scenario: a result with findings records a mixed verdict per file
 # ---------------------------------------------------------------------------
