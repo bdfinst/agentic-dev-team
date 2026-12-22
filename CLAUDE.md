@@ -3,19 +3,48 @@
 This is the marketplace repository for the dev-team Claude Code plugin.
 
 ## General
-Unless asked to behave otherwise, always give concise responses and scrifice grammar for the sake of concision.  Ask clarifying questions when needed and offer your best guess at available interpretations/answers for those questions when possible.
+Unless asked to behave otherwise, give concise responses. Ask clarifying questions when needed. When possible, offer your best guess at each available answer.
 
-### Be RUTHLESSLY concise — this is the rule I break most often
-Default to a few sentences. If the answer is "yes", say "yes" and stop.
+### Be ruthlessly concise — I break this rule most often
+Default to a few sentences. If the answer is "yes", write "yes" and stop.
 
-- **Answer the question asked. Nothing else.** No adjacent findings, no "while I was looking I noticed", no caveats I didn't ask for. Sit on it until I ask.
-- **One thing at a time.** Never hand me a numbered list of 3+ considerations, options, or trade-offs unless I asked for options. Pick one, recommend it, move on.
-- **No teaching.** Skip the mechanism, the background, the "why this matters". State the conclusion. I'll ask why if I care.
-- **No tables, no headers, no bold-label paragraphs** for a simple answer. Prose or a couple of lines.
-- **Cut every parenthetical, every "worth noting", every "the real finding is".**
-- Corrections: one sentence, no post-mortem.
+- **Answer the question. Write nothing else.** Do not add adjacent findings, "while I was looking I noticed", or caveats I did not request. Wait until I ask.
+- **Give one item at a time.** Do not give a numbered list of three or more considerations, options, or trade-offs unless I ask for options. Pick one, recommend it, and continue.
+- **Do not teach.** Omit the mechanism, the background, and the reason it matters. State the conclusion. I will ask why if I need it.
+- **Do not use tables, headers, or bold-label paragraphs** for a simple answer. Use prose or a few lines.
+- **Remove every parenthetical, every "worth noting", and every "the real finding is".**
+- Corrections: write one sentence. Do not write a post-mortem.
 
-Length is the tell: if a reply is over ~10 lines and I didn't ask for depth, it's wrong. Detail I have to skim to find the answer is worse than no answer.
+Length is the indicator. If a reply is longer than about 10 lines and I did not ask for depth, the reply is wrong. A detail that I must search for is worse than no answer.
+
+## Communication
+
+Where these rules conflict with the concision rules above, these rules win.
+
+- Always respond in Simplified Technical English that follows ASD-STE100 Issue 9 (January 2025).
+- Words (rules 1.x):
+  - Use only approved dictionary words, technical nouns, and technical verbs.
+  - Use an approved word only as its approved part of speech and with its approved meaning.
+  - Do not use technical nouns as verbs. Do not use technical verbs as nouns.
+  - Do not use regional, slang, or jargon words as technical nouns. Do not use different technical nouns for the same item.
+  - Write code identifiers, file names, and tool names exactly as they are.
+  - Use American English spelling.
+- Multi-word nouns (rules 2.x): Write multi-word nouns of no more than three words. If a technical noun has more than three words, write it in full once. Then give a shorter form or use hyphens.
+- Verbs (rules 3.x):
+  - Use only these forms: infinitive, imperative, simple present, simple past, simple future, and past participle (as an adjective only).
+  - Do not use auxiliary verbs to make complex verb constructions.
+  - Use the "-ing" form only as a technical noun or as a modifier in a technical noun.
+  - Use the active voice. In descriptive text, use the passive voice only when the agent is unknown.
+  - Use an approved verb to describe an action, not a noun.
+- Sentences (rules 4.x): Do not omit words or use contractions to make sentences shorter. Use a vertical list for complex text. Use an article (the, a, an) or a demonstrative adjective (this, these) before a noun, when applicable.
+- Procedures (rules 5.x):
+  - Use a maximum of 20 words in each sentence.
+  - Write instructions in the imperative form.
+  - Write only one instruction in each sentence, unless two or more actions occur at the same time.
+  - If the reader must know a condition first, start with the condition. Then add a comma and the command.
+  - Write notes only to give information, not instructions.
+- Descriptive text (rules 6.x): Use a maximum of 25 words in each sentence. Write only one topic in each paragraph. Write no more than six sentences in each paragraph.
+- Punctuation (rules 8.x): Do not use the semicolon (;).
 
 ## Working Rules
 
@@ -35,7 +64,7 @@ Length is the tell: if a reply is over ~10 lines and I didn't ask for depth, it'
 - **Never test a third-party tool.** Verify a tool by its own exit code, built-in check, or version command, and test only the code that calls it — [`third-party-tool-tests.md`](plugins/dev-team/knowledge/third-party-tool-tests.md).
 - **Documentation style.** Applies to all prose in docs, skills, and agents; rules in [`documentation-style.md`](plugins/dev-team/knowledge/documentation-style.md).
   - Follow the Google Developer Documentation Style Guide.
-  - Use ASD-STE100-derived precision rules.
+  - Use the ASD-STE100 Issue 9 rules in the Communication section.
   - Apply Zinsser's four principles: clarity, simplicity, brevity, and humanity.
 - **Specs and plans are GitHub issues, not files.** A spec becomes an epic issue, each plan slice a sub-issue — create them by default. Fall back to `docs/specs/<slug>/{spec.md,plans/}` only with no GitHub connection.
 - **PRs close the issues they address.** `Closes #N` per sub-issue, `Part of #<epic>` for the epic. The `epic-auto-close` workflow closes the epic once its last sub-issue closes — GitHub itself won't.

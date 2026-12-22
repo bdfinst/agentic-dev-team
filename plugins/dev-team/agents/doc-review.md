@@ -84,7 +84,7 @@ Return `{"status": "skip", "issues": [], "summary": "No documentation files foun
 
 ### Prose style
 
-Newly written or changed documentation prose that breaks `${CLAUDE_PLUGIN_ROOT}/knowledge/documentation-style.md` (Google Developer Documentation Style Guide, ASD-STE100-derived precision rules, Zinsser's four principles; Whole-file load: short).
+Newly written or changed documentation prose that breaks `${CLAUDE_PLUGIN_ROOT}/knowledge/documentation-style.md` (Google Developer Documentation Style Guide, ASD-STE100 Issue 9 rules, Zinsser's four principles; Whole-file load: short).
 
 - Severity `suggestion`, confidence `medium`. Never raise status above `warn` on style alone.
 - Flag only prose the change adds or rewrites, never untouched text.

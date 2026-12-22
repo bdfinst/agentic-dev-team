@@ -334,9 +334,9 @@
     }
   },
   "documentation-style.md": {
-    "ASD-STE100-derived precision": {
-      "anchor": "asd-ste100-derived-precision",
-      "summary": "These rules borrow STE's discipline."
+    "ASD-STE100 Issue 9 rules": {
+      "anchor": "asd-ste100-issue-9-rules",
+      "summary": "Words (rules 1.x):"
     },
     "Google style \u2014 mechanics": {
       "anchor": "google-style-mechanics",
