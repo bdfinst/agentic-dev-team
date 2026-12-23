@@ -5,14 +5,14 @@ This is the marketplace repository for the dev-team Claude Code plugin.
 ## General
 Unless asked to behave otherwise, give concise responses. Ask clarifying questions when needed. When possible, offer your best guess at each available interpretation or answer.
 
-### Be ruthlessly concise — I break this rule most often
+### Be concise — I break this rule most often
 Default to a few sentences. If the answer is "yes", write "yes" and stop.
 
 - **Answer the question. Write nothing else.** Do not add adjacent findings, "while I was looking I noticed", or caveats I did not request. Wait until I ask.
 - **Give one item at a time.** Do not give a numbered list of three or more considerations, options, or trade-offs unless I ask for options. Pick one, recommend it, and continue.
 - **Do not teach.** Omit the mechanism, the background, and the reason it matters. State the conclusion. I will ask why if I need it.
 - **Do not use tables, headers, or bold-label paragraphs** for a simple answer. Use prose or a few lines.
-- **Remove every parenthetical, every "worth noting", and every "the real finding is".**
+- **Remove every remark in parentheses, every "worth noting", and every "the real finding is".**
 - **Write a correction in one sentence.** Do not write a post-mortem.
 
 Length is the indicator. If a reply is longer than about 10 lines and I did not ask for depth, the reply is wrong. A detail that I must search for is worse than no answer.

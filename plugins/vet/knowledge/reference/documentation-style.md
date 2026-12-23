@@ -57,7 +57,7 @@ These repository rules add to the STE rules:
 - Repeat the noun instead of an unclear "it" or "this".
 - State a prohibition as a direct command: "Do not push to `main`."
 
-No script checks rule 1.x (approved words). Review enforces it. A script can check rules 5.x, 6.x, and 8.x (sentence length, paragraph length, and the semicolon). No such script exists yet.
+Review enforces these rules, because no script checks them yet. Rules 1.x and 3.x need the STE dictionary and grammar analysis, and no deterministic tool for them is in this repository. Rules 2.x, 4.x, and 7.x need judgment about meaning. A script can check rules 5.x, 6.x, and 8.x (sentence length, paragraph length, and the semicolon). Nobody has built that script.
 
 ## Zinsser's four principles
 
