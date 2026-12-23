@@ -8,7 +8,7 @@ Rules for prose that dev-team skills and agents write or review: READMEs, guides
 2. **Write in Simplified Technical English that follows ASD-STE100 Issue 9 (January 2025).**
 3. **Apply Zinsser's four principles: clarity, simplicity, brevity, and humanity.**
 
-When they conflict, the Google guide decides formatting and mechanics, the STE rules decide words, grammar, and sentence form, and Zinsser decides how the prose reads within those limits.
+When they conflict, the Google guide decides formatting and mechanics. The STE rules decide words, grammar, and sentence form. Zinsser decides how the prose reads within those limits.
 
 ## Google style — mechanics
 
@@ -55,7 +55,9 @@ These repository rules add to the STE rules:
 - Repeat the noun instead of an unclear "it" or "this".
 - State a prohibition as a direct command: "Do not push to `main`."
 
-Review enforces these rules. No script checks them yet. A script can check sentence length (rules 5.x and 6.x), paragraph length (rule 6.x), contractions (rule 4.x), and the semicolon (rule 8.x). Rule 1.x needs the STE dictionary, which this repository does not hold. Rules 2.x and 3.x need grammar analysis. The other rules in groups 4.x, 5.x and 6.x also need grammar analysis. These are article use, omitted words, imperative form, one instruction in each sentence, condition-first order, and one topic in each paragraph.
+Review enforces these rules. No script checks them yet. A script for the checkable rules is a separate follow-up. A script can check sentence length (rules 5.x and 6.x), paragraph length (rule 6.x), contractions (rule 4.x), and the semicolon (rule 8.x). Rule 1.x needs the STE dictionary, which this repository does not hold.
+
+Rules 2.x and 3.x need grammar analysis. The other rules in groups 4.x, 5.x and 6.x also need grammar analysis. These are article use, omitted words, vertical lists, imperative form, one instruction in each sentence, condition-first order, notes that only give information, and one topic in each paragraph.
 
 ## Zinsser's four principles
 
