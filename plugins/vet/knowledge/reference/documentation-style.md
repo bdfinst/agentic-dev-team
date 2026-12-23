@@ -24,7 +24,7 @@ When they conflict, the Google guide decides formatting and mechanics, the STE r
 
 ## ASD-STE100 Issue 9 rules
 
-Write all prose to these rules, in documentation and in responses.
+Write all documentation prose to these rules.
 
 - Words (rules 1.x):
   - Use only approved dictionary words, technical nouns, and technical verbs.
