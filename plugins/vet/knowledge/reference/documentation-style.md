@@ -20,9 +20,11 @@ When they conflict, the Google guide decides formatting and mechanics, the STE r
 - Use numbered lists for ordered steps and bulleted lists for unordered items.
 - Format code, file names, and commands as code. Bold UI labels.
 - Cut "please", "simply", "just", "easy", and "obviously".
-- Use "can" for ability and "might" for possibility. Use "must" only for a hard requirement.
+- Use "can" for ability and possibility. Use "must" only for a hard requirement.
 
 ## ASD-STE100 Issue 9 rules
+
+Write all prose to these rules, in documentation and in responses.
 
 - Words (rules 1.x):
   - Use only approved dictionary words, technical nouns, and technical verbs.
@@ -50,9 +52,12 @@ When they conflict, the Google guide decides formatting and mechanics, the STE r
 
 These repository rules add to the STE rules:
 
+- Use the plain word: "use", not "utilize".
 - Pick one term for each concept and keep it (see the `ubiquitous-language` skill).
 - Repeat the noun instead of an unclear "it" or "this".
 - State a prohibition as a direct command: "Do not push to `main`."
+
+No script checks rule 1.x (approved words). Review enforces it. A script can check rules 5.x, 6.x, and 8.x (sentence length, paragraph length, and the semicolon). No such script exists yet.
 
 ## Zinsser's four principles
 

@@ -336,7 +336,7 @@
   "documentation-style.md": {
     "ASD-STE100 Issue 9 rules": {
       "anchor": "asd-ste100-issue-9-rules",
-      "summary": "Words (rules 1.x):"
+      "summary": "Write all prose to these rules, in documentation and in responses."
     },
     "Google style \u2014 mechanics": {
       "anchor": "google-style-mechanics",

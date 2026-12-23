@@ -3,7 +3,7 @@
 This is the marketplace repository for the dev-team Claude Code plugin.
 
 ## General
-Unless asked to behave otherwise, give concise responses. Ask clarifying questions when needed. When possible, offer your best guess at each available answer.
+Unless asked to behave otherwise, give concise responses. Ask clarifying questions when needed. When possible, offer your best guess at each available interpretation or answer.
 
 ### Be ruthlessly concise — I break this rule most often
 Default to a few sentences. If the answer is "yes", write "yes" and stop.
@@ -13,7 +13,7 @@ Default to a few sentences. If the answer is "yes", write "yes" and stop.
 - **Do not teach.** Omit the mechanism, the background, and the reason it matters. State the conclusion. I will ask why if I need it.
 - **Do not use tables, headers, or bold-label paragraphs** for a simple answer. Use prose or a few lines.
 - **Remove every parenthetical, every "worth noting", and every "the real finding is".**
-- Corrections: write one sentence. Do not write a post-mortem.
+- **Write a correction in one sentence.** Do not write a post-mortem.
 
 Length is the indicator. If a reply is longer than about 10 lines and I did not ask for depth, the reply is wrong. A detail that I must search for is worse than no answer.
 
@@ -64,7 +64,7 @@ Where these rules conflict with the concision rules above, these rules win.
 - **Never test a third-party tool.** Verify a tool by its own exit code, built-in check, or version command, and test only the code that calls it — [`third-party-tool-tests.md`](plugins/dev-team/knowledge/third-party-tool-tests.md).
 - **Documentation style.** Applies to all prose in docs, skills, and agents; rules in [`documentation-style.md`](plugins/dev-team/knowledge/documentation-style.md).
   - Follow the Google Developer Documentation Style Guide.
-  - Use the ASD-STE100 Issue 9 rules in the Communication section.
+  - Use the ASD-STE100 Issue 9 rules in [`documentation-style.md`](plugins/dev-team/knowledge/documentation-style.md).
   - Apply Zinsser's four principles: clarity, simplicity, brevity, and humanity.
 - **Specs and plans are GitHub issues, not files.** A spec becomes an epic issue, each plan slice a sub-issue — create them by default. Fall back to `docs/specs/<slug>/{spec.md,plans/}` only with no GitHub connection.
 - **PRs close the issues they address.** `Closes #N` per sub-issue, `Part of #<epic>` for the epic. The `epic-auto-close` workflow closes the epic once its last sub-issue closes — GitHub itself won't.
