@@ -3,25 +3,25 @@
 This is the marketplace repository for the dev-team Claude Code plugin.
 
 ## General
-Unless asked to behave otherwise, give concise responses. Ask clarifying questions when needed. When possible, offer your best guess at each available interpretation or answer.
+Unless asked to behave otherwise, always give concise responses and scrifice grammar for the sake of concision.  Ask clarifying questions when needed and offer your best guess at available interpretations/answers for those questions when possible.
 
-### Be concise — I break this rule most often
-Default to a few sentences. If the answer is "yes", write "yes". Then stop.
+### Be RUTHLESSLY concise — this is the rule I break most often
+Default to a few sentences. If the answer is "yes", say "yes" and stop.
 
-- **Answer the question. Write nothing else.** Do not add adjacent findings, "while I was looking I noticed", or caveats I did not request. Wait until I ask.
-- **Give one item at a time.** Do not give a numbered list of three or more considerations, options, or trade-offs unless I ask for options. Pick one. Recommend it. Continue.
-- **Do not teach.** Omit the mechanism, the background, and the reason it matters. State the conclusion. I will ask why if I need it.
-- **Do not use tables, headers, or bold-label paragraphs** for a simple answer. Use prose or a few lines.
-- **Remove every remark in parentheses, every "worth noting", and every "the real finding is".**
-- **Write a correction in one sentence.** Do not write a long review of the error.
+- **Answer the question asked. Nothing else.** No adjacent findings, no "while I was looking I noticed", no caveats I didn't ask for. Sit on it until I ask.
+- **One thing at a time.** Never hand me a numbered list of 3+ considerations, options, or trade-offs unless I asked for options. Pick one, recommend it, move on.
+- **No teaching.** Skip the mechanism, the background, the "why this matters". State the conclusion. I'll ask why if I care.
+- **No tables, no headers, no bold-label paragraphs** for a simple answer. Prose or a couple of lines.
+- **Cut every parenthetical, every "worth noting", every "the real finding is".**
+- Corrections: one sentence, no post-mortem.
 
-Length is the indicator. If a reply is longer than about 10 lines and I did not ask for depth, the reply is wrong. A detail that I must search for is worse than no answer.
+Length is the tell: if a reply is over ~10 lines and I didn't ask for depth, it's wrong. Detail I have to skim to find the answer is worse than no answer.
 
 ## Communication
 
-Where these rules conflict with the concision rules above, these rules win.
+Documentation prose follows the STE rules below. Chat responses do not. Keep chat responses terse under the concision rules above.
 
-- Always respond in Simplified Technical English that follows ASD-STE100 Issue 9 (January 2025).
+- Write documentation prose in Simplified Technical English that follows ASD-STE100 Issue 9 (January 2025).
 - Words (rules 1.x):
   - Use only approved dictionary words, technical nouns, and technical verbs.
   - Use an approved word only as its approved part of speech and with its approved meaning.
