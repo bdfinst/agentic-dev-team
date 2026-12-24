@@ -65,21 +65,22 @@ Findings from the runs:
 
 Replace the roster with `vet-pair` as the review engine behind `/dev-team:code-review` and the PR gate.
 
-The pass rule failed. This ADR accepts a gap of about 3 catches in 57 for a review that costs 51% as much and uses 0.38x the tokens. The gap is inside the measured run-to-run variation, and the interval contains zero.
+The pass rule failed. This ADR accepts a gap of about 3 catches in 57 for a review that costs 51% as much and uses 0.38x the tokens. The gap is about the size of the roster's own run-to-run variation (about 3 cases), and the interval contains zero.
 
 Make the change in stages:
 
 1. Build the two-reviewer mode in `/vet`. It must follow the harness arm: two independent opus reviewers, agreement within 3 lines, and verification of the disputed findings only.
-2. Measure before the default changes. Run `vet-pair` again to measure its run-to-run variation. Find the cases that `vet-pair` missed and the roster caught.
-3. Change the default only when the variation run keeps `vet-pair` within the roster's own run-to-run variation. Otherwise keep the roster as the default and record the result here.
-4. Keep the roster as an opt-in engine. Do not delete the lens agents.
+2. Let the PR gate accept a `vet-pair` review.
+3. Make `vet-pair` the default engine. Keep the roster as an opt-in engine. Do not delete the lens agents.
+
+Do not measure the run-to-run variation of `vet-pair` before the switch. This was a decision. The variation and the missed cases stay unknown.
 
 Do not apply this decision to the `system` partition. The `vet-pair` arm reviews only the changed-code partition, and the roster also runs its arch, doc and domain lenses. A review that needs those lenses stays on the roster until the system partition has its own measurement.
 
 ## Consequences
 
 - A review costs about half as much and uses about 0.38x the tokens. All the tokens are opus.
-- Some defects that the roster catches are missed. The count is about 3 in 57 on BDB. The variation run decides whether this is noise.
+- Some defects that the roster catches are missed. The count is about 3 in 57 on BDB. No measurement shows whether this is noise.
 - The `security` and `arch` lenses no longer run on the default path. BDB gives no evidence that this loses catches. It also gives little evidence that it does not.
 - The PR gate and its dispatch ledger must accept a `vet-pair` review. The gate today checks the roster or the `vet` partition reviewers.
 - The evaluation harness arm and the product mode are two code paths. They must stay equal, or the harness stops measuring what ships.
