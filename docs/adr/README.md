@@ -49,3 +49,4 @@
 * [47. Add a web-prototype skill that bypasses the delivery pipeline](0047-web-prototype-skill.md)
 * [48. Refuted findings leave the review score](0048-refuted-findings-leave-the-review-score.md)
 * [49. Leave tier escalation off by default](0049-leave-tier-escalation-off-by-default.md)
+* [50. Adopt vet-pair as the review engine in place of the roster](0050-adopt-vet-pair-as-the-review-engine.md)
