@@ -1,0 +1,82 @@
+openapi: 3.0.3
+info:
+  title: Spike Orders API
+  version: 1.0.0
+  description: Minimal fixture for the Microcks runtime spike.
+paths:
+  /orders/{id}:
+    get:
+      operationId: getOrder
+      summary: Get one order
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          examples:
+            existing:
+              value: o-1
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+              examples:
+                existing:
+                  value:
+                    id: o-1
+                    sku: widget
+                    quantity: 2
+  /orders:
+    post:
+      operationId: createOrder
+      summary: Create an order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewOrder'
+            examples:
+              valid:
+                value:
+                  sku: widget
+                  quantity: 2
+      responses:
+        '201':
+          description: Order created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+              examples:
+                valid:
+                  value:
+                    id: o-1
+                    sku: widget
+                    quantity: 2
+components:
+  schemas:
+    NewOrder:
+      type: object
+      required: [sku, quantity]
+      additionalProperties: false
+      properties:
+        sku:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+    Order:
+      type: object
+      required: [id, sku, quantity]
+      properties:
+        id:
+          type: string
+        sku:
+          type: string
+        quantity:
+          type: integer
