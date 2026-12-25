@@ -28,8 +28,10 @@ its own port or host gets exit 3. The answering socket counts as the server's wh
 `lsof` shows it in the spawned process group; without that evidence (no `lsof`, or
 a listener of another user) the check is "it is still alive 0.5 s after the first
 answer", not proof.
-`start`, `stop`, `find`, and `install` take a per-worktree lock, and `config set`
-a lock on the shared config; each fails at once when another run holds it.
+`start`, `stop`, `find`, and `install` take a per-worktree lock, which the
+worktree script's `remove` takes too, and `config set` a lock on the shared
+config; each fails at once when another run holds it. `install` stops a
+package manager that runs past `INSTALL_TIMEOUT_S`.
 
 Stdlib-only. See docs/python-hook-contract.md.
 """
@@ -57,7 +59,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from http.client import HTTPException
 from pathlib import Path
-from typing import Protocol, TextIO
+from typing import NamedTuple, Protocol, TextIO
 
 try:
     import fcntl
@@ -114,6 +116,12 @@ STATE_URL = re.compile(r"http://(?:localhost|127\.0\.0\.1):\d{1,5}")
 
 #: The lowest pid a server can have: 0 and 1 are the kernel and init.
 LOWEST_SERVER_PID = 2
+
+#: The highest pid any process can have: pid_t is a signed 32-bit integer.
+HIGHEST_PID = 2**31 - 1
+
+#: The highest TCP port.
+HIGHEST_PORT = 65535
 
 #: Loopback address every built-in command binds to. A framework default or a
 #: project config can listen on 0.0.0.0 (`next dev`, react-scripts, Vite and
@@ -406,19 +414,42 @@ class Paths:
     lock: Path
 
 
-def paths(repo: Path) -> Paths:
+#: The longest any one git command may run before the scripts give up on it.
+GIT_TIMEOUT_S = 300
+
+
+def resolved(path: Path) -> Path:
+    """`path` made absolute with symlinks resolved, or as given when that
+    fails: a symlink loop raises RuntimeError before Python 3.13."""
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError):
+        return path
+
+
+def paths(repo: Path, *, timeout_s: float = GIT_TIMEOUT_S) -> Paths:
     """The config, state, log, and install-marker locations for a checkout."""
-    result = subprocess.run(
-        ["git", "-C", str(repo), "rev-parse", "--git-dir", "--git-common-dir"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--git-dir", "--git-common-dir"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="surrogateescape",
+            timeout=timeout_s,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as err:
+        raise ScriptError(f"git rev-parse timed out after {timeout_s} s") from err
     if result.returncode != 0:
         raise ScriptError(f"not a git repository: {repo}")
-    git_dir, common_dir = (
-        (repo / line).resolve() for line in result.stdout.splitlines()
-    )
+    git_dir, common_dir = (resolved(repo / line) for line in result.stdout.splitlines())
+    return paths_in(git_dir, common_dir)
+
+
+def paths_in(git_dir: Path, common_dir: Path) -> Paths:
+    """The same locations, from a worktree's git dir and the common dir; for
+    a worktree whose directory is gone, where git cannot run."""
     state_dir = git_dir / TOOL_DIR
     return Paths(
         config=common_dir / TOOL_DIR / "config.json",
@@ -688,9 +719,25 @@ def pick_free_port() -> int:
         return probe.getsockname()[1]
 
 
-def run_shell(command: str, cwd: Path) -> tuple[int, str]:
-    """Run a shell command to completion; return its exit code and combined output."""
-    result = subprocess.run(
+#: The longest an install may run; past it the package manager's whole
+#: process group is killed, so a hung install cannot hold the worktree lock.
+INSTALL_TIMEOUT_S = 10 * 60
+
+#: The exit code `run_shell` reports for a command it stopped at its timeout.
+TIMED_OUT_EXIT_CODE = 124
+
+#: How long `run_shell` reads a killed command's last output: a process that
+#: left its group can hold the pipe open for good.
+DRAIN_AFTER_KILL_S = 5
+
+
+def run_shell(
+    command: str, cwd: Path, *, timeout_s: float = INSTALL_TIMEOUT_S
+) -> tuple[int, str]:
+    """Run a shell command to completion, or until `timeout_s`; return its exit
+    code and combined output. The command runs in its own process group, so a
+    timeout, or an interrupt of this script, ends every process it started."""
+    process = subprocess.Popen(
         command,
         shell=True,  # the command comes from a lockfile table, never from user input
         cwd=cwd,
@@ -699,9 +746,33 @@ def run_shell(command: str, cwd: Path) -> tuple[int, str]:
         stderr=subprocess.STDOUT,
         text=True,
         errors="replace",
-        check=False,
+        start_new_session=True,
     )
-    return result.returncode, result.stdout
+    try:
+        output, _ = process.communicate(timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        _kill_group_quietly(process.pid)
+        try:
+            output, _ = process.communicate(timeout=DRAIN_AFTER_KILL_S)
+        except subprocess.TimeoutExpired as err:
+            # a process outside the group still holds the pipe open
+            output = err.output or ""
+            if isinstance(output, bytes):
+                output = output.decode(errors="replace")
+            if process.stdout:
+                process.stdout.close()
+            process.wait()
+        return TIMED_OUT_EXIT_CODE, f"{output}\ntimed out after {timeout_s} s\n"
+    except BaseException:
+        _kill_group_quietly(process.pid)
+        process.wait()
+        raise
+    return process.returncode, output
+
+
+def _kill_group_quietly(pgid: int) -> None:
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(pgid, signal.SIGKILL)
 
 
 @dataclass(frozen=True)
@@ -850,24 +921,39 @@ def _write_state(
     _write_atomic(where.state, json.dumps(state, indent=2) + "\n")
 
 
-def read_state(where: Paths) -> dict | None:
-    """The recorded server, or None. A missing, unreadable, or malformed state file
-    is discarded; so is one whose pid could not be a server's (0, 1, negative)."""
-    try:
-        state = json.loads(where.state.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return None
-    except (OSError, ValueError):
-        state = None
+def _peek_state(where: Paths) -> dict | None:
+    """The recorded server, or None, changing nothing. None for a missing,
+    unreadable, or malformed state file, and for one whose pid could not be a
+    server's (0, 1, negative, above pid_t) or whose URL names a port above
+    65535."""
+    state = _load_state(where)
     pid = state.get("pid") if isinstance(state, dict) else None
     if (
         not isinstance(pid, int)
-        or pid < LOWEST_SERVER_PID
+        or not LOWEST_SERVER_PID <= pid <= HIGHEST_PID
         or not isinstance(state.get("url"), str)
         or not STATE_URL.fullmatch(state["url"])
+        or int(state["url"].rsplit(":", 1)[1]) > HIGHEST_PORT
     ):
-        where.state.unlink(missing_ok=True)
         return None
+    return state
+
+
+def _load_state(where: Paths) -> object:
+    try:
+        return json.loads(where.state.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def read_state(where: Paths) -> dict | None:
+    """The recorded server, or None; a state file `_peek_state` rejects is
+    discarded."""
+    if not where.state.exists():
+        return None
+    state = _peek_state(where)
+    if state is None:
+        where.state.unlink(missing_ok=True)
     return state
 
 
@@ -908,6 +994,57 @@ def identify_server(state: dict, rt: Runtime) -> Identity:
     return Identity.NOT_OURS
 
 
+class LiveGroup(NamedTuple):
+    """The recorded server's process group while any of it may still run."""
+
+    pgid: int
+    leader_exited: bool  # only members of the group are left
+
+
+def surviving_group(where: Paths, rt: Runtime) -> LiveGroup | None:
+    """The recorded server's process group while it may still run, else None.
+    Changes nothing, so a status check may call it. The leader counts while it
+    may still be the process `start` made (ours, or `ps` cannot tell). Once the
+    leader has exited, its group id cannot be reused while a member lives, so
+    live members of a group whose recorded leader had a start time still
+    count: `find` and `stop` forget such a server, but its workers run on."""
+    state = _peek_state(where)
+    if state is None:
+        return None
+    pid = state["pid"]
+    if identify_server(state, rt) is not Identity.NOT_OURS:
+        return LiveGroup(pid, leader_exited=False)
+    recorded = state.get("start_epoch")
+    if (
+        isinstance(recorded, bool)
+        or not isinstance(recorded, int)
+        or _pid_exists(pid)
+        or not _group_has_live_members(pid)
+    ):
+        return None
+    return LiveGroup(pid, leader_exited=True)
+
+
+def _pid_exists(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def orphaned_group_advice(pgid: int) -> str:
+    """What to tell a user whose recorded server's leader exited, leaving
+    group `pgid`: nothing proves the group is the server's, so they check."""
+    return (
+        f"process group {pgid} still has live processes though the dev server "
+        f"that led it exited; check with ps -A -o pid,pgid,command that they "
+        f"are the dev server's, then end them with kill -- -{pgid}"
+    )
+
+
 def find_server(where: Paths, rt: Runtime) -> tuple[ServerStatus, dict | None]:
     """Confirm the recorded server is alive and answering. State left by a dead
     process is removed. State of a live process that does not answer is kept: only
@@ -946,8 +1083,15 @@ class Locked(ScriptError):
 
 @contextlib.contextmanager
 def _exclusive_lock(lock: Path, busy_message: str):
-    """Hold `lock`, or raise `Locked` with `busy_message` at once."""
-    lock.parent.mkdir(parents=True, exist_ok=True)
+    """Hold `lock`, or raise `Locked` with `busy_message` at once. Makes the
+    lock's own directory but never its parent, a git dir: a worktree removed
+    after this run read its paths must not get its admin dir back."""
+    try:
+        lock.parent.mkdir(exist_ok=True)
+    except FileNotFoundError as err:
+        raise ScriptError(
+            f"{lock.parent.parent} is gone; was the worktree removed?"
+        ) from err
     with lock.open("a") as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -961,13 +1105,23 @@ def _exclusive_lock(lock: Path, busy_message: str):
 
 def worktree_lock(where: Paths):
     """Hold this worktree's lock, or raise `Locked` at once. Serialises start,
-    stop, find, and install, so two starts cannot each spawn a server and leave
-    one untracked, a find cannot delete state a start has just written, and two
-    installs cannot leave a marker that disagrees with the last result."""
+    stop, find, install, and the worktree script's remove, so two starts
+    cannot each spawn a server and leave one untracked, a find cannot delete
+    state a start has just written, and two installs cannot leave a marker
+    that disagrees with the last result."""
     return _exclusive_lock(
         where.lock,
-        "another start, stop, find, or install is running in this worktree; "
+        "another start, stop, find, install, or remove is running in this worktree; "
         "wait for it to finish",
+    )
+
+
+def create_lock(where: Paths):
+    """Hold the repository's create lock, or raise `Locked` at once, so two
+    worktree creates never act on one branch or registration together."""
+    return _exclusive_lock(
+        where.config.parent / "create.lock",
+        "another create is running in this repository; wait for it to finish",
     )
 
 
@@ -1257,7 +1411,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _run(args: argparse.Namespace, runtime: Runtime) -> int:
-    repo = (args.repo or Path.cwd()).resolve()
+    repo = resolved(args.repo or Path.cwd())
     if args.command == "detect":
         found = detect(DiskFiles(repo))
         print(json.dumps({**asdict(found), "needs_command": found.needs_command}))
