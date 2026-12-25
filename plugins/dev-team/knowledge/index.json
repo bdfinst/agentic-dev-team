@@ -646,9 +646,9 @@
       "summary": "Address the reader as \"you\".",
       "anchor": "google-style-mechanics"
     },
-    "ASD-STE100-derived precision": {
-      "summary": "These rules borrow STE's discipline.",
-      "anchor": "asd-ste100-derived-precision"
+    "ASD-STE100 Issue 9 rules": {
+      "summary": "Write all documentation prose to these rules.",
+      "anchor": "asd-ste100-issue-9-rules"
     },
     "Zinsser's four principles": {
       "summary": "**Clarity.** Say what you mean.",
@@ -6353,7 +6353,7 @@
       "anchor": "output"
     },
     "Documentation style": {
-      "summary": "Prose you write follows [`${CLAUDE_PLUGIN_ROOT}/knowledge/documentation-style.md`](${CLAUDE_PLUGIN_ROOT}/knowledge/documentation-style.md): the Google Developer Documentation Style Guide, ASD-STE100-derived precision rules, and Zinsser's four principles (clarity, simplicity, brevity, humanity).",
+      "summary": "Prose you write follows [`${CLAUDE_PLUGIN_ROOT}/knowledge/documentation-style.md`](${CLAUDE_PLUGIN_ROOT}/knowledge/documentation-style.md): the Google Developer Documentation Style Guide, ASD-STE100 Issue 9 rules, and Zinsser's four principles (clarity, simplicity, brevity, humanity).",
       "anchor": "documentation-style"
     }
   },

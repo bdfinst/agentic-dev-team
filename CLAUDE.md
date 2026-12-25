@@ -17,6 +17,35 @@ Default to a few sentences. If the answer is "yes", say "yes" and stop.
 
 Length is the tell: if a reply is over ~10 lines and I didn't ask for depth, it's wrong. Detail I have to skim to find the answer is worse than no answer.
 
+## Communication
+
+Documentation prose follows the STE rules below. Chat responses do not. Keep chat responses terse under the concision rules above.
+
+- Write documentation prose in Simplified Technical English that follows ASD-STE100 Issue 9 (January 2025).
+- Words (rules 1.x):
+  - Use only approved dictionary words, technical nouns, and technical verbs.
+  - Use an approved word only as its approved part of speech and with its approved meaning.
+  - Do not use technical nouns as verbs. Do not use technical verbs as nouns.
+  - Do not use regional, slang, or jargon words as technical nouns. Do not use different technical nouns for the same item.
+  - Write code identifiers, file names, and tool names exactly as they are.
+  - Use American English spelling.
+- Multi-word nouns (rules 2.x): Write multi-word nouns of no more than three words. If a technical noun has more than three words, write it in full once. Then give a shorter form or use hyphens.
+- Verbs (rules 3.x):
+  - Use only these forms: infinitive, imperative, simple present, simple past, simple future, and past participle (as an adjective only).
+  - Do not use auxiliary verbs to make complex verb constructions.
+  - Use the "-ing" form only as a technical noun or as a modifier in a technical noun.
+  - Use the active voice. In descriptive text, use the passive voice only when the agent is unknown.
+  - Use an approved verb to describe an action, not a noun.
+- Sentences (rules 4.x): Do not omit words or use contractions to make sentences shorter. Use a vertical list for complex text. Use an article (the, a, an) or a demonstrative adjective (this, these) before a noun, when applicable.
+- Procedures (rules 5.x):
+  - Use a maximum of 20 words in each sentence.
+  - Write instructions in the imperative form.
+  - Write only one instruction in each sentence, unless two or more actions occur at the same time.
+  - If the reader must know a condition first, start with the condition. Then add a comma and the command.
+  - Write notes only to give information, not instructions.
+- Descriptive text (rules 6.x): Use a maximum of 25 words in each sentence. Write only one topic in each paragraph. Write no more than six sentences in each paragraph.
+- Punctuation (rules 8.x): Do not use the semicolon (;).
+
 ## Working Rules
 
 - **Always work on a branch.** Never commit directly to `main`. Every change lands via a feature branch and PR. Release-please's own commits are the only exception. If a commit lands on `main` locally by accident, reset `main` to `origin/main` and move the commit to a branch before pushing.
@@ -35,7 +64,7 @@ Length is the tell: if a reply is over ~10 lines and I didn't ask for depth, it'
 - **Never test a third-party tool.** Verify a tool by its own exit code, built-in check, or version command, and test only the code that calls it — [`third-party-tool-tests.md`](plugins/dev-team/knowledge/third-party-tool-tests.md).
 - **Documentation style.** Applies to all prose in docs, skills, and agents; rules in [`documentation-style.md`](plugins/dev-team/knowledge/documentation-style.md).
   - Follow the Google Developer Documentation Style Guide.
-  - Use ASD-STE100-derived precision rules.
+  - Use the ASD-STE100 Issue 9 rules in [`documentation-style.md`](plugins/dev-team/knowledge/documentation-style.md).
   - Apply Zinsser's four principles: clarity, simplicity, brevity, and humanity.
 - **Specs and plans are GitHub issues, not files.** A spec becomes an epic issue, each plan slice a sub-issue — create them by default. Fall back to `docs/specs/<slug>/{spec.md,plans/}` only with no GitHub connection.
 - **PRs close the issues they address.** `Closes #N` per sub-issue, `Part of #<epic>` for the epic. The `epic-auto-close` workflow closes the epic once its last sub-issue closes — GitHub itself won't.

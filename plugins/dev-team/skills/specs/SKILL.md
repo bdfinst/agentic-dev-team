@@ -237,4 +237,4 @@ and the `/plan` auto-trigger — lives in
 
 ## Documentation style
 
-Prose you write follows [`${CLAUDE_PLUGIN_ROOT}/knowledge/documentation-style.md`](${CLAUDE_PLUGIN_ROOT}/knowledge/documentation-style.md): the Google Developer Documentation Style Guide, ASD-STE100-derived precision rules, and Zinsser's four principles (clarity, simplicity, brevity, humanity).
+Prose you write follows [`${CLAUDE_PLUGIN_ROOT}/knowledge/documentation-style.md`](${CLAUDE_PLUGIN_ROOT}/knowledge/documentation-style.md): the Google Developer Documentation Style Guide, ASD-STE100 Issue 9 rules, and Zinsser's four principles (clarity, simplicity, brevity, humanity).

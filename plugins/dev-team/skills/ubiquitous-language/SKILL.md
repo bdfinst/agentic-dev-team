@@ -196,5 +196,5 @@ Tell the user: "Glossary written to `.plans/domain/`. Run `/code-review` or `dom
 Prose you write follows [`${CLAUDE_PLUGIN_ROOT}/knowledge/documentation-style.md`](${CLAUDE_PLUGIN_ROOT}/knowledge/documentation-style.md) (Whole-file load: short):
 
 - Follow the Google Developer Documentation Style Guide.
-- Use ASD-STE100-derived precision rules.
+- Use ASD-STE100 Issue 9 rules.
 - Apply Zinsser's four principles: clarity, simplicity, brevity, and humanity.
