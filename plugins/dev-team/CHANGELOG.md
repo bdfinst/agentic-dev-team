@@ -1,5 +1,17 @@
 # Changelog
 
+## [16.4.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v16.3.0...dev-team-v16.4.0) (2026-12-25)
+
+
+### Features
+
+* **web-prototype:** add the prototype worktree script ([#2661](https://github.com/bdfinst/agentic-dev-team/issues/2661)) ([423e4ef](https://github.com/bdfinst/agentic-dev-team/commit/423e4ef6b3eda9d06f7c00768e0ea60dfc2a5602))
+
+
+### Documentation
+
+* require ASD-STE100 Simplified Technical English in docs and responses ([#2741](https://github.com/bdfinst/agentic-dev-team/issues/2741)) ([58a395d](https://github.com/bdfinst/agentic-dev-team/commit/58a395d925604777c8a525284642495e8c1b894f))
+
 ## [16.3.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v16.2.0...dev-team-v16.3.0) (2026-12-19)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/bdfinst/agentic-dev-team/compare/vet-v0.3.0...vet-v0.3.1) (2026-12-25)
+
+
+### Documentation
+
+* require ASD-STE100 Simplified Technical English in docs and responses ([#2741](https://github.com/bdfinst/agentic-dev-team/issues/2741)) ([58a395d](https://github.com/bdfinst/agentic-dev-team/commit/58a395d925604777c8a525284642495e8c1b894f))
+
 ## [0.3.0](https://github.com/bdfinst/agentic-dev-team/compare/vet-v0.2.0...vet-v0.3.0) (2026-12-19)
 
 
