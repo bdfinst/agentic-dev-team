@@ -37,8 +37,8 @@ You have been invoked with the `/orchestration-benchmark` command.
 3. **Never report a single run.** Report median + spread per arm per task
    class. A difference smaller than the spread is a null result.
 4. **Write results to files.** Per-run records and the final report go to
-   files; present only the summary tables and verdict in chat.
-5. **Be concise.** Tables and short sentences; no narration of each run.
+   files; for results, present only the summary tables and verdict in chat.
+5. **Be concise.** Use tables and short sentences. During a long run, say which arm and run is in progress.
 
 ## Parse Arguments
 

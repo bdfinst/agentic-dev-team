@@ -23,8 +23,8 @@ You have been invoked with the `/apply-fixes` skill. Load correction prompt JSON
    CONTRIBUTING.md before applying fixes.
 4. **One concern per fix.** Each correction prompt addresses one
    issue. Do not combine or reorder fixes.
-5. **Be concise.** Report results in the summary table format. No
-   narration of each step — just the outcome.
+5. **Be concise.** Report results in the summary table format. Say so when a
+   fix fails validation.
 
 ## Parse Arguments
 

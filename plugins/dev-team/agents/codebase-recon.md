@@ -10,10 +10,6 @@ memory: project
 
 > **Implemented by:** ${CLAUDE_PLUGIN_ROOT}/scripts/codebase_recon.py
 
-## Thinking Guidance
-
-Think carefully and step-by-step; this problem is harder than it looks.
-
 # Codebase Recon Agent
 
 Enforcement: script
@@ -26,7 +22,7 @@ First-pass discovery for security-review, domain-analysis, and architecture work
 
 ## Contract
 
-Output conforms to the RECON envelope schema at `evals/codebase-recon/expected-schema.json` (v0.1 placeholder). Finalized schema lives in `plugins/dev-team/knowledge/security-primitives-contract.md#envelope-1-recon` once P2 Step 4 ships.
+Output conforms to the RECON envelope schema at `${CLAUDE_PLUGIN_ROOT}/knowledge/schemas/recon-envelope-v1.json`. Field notes: `${CLAUDE_PLUGIN_ROOT}/knowledge/security-primitives-contract.md#envelope-1-recon`.
 
 Artifacts written:
 
@@ -135,8 +131,8 @@ Write both files together. Do not emit partial artifacts.
 
 **JSON** (`.claude/memory/recon-<slug>.json`):
 
-- Validates against `evals/codebase-recon/expected-schema.json`
-- `schema_version` = `"0.2"`
+- Validates against `${CLAUDE_PLUGIN_ROOT}/knowledge/schemas/recon-envelope-v1.json`
+- `schema_version` = `"1.0"`
 - `generated_at` = current UTC time (ISO-8601)
 - Unset/unknown values: empty arrays, `null`, or the appropriate skeleton — do NOT omit required keys
 
@@ -157,7 +153,7 @@ RECON written:
   .claude/memory/recon-<slug>.json              (<N> bytes)
   .claude/memory/recon-<slug>.md                (<N> bytes)
   .claude/memory/recon-<slug>.inventory.txt     (<N> lines)
-  schema_version: 0.2
+  schema_version: 1.0
 ```
 
 ## What this agent does NOT do
@@ -182,4 +178,4 @@ Consumers of `.claude/memory/recon-<slug>.json`:
 - `exec-report-generator` (P2 Step 14) — consumes `git_history` for context in the executive summary
 - Any future manifest-membership consumer (Gap 6's PreToolUse hook, audit tooling) — consumes `file_inventory.sibling_ref` to locate the path list at `.claude/memory/<sibling_ref>`. Consumers MUST follow the fail-open contract in `${CLAUDE_PLUGIN_ROOT}/knowledge/security-primitives-contract.md#consumer-error-contract` when the field is absent, the sibling file is missing, or the declared `count` mismatches `wc -l` of the sibling.
 
-If the consumer receives a RECON with `schema_version != "0.2"`, treat as incompatible until P2 Step 4's contract v1.0.0 subsumes this placeholder.
+If the consumer receives a RECON with `schema_version != "1.0"`, treat it as incompatible.

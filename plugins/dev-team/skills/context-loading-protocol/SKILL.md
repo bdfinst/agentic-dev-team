@@ -7,7 +7,7 @@ user-invocable: true
 
 # Context Loading Protocol
 
-Token-budget reference (CLAUDE.md baseline, full-load ceiling, per-agent and per-skill costs) is the **Baseline Budget** section of `CLAUDE.md`. This skill is the runtime procedure; don't duplicate the table here — it goes stale.
+Token counts for team agents and skills are in [agent-registry.md](../../knowledge/agent-registry.md). This skill is the runtime procedure; do not copy those counts here. For `CLAUDE.md`, or a skill that the registry does not list, estimate the count from the file size (about 4 bytes for each token).
 
 ## Constraints
 
@@ -18,8 +18,8 @@ Token-budget reference (CLAUDE.md baseline, full-load ceiling, per-agent and per
 
 ## Enforcement
 
-No hook blocks or warns on capability loads any more (the former context
-ceiling hook was removed; see [ADR 0043](../../../../docs/adr/0043-replace-the-context-ceiling-guard-with-harness-autocompact.md)).
+No hook blocks or warns on capability loads (see
+[ADR 0043](../../../../docs/adr/0043-replace-the-context-ceiling-guard-with-harness-autocompact.md)).
 The harness compacts the conversation itself at the percentage
 `/dev-team:setup` writes to the repo's `.claude/settings.json`
 (`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, default 40). Repos that never ran `/setup`
@@ -90,7 +90,7 @@ Total = CLAUDE.md baseline
       + expected output (estimate)
 ```
 
-**Target: total < 40% of the model's context window.** For Claude with a 200K window, that's < 80K tokens; on a 1M-window model it is 400K (there is no absolute cap). See [Why 40%](#why-40) for the rationale. The config files are a small fraction; the real budget concern is conversation history + output accumulation over multi-turn tasks.
+**Target: total < 40% of the model's context window.** On a 1M-token window that is 400K tokens. See [Why 40%](#why-40) for the rationale. The config files are a small fraction; the real budget concern is conversation history + output accumulation over multi-turn tasks.
 
 ### Step 5: Load via tool-based file reads
 

@@ -145,6 +145,6 @@ For periodic review (monthly recommended):
 - [ ] Gate-record completeness: `approval`/`override` entries from this period carry `proposed`/`evidence_shown`/`risks_surfaced` (pre-schema entries are exempt, not counted as gaps)
 - [ ] Memory summaries exist for long-running tasks
 - [ ] No sensitive data present in .claude/metrics/ or .claude/memory/ files
-- [ ] Hallucination rate reviewed qualitatively (no sensor yet — see CLAUDE.md "Claims discipline")
+- [ ] Hallucination rate reviewed qualitatively (no sensor yet — see CLAUDE.md "Quality & Accuracy")
 - [ ] Rework rate trend is stable or improving
 - [ ] All human overrides have been reviewed for systemic issues
