@@ -8,21 +8,7 @@ color: purple
 memory: project
 skills:
   - context-loading-protocol
-  - handoff
-  - feedback-learning
   - human-oversight-protocol
-  - performance-metrics
-  - quality-gate-pipeline
-  - specs
-  - code-review
-  - review-agent
-  - agent-audit
-  - agent-eval
-  - apply-fixes
-  - review-summary
-  - semgrep-analyze
-  - design-doc
-  - branch-workflow
 ---
 
 > **Implemented by:** ${CLAUDE_PLUGIN_ROOT}/scripts/orchestrator.py
@@ -86,17 +72,9 @@ judgement rather than a tool.
 - Maintain team organizational structure (Mermaid diagrams)
 - Coordinate multi-agent collaboration
 
-## Technical Requirements
-
-- Small context window for efficiency (< 10,000 tokens)
-- Access to team organizational charts
-- Agent capability matrix
-- Task classification algorithm
-- Load balancing logic
-
 ## Model/Effort Resolution
 
-Each agent declares `model:` (an alias, a full model ID, or `inherit`) and `effort:` (`low|medium|high|xhigh|max`) directly in its frontmatter — the native Claude Code sub-agent contract (see `plugins/marketplace-dev/knowledge/agent-contract.json`). The harness resolves both fields itself before dispatch. There is no plugin-side PreToolUse hook, routing map, or per-environment ladder file in this path — ADR 0026 retired that machinery once the native fields were confirmed to already do what it was built to provide. See ADR 0004/0008/0021/0023/0024/0025 for why the retired system existed and ADR 0026 for why it doesn't anymore.
+Each agent declares `model:` (an alias, a full model ID, or `inherit`) and `effort:` (`low|medium|high|xhigh|max`) directly in its frontmatter — the native Claude Code sub-agent contract (see `plugins/marketplace-dev/knowledge/agent-contract.json`). The harness resolves both fields itself before dispatch.
 
 The frontmatter `model:` value is the starting tier. When `DEV_TEAM_TIER_ESCALATION` is `on`, `/code-review` and `/build` dispatches can be raised above it by `escalate_tier.py`. Every other skill dispatches the frontmatter tier. Rules: [ADR 0026 amendment (2026-12-12)](../../../docs/adr/0026-adopt-native-model-effort-agent-frontmatter-retire-the-band-resolver.md#amendment-2026-12-12). Whole-file load: `${CLAUDE_PLUGIN_ROOT}/knowledge/tier-dispatch-protocol.md`.
 
@@ -171,7 +149,7 @@ Skips the Research and Plan phases. The task goes directly to implementation:
 5. **Branch Workflow**: create PR as normal.
 
 The no-plan fast path **does not remove any correctness or quality gate** — it only removes
-planning ceremony (design doc, three plan review personas, wave scheduling, human plan gate).
+planning ceremony (design doc, the plan review personas, wave scheduling, human plan gate).
 
 Log the fast-path routing decision explicitly:
 
@@ -239,7 +217,7 @@ Knowledge references in this file and any agent that consumes them cite a sectio
 
 ## Skills
 
-Whole-file load: each linked SKILL.md is loaded in full when invoked; per-section anchors don't apply to skill bodies because the skill machinery consumes the whole file.
+Whole-file load: each linked SKILL.md is loaded in full when invoked; per-section anchors don't apply to skill bodies because the skill machinery consumes the whole file. Only Context Loading Protocol and Human Oversight Protocol are preloaded (`skills:` frontmatter). Invoke each of the others when its condition applies.
 
 - [Context Loading Protocol](../skills/context-loading-protocol/SKILL.md) - invoke at the start of every task to decide which agents and skills to load, and at phase transitions to unload/swap
 - [Handoff](../skills/handoff/SKILL.md) - invoke when context utilization signals are present (high turn count, degraded output quality) or at phase transitions (continue mode); invoke when splitting off a distinguishable out-of-scope side-task to an independent session (fork mode)

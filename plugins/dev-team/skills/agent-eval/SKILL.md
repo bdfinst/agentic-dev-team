@@ -41,8 +41,8 @@ against eval fixtures and grade the results.
    constraint's intent.
 4. **Track results.** Save transcripts for saturation detection. Do
    not modify fixtures or expected files.
-5. **Be concise.** Output the report table and failure details. No
-   narration of each fixture run — just the grades.
+5. **Be concise.** Output the report table and failure details. During a
+   long run, say how many fixtures are graded so far.
 
 ## Parse Arguments
 

@@ -9,7 +9,7 @@ user-invocable: true
 
 ## Overview
 
-Single quality gate that every agent passes through before output is accepted. Replaces three formerly separate skills (accuracy-validation, verification-before-completion, task-review-correction) with a unified pipeline of three phases that run in sequence.
+Single quality gate that every agent passes through before output is accepted. It has three phases that run in sequence.
 
 ## Constraints
 

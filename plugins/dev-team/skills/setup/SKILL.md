@@ -826,19 +826,19 @@ else
   if ! grep -qF "$MARKER" .claude/CLAUDE.md; then
     { printf '\n%s\n' "$MARKER"; cat <<'CONCISE_BLOCK'
 ## General
-Unless asked to behave otherwise, always give concise responses and sacrifice grammar for the sake of concision. Ask clarifying questions when needed and offer your best guess at available interpretations/answers for those questions when possible.
+In chat, ask clarifying questions when needed and offer your best guess at available interpretations/answers for those questions when possible.
 
-### Be RUTHLESSLY concise — this is the rule I break most often
+### Chat replies
 Default to a few sentences. If the answer is "yes", say "yes" and stop.
 
-- **Answer the question asked. Nothing else.** No adjacent findings, no "while I was looking I noticed", no caveats I didn't ask for. Sit on it until I ask.
+- **Answer the question asked first.** Mention anything else you found only when it would change what I do next, such as a failing test or a risk, in one sentence.
 - **One thing at a time.** Never hand me a numbered list of 3+ considerations, options, or trade-offs unless I asked for options. Pick one, recommend it, move on.
 - **No teaching.** Skip the mechanism, the background, the "why this matters". State the conclusion. I'll ask why if I care.
 - **No tables, no headers, no bold-label paragraphs** for a simple answer. Prose or a couple of lines.
 - **Cut every parenthetical, every "worth noting", every "the real finding is".**
 - Corrections: one sentence, no post-mortem.
 
-Length is the tell: if a reply is over ~10 lines and I didn't ask for depth, it's wrong. Detail I have to skim to find the answer is worse than no answer.
+Write full sentences. Keep a reply as long as the question needs, and leave out detail I would have to skim past to find the answer.
 CONCISE_BLOCK
     } >> .claude/CLAUDE.md && echo "concise-preference-added" || echo "concise-preference-write-failed"
   else

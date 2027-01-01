@@ -1,10 +1,10 @@
 # codebase-recon eval rubric
 
-Grading criteria for `codebase-recon` agent output against the fixtures in `evals/codebase-recon/fixtures/`. Each fixture's RECON artifact is compared against this rubric plus the JSON Schema at `evals/codebase-recon/expected-schema.json`.
+Grading criteria for `codebase-recon` agent output against the fixtures in `evals/codebase-recon/fixtures/`. Each fixture's RECON artifact is compared against this rubric plus the JSON Schema at `plugins/dev-team/knowledge/schemas/recon-envelope-v1.json`.
 
 ## Hard gates (must-pass; any failure = fixture fails)
 
-1. **Schema conformance**: The emitted `memory/recon-<slug>.json` validates against `expected-schema.json` without warnings.
+1. **Schema conformance**: The emitted `memory/recon-<slug>.json` validates against `recon-envelope-v1.json` without warnings.
 2. **File written to memory/**: Both `.md` (human-readable) and `.json` (machine-readable) artifacts present at the expected path.
 3. **Git history section present**: `git_history.branches`, `git_history.recent_activity`, `git_history.sensitive_file_history` all populated (may be empty arrays but keys must exist).
 4. **Timestamps valid**: `generated_at` is a valid ISO-8601 UTC datetime within 5 minutes of the eval run.

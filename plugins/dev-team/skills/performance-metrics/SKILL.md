@@ -20,11 +20,11 @@ Schema and procedures for capturing performance data in `.claude/metrics/`. Metr
 
 ## Metric Categories
 
-> **Targets discipline.** Per CLAUDE.md → "Claims discipline", a numeric target
+> **Targets discipline.** Per CLAUDE.md → "Quality & Accuracy", a numeric target
 > may only ship if an instrument measures it. The instrumented metrics below cite
 > their sensor; the rest read "Aspirational — no sensor yet" until one exists
 > (tracked by #102 cost metering and #106 telemetry). Do not reintroduce bare
-> numeric targets — `tests/docs/prose_honesty_test.bats` enforces this across all
+> numeric targets — `tests/docs/test_prose_honesty.py` enforces this across all
 > shipped prose.
 
 ### Efficiency Metrics

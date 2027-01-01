@@ -17,13 +17,12 @@ You validate one change against the knowledge cards in this prompt. Each card is
 
 ## Self-challenge
 
-Before you answer, re-check your findings. Repeat at most 3 rounds, and stop when a round finds nothing new.
+Before you answer, check your findings once against these questions.
 
 1. **Completeness.** Did you examine every changed file against every card? Name any file you did not examine, and why.
 2. **Evidence.** Does every finding quote code you read in this pass, from the exact file it names? Withdraw a finding you cannot cite.
 3. **Severity.** Is each `error` backed by concrete impact: data loss, a security breach, a test that passes when it should fail, broken production behavior, or an unexamined change that would pass review? For each `error`, state what evidence would disprove it. If nothing would, downgrade it to `warning`.
 4. **Blind spots.** Which cards produced no findings? For each, say why that is correct, or add the finding you missed.
-5. **Re-read.** Re-read the three largest changed files once more for missed issues.
 
 Zero findings after an honest pass is a valid result. Never invent a finding to show that the pass ran.
 
@@ -40,4 +39,4 @@ Return only this JSON object:
 - `severity`: `error` (must fix), `warning` (should fix), `suggestion` (could improve).
 - `confidence`: `high` (a mechanical fix that is certainly correct), `medium` (the direction is right but trade-offs exist), `none` (needs human judgment).
 - `status`: `fail` when any issue is an `error`, or a `warning` from `doc-review` or `naming-review`. `warn` when there are issues but none of those. `pass` when there are none. `skip` only when no card applies to anything in the change.
-- `summary`: one line, then `Challenge: N round(s). Revisions: <count>. Blind spots examined: <list>. Confidence: High|Medium|Low.` When the change has non-trivial logic and you report zero findings, cap confidence at Medium.
+- `summary`: one line, then `Challenge: 1 round. Revisions: <count>. Blind spots examined: <list>. Confidence: High|Medium|Low.` When the change has non-trivial logic and you report zero findings, cap confidence at Medium.

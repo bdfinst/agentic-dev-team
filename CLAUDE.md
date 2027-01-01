@@ -3,23 +3,23 @@
 This is the marketplace repository for the dev-team Claude Code plugin.
 
 ## General
-Unless asked to behave otherwise, always give concise responses and scrifice grammar for the sake of concision.  Ask clarifying questions when needed and offer your best guess at available interpretations/answers for those questions when possible.
+In chat, ask clarifying questions when needed and offer your best guess at available interpretations/answers for those questions when possible.
 
-### Be RUTHLESSLY concise — this is the rule I break most often
+### Chat replies
 Default to a few sentences. If the answer is "yes", say "yes" and stop.
 
-- **Answer the question asked. Nothing else.** No adjacent findings, no "while I was looking I noticed", no caveats I didn't ask for. Sit on it until I ask.
+- **Answer the question asked first.** Mention anything else you found only when it would change what I do next, such as a failing test or a risk, in one sentence.
 - **One thing at a time.** Never hand me a numbered list of 3+ considerations, options, or trade-offs unless I asked for options. Pick one, recommend it, move on.
 - **No teaching.** Skip the mechanism, the background, the "why this matters". State the conclusion. I'll ask why if I care.
 - **No tables, no headers, no bold-label paragraphs** for a simple answer. Prose or a couple of lines.
 - **Cut every parenthetical, every "worth noting", every "the real finding is".**
 - Corrections: one sentence, no post-mortem.
 
-Length is the tell: if a reply is over ~10 lines and I didn't ask for depth, it's wrong. Detail I have to skim to find the answer is worse than no answer.
+Write full sentences. Keep a reply as long as the question needs, and leave out detail I would have to skim past to find the answer.
 
 ## Communication
 
-Documentation prose follows the STE rules below. Chat responses do not. Keep chat responses terse under the concision rules above.
+Documentation prose follows the STE rules below. Chat responses do not. The chat rules above apply to them.
 
 - Write documentation prose in Simplified Technical English that follows ASD-STE100 Issue 9 (January 2025).
 - Words (rules 1.x):
@@ -170,7 +170,7 @@ See the `cloud-setup` skill or [`docs/cloud-setup.md`](docs/cloud-setup.md) for 
 
 Knowledge graph at `graphify-out/`.
 
-- For architecture/symbol/cross-file questions, run `graphify query "<question>"`, `graphify path "<A>" "<B>"`, or `graphify explain "<concept>"` first.
+- For architecture and onboarding questions that span code, docs, and infra, run `graphify query "<question>"`, `graphify path "<A>" "<B>"`, or `graphify explain "<concept>"` first. For symbols, callers, and call paths, use codegraph.
 - Use `graphify-out/wiki/index.md` for broad navigation; `graphify-out/GRAPH_REPORT.md` only when those don't surface enough.
 - After modifying code, run `graphify update .`.
 - Skip graphify for manifests/lockfiles, `node_modules`/`dist`/`build`/`coverage`, `.git/`, directory listings, and single-file lookups — plain `grep`/`find`/`ls`/`Read` is fine there.

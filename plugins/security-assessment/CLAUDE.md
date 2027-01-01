@@ -16,7 +16,6 @@ Mirrors `plugins/dev-team/` one-for-one, plus `harness/` — a top-level dir for
 | `hooks/` | yes | — |
 | `knowledge/` | yes | — |
 | `templates/` | yes | — |
-| `prompts/` | yes | — |
 | `harness/` | **new; not in dev-team** | Executable Python code for the red-team harness, service-comm parser, and custom tool scripts that need lifecycle beyond a shell wrapper |
 
 ## Hooks default ON (this plugin only)

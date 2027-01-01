@@ -3281,7 +3281,7 @@
       "anchor": "constraints"
     },
     "Enforcement": {
-      "summary": "No hook blocks or warns on capability loads any more (the former context",
+      "summary": "No hook blocks or warns on capability loads (see",
       "anchor": "enforcement"
     },
     "Why 40%": {
@@ -3309,7 +3309,7 @@
       "anchor": "step-3-select-skills"
     },
     "Step 4: Calculate token budget": {
-      "summary": "**Target: total < 40% of the model's context window.** For Claude with a 200K window, that's < 80K tokens; on a 1M-window model it is 400K (there is no absolute cap).",
+      "summary": "**Target: total < 40% of the model's context window.** On a 1M-token window that is 400K tokens.",
       "anchor": "step-4-calculate-token-budget"
     },
     "Step 5: Load via tool-based file reads": {
@@ -5379,7 +5379,7 @@
       "anchor": "constraints"
     },
     "Metric Categories": {
-      "summary": "> **Targets discipline.** Per CLAUDE.md → \"Claims discipline\", a numeric target",
+      "summary": "> **Targets discipline.** Per CLAUDE.md → \"Quality & Accuracy\", a numeric target",
       "anchor": "metric-categories"
     },
     "Efficiency Metrics": {
