@@ -8,7 +8,21 @@ color: purple
 memory: project
 skills:
   - context-loading-protocol
+  - handoff
+  - feedback-learning
   - human-oversight-protocol
+  - performance-metrics
+  - quality-gate-pipeline
+  - specs
+  - code-review
+  - review-agent
+  - agent-audit
+  - agent-eval
+  - apply-fixes
+  - review-summary
+  - semgrep-analyze
+  - design-doc
+  - branch-workflow
 ---
 
 > **Implemented by:** ${CLAUDE_PLUGIN_ROOT}/scripts/orchestrator.py
@@ -217,7 +231,7 @@ Knowledge references in this file and any agent that consumes them cite a sectio
 
 ## Skills
 
-Whole-file load: each linked SKILL.md is loaded in full when invoked; per-section anchors don't apply to skill bodies because the skill machinery consumes the whole file. Only Context Loading Protocol and Human Oversight Protocol are preloaded (`skills:` frontmatter). Invoke each of the others when its condition applies.
+Whole-file load: each linked SKILL.md is loaded in full when invoked; per-section anchors don't apply to skill bodies because the skill machinery consumes the whole file.
 
 - [Context Loading Protocol](../skills/context-loading-protocol/SKILL.md) - invoke at the start of every task to decide which agents and skills to load, and at phase transitions to unload/swap
 - [Handoff](../skills/handoff/SKILL.md) - invoke when context utilization signals are present (high turn count, degraded output quality) or at phase transitions (continue mode); invoke when splitting off a distinguishable out-of-scope side-task to an independent session (fork mode)

@@ -37,7 +37,7 @@ BANNED_PHRASES = [
 # CLAUDE.md, but they also lived in sibling shipped docs (performance-metrics
 # and governance-compliance skills). The sensor scans ALL shipped prose, not
 # just CLAUDE.md: a target with no instrument must not ship anywhere. If a
-# number is real, move it under "Claims discipline" naming its instrument.
+# number is real, move it under "Quality & Accuracy" naming its instrument.
 # Add to this list as new ones are caught.
 BANNED_TARGETS = [
     "10-15% overall efficiency gains",
@@ -84,6 +84,6 @@ def test_no_bare_uninstrumented_numeric_targets_in_shipped_plugin_prose() -> Non
     assert not hits, (
         "Un-instrumented numeric target(s) in shipped prose:\n"
         + "\n".join(hits)
-        + "\nEither delete, or move under 'Claims discipline' naming the "
+        + "\nEither delete, or move under 'Quality & Accuracy' naming the "
         "instrument."
     )

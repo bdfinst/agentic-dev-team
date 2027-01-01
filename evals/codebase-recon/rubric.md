@@ -69,6 +69,5 @@ A fixture's overall verdict is the worst of the three axes.
 
 This rubric is v0.1. Expected changes as the agent matures:
 
-- When P2 Step 4 lands, the schema version moves from 0.1 → 1.0 (primitives contract). Update the schema field reference.
 - Add fixtures for: Go backends, Rust libraries, mixed Terraform+app repos.
 - Tighten narrative quality to a 5-point scale with worked examples.

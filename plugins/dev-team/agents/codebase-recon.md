@@ -22,7 +22,7 @@ First-pass discovery for security-review, domain-analysis, and architecture work
 
 ## Contract
 
-Output conforms to the RECON envelope schema at `plugins/dev-team/knowledge/schemas/recon-envelope-v1.json`. Field notes: `plugins/dev-team/knowledge/security-primitives-contract.md#envelope-1-recon`.
+Output conforms to the RECON envelope schema at `${CLAUDE_PLUGIN_ROOT}/knowledge/schemas/recon-envelope-v1.json`. Field notes: `${CLAUDE_PLUGIN_ROOT}/knowledge/security-primitives-contract.md#envelope-1-recon`.
 
 Artifacts written:
 
@@ -131,7 +131,7 @@ Write both files together. Do not emit partial artifacts.
 
 **JSON** (`.claude/memory/recon-<slug>.json`):
 
-- Validates against `plugins/dev-team/knowledge/schemas/recon-envelope-v1.json`
+- Validates against `${CLAUDE_PLUGIN_ROOT}/knowledge/schemas/recon-envelope-v1.json`
 - `schema_version` = `"1.0"`
 - `generated_at` = current UTC time (ISO-8601)
 - Unset/unknown values: empty arrays, `null`, or the appropriate skeleton — do NOT omit required keys
