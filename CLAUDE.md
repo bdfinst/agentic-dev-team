@@ -19,7 +19,7 @@ Write full sentences. Keep a reply as long as the question needs, and leave out 
 
 ## Communication
 
-Documentation prose follows the STE rules below. Chat responses do not. The chat rules above apply to them.
+Documentation prose follows the STE rules below. Chat replies do not. The chat rules above apply to them.
 
 - Write documentation prose in Simplified Technical English that follows ASD-STE100 Issue 9 (January 2025).
 - Words (rules 1.x):

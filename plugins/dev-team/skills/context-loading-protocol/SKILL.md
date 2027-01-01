@@ -7,7 +7,7 @@ user-invocable: true
 
 # Context Loading Protocol
 
-Token counts for team agents and skills are in [agent-registry.md](../../knowledge/agent-registry.md). This skill is the runtime procedure; do not copy those counts here. For `CLAUDE.md`, or a skill that the registry does not list, estimate the count from the file size (about 4 characters for each token).
+Token counts for team agents and skills are in [agent-registry.md](../../knowledge/agent-registry.md). This skill is the runtime procedure; do not copy those counts here. For `CLAUDE.md`, or a skill that the registry does not list, estimate the count from the file size (about 4 bytes for each token).
 
 ## Constraints
 
